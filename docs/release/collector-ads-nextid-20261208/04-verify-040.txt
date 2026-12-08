@@ -1,0 +1,5 @@
+# collector-ads-nextid-20261208 step 04: verify-040 ONLY
+# 目的：按“先单跑 1 个接口跑通验证、再全量补采”原则，注入青龙标准 PYTHONPATH=/ql/data/dep_cache/python3/lib/python3.11/site-packages 仅执行接口 040（SP 广告活动 adsSpCampaigns）的一轮 daily 采集（覆盖 2026-11-24..2026-12-07），触发 yfn_project.py 投影该批数据，并在数据库只读核验 2026-12-04..2026-12-07 的 040 广告活动事实行数均已恢复 > 0、数值列（impressions/clicks/cost）非全空。
+# 本地执行命令：node .\tmp\collector-ads-nextid-20261208\exec-04.cjs
+# 回执路径：tmp/collector-ads-nextid-20261208/04-verify-040.stdout.txt
+# 约束：只跑 040 单接口，不改任何配置文件，不输出任何凭据。

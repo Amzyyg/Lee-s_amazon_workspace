@@ -1,0 +1,8 @@
+{
+  "execution_enabled": false,
+  "scope_confirmed": false,
+  "timezone": "Asia/Shanghai",
+  "target_instance": "REPLACE_WITH_DEPLOYED_INSTANCE_IDENTITY",
+  "config_path": "/ql/data/yfn-new-private/collector.json",
+  "warehouse_ids": ["REPLACE_WITH_WAREHOUSE_ID"]
+}

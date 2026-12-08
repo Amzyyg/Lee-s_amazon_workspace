@@ -1,0 +1,11 @@
+广州云合并更新 第5步：青龙精确Accept修正
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs collector
+
+仅目标 yfn-qinglong:/ql/data/scripts/yfn_new/{keyword_monitoring.py,market_traffic.py}。
+先核对无相关在运行进程/未结束实例、任务定义及runtime/入口文件不变、源文件与预检相同。
+仅允许精确旧Accept表达式→双Accept及已核对的关键词相邻说明注释；其他差异一律拒绝，不整目录覆盖。
+先将变化文件备份到私有backup-combined-accept-20261109T084433Z-2ebfa8e0（0700/0600），同目录原子替换，保留原属主权限，内存语法编译与回读核对。
+不改排程/运行配置、不启动采集/补采、不调用模型或供应商、不重启容器。
+核对05-collector.json后才切换应用。

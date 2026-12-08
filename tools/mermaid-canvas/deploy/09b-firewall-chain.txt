@@ -1,0 +1,4 @@
+# Step 09b - read only the INPUT jump-chain identified in Step 09. No rule edits.
+set +e
+sudo -n iptables -S YJ-FIREWALL-INPUT
+exit 0

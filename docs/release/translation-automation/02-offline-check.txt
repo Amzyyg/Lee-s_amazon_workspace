@@ -1,0 +1,33 @@
+STEP 02 翻译自动化 —— 离线源码校验（容器临时目录，不安装）
+============================================================
+
+一、目的
+把最终版 4 个源码文件经既有严格 SSH stdin 送入青龙容器 /tmp 下的一次性目录，用项目
+venv Python 编译语法、运行仓库离线检查脚本、只调用同步 helper 的纯 parse()，随后删除
+该临时目录。不导入 psycopg、不连数据库、不调用供应商、不写任何已安装文件、不读私有文件。
+
+二、前置
+- 01 预检回执 ready=true。
+- 修复代理已交付 FINAL：
+  collectors/translation_automation.py
+  collectors/yfn_translation.py
+  collectors/check_translation_automation.py
+  deploy/qinglong/translation_sync.py
+
+三、执行命令（Windows PowerShell，工作区根目录）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\02-offline-check.cjs
+
+四、预期状态
+- 容器内只创建 /tmp/yfn-translation-offline-<随机>，结束时删除，并回读 TEMP_ABSENT。
+- 回执 tmp/translation-automation/02-offline-check.json：
+  ok=true、syntax=true、helperParse=true、temporaryDirectoryRemoved=true、
+  offlineCheck.status="passed"、containerExit=0。
+- 状态迁移：源码未部署 -> 源码已通过离线校验（无远端安装变化）。
+
+五、失败处理
+ok=false 或退出码 1：回执 code/markers 给出固定阶段标记；修正源码后重跑本步骤。
+脚本不重试、不自动部署；失败时容器 trap 仍会删除临时目录。
+
+六、边界
+不写 /ql/data/scripts、不写 /ql/data/yfn-new-private、不建/改任务、不迁移、不调用模型。

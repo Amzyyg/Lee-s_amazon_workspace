@@ -1,0 +1,11 @@
+广州云合并更新 第7步：有界只读验收
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs verify
+
+读取当前版本/文件、服务身份、数据容器身份/启动时间与配置保全摘要；核对首页/login与新AgentSettings静态chunk字节。
+匿名ERP/Agent/health应401；本地内部通道健康与Agent设置读取使用各自独立密钥，仅服务器内存使用不回显。
+核对runLimits完整字段与缺省60/32/600、配置revision/渠道模型数未变、4分析方法和会话空闲。
+仅一次销售options GET＋一个站点的昨日总览POST（业务只读查询，可能正常更新60秒响应缓存），证明新聚合SQL可实际执行；不把单样本或HTTP200当所有数字/性能全面验收。
+不保存任何设置、不发对话/probe、不触发采集/补采、不改数据库/排程、不用浏览器。
+核对07-verified.json中具名检查，响应保存在07-responses.json；如失败先看已存响应不盲目重跑。

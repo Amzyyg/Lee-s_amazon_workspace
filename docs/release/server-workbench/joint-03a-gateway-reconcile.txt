@@ -1,0 +1,5 @@
+联合发布步骤03a：只读核实轮换结果，不重复轮换
+前次轮换已完成：数据库2用户、Redis、server preview的新值接受/旧值拒绝；无关配置和数据容器保持。唯一失败为网关探测漏Host，现有nginx明确以444拒绝非预期Host。
+node deploy/server-workbench/rotate-joint.cjs reconcile
+只读服务器阶段记录，保持其余已通过结果，只以正确Host在服务器loopback重验/api/modules；不再修改密码/配置，不重启。新回执credentials-reconciled.json，保留credentials-03-rotated.json原失败证据。
+成功后再独立执行joint-03-rotate.txt中的本地sync。

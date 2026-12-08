@@ -1,0 +1,11 @@
+STEP 06 — Public anonymous GET verification, run from the current project root.
+
+node --check .\deploy\server-workbench\agent-ui-public.cjs
+node .\deploy\server-workbench\agent-ui-public.cjs
+
+Target: http://42.194.143.38:18080
+Reads only /login, /agent, /api/agent/workspace (must deny with 401),
+/private/agent/models.json (must deny with 404), and the exact main/Agent static asset paths in the verified public manifest.
+No credential reads, cookies, authenticated requests, model/Embedding/provider calls,
+business data queries/writes, uploads, switch, service/container restart or configuration changes.
+Receipt: tmp/agent-ui-cloud-20261113/06-public.json (exclusive; do not replay).

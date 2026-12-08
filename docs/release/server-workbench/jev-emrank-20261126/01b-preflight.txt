@@ -1,0 +1,7 @@
+# Step 01b ONLY - corrected metadata filtering; retain 01 failure receipt
+node C:\Users\Administrator\.pi-desktop\scratch\f9297862-2b41-4f48-aeac-36bf26d79ac8\jev-preflight.cjs
+Same read-only scope/strict SSH target as 01-preflight.txt. The first temporary Python regex was double-escaped inside String.raw and matched no models; fix metadata filtering, do not infer key/model failure.
+A second GET /v1/models is permitted for this metadata reconciliation; still zero inference/judge requests. Record actual configuredModelPresent instead of forcing true or changing configuration.
+Return only sanitized JEV IDs, exact JEV metadata, previous options response and release/service/config fingerprints. No secret values/search term payloads.
+No writes to remote files/configuration/database, no restarts.
+Receipt: tmp/jev-emrank-20261126/01b-preflight.json

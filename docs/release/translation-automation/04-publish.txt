@@ -1,0 +1,43 @@
+STEP 04 翻译自动化 —— 发布 4 个白名单文件并创建一个禁用任务
+==============================================================
+
+一、目的
+只写以下 4 个文件（别无其他）：
+  /ql/data/scripts/yfn_new/translation_sync.py
+  /ql/data/scripts/yfn_new/translation_automation.py
+  /ql/data/scripts/yfn_new/yfn_translation.py
+  /ql/data/scripts/yfn_new/translation_automation_runtime.json  (execution_enabled=false)
+随后创建恰好 1 个固定任务：command=yfn_new/yfn_translation.py、schedule=*/10 * * * *、
+allow_multiple_instances=0，并立即 PUT /open/crons/disable 后回读 isDisabled=1。
+当前青龙创建契约没有已验证的 isDisabled 入参，因此采用“创建后立即禁用”；
+runtime=false 保证即使禁用失败也不会读取数据库或调用供应商。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\04-publish.cjs
+
+若回执提示已存在同名任务/目标文件（PRIOR_TRANSLATION_FILE_PRESENT / TASK_ALREADY_EXISTS），
+先人工阅读回执；确认需要覆盖后仅对目标文件做私有区备份并重装：
+  node .\tmp\translation-automation\04-publish.cjs --replace
+仅补建/禁用任务（不上传文件）：
+  node .\tmp\translation-automation\04-publish.cjs cron
+创建成功但禁用失败时，按回执 taskId 显式禁用：
+  node .\tmp\translation-automation\04-publish.cjs disable <taskId>
+
+三、预期状态与回执
+- tmp/translation-automation/04-publish.json：ok=true、
+  state="published-task-disabled"、compile=true、import=true、
+  files 为上述 4 项、runtime.execution_enabled=false、
+  task.isDisabled=1、task.schedule="*/10 * * * *"、othersUnchanged=true。
+- 若存在旧目标文件：backupDir 指向
+  /ql/data/yfn-new-private/backup-translation-automation-<UTC>，mode 700，内部仅目标文件、mode 600。
+- 部署文件：.py 为 644 root:root，runtime.json 为 600 root:root；sha256 与本地最终源码一致。
+- 其他 yfn_new 脚本、collector.json、tunnel.json、其他青龙任务均不改动。
+- 状态迁移：无翻译任务 -> 4 文件已部署 + 1 个禁用任务（任务 id 记入回执）。
+
+四、失败处理
+任一步失败即停止，不自动重试、不自动启用。回执给出固定 failures/code；
+任务已创建但未禁用时，用上面的 disable 命令显式处理后再继续。
+
+五、边界
+不创建第二个任务、不改其他任务、不启用本任务、不迁移、不调用模型/供应商。

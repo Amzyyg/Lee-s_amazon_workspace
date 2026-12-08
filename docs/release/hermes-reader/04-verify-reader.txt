@@ -1,0 +1,85 @@
+Hermes数据库只读账号 第4步：独立真实登录与权限验证
+执行（项目根PowerShell）：
+node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 04-verify-reader
+范围：从本机受限私有文件读取新账号密码，固定指纹SSH，将密码仅经stdin交给容器内psql环境变量；不回显、不放命令参数、不保存远端密码文件。
+检查：实际TCP SCRAM登录；default_transaction_read_only与超时；30对象各读最多1行的存在性布尔，不返回业务正文；目录权限确认无业务写/CREATE/TEMP/序列/自定义函数/角色继承；错误密码拒绝；postgres/template1连接被HBA拒绝；raw/core/ops和数据库浏览函数拒绝；SET ROLE管理员拒绝。
+业务写负向验证：主动SET default_transaction_read_only=off，再BEGIN READ WRITE，EXPLAIN不带ANALYZE的INSERT/UPDATE/DELETE；仅验证权限拒绝，不执行DML。证明禁写来自权限而非默认只读开关。全部测试连接关闭，未写任何业务行。
+数据库端口/TLS再次核对，远程入口尚未开放，不能据本机通过声称Hermes已连接。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import sys,json,subprocess,re
+payload=json.load(sys.stdin)
+password=payload['password'];objects=payload['objects']
+if not re.fullmatch(r'[A-Za-z0-9_-]{43}',password): raise RuntimeError('PASSWORD_FORMAT')
+if len(objects)!=30 or len(set(objects))!=30 or not all(re.fullmatch(r'mart\.[a-z0-9_]+',x) for x in objects): raise RuntimeError('ALLOWLIST_FORMAT')
+
+def reader(q,db='yfn_data',pw=password):
+    cmd='IFS= read -r PGPASSWORD; export PGPASSWORD; export PGCONNECT_TIMEOUT=8; exec psql -X -q -A -t -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -h 127.0.0.1 -p 5432 -U hermes_reader -d '+db
+    r=subprocess.run(['docker','exec','-i','yfn-postgres','sh','-c',cmd],input=pw+'\n'+q,text=True,capture_output=True,timeout=110)
+    codes=re.findall(r'(?:ERROR|FATAL):\s+([A-Z0-9]{5})',r.stderr)
+    return r,codes
+
+report={'login':None,'reads':[],'denials':[],'failures':[]}
+q="BEGIN READ ONLY; SELECT json_build_object('section','login','role',current_user,'database',current_database(),'read_only',current_setting('default_transaction_read_only'),'statement_timeout',current_setting('statement_timeout'),'lock_timeout',current_setting('lock_timeout'));\n"
+for obj in objects: q+="SELECT json_build_object('section','read','object','"+obj+"','sample_available',EXISTS(SELECT 1 FROM "+obj+" LIMIT 1));\n"
+q+='ROLLBACK;'
+r,codes=reader(q)
+if r.returncode:
+    report['failures'].append({'check':'login_or_reads','sqlstates':codes})
+else:
+    rows=[json.loads(x) for x in r.stdout.splitlines() if x.startswith('{')]
+    report['login']=next((x for x in rows if x['section']=='login'),None)
+    report['reads']=[x for x in rows if x['section']=='read']
+    if not report['login'] or report['login']['role']!='hermes_reader' or report['login']['read_only']!='on' or len(report['reads'])!=30: report['failures'].append({'check':'login_read_receipt'})
+
+probes=[
+ ('insert_explain',"SET default_transaction_read_only=off; BEGIN READ WRITE; EXPLAIN INSERT INTO mart.fba_transit(source_account,shipment_id) VALUES ('permission_probe','permission_probe'); ROLLBACK;",'42501'),
+ ('update_explain',"SET default_transaction_read_only=off; BEGIN READ WRITE; EXPLAIN UPDATE mart.fba_transit SET shipment_id=shipment_id WHERE false; ROLLBACK;",'42501'),
+ ('delete_explain',"SET default_transaction_read_only=off; BEGIN READ WRITE; EXPLAIN DELETE FROM mart.fba_transit WHERE false; ROLLBACK;",'42501'),
+ ('raw_read','SELECT 1 FROM raw.collection_batch LIMIT 0;','42501'),
+ ('core_read','SELECT 1 FROM core.schema_version LIMIT 0;','42501'),
+ ('ops_read','SELECT 1 FROM ops.service_credential LIMIT 0;','42501'),
+ ('raw_browser_function',"SELECT * FROM mart.dataset_preview('shops',1,1);",'42501'),
+ ('admin_set_role','SET ROLE yfn_admin;','42501')]
+for name,q,expected in probes:
+    r,codes=reader(q);ok=r.returncode!=0 and expected in codes
+    report['denials'].append({'check':name,'denied_as_expected':ok,'sqlstates':codes})
+    if not ok: report['failures'].append({'check':name,'sqlstates':codes,'exit':r.returncode})
+for db in ['postgres','template1']:
+    r,codes=reader('SELECT current_database();',db=db);ok=r.returncode!=0 and 'pg_hba.conf rejects connection' in r.stderr
+    report['denials'].append({'check':'other_database_'+db,'denied_as_expected':ok})
+    if not ok: report['failures'].append({'check':'other_database_'+db,'exit':r.returncode})
+r,codes=reader('SELECT current_user;',pw='wrong-password-for-denial-check');ok=r.returncode!=0 and ('28P01' in codes or 'password authentication failed' in r.stderr)
+report['denials'].append({'check':'wrong_password','denied_as_expected':ok})
+if not ok: report['failures'].append({'check':'wrong_password','exit':r.returncode})
+
+q="""BEGIN READ ONLY;
+SELECT json_build_object('create_database',has_database_privilege(current_user,'yfn_data','CREATE'),'temporary',has_database_privilege(current_user,'yfn_data','TEMP'),
+ 'memberships',(SELECT count(*) FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname=current_user)),
+ 'schema_create',(SELECT count(*) FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND has_schema_privilege(current_user,oid,'CREATE')),
+ 'business_write',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','raw','core','mart','ops') AND c.relkind IN ('r','v','m','p','f') AND has_table_privilege(current_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')),
+ 'sequence_access',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','raw','core','mart','ops') AND c.relkind='S' AND has_sequence_privilege(current_user,c.oid,'USAGE,SELECT,UPDATE')),
+ 'custom_function_execute',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','raw','core','mart','ops') AND has_function_privilege(current_user,p.oid,'EXECUTE')),
+ 'superuser',(SELECT rolsuper FROM pg_roles WHERE rolname=current_user),'create_role',(SELECT rolcreaterole FROM pg_roles WHERE rolname=current_user),'replication',(SELECT rolreplication FROM pg_roles WHERE rolname=current_user),'bypass_rls',(SELECT rolbypassrls FROM pg_roles WHERE rolname=current_user),
+ 'inherited_privileged_roles',(SELECT count(*) FROM pg_roles WHERE rolname IN ('pg_read_all_data','pg_write_all_data','pg_read_server_files','pg_write_server_files','pg_execute_server_program','pg_signal_backend','pg_monitor') AND pg_has_role(current_user,oid,'USAGE')));
+ROLLBACK;
+"""
+r,codes=reader(q)
+if r.returncode:report['failures'].append({'check':'privilege_audit','sqlstates':codes})
+else:
+    row=json.loads(r.stdout.strip());report['privileges']=row
+    if any(row.values()): report['failures'].append({'check':'unexpected_privilege'})
+report['status']='PASS' if not report['failures'] else 'FAIL'
+report['business_dml_executed']=False
+report['remote_hermes_tested']=False
+print(json.dumps(report))
+if report['failures']:raise SystemExit(1)
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+$SUDO docker inspect -f '{{json .NetworkSettings.Ports}}' yfn-postgres </dev/null
+$SUDO docker exec yfn-postgres psql -X -q -A -t -U yfn_admin -d yfn_data -c 'SHOW ssl;' </dev/null
+printf '[done]\n'

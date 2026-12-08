@@ -1,0 +1,18 @@
+整套工作台与Agent发布：步骤04（重跑），安装候选版本并生成私有配置/候选Nginx与Agent unit（不停止服务、不切换current）
+前置：03-upload-public.json、04-upload-private.json 均 ok=true；current仍为 fix-20261105T152135Z；既有私有配置与数据容器未变。
+本轮修复：上次 configure 在 nginx -t 失败（could not build map_hash, you should increase map_hash_bucket_size:64）。
+现改为只在“渲染出的候选取文本”的http块内注入 map_hash_bucket_size 256;（注入点由唯一精确标记保护；模板已含正确指令则原样使用）。
+打包的 nginx-full.conf、公开/私有归档、上传内容均未改动，也不重新生成或上传。
+动作：
+- 校验两个包摘要与归档清单；release目录已存在时只按 release-manifest.json 的归档数量与每个归档文件大小/SHA256 复核后复用（不扫描目录，因此不因后续 node_modules/private链接/同步脚本误报）；不切换current。
+- 写入admin-login.json（远端不存在才写；已存在且字节不同则中止）；写入Agent配置目录（同上）；本轮已写入且内容一致时判为 existing-identical，只复核权限/属主。
+- 生成/复核0600私有 shared/private/agent/agent-key.conf 与 internal-gate.conf（不在公开包内）。
+- 渲染候选Nginx：注入 map_hash_bucket_size 256; 前后均按清单复核 deploy/nginx-full.conf 未变（字节数+SHA256），再 nginx -t（临时目录已按www-data准备）。
+- 候选Agent unit另存 verify-yfn-workbench-agent.service（路径替换为release目录，仅供 systemd-analyze verify）。
+- 安装 release/agent 依赖：npm ci --omit=dev --ignore-scripts --no-audit --no-fund，PATH首位为 /opt/yfn-node/current/bin，超时有界；校验package-lock未变并离线import server.mjs（不调用模型）。上次未执行到该步，本次会首次安装。
+- 备份为“首次即备份”：重跑不会用已安装的候选配置覆盖发布前 nginx.conf/unit 备份。
+禁止：不停旧API/web、不切换current、不启动Agent、不重启数据容器、不改公开模板、不回显密钥。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs configure
+回执：tmp/full-release-20261109/05-configured.json（nginxRendered 记录 mode/directive/templateSha256/candidateSha256/packagedTemplateUnchanged）
+若仍报 NGINX_CANDIDATE_INVALID：回执外只需看 nginx -t 的脱敏错误码；若报 agentDependenciesOk=false，按回执错误码排查npm/registry或离线import后再重跑configure。

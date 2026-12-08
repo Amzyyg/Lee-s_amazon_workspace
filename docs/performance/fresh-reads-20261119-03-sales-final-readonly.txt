@@ -1,0 +1,10 @@
+# STEP03 — FINAL bounded old/new sales parity and timing after current-published-batch SQL rewrite.
+# Same fixed scope, reader target, six SELECT cap and repeated-read snapshot as STEP01; no business details or secrets output.
+# Current2026-10-20..11-18; prior2026-09-20..10-19; salesAnalysis/site49. Old baseline source is immutable in session scratch.
+# Existing LOCAL loopback reader tunnel15433 only, database yfn_data, reader role. No SSH/deploy/API host startup.
+# Transaction READ ONLY; statement_timeout20s, lock_timeout2s, total deadline70s, ROLLBACK.
+# No schema/index/data writes, collectors/providers or dependencies installed.
+# SQL and helpers come from final compiled candidate; original receipt preserved. NEW receipt: live-sales-read-final.json.
+# This measures SQL read+materialization only, not whole-page P95 or all-module1second acceptance.
+# Execute ONCE from authorized project root:
+& .\private\tools\dotnet\dotnet.exe (Join-Path $env:PI_SCRATCH_DIR 'fresh-performance-checks\probe-bin\FreshReadProbe.dll') --execute-readonly (Get-Location).Path

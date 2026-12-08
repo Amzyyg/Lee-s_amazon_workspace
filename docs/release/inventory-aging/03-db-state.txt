@@ -1,0 +1,7 @@
+FBA库龄启用，第3步：迁移未获成功回执后的只读状态核查
+上一步返回SSH_STEP_FAILED_DETAILS_REDACTED，未声称迁移成功，不直接重试。
+只读检查core.fba_inventory_age_fields是否存在、mart追加列数量与原FBA行数。
+命令（项目根）：
+node .\deploy\local\inventory-aging\db.cjs state
+回执：tmp/inventory-aging-activation/03-db-state.json
+本步骤不修改数据库、不启动或停止任何服务。

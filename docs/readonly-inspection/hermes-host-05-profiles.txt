@@ -1,0 +1,76 @@
+Hermes宿主机 第5步：只读核对Profile与技能
+执行：node "$env:PI_SCRATCH_DIR\hermes-host-readonly\inspect.cjs" 05-profiles
+固定Hermes主机名与容器ID，容器Python以-B运行标准库/PyYAML只读解析，不导入Hermes运行模块或启动CLI。
+范围：/opt/data下一级目录名、profiles下目录名、七个已知amazon岗位的SOUL/SKILL文件哈希与存在性、仅skills.auto_load的已知技能ID、memory开关、配置文件存在性。全局只输出已知飞书平台配置是否存在/enabled布尔，不输出身份/密钥/URL/完整环境。cron只报目录是否存在和顶层文件数，不读任务正文。版本只读PKG-INFO的Name/Version及构建SHA。
+不修改文件/配置/数据库，不重启或新建进程服务，不连接ERP/供应商，不查看其他数据库容器，不读取SSH私钥。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+python3 -B - <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or m['Config']['Image']!='1panel/hermes-agent:2026.8.19':raise RuntimeError('CONTAINER_IDENTITY_MISMATCH')
+code=r'''
+import pathlib,json,hashlib,re
+root=pathlib.Path('/opt/data')
+roles={'amazon-director':'amazon-daily-director','amazon-operations':'amazon-product-operations','amazon-advertising':'amazon-ad-analysis','amazon-inventory':'amazon-stock-logistics','amazon-profit':'amazon-profit-diagnosis','amazon-experience':'amazon-product-experience','amazon-intelligence':'amazon-market-intelligence'}
+common=['amazon-readonly-foundation','amazon-data-quality','amazon-recommendation-followup']
+allskills=set(common)|set(roles.values())
+try:
+ import yaml
+ yaml_available=True
+except ImportError:yaml_available=False
+
+def filemeta(p):
+ if not p.is_file():return {'exists':False}
+ s=p.stat()
+ if s.st_size>1000000:return {'exists':True,'bytes':s.st_size,'not_read':'size_limit'}
+ return {'exists':True,'bytes':s.st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+def configmeta(p):
+ if not p.is_file():return {'exists':False}
+ if not yaml_available:return {'exists':True,'parsed':False,'reason':'yaml_unavailable'}
+ if p.stat().st_size>1000000:return {'exists':True,'parsed':False,'reason':'size_limit'}
+ try:
+  d=yaml.safe_load(p.read_text()) or {}
+  if not isinstance(d,dict):return {'exists':True,'parsed':False,'reason':'not_mapping'}
+  skills=d.get('skills') or {};mem=d.get('memory') or {};agent=d.get('agent') or {};platforms=d.get('platforms') or {}
+  al=skills.get('auto_load',[]) if isinstance(skills,dict) else []
+  known=[x for x in al if isinstance(x,str) and x in allskills] if isinstance(al,list) else []
+  r={'exists':True,'parsed':True,'expected_auto_load':known,'other_auto_load_count':len(al)-len(known) if isinstance(al,list) else None,'memory_enabled':mem.get('memory_enabled') if isinstance(mem,dict) and isinstance(mem.get('memory_enabled'),bool) else None,'user_profile_enabled':mem.get('user_profile_enabled') if isinstance(mem,dict) and isinstance(mem.get('user_profile_enabled'),bool) else None,'disabled_toolset_count':len(agent.get('disabled_toolsets',[])) if isinstance(agent,dict) and isinstance(agent.get('disabled_toolsets',[]),list) else None,'platform_toolsets_configured':'platform_toolsets' in d}
+  fp=platforms.get('feishu') if isinstance(platforms,dict) else None
+  top=d.get('feishu')
+  r['feishu_config_present']=fp is not None or top is not None
+  r['feishu_enabled']=fp.get('enabled') if isinstance(fp,dict) and isinstance(fp.get('enabled'),bool) else None
+  return r
+ except Exception:return {'exists':True,'parsed':False,'reason':'parse_failed_details_withheld'}
+print(json.dumps({'section':'home','path':str(root),'entries':sorted(x.name for x in root.iterdir())[:80],'profiles_exists':(root/'profiles').is_dir(),'yaml_parser_available':yaml_available}))
+profiles=root/'profiles'
+print(json.dumps({'section':'profile_directories','names':sorted(x.name for x in profiles.iterdir() if x.is_dir())[:60] if profiles.is_dir() else []}))
+for role,special in roles.items():
+ d=profiles/role;skillroot=d/'skills';expected=common+[special];found={}
+ for sid in expected:
+  p=skillroot/sid/'SKILL.md';found[sid]=filemeta(p)
+  if not p.is_file() and skillroot.is_dir():
+   candidates=list(skillroot.glob('*/'+sid+'/SKILL.md'))[:3]
+   if len(candidates)==1:found[sid]=dict(filemeta(candidates[0]),relative_path=str(candidates[0].relative_to(d)))
+ cron=d/'cron'
+ print(json.dumps({'section':'profile','id':role,'exists':d.is_dir(),'identity':filemeta(d/'SOUL.md'),'config':configmeta(d/'config.yaml'),'config_example_exists':(d/'config.example.yaml').is_file(),'env_file_exists':(d/'.env').is_file(),'skills':found,'cron_directory_exists':cron.is_dir(),'cron_top_level_files':len([x for x in cron.iterdir() if x.is_file()]) if cron.is_dir() else 0,'state_db_exists':(d/'state.db').is_file()}))
+print(json.dumps({'section':'global','config':configmeta(root/'config.yaml'),'expected_skills':{s:filemeta(root/'skills'/s/'SKILL.md') for s in sorted(allskills)}}))
+pkg=pathlib.Path('/opt/hermes/hermes_agent.egg-info/PKG-INFO');version={}
+if pkg.is_file():
+ for line in pkg.read_text().splitlines():
+  if line.startswith(('Name: ','Version: ')):
+   k,v=line.split(': ',1)
+   if re.fullmatch(r'[A-Za-z0-9_.+-]{1,100}',v):version[k]=v
+sha=pathlib.Path('/opt/hermes/.hermes_build_sha')
+if sha.is_file():
+ v=sha.read_text().strip()
+ if re.fullmatch(r'[0-9a-f]{7,64}',v):version['build_sha']=v
+print(json.dumps({'section':'version','metadata':version}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=35)
+if r.returncode:raise RuntimeError('PROFILE_INSPECTION_FAILED_DETAILS_WITHHELD')
+print(r.stdout)
+HOST_PY
+printf '[done]\n'

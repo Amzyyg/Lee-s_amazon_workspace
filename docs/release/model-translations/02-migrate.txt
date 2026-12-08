@@ -1,0 +1,9 @@
+步骤2：应用已授权的 0025_search_term_translation.sql。
+前提：01-preflight 已核对通过，翻译表不存在。
+只新增 ops.search_term_translation 及 yfn_ops_app SELECT/INSERT；不改现有业务数据、凭据或采集任务。
+
+项目根 Windows PowerShell：
+node .\tmp\model-translation-activation\database.cjs apply
+
+回执：tmp/model-translation-activation/02-apply.json、02-apply-output.txt。
+若结果未知，不重复执行；先查实际表是否已存在。

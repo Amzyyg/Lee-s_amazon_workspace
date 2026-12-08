@@ -1,0 +1,32 @@
+步骤 02 — 备份并加入 147（写入配置，不采集、不写数据库业务数据）
+===================================================================
+目标：42.194.143.38，青龙容器持久化目录 /opt/yfn-qinglong/data（容器内 /ql/data）
+文件：
+  /opt/yfn-qinglong/data/scripts/yfn_new/daily_runtime.json   （每日任务实际读取，execution_enabled=true）
+  /opt/yfn-qinglong/data/scripts/yfn_new/raw_runtime.json     （phase 配置，当前 execution_enabled=false）
+
+改动内容：只把 "147" 追加到 domestic_transit_warehouse_ids 数组末尾，
+          daily_runtime.json:       ["42","82","130","235"] -> ["42","82","130","235","147"]
+          raw_runtime.json 同样处理，保持两处一致（该文件当前不执行，仅为后续 phase 一致）
+不动：warehouse_ids（FBA 21/22/37/38）、allowed_interfaces、execution_enabled、
+      scope_confirmed、config_path、overrides、next_phase 及任何其他键。
+
+实现方式（最小文本拼接，不重新序列化整个 JSON，避免改变原有格式）：
+  1. 正则定位 "domestic_transit_warehouse_ids": [...] 的数组文本，按原有分隔符风格追加 "147"；
+  2. 改前改后各解析一次，断言「唯一变化的键」恰好是 domestic_transit_warehouse_ids，
+     且结果恰好等于 ["42","82","130","235","147"]；
+  3. 原字节备份到 /opt/yfn-qinglong/data/yfn-new-private/backups/warehouse-147-<UTC>/<file>.bak（0600）；
+  4. 临时文件 + os.replace 原子替换，权限保持 0644；写后重新解析并逐键比对，失败即中止；
+  5. 任一文件前置值不等于 ["42","82","130","235"] 或已含 147，则不写该文件并报状态。
+
+本机执行：
+  node $env:PI_SCRATCH_DIR\wh147\remote.cjs 02-apply $env:PI_SCRATCH_DIR\wh147\02-apply.py 120000
+回执：tmp/collector-warehouse-147/02-apply.json（哈希/前后数组/备份路径，不含凭据）
+
+判定：ok=true 且两个文件 status=added，effective 中两个文件 domestic_transit_warehouse_ids 均为
+      ["42","82","130","235","147"]，daily_runtime.json 仍 execution_enabled=true、allows_107=true。
+
+回滚（若需）：
+  sudo cp /opt/yfn-qinglong/data/yfn-new-private/backups/warehouse-147-<UTC>/daily_runtime.json.bak \
+          /opt/yfn-qinglong/data/scripts/yfn_new/daily_runtime.json
+  （raw_runtime.json 同理），随后核对 sha256 等于本回执 sha256_before。

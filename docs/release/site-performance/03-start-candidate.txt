@@ -1,0 +1,4 @@
+步骤03：启动临时API（5091）
+在新项目根通过PI持久后台执行：
+& "$env:PI_SCRATCH_DIR\site-performance\start.ps1" -Port 5091
+启动前校验端口空闲和12文件白名单哈希；同一项目dotnet、Development、backend内容根和当前私有配置。仅回环5091，不停止5080，不修改数据库/采集/配置。日志存tmp/site-performance/api-5091.log。

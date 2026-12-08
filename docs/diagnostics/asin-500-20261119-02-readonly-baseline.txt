@@ -1,0 +1,13 @@
+ASIN diagnostic ReadSales bounded baseline (local reader path only)
+
+Command (Windows PowerShell, project root):
+& '.\private\tools\dotnet\dotnet.exe' "$env:PI_SCRATCH_DIR\asin-timeout-fix\probe\bin\AsinProbe.dll" --baseline-readonly (Get-Location).Path
+
+Safety:
+- Refuse unless configured connection is loopback:15433, database yfn_data, user yfn_reader.
+- Do not print connection strings, credentials, business rows, request parameters or raw plans.
+- default_transaction_read_only=on; statement_timeout=18000ms; lock_timeout=2000ms.
+- 90 second total deadline; no retry; receipt CreateNew prevents replay.
+- Single published shop at site49, 2026-10-20..2026-11-18; not claimed to be the failed request.
+- One bounded shop identity read, then EXPLAIN ANALYZE of baseline SalesSql, SalesPublicationSql, SalesEmptyScopeSql, SalesAsOfSql, each in a rollback-only snapshot.
+- No HTTP, server shell, DDL, data writes, collection, model/provider calls, restart or publication.

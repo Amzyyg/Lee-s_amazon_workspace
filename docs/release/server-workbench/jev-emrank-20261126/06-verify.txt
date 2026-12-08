@@ -1,0 +1,6 @@
+# Step 06 ONLY - JEV Emrank verify
+node .\deploy\server-workbench\jev-emrank-release.cjs run 06
+Strict saved SSH identity ubuntu@42.194.143.38:22; verify host/current/configuration and service baseline.
+Read-only verify exact original JEV scope/options, settings preservation, formal-Host index/assets, access gates, service/container identities.
+No inference/judge/collection/configuration/database writes, no Agent/Web/data service restart, no private upload.
+Remote code SHA256: 01a70b07e23115d9a2ca6106e5dca4f65058debc9bdace5ced447c795353fb45

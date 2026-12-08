@@ -1,0 +1,15 @@
+Agent + 广告合并发布 — 第2步：本地准备公开包（无服务器操作）
+
+前置：01-preflight及01a-agent-data均ok；服务器Agent配置/会话以01a正确目录摘要为准。
+API复用已本机启用且新于相关源码的tmp/ads-global-fix-activation/api-20261110-122322。
+前端使用本次成功Vite生产构建frontend/dist；Agent使用当前agent/src与既有依赖锁。
+检查源码/产物时效、实际tar成员、运行DLL白名单、秘密值排除及依赖锁与线上一致。
+禁止打包private、会话、tests、exe/pdb/map、Windows node_modules、采集脚本。
+不安装依赖，不调用模型/采集，不修改本机或云端私有配置。
+
+Windows PowerShell，在项目根执行：
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs prepare .\tmp\ads-global-fix-activation\api-20261110-122322
+
+产物：tmp/agent-ads-cloud-20261110/stage、release.tar.gz、source-baseline.json、02-prepared.json。
+本步只本地打包；核对privateFilesIncluded=0、collectorFilesIncluded=0、secretScanPassed=true、实际tar清单一致后再单独上传。

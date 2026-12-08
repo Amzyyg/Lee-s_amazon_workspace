@@ -1,0 +1,3 @@
+# 用户纠正：硅基流动、讯飞、老魔、腾讯全部为第一梯队。
+# 前置：任务125暂停且无在途实例。通过既有API仅调整四家配置顺序，保留Key/模型/启停及JEV，核对同步版本。
+node .\deploy\local\translation-routing\four-primary.cjs order

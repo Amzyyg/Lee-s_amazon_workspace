@@ -1,0 +1,10 @@
+任务：按用户确认的德国商品标题词 Laubbläser，找出 T-1=2026-12-04 销量下降的一个子 ASIN。此前用字面中文词“暴风机”查询为 0 个当前商品标题匹配；此文件记录用户确认后的唯一补充词，不自动扩展其他同义词。
+
+范围：yfn_data.mart；mart.shops.country_code='DE'；每个 source_account + market_id 取当前店铺信息；每个 listing_id 取当前已发布 listing；标题仅按 ILIKE '%Laubbläser%' 匹配。仅对这些标题候选读取 mart.reporting_sales_daily（source_key='salesAnalysis'、dimension='asin'）2026-11-21 至 2026-12-04 的日级记录与 072/asin coverage。按 source_account + market_id + ASIN + business_date + currency 保持身份和币种隔离；返回各指标源行数/非空行数，NULL 不补 0。T-1 vs d7 按 Skill 定义，d7 包含 T-1。
+
+连接与事务：只使用当前已存在并在执行时重新核验的本机 SSH 隧道 127.0.0.1:15433；凭据由运行器从 private/database-readonly-account/connection.json 读入内存，不进入参数、输出或日志；TLS sslmode=require。Npgsql 使用 RepeatableRead，首句 SET TRANSACTION READ ONLY，SET LOCAL statement_timeout='60s'，只执行三个 SELECT 并提交。不得新建隧道、改服务器配置、写业务数据、触发采集或调用模型。
+
+执行（从项目根目录运行；本地输出只写 tmp）：
+& '.\private\tools\dotnet\dotnet.exe' run --no-restore --project '.\tmp\asin-analysis-DE-20261205\readonly-query\ReadonlyQuery.csproj' -- candidate '.\tmp\asin-analysis-DE-20261205\candidate-laubblaeser.json'
+
+候选规则：仅在最新标题匹配候选中，用非空、完整的 T-1 units 和 2026-11-28..2026-12-04 实际有效日均比较。近7日有效天数不足或出现多币种时显式标出；不把缺行或 NULL 当成 0。只选一个确有下降且数据足以支持后续报告的单一店铺 + market_id + ASIN。

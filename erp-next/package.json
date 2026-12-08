@@ -1,0 +1,12 @@
+{
+  "name": "yfn-erp-next",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "check": "node --check server.mjs && node --check proxy-policy.mjs && node --check app.js && node --check router.js && node --check routes.js && node --check contract.js && node --check overview-query.js && node --check charts.js && node --check advertising-contract.js && node --check advertising.js && node --check advertising-query.js && node --check advertising-terms.js && node --check advertising-models.js && node --check advertising-global.js",
+    "test": "node integration.test.mjs"
+  },
+  "engines": { "node": ">=22.12.0" }
+}

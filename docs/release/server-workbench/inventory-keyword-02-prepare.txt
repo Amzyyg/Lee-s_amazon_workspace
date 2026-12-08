@@ -1,0 +1,10 @@
+本轮第2步：本地复用已通过的关键词＋FBA库龄构建打包；不连接服务器。
+后端 tmp/ads-global-fix-activation/api-20261104-221656（已核对晚于源码），前端 frontend/dist（已核对晚于源码）。
+从deps.json列出运行DLL白名单，前端只允许公开静态文件和明确的mcp/catalog.json；不含private/PDB/EXE/node_modules。
+记录源码内容指纹并在上传前再次核对，避免混入发布期间变更。
+
+$env:YFN_DEPLOY_BATCH='inventory-keyword-server-20261104'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs prepare .\tmp\ads-global-fix-activation\api-20261104-221656
+
+回执：tmp/inventory-keyword-server-20261104/02-prepared.json

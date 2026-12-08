@@ -1,0 +1,12 @@
+广州云合并更新 第1步：只读预检
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+目标：42.194.143.38:22 ubuntu，严格已有 known_hosts；不上传凭据或应用配置。
+
+命令（PowerShell，项目根）：
+node .\deploy\server-workbench\combined-update.cjs preflight
+
+读取：主机身份/current版本、API/web/Agent状态、三个数据容器身份/启动时间、配置保全摘要、Agent设置/会话数量与运行状态、青龙相关任务和脚本元数据。
+不做：文件发布、服务重启、配置/排程修改、模型调用、采集/补采、数据库迁移。
+预期 current=full-20261109T060450Z；不符合则停止核实，不覆盖。
+成功回执：tmp/combined-release-20261109/01-preflight.json。
+执行后先核对回执；任何状态未知或错误不盲目重试。

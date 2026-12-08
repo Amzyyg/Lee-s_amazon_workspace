@@ -1,0 +1,9 @@
+本地只读预览启动（不部署服务器，不修改青龙任务）。
+在新项目根执行：
+node deploy/local/start.cjs prepare
+# 使用项目SDK dotnet build backend/Yfn.Workbench.Api.csproj，前端 npm run build；构建通过后：
+node deploy/local/start.cjs
+
+服务：新前端127.0.0.1:5174、新后端127.0.0.1:5080、本地SSH隧道127.0.0.1:15433→A本机5432。旧5173不动。严格使用已核对主机公钥；密码仅SSH私有管道读取，不放命令行、不回显。
+后端仅yfn_reader查询mart，无采集/写库/DDL；开发代理在Node服务端附加私有预览密钥，不送给浏览器，后端拒绝非本机或无密钥数据请求；前端不允许跨站API访问。正式用户登录/权限未实现，禁止公网发布。
+运行日志与PID回执仅在private/，不要上传；如端口或回执已存在先核对进程，不杀不明进程或重复启动。

@@ -1,0 +1,32 @@
+STEP 06 性能目标 —— 在 PI 持久后台任务中前台启动候选 API（本地）
+===============================================================
+
+一、目的
+用 01 暂存的候选 DLL 在 127.0.0.1:5080 前台启动 API。dotnet 作为脚本的前台子进程运行，脚本不使用 Start-Process、
+不 detach；因此必须由父级用 PI 持久后台任务（runInBackground=true，无超时）承载，父级结束该任务 API 也随之结束。
+
+二、前置条件
+- 05-stopped.json ok=true 且 port5080Free=true；5080 当前未被占用。
+- 01 记录的旧 PID（若有）已经不存在；候选目录文件哈希仍与 01 一致。
+- 私配置（private/backend.local.json）存在——脚本只检查存在性，不读取、不打印、不复制其内容。
+
+三、执行命令（PI 持久后台任务 runInBackground=true，无超时；单独一步）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\performance-goals\start.ps1 -ReceiptDir "$env:PI_SCRATCH_DIR\performance-goals-activation"
+
+四、预期输出
+- 首两行：PG_API_LAUNCH mode=candidate host=<dotnet> dll=<stage>\Yfn.Workbench.Api.dll contentRoot=<backend>
+  urls=http://127.0.0.1:5080；PG_API_LOG <ReceiptDir>\06-api-runtime.log
+- 随后是 API 自身的控制台输出，并镜像写入 06-api-runtime.log（不产生 JSON 回执）。
+- 后台任务保持运行即代表 API 存活；若进程退出会打印 PG_API_EXITED mode=candidate exitCode=<n>。
+
+五、失败即停止
+- PORT_5080_IN_USE：有人已占用 5080；不要 kill，先确认归属。
+- STOP_NOT_CONFIRMED / OLD_API_STILL_RUNNING / STOP_RECEIPT_MISSING：05 未成功，回到 05。
+- CANDIDATE_DLL_MISSING / CANDIDATE_ARGUMENTS_MISSING / STAGE_*：候选目录被改动，回到 01（不要手工改文件）。
+- DOTNET_EXECUTABLE_MISSING / CONTENT_ROOT_APPSETTINGS_MISSING / PRIVATE_CONFIG_MISSING：运行前提不满足，停止。
+- 启动后立即 PG_API_EXITED：读 06-api-runtime.log 的尾部（不含 secret），按错误处理；不要反复重启刷屏。
+
+六、边界与回滚
+- 不停止、不 kill 任何进程；不重启 Vite；不改隧道；不写 private 配置；不连数据库（连接由 API 自己在运行时建立）。
+- 回滚：若候选启动失败或 07 校验失败，执行 06b-start-rollback.txt（旧 DLL + 当前配置），先结束本后台任务。

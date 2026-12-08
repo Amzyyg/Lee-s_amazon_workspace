@@ -1,0 +1,5 @@
+步骤11：DeepSeek窄修临时启动与只读验收
+PI持久后台：读取tmp/site-performance/prepared-fix1.json，校验5091空闲及12文件哈希，以原dotnet/Development/backend内容根启动其DLL，日志api-5091-fix1.log。
+前台：核对进程身份和health，保留原http-candidate为http-candidate-first，然后运行：
+node "$env:PI_SCRATCH_DIR\site-performance\http-parity.mjs" candidate
+仍为原5项只读查询，完整响应比较旧版。不一致或性能不改善则不切换，不做业务写/采集/数据库结构修改。

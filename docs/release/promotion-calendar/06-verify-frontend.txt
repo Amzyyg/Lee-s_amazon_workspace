@@ -1,0 +1,8 @@
+促销日历启用，第6步：核对运行API、前台代理与真实业务数据。
+检查5080新进程确为04准备的DLL；5174及15433/15701进程身份保持。
+仅GET：5080健康、5174代理健康与促销all/deal/coupon/prime/promotion，单个真实店铺+ASIN筛选；验证活动数与03数据库核对结果一致。
+前端只读请求 /operations/promotion-calendar 及新组件/适配器源码，检查HTTP200；不使用浏览器或触发采集。
+成功后仅更新private/local-runtime.json中local-api PID与apiUpdatedAt，其余现有值保留。
+执行（项目根）：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tmp\promotion-calendar-activation\verify-frontend.ps1
+真实响应临时副本存scratch/promotion-calendar-live/，脱敏计数回执tmp/promotion-calendar-activation/06-verified.json。

@@ -1,0 +1,20 @@
+# Step 05a - reconcile the failed start attempt. Read-only; do not restart or change permissions.
+set +e
+printf '\n[new-service-state]\n'
+systemctl show mermaid-canvas.service -p LoadState -p ActiveState -p SubState -p MainPID -p Result
+systemctl is-enabled mermaid-canvas.service
+printf '\n[config-read-access]\n'
+sudo -n -u mermaid-canvas test -r /opt/mermaid-canvas/private/cloud.json
+printf 'config_read_exit=%s\n' "$?"
+printf '\n[node-execute-access]\n'
+sudo -n -u mermaid-canvas test -x /opt/yfn-node/node-v24.22.2-linux-x64/bin/node
+printf 'node_execute_exit=%s\n' "$?"
+namei -l /opt/yfn-node/node-v24.22.2-linux-x64/bin/node
+printf '\n[unit-validation]\n'
+sudo -n systemd-analyze verify /etc/systemd/system/mermaid-canvas.service 2>&1
+printf 'unit_verify_exit=%s\n' "$?"
+printf '\n[canvas-only-journal]\n'
+sudo -n journalctl -u mermaid-canvas.service -n 18 --no-pager -o cat
+printf '\n[port]\n'
+ss -ltn 'sport = :47831'
+exit 0

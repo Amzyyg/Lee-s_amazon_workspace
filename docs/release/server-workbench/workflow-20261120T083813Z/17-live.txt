@@ -1,0 +1,3 @@
+# Read-only, user-authorized delivery of new successful select results. No model, no workflow mutation, no new run.
+node (Join-Path $env:PI_SCRATCH_DIR 'two-live-question-delivery.cjs')
+Pinned SSH + authenticated Agent download for question-set.json and both Top5 text files only. Save three hash-verified outputs in project private/agent/workflow-deliveries/<new-task-id>/; do not log their bodies or upload private settings.

@@ -1,0 +1,6 @@
+# 第5步：用户已明确批准只修改现有Emrank模型字段
+# https://emrank.tech/v1，配置mc_59cdf6da3f8b，typesafe/jev-latest -> typesafe/jev-1.13.0[slow]
+# 通过当前运行API的现有设置PUT更新，secret留空保留；不重启，不发推理，不改地址/Key/顺序/启停/其他配置。
+# 修改前精确核对旧值，修改后在内存逐字段检查整个设置只差目标model。不回显秘密。
+# 失败结果未知时先只读核对，不重复PUT。回执：tmp/emrank-probe-20261109/05-model-updated.json
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-set-model.cjs')

@@ -1,0 +1,8 @@
+步骤2：本地准备应用更新包，不连接服务器、不重复构建/测试。
+复用本会话已通过的API构建与frontend/dist；检查产物时间不早于源码。
+按API deps的运行文件清单、frontend/dist实际静态文件打包，不含private、源代码、测试、PDB或Windows EXE。
+现有服务器deploy同步脚本将在服务器从旧版本复制，不上传本地替代品。
+在项目根执行：
+node .\deploy\server-workbench\update.cjs prepare "$env:PI_SCRATCH_DIR\overview-sales-fix\api"
+回执：tmp/overview-sales-deployment/02-prepared.json
+产物：tmp/overview-sales-deployment/release.tar.gz

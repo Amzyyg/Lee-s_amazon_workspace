@@ -1,0 +1,68 @@
+STEP 04 性能目标 —— 0029 结构/权限核验 + 回滚式角色探针 + 只读 reader 探针（服务器）
+=================================================================
+
+一、目的
+1) 只读结构核验（BEGIN READ ONLY … ROLLBACK）：六表存在；每张表的列名/类型/udt/可空性精确匹配；约束按类型计数
+   （p/u/f/c）且关键定义片段存在（正则模式 pgp_/pgi_/pgt_/pgx_、非负目标、state 转换一致性、transfer 同年/不跨人、
+   actor=local-preview、audit action 白名单、btrim 长度等）；索引名集合精确；sales_target/profit_target 为
+   numeric(18,2)；表与序列 owner 为 yfn_admin；授权矩阵：yfn_ops_app 对 person/source_identity/plan/target 有
+   SELECT+INSERT+UPDATE、对 transfer/audit 只有 SELECT+INSERT，六表 DELETE 全为 false，序列 USAGE=true；
+   yfn_reader 六表四类权限全为 false、序列 USAGE=false；core.schema_version 与 02 基线一致；ops 其它表与 pg_roles
+   集合无新增（无关对象不被本迁移影响）。
+
+   说明：sales_target/profit_target 的非负 CHECK 按单条约束定义精确匹配“列 IS NULL OR 列 >= 0”，只容忍 PostgreSQL 版本
+   差异的数值常量写法（>= (0)::numeric / >= 0::numeric / >= 0）；列名、运算符、零阈值、NULL 允许形式仍必须一致，不接受
+   >、<、负阈值或其他列；shape.targetCheckDefinitions 回执记录本次实际读到的两条定义（非 secret DDL），便于核对。
+2) 回滚式写入探针：BEGIN; SAVEPOINT; SET LOCAL ROLE yfn_ops_app; 依次插入 2 个人 person、1 条 source_identity 并
+   UPDATE to_month、2 条 plan、1 条 target 并 UPDATE 金额、1 条 transfer、把 target 置为 transferred，插入 3 条 audit
+   （证明审计身份序列 USAGE 可用），读回校验；ROLLBACK TO SAVEPOINT; RESET ROLE; 再以 yfn_admin 断言六表内探针行
+   为 0 且六表总行数等于探针前基线；最后 ROLLBACK。**不产生任何持久业务行。**
+   说明：审计序列的 nextval 可能因回滚事务而前进（PostgreSQL 正常行为）；这只影响后续 audit_id 的取值间隔，不是数据变化。
+3) 只追加负向探针：每次独立事务、SET LOCAL ROLE yfn_ops_app 后执行 UPDATE/DELETE audit、UPDATE/DELETE transfer，
+   必须被 PostgreSQL 拒绝（permission denied）；若被允许则本步失败，不自行修权限。
+4) 只读 reader SQL 探针：以 yfn_reader 执行与 PerformanceGoalQueries.Dashboard 相同形状的事实/覆盖/汇率 SQL
+   （source_key='salesAnalysis' AND dimension='asin'；count(sales)=count(*) CASE；bool_and(projected_at IS NOT NULL)
+   按 source_account+business_date 聚合；mart.exchange_rates 按 rate_month+source_account），窗口为 02 样本日往前
+   一个自然月内的两个月（有界），用于发现缺列/缺权/视图形状变化。只记录计数与币种，不导出业务明细。
+   同时断言 yfn_reader 对六表无任何 SELECT/写权限（reader 仍是纯 mart 读者）。
+
+   权限断言不授予 ops schema USAGE：以 pg_catalog.pg_class/pg_namespace 解析六表 OID 后使用
+   has_table_privilege('yfn_reader', oid, priv)，reader 仍无 ops USAGE；若 OID 解析为空（对象缺失），结果为 NULL，按失败
+   处理，绝不当成“无权限”。回执 readerProbe.goalRelationOids 记录解析到的 OID。
+
+二、执行命令（单独一次服务器调用；可在 03 成功后，或 02=already-present 时单独执行）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-goals\04-db-verify.cjs
+
+  本步只读且可安全重跑（回执覆盖写 04-verify.json）；但 03 已执行过的迁移 0029 绝不可再次执行。上一次校验器误报失败
+  的回执已原样保存在 tmp/performance-goals-activation/04-verify-failed-validator.json，重跑不会覆盖它。
+
+三、预期输出与回执
+- 屏幕：{"ok":true,"code":null,"failures":[],"warnings":[...],"roleProbeOk":true,
+  "denialDenied":"auditUpdate=true,auditDelete=true,transferUpdate=true,transferDelete=true",
+  "readerProbeOk":true,"probeRowsLeft":0,"receipt":"tmp/performance-goals-activation/04-verify.json"}
+- 回执：tmp/performance-goals-activation/04-verify.json（ok/failures/warnings；shape 汇总 + shape.targetCheckDefinitions
+  （本次 pg_get_constraintdef 实际读到的两条数值 CHECK 定义）；roleProbe.readback/leftover；denialProbes 四项；readerProbe
+  （currentUser=yfn_reader、factRows≥1、coverage/汇率计数、goalRelationOids、goal*Privileges 全为 boolean false、窗口与
+  样本）；leftover.probeRows 全 0）
+- 退出码 0 才能做 05（停止旧 API）。warnings 必须在报告里如实转述。
+
+四、失败即停止
+- NOT_APPLIED：六表不齐，先执行 02/03，不许跳过。
+- COLUMN_*/COLUMN_UNEXPECTED/CONSTRAINT_COUNT/CONSTRAINT_FRAGMENT/INDEXES/NUMERIC_*/SEQUENCE_*/OWNER*：
+  0029 未按文件生效，停止；不手工补列、不改权限。
+- GRANT:*/READER_PRIVILEGE:*：授权与迁移文件不一致（尤其 audit/transfer 出现 UPDATE/DELETE、或 reader 获得权限），
+  停止并报告；不自行 GRANT/REVOKE。
+- ROLE_PROBE_FAILED / ROLE_PROBE_MISMATCH：写入探针失败或读回/残留不符；detail 只含 MISSING_COLUMN/MISSING_RELATION/
+  PERMISSION_DENIED/MISSING_ROLE 之类标识，据此判断，不重试。
+- APPEND_ONLY_NOT_DENIED:*：audit/transfer 的 UPDATE/DELETE 未被拒绝，属真实缺陷，停止。
+- READER_PROBE_FAILED：dashboard 形状的事实/覆盖/汇率 SQL 在 reader 角色下失败（缺列/缺权/视图变化）；或六表 OID
+  无法解析、goal*Privileges 不是 boolean false；停止并报告 detail；不要改用 API 去“验证”，不要为通过而给 reader 授予
+  ops schema USAGE 或任何表权限。
+- PROBE_ROWS_LEFT / ROW_COUNTS_CHANGED：探针未回滚干净或表内容变化，停止并报告（可随后执行 08 复核残留）。
+- SCHEMA_VERSION_CHANGED / UNRELATED_OPS_TABLE_CHANGED / ROLE_ADDED:*：本迁移不应影响的对象被改动，停止。
+
+五、边界
+- 不 DROP/ALTER/TRUNCATE；不写持久行；不改 core.schema_version；不调用供应商/模型；不改任何角色权限。
+- 探针人员/计划/目标使用 pgp_/pgi_/pgt_/pgx_ + 32 位十六进制且年份 2099，构造上与真实数据不可能冲突。
+- 本步不验证 transfer 的 HTTP 端到端（本包只做回滚 SQL 探针 + 只读 HTTP；不会为了测试 POST 持久目标）。

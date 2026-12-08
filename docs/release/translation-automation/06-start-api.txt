@@ -1,0 +1,36 @@
+STEP 06 翻译自动化 —— 重启 API（后台持久任务）并核验身份/更新 runtime 元数据
+================================================================================
+
+一、目的
+A) 06-start-api.ps1：重新读取 05 回执记录的实时 API 身份（pid/创建时间/命令行/监听），
+只停止该 API；确认 5080 释放后，以项目 dotnet 前台运行新 stage 的 Api.dll，
+参数保持 --urls http://127.0.0.1:5080 --contentRoot <root>/backend、环境保持 Development。
+Vite(5174) 与 SSH 隧道(15701) 只做身份比对，不停止。
+B) 06b-verify-api.ps1：新监听/健康成功后，核验新进程确实是 stage 产物，然后只更新
+private/local-runtime.json 中 local-api 的 pid 与 apiUpdatedAt，其他字段原样保留。
+
+二、执行命令
+1) 在 PI 中以“持久后台任务”运行（不要内联等待）：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06-start-api.ps1
+
+2) 新 API 开始监听后，单独执行核验：
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06b-verify-api.ps1
+
+三、预期状态与回执
+- 06 停止前：05 记录的 API pid/createdAt/commandLine 与实时一致，5080 owner 仍是该 pid；
+  stage DLL sha256 仍等于 05 回执，否则 CANDIDATE_CHANGED。
+- 06 启动后：旧 pid 退出、5080 释放、新 dotnet 进程前台运行并写
+  tmp/translation-automation/06-api-runtime.log。
+- 06b：06-verified.json ok=true、newPid≠oldPid、health=ok、commandLine 含 stage DLL、
+  runtimeUpdated=true；local-api pid=newPid；其他进程项与其他顶层字段未变。
+- 状态迁移：旧 API -> 新 API（同一 5080/Development/contentRoot）；Vite/隧道不变。
+
+四、失败处理
+- 06 失败：旧 API 可能已停止。使用回执中的旧构建恢复（前台运行）：
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06-start-api.ps1 -Rollback
+- 06b 失败：新 API 可能已健康但 runtime 元数据未更新；按固定错误码检查监听/命令行，
+  不要重复停止进程。只有确认身份后才手工修正 local-api pid。
+
+五、边界
+不停止 Vite/隧道，不改环境变量值，不写其他私有配置，不迁移、不调用模型。

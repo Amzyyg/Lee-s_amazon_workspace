@@ -1,0 +1,45 @@
+STEP 02 — CORRECTED FBA PLAN CAPTURE (read-only, one remote statement)
+================================================================================
+Why the first attempt reported "failed": the explain wrapper ran psql with `-X -A -t` but without `-q`, so the
+command tags BEGIN / SET / SET / ROLLBACK were printed around the plan JSON. The client then did
+`JSON.parse(entire_output)`, which cannot succeed on that text. That is a CLIENT-SIDE PARSE FAILURE. It is NOT
+evidence that the statement failed: no SQL error was observed and the raw output was not saved, so the statement's
+outcome is UNPROVEN in either direction. The earlier receipt is kept as-is
+(tmp/ui-performance/02-fba-options-explain-summary.json, status "failed", retried false).
+
+What was corrected in deploy/local/ui-performance/verify-fba-options.cjs (single correction round):
+  1. explain now runs psql with `-q`, so no command tags are emitted.
+  2. The bounded JSON array is extracted from the output (first `[` .. last `]`) instead of parsing the whole text,
+     so a stray banner line can no longer fail the parse.
+  3. The sanitized raw output is written BEFORE parsing to tmp/ui-performance/02-fba-options-explain-raw.txt, so any
+     future failure is diagnosable locally with no second remote call.
+  4. Failure states are now distinguished: parse_error (client), psql_error (psql non-zero), timeout (statement
+     cancelled). Only psql_error/timeout come from the database side.
+  5. The earlier failed receipt is preserved under 02-fba-options-explain-summary.failed-<observedAt>.json before
+     the rerun; it is never overwritten and never retried automatically.
+  6. Equality can no longer be replayed: `run` now refuses with EQUALITY_ALREADY_RECORDED_NOT_REPLAYED even with
+     --force, because step 1 already passed (equal, newMinusOld 0, oldMinusNew 0).
+
+Run exactly one command:
+
+  node deploy/local/ui-performance/verify-fba-options.cjs explain
+
+Preconditions enforced by the script (it refuses before any remote call if unmet):
+  - tmp/ui-performance/01-fba-options-equality.json exists with status "equal" and ok true;
+  - the OptionsSql sha256 in source still matches the one recorded by that equality receipt.
+
+Expected console output on success (values illustrative):
+  {"ok":true,"status":"planned","planningTimeMs":1.2,"executionTimeMs":845.6,"nodeCount":57,"elapsedIncludesTransportMs":2100}
+Accept only status "planned". Then inspect:
+  tmp/ui-performance/02-fba-options-explain-summary.json    status, planningTimeMs, executionTimeMs, top nodes
+  tmp/ui-performance/02-fba-options-explain-raw.txt         sanitized psql output, plan text only
+  tmp/ui-performance/02-fba-options-explain.json            full plan document
+
+If status = "parse_error": the raw file is the evidence. Report it; no SQL conclusion may be drawn, and there is
+no automatic retry.
+If status = "psql_error" or "timeout": that is a genuine database-side outcome. Report it as such (timeout means
+cancelled by statement_timeout, 30s bound, not retried).
+If the script prints an [A-Z0-9_] code instead of a receipt, the step did not run; report the code only.
+
+This step performs no writes, no DDL, no migration, no publish, no restart, no server action. The transaction is
+REPEATABLE READ READ ONLY as role yfn_reader.

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file:; font-src 'none'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; media-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Lee's Agent v1.0 · 交互原型</title>
+<link rel="stylesheet" href="prototype.css">
+<script defer src="prototype-data.js"></script>
+<script defer src="prototype.js"></script>
+<script defer src="prototype-assets.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z"/><path d="M9.5 8.5v7h5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/></symbol>
+    <symbol id="i-skill" viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+    <symbol id="i-kb" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5"/></symbol>
+    <symbol id="i-role" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/></symbol>
+    <symbol id="i-mcp" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3"/><path d="M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-model" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-evidence" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+    <symbol id="i-attach" viewBox="0 0 24 24"><path d="M20.5 11.5l-8.4 8.4a5 5 0 0 1-7.1-7.1l8.4-8.4a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 10v10H4V10z"/><path d="M7 10l4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7a2 2 0 0 1-2 1.7H7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path d="M7 10v10H4V10z"/><path d="M7 10l4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7a2 2 0 0 1-2 1.7H7"/></g></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5.3 5.3l-8.6 8.6a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 6.3L17.5 3.5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 12h4a4 4 0 0 0 4-4V7.5M16 12h-2"/></symbol>
+  </defs>
+</svg>
+
+<div class="protobar" role="region" aria-label="原型状态">
+  <span class="proto-badge">交互原型 · 示例数据 · 未连接真实服务</span>
+  <span class="proto-storage" id="storageNote" aria-live="polite"></span>
+  <span class="proto-spacer"></span>
+  <label class="proto-scn">演示场景
+    <select id="scenarioSelect" data-action="set-scenario" aria-label="演示场景：选择本地模拟的成功或失败路径">
+      <option value="success">成功</option>
+      <option value="error">工具报错</option>
+      <option value="timeout">工具超时</option>
+    </select>
+  </label>
+  <button type="button" class="proto-btn" data-action="proto-info">原型说明</button>
+  <button type="button" class="proto-btn" data-action="proto-reset">恢复演示</button>
+</div>
+
+<div class="app" id="app">
+  <aside class="nav" id="nav" aria-label="主导航">
+    <div class="nav-head">
+      <span class="brand-mark" aria-hidden="true"><svg class="ic"><use href="#i-logo"/></svg></span>
+      <span class="brand-txt"><b>Lee's Agent</b><span>v1.0</span></span>
+      <button type="button" class="icon-btn nav-collapse" data-action="toggle-nav" id="navCollapseBtn" aria-label="收起导航" title="收起导航"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+      <button type="button" class="icon-btn nav-close" data-action="close-drawers" aria-label="关闭导航"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <button type="button" class="new-conv" data-action="new-conv" title="新建对话"><svg class="ic"><use href="#i-plus"/></svg><span class="lbl">新建对话</span></button>
+    <div class="nav-scroll">
+      <div class="nav-section">
+        <button type="button" class="ws-toggle" data-action="toggle-ws" id="wsToggle" aria-expanded="true" aria-controls="wsList">
+          <span class="ws-title">工作区</span><span class="ws-en">WORKSPACE</span><svg class="ic chev"><use href="#i-chev"/></svg>
+        </button>
+        <div class="ws-list" id="wsList">
+          <button type="button" class="nav-item" data-action="go" data-view="chat" title="对话"><svg class="ic"><use href="#i-chat"/></svg><span class="lbl">对话</span><span class="cnt" id="cntChat"></span></button>
+          <button type="button" class="nav-item" data-action="go" data-view="skills" title="Skills"><svg class="ic"><use href="#i-skill"/></svg><span class="lbl">Skills</span><span class="cnt" id="cntSkills"></span></button>
+          <button type="button" class="nav-item" data-action="go" data-view="kb" title="知识库"><svg class="ic"><use href="#i-kb"/></svg><span class="lbl">知识库</span><span class="cnt" id="cntKb"></span></button>
+          <button type="button" class="nav-item" data-action="go" data-view="roles" title="角色"><svg class="ic"><use href="#i-role"/></svg><span class="lbl">角色</span><span class="cnt" id="cntRoles"></span></button>
+          <button type="button" class="nav-item" data-action="go" data-view="mcp" title="MCP 配置"><svg class="ic"><use href="#i-mcp"/></svg><span class="lbl">MCP 配置</span><span class="cnt" id="cntMcp"></span></button>
+        </div>
+      </div>
+      <div class="nav-section recent-sec">
+        <div class="nav-label">最近会话</div>
+        <div class="recent-list" id="recentList"></div>
+      </div>
+    </div>
+    <div class="nav-foot">
+      <button type="button" class="nav-item" data-action="go" data-view="models" title="模型设置"><svg class="ic"><use href="#i-model"/></svg><span class="lbl">模型设置</span><span class="cnt" id="cntModels"></span></button>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim" data-action="close-drawers" hidden></div>
+
+  <main class="main" id="main">
+    <section class="view" id="view-chat" data-view-panel="chat" aria-label="对话">
+      <header class="topbar">
+        <button type="button" class="icon-btn only-narrow" data-action="open-nav" aria-label="打开导航"><svg class="ic"><use href="#i-menu"/></svg></button>
+        <div class="tb-title">
+          <h1 id="chatTitle">对话</h1>
+          <span id="chatSub" class="tb-sub"></span>
+        </div>
+        <div class="tb-actions">
+          <button type="button" class="btn ghost sm" data-action="rename-conv" aria-label="重命名对话" title="重命名对话"><svg class="ic"><use href="#i-edit"/></svg><span class="hide-sm">重命名</span></button>
+          <button type="button" class="btn ghost sm" data-action="delete-conv" aria-label="删除对话" title="删除对话"><svg class="ic"><use href="#i-trash"/></svg><span class="hide-sm">删除</span></button>
+          <button type="button" class="btn sm" data-action="open-evidence" id="evidenceBtn"><svg class="ic"><use href="#i-evidence"/></svg>证据链<span class="pill" id="evCount">0</span></button>
+          <button type="button" class="icon-btn" data-action="toggle-side" id="sideToggleBtn" aria-label="切换右侧面板" aria-controls="side" aria-pressed="true" title="切换右侧面板"><svg class="ic"><use href="#i-panel"/></svg></button>
+        </div>
+      </header>
+      <div class="thread-scroll" id="threadScroll">
+        <div class="thread" id="thread" aria-live="off"></div>
+      </div>
+      <div class="composer-wrap">
+        <div class="composer" id="composer">
+          <div class="attach-list" id="attachList"></div>
+          <label for="composerInput" class="sr-only">给 Agent 发送消息</label>
+          <textarea id="composerInput" rows="1" placeholder="描述任务，例如：分析昨天的销量（Enter 发送，Shift+Enter 换行）"></textarea>
+          <div class="comp-bar">
+            <div class="comp-left">
+              <button type="button" class="cbtn" data-action="attach" aria-label="添加附件（仅记录文件名）" title="添加附件（仅记录文件名，不上传）"><svg class="ic"><use href="#i-attach"/></svg></button>
+              <input type="file" id="fileInput" multiple hidden>
+              <span class="cgroup">
+                <button type="button" class="cbtn toggle" data-action="toggle-kb" id="kbToggle" aria-pressed="true"><svg class="ic"><use href="#i-kb"/></svg><span>知识库</span><span class="cn" id="kbToggleCnt"></span></button>
+                <button type="button" class="cbtn caret" data-action="pop-kb" aria-label="管理已启用知识库" aria-haspopup="dialog"><svg class="ic"><use href="#i-chev"/></svg></button>
+              </span>
+              <span class="cgroup">
+                <button type="button" class="cbtn toggle" data-action="toggle-skills" id="skToggle" aria-pressed="true"><svg class="ic"><use href="#i-skill"/></svg><span>Skills</span><span class="cn" id="skToggleCnt"></span></button>
+                <button type="button" class="cbtn caret" data-action="pop-skills" aria-label="管理已启用 Skills" aria-haspopup="dialog"><svg class="ic"><use href="#i-chev"/></svg></button>
+              </span>
+            </div>
+            <div class="comp-right">
+              <span class="ctx-ring" id="ctxRing" role="img" aria-label="上下文示例估算"></span>
+              <label class="sel-wrap"><span class="sr-only">渠道</span><select id="selChannel" data-action="sel-channel"></select></label>
+              <label class="sel-wrap"><span class="sr-only">模型</span><select id="selModel" data-action="sel-model"></select></label>
+              <label class="sel-wrap"><span class="sr-only">思考等级</span><select id="selLevel" data-action="sel-level"></select></label>
+              <button type="button" class="send" id="sendBtn" data-action="send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button>
+            </div>
+          </div>
+          <div class="popover" id="popover" role="dialog" aria-modal="false" hidden></div>
+        </div>
+        <p class="comp-foot" id="compFoot">本地模拟：回复与数据均为示例，不调用模型或业务系统。</p>
+      </div>
+    </section>
+
+    <section class="view asset" id="view-skills" data-view-panel="skills" aria-label="Skills" hidden></section>
+    <section class="view asset" id="view-skill-pkg" data-view-panel="skill-pkg" aria-label="Skill 包工作区" hidden></section>
+    <section class="view asset" id="view-kb" data-view-panel="kb" aria-label="知识库" hidden></section>
+    <section class="view asset" id="view-roles" data-view-panel="roles" aria-label="角色" hidden></section>
+    <section class="view asset" id="view-mcp" data-view-panel="mcp" aria-label="MCP 配置" hidden></section>
+    <section class="view asset" id="view-models" data-view-panel="models" aria-label="模型设置" hidden></section>
+  </main>
+
+  <aside class="side" id="side" aria-label="右侧检查面板">
+    <div class="side-head">
+      <div class="tabs" role="tablist" aria-label="右侧面板">
+        <button type="button" role="tab" id="tabStatus" data-action="side-tab" data-tab="status" aria-selected="true" aria-controls="sideBody">状态</button>
+        <button type="button" role="tab" id="tabEvidence" data-action="side-tab" data-tab="evidence" aria-selected="false" aria-controls="sideBody">证据链</button>
+      </div>
+      <button type="button" class="icon-btn" data-action="toggle-side" aria-label="收起右侧面板" title="收起右侧面板"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="side-body" id="sideBody" role="tabpanel"></div>
+  </aside>
+</div>
+
+<aside class="inspector" id="inspector" role="dialog" aria-modal="false" aria-labelledby="inspTitle" hidden></aside>
+<dialog class="dlg" id="dlg" aria-labelledby="dlgTitle"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="noscript">此原型需要启用 JavaScript（仅本地脚本，无网络请求）。</p></noscript>
+</body>
+</html>

@@ -1,0 +1,4 @@
+目的：判断之后，仅GET读取同一默认配置/ASIN/搜索词的缓存状态，不重新判断。
+node .\deploy\local\ads-global-fix\diagnose.cjs postcheck
+回执：$env:PI_SCRATCH_DIR\ads-fix-activation\postcheck.json。
+失败不缓存，因此失败后missing并非成功；成功必须对应已保存resultId。此步骤不会调用供应商。

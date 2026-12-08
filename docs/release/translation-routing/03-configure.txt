@@ -1,0 +1,5 @@
+# 前置：翻译任务125已暂停且无在途实例；离线检查和硅基一次三词测试通过。
+# 通过既有API保存硅基配置 mc_f9a7ad052ee6：baseUrl=https://api.siliconflow.cn/v1，model=deepseek-ai/DeepSeek-V4-Flash，Secret=null保留原Key。
+# 翻译配置排序前四：讯飞spark-x2.6、老魔翻译、腾讯hy-mt2-lite、硅基新模型；其他项保留原相对次序及启用状态，JEV不动。
+# 自动同步到青龙并核对rev一致；不派发翻译任务。
+node .\deploy\local\translation-routing\control.cjs configure

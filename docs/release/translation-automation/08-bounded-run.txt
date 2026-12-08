@@ -1,0 +1,34 @@
+STEP 08 翻译自动化 —— 有界首次运行（3 批 × 5 词 × 180 秒，只派发一次）
+========================================================================
+
+一、目的
+在 07 已同步、任务仍禁用、无运行中实例的前提下，把 worker runtime 改为首次运行上限：
+execution_enabled=true、max_batches_per_run=3、batch_size=5、max_run_seconds=180，
+然后只 POST 一次 /api/translations/automation/run。立即读一次实例列表即结束，不轮询、不重试。
+cron 仍禁用，因此只有这次手动派发会运行 worker。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\08-bounded-run.cjs run
+
+若本次未成功派发、需要撤销 runtime：
+  node .\tmp\translation-automation\08-bounded-run.cjs reset-runtime
+
+三、预期状态与回执
+- tmp/translation-automation/08-bounded-run.json：ok=true（accepted 或 alreadyRunning）、
+  state="submitted"（或 "already-running"）、dispatch.accepted=true、dispatch.requestId、
+  taskId、runtime 为 3/5/180、runtimeHashMatches=true、mode 600 root:root、
+  instances 为派发后一次即时快照、polling=false。
+- 前置校验失败时不会 POST：SYNC_NOT_VERIFIED / SYNC_NOT_SETTLED / REVISION_NOT_EQUAL /
+  SCHEDULE_ENABLED_TOO_EARLY / NOTHING_PENDING / TASK_NOT_DISABLED / TASK_ALREADY_RUNNING。
+- 状态迁移：任务禁用+无运行 -> 一次手动运行被接受（accepted 不等于完成）。
+
+四、失败处理
+- API 超时/响应未知：脚本不重试，state 记录固定代码，并只读一次实例列表。先运行 09 读取
+  结果，不要再次 POST。
+- RUNTIME_INSTALL_FAILED：没有派发；使用 reset-runtime 后检查文件权限/内容。
+- 若 runtime 已写但派发失败：schedule 仍禁用，worker 只能被手动触发；可用 reset-runtime
+  恢复 execution_enabled=false。
+
+五、边界
+不启用 cron、不改变 revision、不删除缓存/attempt、不调用供应商以外的任何新接口。

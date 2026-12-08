@@ -1,0 +1,20 @@
+# Read-only reconciliation after the direct official download failed.
+# Inspect only the task-owned runtime directory; one bounded public HEAD request.
+set -eu
+sudo -n python3 - <<'NODE_DOWNLOAD_DIAG_PY'
+import datetime, hashlib, json, pathlib, subprocess, sys
+try:
+    expected = '__EXPECTED_MACHINE_SHA256__'
+    if hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest() != expected:
+        raise RuntimeError('TARGET_MACHINE_MISMATCH')
+    root = pathlib.Path('/opt/yfn-node')
+    children = sorted(p.name for p in root.iterdir()) if root.is_dir() and not root.is_symlink() else None
+    url = 'https://nodejs.org/dist/v24.22.2/node-v24.22.2-linux-x64.tar.xz'
+    p = subprocess.run(['/usr/bin/curl', '--proto', '=https', '--tlsv1.2', '--silent', '--show-error', '--head', '--location', '--connect-timeout', '8', '--max-time', '15', '--retry', '0', '--output', '/dev/null', '--write-out', '%{http_code}', url], capture_output=True, text=True, timeout=20)
+    labels = {0:'request-completed',6:'dns-resolution-failed',7:'connection-failed',22:'http-failed',28:'timeout',35:'tls-handshake-failed',60:'certificate-verification-failed'}
+    status = p.stdout.strip()
+    print(json.dumps({'ok':True,'targetVerified':True,'readOnly':True,'observedAtUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'runtimeRootExists':root.exists(),'runtimeRootIsSymlink':root.is_symlink(),'runtimeChildren':children,'currentEntryExists':(root/'current').exists(),'officialDownloadProbe':{'curlExitCode':p.returncode,'classification':labels.get(p.returncode,'other-error'),'httpStatus':status if status.isdigit() and len(status)==3 else None},'legacyNodeVersion':subprocess.check_output(['/usr/bin/node','--version'],text=True).strip()}))
+except Exception:
+    print('NODE_DOWNLOAD_DIAG_FAILED', file=sys.stderr)
+    sys.exit(1)
+NODE_DOWNLOAD_DIAG_PY

@@ -1,0 +1,7 @@
+异常页精简 — 第1步：EU不可评估只读诊断
+范围：最近14天072/asin的发布范围/事实日期与站点，两个EU样本ASIN的Listing站点、库存与销量。现有Workbench reader连接仅进程内读取，禁止回显配置/连接串/异常消息；READ ONLY事务，单语句30秒，输出有界。无数据库写/迁移/采集/供应商调用/服务变更。
+
+当前项目根目录执行：
+& .\private\tools\dotnet\dotnet.exe "$env:PI_SCRATCH_DIR\anomaly-refinement\backend\diagnostic\build\AnomalyEuDiagnostic.dll" --config "$((Get-Location).Path)\private\backend.local.json" --output "$env:PI_SCRATCH_DIR\anomaly-refinement\backend\diagnostic\eu-diagnostic.json" --timeout-seconds 30
+
+父代理已读取检查Program.cs；不启用raw-preview可选项。记录db_current_date核对窗口，无失败盲重试。输出不是完整历史审计；不能因fact-only评估数更多就擅自丢弃其他站点或补零。

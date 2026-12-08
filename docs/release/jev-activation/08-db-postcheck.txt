@@ -1,0 +1,27 @@
+STEP 08 JEV —— 激活后只读复核（服务器，只读）
+=====================================================================
+
+一、目的
+在 07 的只读 GET 之后，证明判断表未被这些读取改动：行数与 04 回执一致、无 probe-0028-*
+残留、结构/权限仍与 0028 一致、core.schema_version 未变。不发送任何写语句。
+
+二、执行命令（单独一次服务器调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-activation\08-db-postcheck.cjs
+
+三、前置条件与预期回执
+- tmp/jev-activation/04-verify.json 存在且 ok=true、shape.rows 为数字，否则拒绝
+  （VERIFY_RECEIPT_MISSING / VERIFY_RECEIPT_NOT_OK）。
+- tmp/jev-activation/08-postcheck.json：ok=true、failures=[]、rowsBefore=rowsAfter、
+  probeRows=0、schemaVersion 不变、grants 与 04 相同。
+- 屏幕输出：ok/rowsBefore/rowsAfter/receipt。
+
+四、失败处理
+- JUDGEMENT_ROWS_CHANGED / PROBE_ROWS_PRESENT：说明发生了预期外的写入，立即停止并报告，
+  不要手工删除行或再次 apply；按 07/04 回执定位。
+- TABLE_MISSING / SCHEMA_VERSION_CHANGED / COLUMN_*/READER_*/OPS_APP_*：表状态被外部改变，
+  停止并报告；不做修复性 DDL。
+- psql 原始错误文本不写入回执。
+
+五、边界
+只读：一次行数/残留读取 + 一次元数据读取；不写、不删、不改权限、不调用供应商。

@@ -1,0 +1,10 @@
+# 第六步：已存任务新版DTO及公网匿名入口，只读
+node "$env:PI_SCRATCH_DIR\workflow-retention-public-check.cjs"
+
+使用既有严格SSH传输连接已授权42.194.143.38；凭据仅服务器内存使用，不公开输出。
+重新核对本批current、配置/私有数据保全与服务身份。
+鉴权GET唯一已存工作流任务c3a3964f-c7ae-41fe-8d60-3eb1875f6f4d，仅回报附件数量/到期字段/运行状态，确认失败run未重放，不输出正文。
+从本机匿名GET http://42.194.143.38:18080/agent/workflows，按本批manifest核对SPA入口字节。
+匿名GET /api/agent/workflows/templates，预期401；不发送真实登录密码或令牌。
+不新增任务/消息/运行，不写应用数据，不重启服务，不调用模型/Embedding/业务/采集。
+本步结果写入tmp/workflow-20261120T053234Z/06-public-and-task.json；已有回执即拒绝重放。

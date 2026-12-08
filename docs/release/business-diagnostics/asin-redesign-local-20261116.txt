@@ -1,0 +1,28 @@
+ASIN诊断独立页：本机启用命令（仅本地，每一步核对回执后执行下一步）
+根目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+已授权：重启本机API5080、启动缺失的前端5174；Agent5091和三个既有隧道保持。
+不做：服务器、SSH、数据库业务查询/写入/迁移、采集、模型调用、私有业务配置覆盖、重新构建或重跑测试。
+
+1. 核对实际监听与进程身份；记录Agent/隧道与当前private配置摘要，不回显秘密。
+Get-NetTCPConnection -State Listen -LocalPort 5080,5174,5091,15433,15701,15434 -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess
+
+2. 前端5174确实空闲才启动（PI持久后台，前台子进程，不detach）；CI=true仅该进程，防止Vite随标准输入结束而关闭：
+$env:CI='true'
+Push-Location .\frontend
+try { node .\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 5174 --strictPort } finally { Pop-Location }
+
+3. 用已验收构建准备实际deps白名单运行目录（不停止进程）：
+& .\deploy\local\business-diagnostics\prepare.ps1 -BuildPath (Join-Path $env:PI_SCRATCH_DIR 'diagnostics-redesign-backend\bin') -ReceiptDir (Join-Path $env:PI_SCRATCH_DIR 'diagnostics-redesign-local-20261116')
+
+4. 读取01-prepared.json并核对：ok、当前旧API身份、stage、实际文件列表、private文件0。然后仅停止记录且身份仍匹配的API：
+& .\deploy\local\business-diagnostics\stop.ps1 -ReceiptDir (Join-Path $env:PI_SCRATCH_DIR 'diagnostics-redesign-local-20261116')
+
+5. 读取02-stopped.json确认ok/5080Free/keptUnchanged后，PI持久后台启动候选：
+& .\deploy\local\business-diagnostics\start.ps1 -ReceiptDir (Join-Path $env:PI_SCRATCH_DIR 'diagnostics-redesign-local-20261116')
+
+6. 仅本地健康与资源GET：5080/api/health、5174/api/auth/session、独立页路径及关键Vue模块。核对API命令实际指向stage、DLL与已验收构建一致；Agent/隧道身份及业务private摘要保持。不调用实盘诊断/数据库/模型接口。
+
+7. 核对成功后，仅登记private/local-runtime.json里的local-api/local-web PID与API/Web更新时间，保留其余字段，保存脱敏启用回执到tmp/diagnostics-asin-local-20261116/local-enabled.json。
+
+回退（只在新候选明确失败且5080空闲时，不覆盖private）：
+& .\deploy\local\business-diagnostics\start.ps1 -ReceiptDir (Join-Path $env:PI_SCRATCH_DIR 'diagnostics-redesign-local-20261116') -Rollback

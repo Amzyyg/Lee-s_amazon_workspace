@@ -1,0 +1,3 @@
+步骤06：启动新版API（5080，PI持久后台）
+& "$env:PI_SCRATCH_DIR\site-performance\start.ps1" -Port 5080
+只在5080空闲、候选12文件哈希保持时启动；同一dotnet/Development/backend内容根及当前配置。日志tmp/site-performance/api-5080.log。后台宿主须保持运行，非系统服务/无自启。不改Vite/隧道/数据库/采集。

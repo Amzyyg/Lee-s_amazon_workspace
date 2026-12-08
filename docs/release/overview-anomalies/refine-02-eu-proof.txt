@@ -1,0 +1,6 @@
+异常精简 — 第2步：精确批次原始页与mart只读对账
+
+运行一次：
+& .\private\tools\dotnet\dotnet.exe "$env:PI_SCRATCH_DIR\anomaly-refinement\eu-proof\build\EuProof.dll" --config "$((Get-Location).Path)\private\backend.local.json" --output "$env:PI_SCRATCH_DIR\anomaly-refinement\eu-proof\result.json" --timeout-seconds 30
+
+父代理已检查Program.cs和queries.sql：当前Workbench reader，只读重复读事务；从mart.reporting_coverage定位最近完整日asin批次，根据既有pagesize100算页位置，经mart.dataset_preview读取并核对真实batch/page。最多9页，每语句30秒；超时/错位保存失败证据，不无限探测。只输出业务标识/数量/已知请求字段，无凭据/完整原始payload。不写数据库、不重采、不改服务或权限。

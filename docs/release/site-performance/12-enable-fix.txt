@@ -1,0 +1,6 @@
+步骤12：启用已通过5项响应一致性的修正版
+分步执行：
+1. 核对prepared-fix1.json记录的当前5080 PID/创建时间/exe/完整命令及监听，仅停止该API。
+2. 独立PI后台启动prepared-fix1的12文件白名单DLL到5080，Development、原backend内容根/配置不变，日志api-5080-fix1.log。
+3. 核对health及实际DLL，读取固定overview-cny查询与旧版逐字段比较；关闭candidate-fix1-process.json精确身份的5091。核对Vite/隧道不变，仅更新private/local-runtime.json的API PID/apiUpdatedAt，写前守卫、写后回读，保留其他配置。
+结果：5项候选响应一致；默认总览5593→4467ms、分类4911→4286ms；限定活动跨月4572→3194ms/4310→2114ms；列表冷启动6423ms未改善。不声称全面秒开或统计基准。无数据库/采集改动，旧构建保留。

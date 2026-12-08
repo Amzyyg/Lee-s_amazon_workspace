@@ -1,0 +1,27 @@
+# Step 04 - receive ONLY the hash-based cloud configuration over encrypted SSH stdin.
+# The local transport reads private/mermaid-canvas/cloud-config.json; plaintext credentials are NOT sent.
+set -eu
+sudo -n python3 -c '
+import json, os, pathlib, pwd, re, sys
+raw = sys.stdin.buffer.read(8193)
+assert len(raw) <= 8192, "CONFIG_TOO_LARGE"
+c = json.loads(raw)
+assert set(c) == {"mode", "publicOrigin", "allowInsecureHttp", "listenHost", "viewer", "apiKeyHash"}, "CONFIG_FIELDS_INVALID"
+assert c["mode"] == "cloud-readonly" and c["publicOrigin"] == "http://42.194.143.38:47831", "CONFIG_IDENTITY_INVALID"
+assert c["allowInsecureHttp"] is True and c["listenHost"] == "0.0.0.0", "CONFIG_BINDING_INVALID"
+v = c["viewer"]
+assert set(v) == {"username", "salt", "passwordHash"} and v["username"] == "viewer", "VIEWER_FIELDS_INVALID"
+assert re.fullmatch("[a-f0-9]{32}", v["salt"]), "SALT_INVALID"
+assert re.fullmatch("[a-f0-9]{64}", v["passwordHash"]) and re.fullmatch("[a-f0-9]{64}", c["apiKeyHash"]), "HASH_INVALID"
+target = pathlib.Path("/opt/mermaid-canvas/private/cloud.json")
+assert target.parent.is_dir() and not target.parent.is_symlink(), "PRIVATE_DIRECTORY_INVALID"
+account = pwd.getpwnam("mermaid-canvas")
+fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+with os.fdopen(fd, "wb") as stream:
+    os.fchmod(stream.fileno(), 0o640)
+    os.fchown(stream.fileno(), 0, account.pw_gid)
+    stream.write(raw)
+    stream.flush()
+    os.fsync(stream.fileno())
+print(json.dumps({"ok": True, "configInstalled": True, "mode": c["mode"], "permission": "0640", "plaintextCredentialUpload": False}))
+'

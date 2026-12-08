@@ -1,0 +1,14 @@
+竞品监控独立数据库：步骤 02（建库与数据库账号）
+执行前已通过步骤01：PostgreSQL17.11，UTC，SSL开启，127.0.0.1:5432。
+执行：node .\deploy\amz-monitor\manage.cjs database
+
+新建 amz_monitor，UTF8、UTC；不修改 yfn_data 表、账号或数据。
+新建无登录 owner，以及 amz_runner / amz_web / amz_config 专用登录账号。
+新建20表，沿用参考字段和JSON文本，补5个主键、原SQLite索引。
+采集端只读配置，SELECT/INSERT/UPDATE结果；展示端只读；配置端只写配置，无DELETE/TRUNCATE/DDL。
+为三个新登录账号前置专属 pg_hba 规则：仅TLS连接 amz_monitor，拒绝连接其他库。
+先备份原HBA至服务器private/amz-monitor，再检查规则解析并pg_reload_conf，不重启数据库。
+密码经加密SSH标准输入传入，文件仅存本地private/amz-monitor及服务器shared/private/amz-monitor。
+不输出密码，不导入历史快照，不发布网页/API，不重启服务。
+若失败，先核对实际状态，不重复执行。
+脱敏回执：tmp/amz-monitor/database.json

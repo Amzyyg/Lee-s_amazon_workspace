@@ -1,0 +1,9 @@
+步骤4：启用本轮前后端版本，仅重启yfn-workbench-api.service。
+前置：03-installed成功；current仍为dev-20261104T103546Z；服务器配置保全指纹未变化。
+将current原子切至releases/fix-20261104T122928Z，systemctl restart yfn-workbench-api.service，并等待健康恢复。
+Nginx静态根已指向current/frontend，无需重启网关；不修改systemd/Nginx配置，不重启数据服务。
+若新API健康失败，切回此前current并重启API恢复，回执明确标失败与回退结果。
+不删除旧版本或private，不做迁移/采集/模型调用。
+在项目根执行：
+node .\deploy\server-workbench\update.cjs activate
+回执：tmp/overview-sales-deployment/04-activated.json

@@ -1,0 +1,105 @@
+STEP 12  TRANSLATION AUTOMATION - PROVIDER CONNECTIVITY DIAGNOSIS
+================================================================
+
+1. Purpose
+The bounded first run returned TRANSPORT for the two lowest-priority providers
+(maas-api.cn-huabei-1.xf-yun.com / spark-x2.6 and api.siliconflow.cn / Qwen/Qwen3.5-4B)
+while the Tencent provider (hunyuan-lite) succeeded 5 times. Evidence so far is indirect:
+
+- ops attempt timestamps are written inside an open transaction, so stored elapsed is not
+  trustworthy for "how long the call waited";
+- the Qinglong task instance ran about 48 s, which is consistent with a 45 s timeout on two
+  providers, but does not identify the failing phase or the exception class.
+
+This step sends exactly one explicit, minimal request to each of those two providers through
+the DEPLOYED engine and records the exception class, errno/SSL code, transport phase and
+elapsed time. It only produces evidence; it does not change production state.
+
+The worker still runs the OLD3 host version until the parallel release, so the deployed
+/ql/data/scripts/yfn_new/translation_automation.py is not assumed to match local source. The
+diagnostic imports the deployed module in the container, so the result describes the code that
+actually failed, not the repository.
+
+2. Preconditions
+- tmp/202-overview-remote.cjs still reaches the server (same strict SSH helper as 07a/08).
+- The snapshot /ql/data/yfn-new-private/translation-keys.json is deployed at rev_2 with 11
+  records; at least one enabled record exists for each of the two hosts above.
+- The user already approved real, paid provider calls for the bounded diagnosis; this step
+  stays inside that approval: 1 word per provider, 2 calls total, no retry.
+- Worker calls are idle or irrelevant: the step does not read or write the database and does
+  not touch cron, runtime JSON, config or cache.
+
+3. Command (from the project root)
+  node .\tmp\translation-automation\12-provider-diagnose.cjs
+
+Receipt: tmp/translation-automation/12-provider-diagnose.json
+Parent timeout: 150 s is enough; the script itself waits at most ~55 s.
+
+4. What actually runs (single remote step)
+- one SSH `sh -s` call; inside it exactly one
+  `sudo -n docker exec -i yfn-qinglong /ql/data/yfn-new-private/venv/bin/python -B -`
+  with the whole Python program on stdin (heredoc). No remote file is created; `-B` prevents
+  bytecode writes; the snapshot is opened read-only and only inside remote memory.
+- selection: enabled records only, matched by exact baseUrl host, lowest priority wins
+  (tie broken by id), at most one record per host, at most two records.
+- two threads, one `engine.translate_batch(key, ['cordless leaf blower'], timeout=45)` call
+  per selected provider. Exactly 2 paid calls maximum, one word each, no retry, no HEAD, no
+  cache lookup, no database query.
+- instrumentation (class-level, undone by process exit): wrap
+  engine.ValidatedHttpsConnection.request, .getresponse and engine._read_http_body. Each
+  wrapper records into a thread-local slot, catches BaseException, stores type name, errno,
+  SSL verify code, phase and elapsed, then re-raises so the engine's own error handling is
+  unchanged. Only on a returned response are HTTP status and Content-Type recorded; response
+  body/header bytes, URL, secret and exception text are never recorded.
+
+Phases: request = DNS/connect/TLS/send (and waiting inside request), response_headers =
+request sent, waiting for status line/headers, response_body = headers received, body read
+failed. A stage of engine/engine_return means the failure was produced or masked before the
+transport wrappers saw an exception.
+
+5. Receipt content (allowlisted only)
+- snapshot: revision (rev_2), records, enabled, hostsMatched.
+- summary: providers, success, transportPhase, engineReported, timeouts.
+- results[]: channel, model, deadlineSeconds (45), elapsed, stage, ok, httpStatus,
+  contentType, exceptionType, errno, sslVerifyCode, isTimeout, isSslError,
+  isConnectionError, causeType/causeErrno/causeCode (wrapped cause chain), wrappedType
+  (engine exception that carried a transport failure), engineErrorCode, translatedCount,
+  resultType, requestCalls/getresponseCalls/bodyReads, and translation only when ok=true.
+- No URL, host, secret, snapshot body, exception message or raw stderr/stdout is stored; the
+  Node side parses only the DIAG_JSON line and rejects any field that fails the allowlist.
+- Receipt ok=true means only that the diagnostic ran and returned allowlisted rows; provider
+  health is read from results[].stage, not from receipt ok.
+
+6. Reading the evidence
+- stage=request, isTimeout=true, elapsed≈45: the call was stuck in connect/TLS/send or
+  waiting inside the request; a numeric errno distinguishes DNS (e.g. gaierror), refused,
+  unreachable, reset and TLS failures.
+- stage=response_headers with elapsed≈45: TCP/TLS reached the endpoint but no headers arrived
+  in 45 s; stage=response_body: headers arrived, body read failed.
+- stage=engine_return with engineErrorCode=TRANSPORT while that provider's requestCalls/
+  getresponseCalls are 0 (summary transportPhase 0): the engine failed before opening a wrapped
+  transport (validation/masking), so the diagnosis is inconclusive for that provider.
+- stage=success with translation filled: the provider works from the container now; the first
+  run's TRANSPORT was transient or specific to that batch path.
+- httpStatus/contentType on a failure phase still tell whether the endpoint answered at all.
+- elapsed is measured inside the remote process, independent of database timestamps.
+
+7. Fixed failure codes (receipt ok=false)
+REMOTE_EXEC_FAILED (SSH/sudo/docker or non-zero remote exit), REMOTE_OUTPUT_MISSING,
+REMOTE_OUTPUT_INVALID, REMOTE_RESULT_COUNT_INVALID, REMOTE_RESULT_INVALID,
+SNAPSHOT_READ_FAILED, NO_PROVIDER_SELECTED, ENGINE_IMPORT_FAILED, TRANSPORT_PATCH_FAILED
+(passed through from the remote payload), DIAGNOSE_STEP_FAILED.
+On any code the receipt keeps only fixed fields; the raw SSH output and error text are
+discarded, never printed or saved. No retry is attempted for any code.
+
+8. Boundaries
+Exactly one remote docker exec, exactly one 1-word paid request per selected provider (max 2
+calls, already approved), no retry, no HEAD probe, no database read/write, no production cache
+update, no attempt rows, no runtime/config/cron change, no remote file written. The script
+does not copy keys to this machine. The local receipt is derived only from the parsed JSON
+result; raw remote output is not persisted.
+
+9. If the step itself dies
+A killed or timed-out SSH shows REMOTE_EXEC_FAILED without partial rows; do not retry inside
+the same release window. Re-run only after confirming the worker is not mid-run, because a
+re-run spends two more paid calls.

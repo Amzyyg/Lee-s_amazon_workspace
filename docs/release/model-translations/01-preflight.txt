@@ -1,0 +1,8 @@
+步骤1：仅只读检查新服务器 yfn_data，确认 0025 未执行、角色存在、无未结束运营请求。
+不调用供应商/模型/青龙，不修改配置或业务数据。
+
+在项目根 Windows PowerShell 执行：
+node .\tmp\model-translation-activation\database.cjs preflight
+
+回执：tmp/model-translation-activation/01-preflight.json
+只有 database=yfn_data、role=yfn_admin、table=null、openRuns=0 且角色存在时继续。

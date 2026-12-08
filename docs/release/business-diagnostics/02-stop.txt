@@ -1,0 +1,35 @@
+STEP 02 业务诊断 —— 仅停止本机 5080 API（本地，前台执行一次）
+=====================================================================
+
+一、目的
+在 01 记录的精确身份、阶段文件哈希仍然成立时，只停止 01 记录的 5080 API 进程，
+等待该进程退出并确认端口释放；Vite(5174)、DB(15433)/青龙(15701)/Redis(15434)
+只做身份复核，绝不停止。本步骤不启动任何进程（启动是 03）。
+
+二、执行命令（前台，不要放后台）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\stop.ps1 `
+      -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation"
+
+三、前置条件（不满足即拒绝，不停止任何进程）
+- 01-prepared.json 存在且 root 与当前项目根一致；
+- stage 文件逐个 SHA256 与回执一致、文件数一致、无子目录；
+- 5080 唯一回环监听者 = old.pid，创建时间/可执行文件/完整命令行哈希与回执一致；
+- 5174/15433/15701/15434 中：记录的在线进程仍是原进程，记录为空则现在仍为空。
+- 已存在 02-stopped.json 时拒绝（不要删回执反复重试）。
+
+四、预期回执与输出
+- 02-stopped.json：ok=true、startOnly、oldPid、stopped、processGone、port5080Free=true、
+  stageVerified=true、keptServicesUnchanged=true、keptServices（各端口 present/same）。
+- 屏幕输出：STOPPED_OR_FAILED ok=True startOnly=... pid=... port5080Free=True keptUnchanged=True receipt=...
+- startOnly=true（01 时无 API）时：只确认 5080 仍无监听，stopped=false、processGone=true。
+
+五、失败处理
+- PREPARED_RECEIPT_MISSING / *_CHANGED / *_GONE / SERVICE_APPEARED / PREPARED_ROOT_MISMATCH：
+  拒绝执行，不改动任何进程；按代码核对 01 回执与当前进程。
+- API_STOP_FAILED / STOP_PROCESS_STILL_RUNNING / PORT_5080_STILL_BOUND / KEPT_SERVICE_CHANGED：
+  写入 ok=false 回执并退出 1。不要手工 kill 其他进程、不要在本步内重试停止。
+
+六、边界
+不启动新 API；不改 private/local-runtime.json；不改源码/配置/依赖；
+不停止 Vite、隧道或任何其他进程；不按端口或历史 PID 杀进程。

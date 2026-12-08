@@ -1,0 +1,9 @@
+整套工作台与Agent发布：步骤03，顺序上传公开包与私有配置包（不安装、不切换）
+前置：02-prepared.json 的 ok=true；源码自准备后未变化；私有包仍在本机 private/deployment/full-release-20261109/private-config.tar.gz。
+动作：同一命令内先上传公开 tmp/full-release-20261109/release.tar.gz（不读私有），成功后上传私有 private/deployment/full-release-20261109/private-config.tar.gz，分别写入 /opt/yfn-workbench/incoming/<releaseId>.tar.gz 与 <releaseId>-private.tar.gz。两者都以 O_EXCL 新建、0600、校验SHA256；已存在同摘要可复用，摘要不同则中止，不覆盖未知文件。
+禁止：不安装、不切换current、不重启、不写配置、不输出包内容或秘密；私有包不进入公网目录，也不复制回tmp。
+回执只记录两个包的摘要/字节数与私有包相对路径，不记录私有内容。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs upload
+回执：tmp/full-release-20261109/03-upload-public.json、04-upload-private.json
+若任一上传失败，先核对回执与远端incoming状态，再决定是否重跑；不要手工覆盖incoming文件。

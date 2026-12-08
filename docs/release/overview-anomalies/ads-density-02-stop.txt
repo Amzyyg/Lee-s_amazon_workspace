@@ -1,0 +1,12 @@
+异常广告规则 — 第2步仅停止已核对的旧API
+执行下面片段（当前根目录）：
+$p=Get-Content .\tmp\anomaly-ads-density\prepared.json -Raw -Encoding UTF8|ConvertFrom-Json
+$o=@($p.services|Where-Object port -eq 5080)[0]
+$l=Get-CimInstance Win32_Process -Filter "ProcessId=$($o.pid)"
+if(-not $l -or $l.CommandLine -ne $o.command -or $l.ExecutablePath -ne $o.exe -or $l.CreationDate.ToUniversalTime().ToString('o') -ne $o.created){throw 'IDENTITY_CHANGED'}
+if((Invoke-RestMethod http://127.0.0.1:5080/api/health -TimeoutSec 10).status -ne 'ok'){throw 'UNHEALTHY'}
+$running=Get-Process -Id $o.pid
+$running.Kill();$running.WaitForExit()
+if(Get-NetTCPConnection -State Listen -LocalPort 5080 -ErrorAction SilentlyContinue){throw 'PORT_BUSY'}
+Write-Output 'OLD_API_STOPPED'
+只停止本次核对的API，结束本前台命令。下一步使用新的PI持久后台任务启动，避免旧后台宿主终止影响新进程。

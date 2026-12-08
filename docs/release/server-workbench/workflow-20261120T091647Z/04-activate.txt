@@ -1,0 +1,9 @@
+# workflow-20261120T091647Z / 04 activate — execute only this step from the project root.
+node .\deploy\server-workbench\workflow-release.cjs run workflow-20261120T091647Z 04
+
+Target: saved strict SSH identity ubuntu@42.194.143.38:22; /opt/yfn-workbench.
+Scope: report-repair Agent modules and public method/script changes only; retain the current cloud frontend byte-for-byte. No local frontend build/upload.
+Preserve business API/Web/data containers, shared private configuration and all formal Skill data.
+Fresh idle gate, switch current and restart only Agent; code-only rollback on startup failure, never private data rollback.
+Remote source SHA256: b92a9d6d605f988c307efbaf2675c7239c6f5cbe6ac85cd5cfe4ab155f0639d9
+No model/Embedding/collector calls, no database migration, no private upload. Strict private byte preservation; no retention migration exception.

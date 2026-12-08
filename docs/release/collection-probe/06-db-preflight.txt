@@ -1,0 +1,5 @@
+# 第6步：只读数据库迁移预检
+# 已授权最小视图0034；本步只读确认当前yfn_data/角色/源表/视图缺失及reader基线权限。
+# 不执行迁移，不改变raw/core/ops或已有权限，不发模型/采集，不重启服务。
+# 回执：tmp/emrank-probe-20261109/06-db-preflight.json
+node (Join-Path $env:PI_SCRATCH_DIR 'probe-db-preflight.cjs')

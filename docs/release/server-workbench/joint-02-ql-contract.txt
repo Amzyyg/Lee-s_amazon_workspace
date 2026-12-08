@@ -1,0 +1,5 @@
+联合发布步骤02：青龙管理接口与附加消费者只读核查
+读取已安装青龙公开TS源码中应用密钥更新/鉴权相关片段；仅对已知当前配置目录判断受影响凭据引用，不显示任何私有值。
+node deploy/server-workbench/joint-credentials.cjs ql-contract
+回执：tmp/joint-release-20261105/credentials-01-ql-contract.json
+不调用写接口，不直接修改青龙数据库，不采集或付费。

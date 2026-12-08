@@ -1,0 +1,7 @@
+步骤04：补充amz_monitor只读授权前的只读预检
+目标：42.194.143.38 / yfn-postgres / amz_monitor，现有账号yfn_data_viewer。
+命令（项目根目录）：
+node "$env:PI_SCRATCH_DIR\monitor-reader-extension\run.cjs" preflight
+复用deploy/server-workbench/run.cjs严格主机密钥SSH传输。仅查询当前库/角色/表/函数/默认ACL、相关HBA规则、容器启动时间和端口映射。
+不创建账号，不修改密码、ACL、配置或业务数据，不重启服务，不开放端口。
+回执：tmp/database-readonly-account/04-monitor-preflight.json（无密码/密码哈希）。

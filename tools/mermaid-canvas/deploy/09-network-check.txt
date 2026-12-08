@@ -1,0 +1,17 @@
+# Step 09 - read-only diagnosis of the public port timeout. No firewall changes.
+set +e
+printf '\n[canvas-state]\n'
+systemctl show mermaid-canvas.service -p ActiveState -p SubState -p MainPID -p NRestarts
+printf '\n[canvas-listener]\n'
+sudo -n ss -ltnp 'sport = :47831'
+printf '\n[loopback-health]\n'
+curl --silent --show-error --fail --max-time 3 http://127.0.0.1:47831/api/health
+printf '\n[input-firewall]\n'
+sudo -n iptables -S INPUT 2>&1
+printf '\n[ufw]\n'
+sudo -n ufw status 2>&1
+printf '\n[nft-service]\n'
+systemctl is-active nftables.service
+printf '\n[canvas-last-journal]\n'
+sudo -n journalctl -u mermaid-canvas.service -n 10 --no-pager -o cat
+exit 0

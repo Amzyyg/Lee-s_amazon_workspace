@@ -1,0 +1,15 @@
+# collector-ads-nextid-20261208 step 02: migrate-view ONLY
+# 目的：在云端数据库容器 yfn-postgres (yfn_data, yfn_admin) 执行本地已审迁移 database/migrations/0036_reporting_ad_effective_batch.sql，建立 raw.collection_batch 已发布范围部分索引并原地更新 mart.reporting_ad_daily 视图，立即恢复 2026-11-20..2026-12-03 库内既有历史广告投影数据可见性。
+# 本地执行命令：node .\tmp\collector-ads-nextid-20261208\exec-02.cjs
+# 回执路径：tmp/collector-ads-nextid-20261208/02-migrate-view.stdout.txt
+# 约束：只执行 0036 单个 SQL 事务（含 lock_timeout=10s、statement_timeout=120s），不删除任何业务行、不重放历史迁移、不重启任何服务或容器、不触发 ERP 采集、不输出任何凭据。
+
+## 服务器端执行动作
+1. 通过 stdin 将本地 `database/migrations/0036_reporting_ad_effective_batch.sql` 传入 `docker exec -i yfn-postgres psql -XqAt -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data` 执行（校验单一 `BEGIN;`/`COMMIT;` 与本地文件 SHA256 一致）。
+2. 迁移提交后，开启只读事务核验：
+   - `raw.collection_batch` 已存在 `collection_batch_published_scope` 索引；
+   - `mart.reporting_ad_daily` 的 `max(business_date)` 从 `2026-11-19` 恢复至 `2026-12-03`，且 `2026-11-20..2026-12-03` 每日行数均 `> 0`；
+   - 分别以 `SET LOCAL ROLE yfn_reader` 与 `SET LOCAL ROLE yfn_data_viewer` 查询 `mart.reporting_ad_daily` 与 `mart.reporting_ad_details`，确认权限与响应耗时正常。
+
+## 回滚方案
+如需回滚视图定义，可在单事务内按 `0003_reporting_projections.sql` 原始 3 行定义执行 `CREATE OR REPLACE VIEW mart.reporting_ad_daily` 并保留 `GRANT SELECT ON mart.reporting_ad_daily TO yfn_reader, yfn_collector;`（不删表数据、不级联删除 `mart.reporting_ad_details`）。

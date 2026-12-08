@@ -1,0 +1,95 @@
+/* Analytics group styles (import after the shell styles.css). Scoped to .next-analytics. */
+.next-analytics { display: grid; gap: 14px; min-width: 0; }
+.next-analytics .card { min-width: 0; }
+.next-analytics h3 { margin: 0; font-size: 13px; }
+.na-panel-title { margin: 14px 0 6px; font-size: 13px; color: #334155; }
+.na-field { display: grid; gap: 3px; font-size: 11px; color: #64748b; }
+.na-field-label { color: #64748b; font-size: 11px; }
+.na-toolbar, .na-actions, .na-ribbon, .na-context, .na-infobar, .na-groups, .na-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.na-toolbar { padding: 4px 0 10px; }
+.na-ribbon { padding: 0 0 10px; }
+.na-infobar { justify-content: space-between; padding: 6px 0; }
+.na-groups { gap: 10px; }
+.na-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #475569; white-space: nowrap; }
+.na-check input { width: 15px; height: 15px; margin: 0; }
+.na-actions { padding-top: 4px; }
+.na-dirty { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 7px; padding: 3px 8px; font-size: 11px; }
+.na-textarea { width: 100%; min-height: 120px; padding: 8px; border: 1px solid #dce4ee; border-radius: 8px; font: 12px/1.5 ui-monospace, monospace; }
+.na-chip { border: 1px solid #dce4ee; background: #fff; color: #334155; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; }
+.na-chip--on { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.na-sort { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; }
+.na-disabled { opacity: .6; }
+.na-missing { color: #94a3b8; }
+.na-num { text-align: right; font-variant-numeric: tabular-nums; }
+.na-code { font-family: ui-monospace, monospace; font-size: 11.5px; }
+.na-cur { color: #475569; font-size: 11px; }
+.na-metric { display: inline-grid; gap: 1px; justify-items: end; }
+.na-delta { color: #64748b; font-size: 10.5px; }
+.na-flag--severe { color: #b91c1c; font-weight: 600; }
+.na-flag--warn { color: #b45309; }
+.na-up { color: #047857; }
+.na-down { color: #b91c1c; }
+.na-group { background: #eef2f8; color: #475569; text-align: center; font-size: 11px; }
+.na-gstart { border-left: 2px solid #e2e8f0; }
+.na-pin { position: sticky; left: 0; z-index: 1; background: inherit; }
+.next-analytics .metrics-table thead th { position: sticky; top: 0; z-index: 2; }
+.next-analytics .metrics-table th, .next-analytics .metrics-table td { padding: 7px 9px; vertical-align: top; }
+.next-analytics .metrics-table td { border-bottom: 1px solid #eef1f6; }
+.na-total td, .na-total th { background: #f8fafc; font-weight: 600; }
+.na-totmsg { color: #64748b; font-size: 11.5px; }
+.na-product { display: inline-grid; gap: 1px; min-width: 130px; max-width: 280px; white-space: normal; }
+.na-product strong, .na-asin { font-family: ui-monospace, monospace; font-size: 11.5px; }
+.na-title { color: #334155; font-size: 11.5px; overflow-wrap: anywhere; }
+.na-sub, .na-muted { color: #64748b; font-size: 10.5px; }
+.na-rules { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 190px; }
+.na-evidence { margin: 0; padding-left: 14px; color: #475569; font-size: 11px; max-width: 260px; }
+.na-thumb { width: 34px; height: 34px; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 5px; background: #fff; }
+.na-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 14px; }
+.na-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.na-kpis .kpi { min-height: 96px; }
+.na-change { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; }
+.na-spark { display: block; height: 24px; }
+.na-spark svg { width: 100%; height: 24px; }
+.na-bars { display: grid; gap: 7px; padding: 6px 0; }
+.na-bar { display: grid; grid-template-columns: minmax(110px, 1.4fr) minmax(60px, 2fr) 64px; align-items: center; gap: 8px; font-size: 11.5px; }
+.na-bar-track { height: 8px; background: #eef2f8; border-radius: 5px; overflow: hidden; }
+.na-bar-fill { display: block; height: 100%; background: #4f46e5; border-radius: 5px; }
+.na-bar strong { text-align: right; font-size: 11px; }
+.na-sev { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; }
+.na-sev--critical, .na-sev--high { background: #fef2f2; color: #991b1b; }
+.na-sev--medium { background: #fffbeb; color: #92400e; }
+.na-sev--low, .na-sev--info { background: #f1f5f9; color: #475569; }
+.na-finding { padding: 9px 0; border-bottom: 1px dashed #e6ebf2; }
+.na-finding p { margin: 4px 0 0; }
+.na-pathmap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 6px 0 12px; }
+.na-lane { display: grid; gap: 6px; align-content: start; padding: 8px; background: #f8fafc; border: 1px solid #eef1f6; border-radius: 10px; }
+.na-lane h4 { margin: 0 0 2px; font-size: 11.5px; color: #475569; }
+.na-node { text-align: left; font-size: 11px; border: 1px solid #e2e8f0; background: #fff; border-radius: 8px; padding: 6px 8px; white-space: normal; }
+.na-node--on { border-color: #6366f1; box-shadow: inset 3px 0 #4f46e5; }
+.na-node--triggered { border-left: 3px solid #dc2626; }
+.na-node--insufficient { border-left: 3px solid #d97706; }
+.na-node--clear { border-left: 3px solid #059669; }
+.na-node-detail { background: #fff; border: 1px solid #e6ebf2; border-radius: 10px; padding: 10px 12px; }
+.na-node-detail p { margin: 5px 0; }
+.na-operands { margin: 6px 0; padding-left: 16px; font-size: 11.5px; color: #475569; }
+.na-etable { margin: 10px 0; }
+.na-chain { display: grid; gap: 8px; }
+.na-keyword-list, .na-watch, .na-pairs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; max-height: 260px; overflow: auto; }
+.na-export-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.na-canvas { width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }
+.na-dialog { width: min(760px, 94vw); border: 0; border-radius: 14px; padding: 0; background: #fff; color: #142034; box-shadow: 0 18px 60px #0f172a33; }
+.na-dialog::backdrop { background: #0f172a66; }
+.na-dialog .drawer-body { padding: 16px; display: grid; gap: 10px; max-height: 70vh; overflow: auto; }
+.na-dialog .drawer-foot { padding: 12px 16px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #eef1f6; flex-wrap: wrap; }
+.next-analytics .detail-drawer .drawer-foot { padding: 12px 18px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #eef1f6; }
+.na-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 1100px) { .na-two, .na-pathmap { grid-template-columns: 1fr; } .na-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .na-kpis { grid-template-columns: 1fr; } .next-analytics .metrics-table { min-width: 560px; } .na-bar { grid-template-columns: 100px minmax(40px, 1fr) 52px; } }
+.na-movers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; margin: 8px 0; }
+.na-mover { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid #eef1f6; font-size: 12px; }
+.na-mover-asin { font-family: Consolas, monospace; }
+.na-mover-ranks { margin-left: auto; color: #475569; }
+.na-pair-panel { margin-top: 10px; }
+.na-pair-table { min-width: 520px; }
+.na-export-page { margin: 0; display: grid; gap: 6px; }
+.na-export-img { max-width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; }

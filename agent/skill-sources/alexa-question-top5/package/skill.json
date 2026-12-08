@@ -1,0 +1,8 @@
+{
+  "description": "对当前已提供的Alexa/Rufus推荐问题按意图及不同ASIN覆盖选出至多五题，保全中外文原题与来源，并形成供外部采集的题集；不回答商品问题、不联网采集，不处理只有文件路径但未提供内容的输入。已有问答洞察使用alexa-insight-report。",
+  "triggers": ["Alexa推荐问题归类", "Rufus共性Top5", "准备采集题集"],
+  "access": "none",
+  "collaborators": [],
+  "guides": [],
+  "requiresExecution": false
+}

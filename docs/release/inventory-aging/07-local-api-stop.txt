@@ -1,0 +1,6 @@
+FBA库龄启用，第7步：停止已核实的本机旧API
+前置：prepare回执已确认当前5080 PID23140及其完整命令/创建时间；执行时再次核对，身份改变即拒绝停止。
+仅停止该API，不按端口批量杀进程；5174/15433/15701/15434保持，旧构建保留。
+命令：
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step stop -ReceiptName inventory-aging-local -BuildName inventory-aging-api
+回执：$env:PI_SCRATCH_DIR\inventory-aging-local\stopped.json

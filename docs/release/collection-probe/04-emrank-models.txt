@@ -1,0 +1,5 @@
+# 第4步：仅GET Emrank模型目录，非推理请求
+# 03已证实当前typesafe/jev-latest为model_not_found；两次推理预算已用尽，禁止追加。
+# 同Emrank主机使用现有Key，只GET /v1/models，最多25秒，不重试、不回显Key/其他模型。
+# 输出仅JEV模型ID和目录计数，不修改配置。回执：tmp/emrank-probe-20261109/04-models.json
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-models.cjs')

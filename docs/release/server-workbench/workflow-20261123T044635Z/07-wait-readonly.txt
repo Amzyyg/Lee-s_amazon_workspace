@@ -1,0 +1,8 @@
+# Existing in-flight request read-only transport observation
+# Run once from project root. Do NOT restart Agent, cancel the run, send a model request or replay Start.
+node "$env:PI_SCRATCH_DIR\workflow-wait-readonly.cjs"
+Target: saved strict SSH identity, existing yfn-workbench-agent.service.
+Resolve live MainPID, assert actual cwd is workflow-20261123T044635Z/agent.
+Two samples five seconds apart: only existing PID TCP connection state and numeric byte/packet/last-send/last-receive counters from ss -tinp. No endpoint/IP, header, payload, thinking, credentials or raw logs in output.
+Read service state. Zero application writes, restarts, database/business/collector/model calls.
+Local receipt in session scratch: workflow-wait-readonly.json. This is transport evidence only, not report success or proof of upstream intent.

@@ -1,0 +1,13 @@
+关键词历史合并服务器发布：步骤03，上传并安装候选版本，不激活
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+前提：01预检、02打包及本地私有值扫描通过；候选fix-20261105T013328Z，134公开文件、后端11、private0。
+
+$env:YFN_DEPLOY_BATCH='keyword-history-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs upload
+
+上传前核对包SHA256与打包时源码指纹；严格SSH传输，固定机器身份。
+服务器校验归档清单、大小、关键字节、当前服务器秘密扫描；仅创建新release。
+沿用服务器现有配置私有链接及同步脚本，不上传本地private，不改API/网页服务，不执行迁移/采集。
+结果未知时先查实际上传/安装状态，不盲重试。
+回执：tmp/keyword-history-server-20261105/03-installed.json。

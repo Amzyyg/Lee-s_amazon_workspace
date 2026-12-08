@@ -1,0 +1,7 @@
+异常精简 — 第3步：已授权新服务器精确批次只读核对
+用户单独授权使用受控服务器通道，按当前072/asin最近完整日批次直接读取原始8页及对应mart，不扩大历史、不写库、不改权限、不采集。
+
+当前根目录执行：
+node -e "const fs=require('node:fs'),p=require('node:path');const h=require('./tmp/202-overview-remote.cjs');const dir=p.join(process.env.PI_SCRATCH_DIR,'anomaly-refinement');try{const t=h.sql(fs.readFileSync(p.join(dir,'direct-proof.sql'),'utf8'));const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw Error('NO_RECEIPT');const r=JSON.parse(t.slice(a,b+1));fs.writeFileSync(p.join(dir,'direct-proof.json'),JSON.stringify(r,null,2));console.log(JSON.stringify(r));}catch(e){console.error('DIRECT_READ_FAILED');process.exitCode=1;}"
+
+传输复用已核对的新服务器SSH配置、严格known_hosts、askpass只进程使用秘密；远端仅docker exec psql BEGIN READ ONLY/30s/ROLLBACK，不写远端文件。SQL在会话scratch/anomaly-refinement/direct-proof.sql，仅业务字段/已知请求参数/页数/行数；不会输出连接串或凭据。不是新建reader权限，不改变业务API mart-only边界。

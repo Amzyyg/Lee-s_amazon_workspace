@@ -1,0 +1,44 @@
+STEP 02 性能目标 —— 0029 只读预检（服务器）
+=========================================
+
+一、目的（全部只读：BEGIN READ ONLY … ROLLBACK，每条语句一次 psql 调用）
+1) 目标身份：database=yfn_data、current_user=yfn_admin、ops schema 存在且 admin 有 USAGE。
+2) 角色存在与成员关系：yfn_ops_app、yfn_reader 存在；yfn_admin 是两者成员（否则后续 has_table_privilege 无法读取）。
+3) 记录基线：core.schema_version、ops schema 现有全部表名（unrelatedOpsTables）、pg_roles 全部角色名。
+4) 六张目标表精确存在性：person / source_identity / plan / target / transfer / audit。
+   - 六表全不存在 -> migrationState=absent，允许 03 执行一次；
+   - 六表全存在 -> migrationState=already-present：这里已按 goals-shape 核验列/类型/可空/约束数量与关键定义/索引名/
+     numeric(18,2)/owner/授权矩阵/审计序列 USAGE；04 只重复核验，绝不重复执行 0029；
+   - 只有部分存在 -> PARTIAL_MIGRATION* 硬失败，不许执行 0029，不许假设。
+5) 锁定 0029 文件 sha256 与字节数（03 再比较一次；文件变了就拒绝执行）。
+6) 取 1 条真实的 (source_account, owner, currency) 样本与其最近 business_date，供 04 做只读 reader SQL 探针。
+
+二、执行命令（单独一次服务器调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-goals\02-db-preflight.cjs
+
+三、预期输出与回执
+- 屏幕：{"ok":true,"code":null,"failures":[],"migrationState":"absent"|"already-present",
+  "tablesPresent":[...],"migrationSha256":"...","receipt":"tmp/performance-goals-activation/02-preflight.json"}
+- 回执：tmp/performance-goals-activation/02-preflight.json
+  ok=true；target（database/role/serverVersion/schemaVersion/roles/adminMembership/opsAppSchemaUsage）；
+  baseline（schemaVersion/opsTables/unrelatedOpsTables/roleNames）；migrationState；tables；shape（already-present 时）；
+  sample；sampleError；effects 声明只读。
+- 退出码 0 才继续；sampleError/warnings 不为空必须在报告里如实说明（不掩盖）。
+
+四、失败即停止
+- TARGET_DATABASE_UNEXPECTED / TARGET_ROLE_UNEXPECTED / OPS_SCHEMA_MISSING / ADMIN_OPS_SCHEMA_USAGE_MISSING：
+  目标或权限不是预期，停止；不要用其他库/角色替代。
+- OPS_APP_ROLE_MISSING / READER_ROLE_MISSING / ADMIN_ROLE_MEMBERSHIP_MISSING / ADMIN_READER_MEMBERSHIP_MISSING /
+  OPS_APP_SCHEMA_USAGE_MISSING：角色前置条件不满足，停止并报告，不自行 GRANT。
+- PARTIAL_MIGRATION:* / PARTIAL_MIGRATION_MISSING:*：0029 只被部分应用，停止；先由人确认原因，不重跑、不补 DDL。
+- SCHEMA_VERSION_MISSING：core.schema_version 不可读，停止。
+- already-present 但任一 COLUMN_*/CONSTRAINT_*/INDEXES*/GRANT*/READER_PRIVILEGE*/NUMERIC_*/SEQUENCE_*/OWNER* 失败：
+  结构或权限与迁移文件不一致，停止；不许用 03 覆盖。
+- SEQUENCE_WITHOUT_TABLE / INDEX_WITHOUT_TABLE:*：出现孤立对象，停止。
+- SAMPLE_QUERY_FAILED：源样本读不到（真实源结构问题），按 warnings 记录；是否继续由父级决定，不在本步掩盖。
+
+五、边界与回滚
+- 不建表、不改表、不授权、不写行、不碰 core.schema_version、不 DROP。
+- 不输出连接串或任何凭据；回执只含库名/角色名/对象名/计数与样本账户名与负责人名（业务标识，不含金额明细）。
+- 回滚：本步无副作用，无需回滚；若回执写失败仅影响下一步的前置文件存在性。

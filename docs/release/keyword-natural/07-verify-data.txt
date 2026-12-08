@@ -1,0 +1,9 @@
+自然位补采整体启用：步骤07，数据库/采集只读验收
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\keyword-supplement.cjs verify
+
+核对0032表/视图、10列/主外键及四个检查约束；collector仅INSERT，ops应用SELECT，reader仅视图SELECT；真实SET ROLE后查询新表/视图，要求均0行（没有伪造历史检查）。
+核对新采集脚本摘要、原wrapper/runtime冻结状态、私有配置、原关键词名单/启用/来源/组合、14请求/246raw/1444core/246usage保留，任务定义及数据库启动时间不变。
+不插入测试记录、不派发采集、不改服务或凭据。
+回执：tmp/keyword-natural-server-20261105/data-verify.json；通过后才能激活配套应用。

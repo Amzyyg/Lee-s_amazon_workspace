@@ -1,0 +1,31 @@
+ERP 数据盘点 第一步：只读目录核实
+用途：为亚马逊一人公司岗位讨论核实当前数据库有哪些数据维度；不实施任何系统功能。
+目标：private/new-server/ssh.local.json 指定的新服务器 / yfn-postgres / yfn_data。
+连接：固定既有主机指纹，StrictHostKeyChecking=yes；凭据仅由既有 askpass 在进程中读取，不打印。
+范围：数据库时间；raw/core/mart/ops 表与视图目录、估算行数；core/mart 字段及类型。不得把估算行数当精确统计。
+限制：BEGIN READ ONLY；每条SQL 20秒超时、锁等待2秒；不读取业务明细、密钥表内容，不改数据/配置/权限，不启动任务、不调用供应商、不重启。
+执行（工作区根目录 PowerShell）：
+node "$env:PI_SCRATCH_DIR\erp-inventory\run.cjs" 01
+证据：本会话 scratch/erp-inventory/01.log 与 01.json，仅目录元数据。
+以下为完整远端命令：
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+$SUDO docker exec -i yfn-postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data <<'SQL_END'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '20s';
+SET LOCAL lock_timeout = '2s';
+SELECT json_build_object('section','identity','database',current_database(),'checked_at',current_timestamp,'read_only',current_setting('transaction_read_only'));
+SELECT json_build_object('section','relations','items',json_agg(t ORDER BY t.schema,t.name)) FROM (
+ SELECT n.nspname AS schema,c.relname AS name,c.relkind AS kind,c.reltuples::bigint AS estimated_rows
+ FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname IN ('raw','core','mart','ops') AND c.relkind IN ('r','p','v','m')
+) t;
+SELECT json_build_object('section','columns','items',json_agg(t ORDER BY t.table_schema,t.table_name,t.ordinal_position)) FROM (
+ SELECT table_schema,table_name,column_name,data_type,ordinal_position
+ FROM information_schema.columns WHERE table_schema IN ('core','mart')
+) t;
+ROLLBACK;
+SQL_END
+printf '[done]\n'

@@ -1,0 +1,12 @@
+# Authorized real browser acceptance — workflow-20261123T044635Z
+Target: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Approval: current user explicitly approved report-internal fixed 8/3/2 cap removal, Agent-only updates, one real complete run, and at most one evidence-driven repair/retest (max TWO new paid ROOT runs, initially 0/2).
+
+1. Browser authenticated GET task and public settings. Verify idle, original ready inputs/question-set and unexpired timestamps, exact Ollma/deepseek-v4.1-flash:1017/auto, maxTokens38400. All global runLimits must remain null; do not PUT settings.
+2. Optional browser-memory fetch observer: count only this task's start POSTs; clone task GET/start responses for run metadata. Do not modify/replay requests or log credentials, headers, arguments or thinking.
+3. Use actual report UI fee-confirmation checkbox, then Start once. Capture accepted run ID. On uncertain request result, GET task; never blindly repeat POST.
+4. Observe ONLY this run to terminal, no server restart or new root while active. Same-root progressing tool/correction/model calls have no fixed count. Keep strict validation, capacities, manual stop and no-progress stop. Provider output cap remains unchanged, no fallback or whole-run retry.
+5. Read full generated artifacts via authenticated GET /api/agent/workflows/tasks/<taskId>/files/<artifactId>/download. Inspect 13 chapters, all54 source coverage/audits, exact evidence, MD/HTML, four TSV matrices, semantic quality and draft comparison limitations. Read run events to completion, retain only safe diagnostic counters/IDs/timings and screenshots; do not permanently duplicate expiring raw/analysis/report bodies.
+6. If failed, preserve failure and evidence, fix concrete in-scope defect locally and verify, minimal new Agent-only batch if needed; at most ONE additional root. Two roots consumed => stop and report actual remaining issue.
+7. Remove only our own browser-memory observer and temporary documents. Keep inputs, history, retention and settings unchanged.
+No shell command sends a model request. Actual Start is a browser UI click, not a raw API POST.

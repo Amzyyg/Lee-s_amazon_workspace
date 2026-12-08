@@ -1,0 +1,6 @@
+# Step 05 ONLY - JEV Emrank activate
+node .\deploy\server-workbench\jev-emrank-release.cjs run 05
+Strict saved SSH identity ubuntu@42.194.143.38:22; verify host/current/configuration and service baseline.
+Verify API has no active connections, atomically switch current and restart ONLY API. Code-only rollback on startup failure; never restore private data.
+No inference/judge/collection/configuration/database writes, no Agent/Web/data service restart, no private upload.
+Remote code SHA256: 01a70b07e23115d9a2ca6106e5dca4f65058debc9bdace5ced447c795353fb45

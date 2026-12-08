@@ -1,0 +1,10 @@
+自然位补采整体启用：步骤02，服务器应用只读预检
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-natural-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs preflight
+
+复用现有应用更新工具，独立批次，不重放旧发布。只读记录当前release、API/网关身份、数据库/青龙/Redis启动时间及应用私有配置/Key/密码/服务定义保护指纹。
+keyword-history profile核验既有0030/0031与配置不变；0032和青龙由本批data步骤独立管理，未就绪前不得激活新API。
+无写入/重启/供应商调用。回执：tmp/keyword-natural-server-20261105/01-preflight.json。

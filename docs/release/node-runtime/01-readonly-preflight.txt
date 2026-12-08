@@ -1,0 +1,68 @@
+# Step 1: read-only Node/runtime dependency and host preflight.
+# Executed through the existing strict-host-key SSH transport.
+# The local runner replaces __EXPECTED_MACHINE_SHA256__ in memory.
+# No packages, service restarts, uploads, database queries, or model calls.
+set -eu
+sudo -n python3 - <<'NODE_PREFLIGHT_PY'
+import datetime, hashlib, json, os, pathlib, platform, shutil, subprocess, sys
+
+def run(argv, required=True):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=15)
+    if p.returncode != 0:
+        if required:
+            raise RuntimeError('PREFLIGHT_COMMAND_FAILED')
+        return None
+    return p.stdout.strip()
+
+def service(name):
+    text = run(['systemctl', 'show', name, '--no-pager', '-p', 'ActiveState', '-p', 'SubState', '-p', 'MainPID', '-p', 'ExecMainStartTimestampMonotonic'])
+    return dict(row.split('=', 1) for row in text.splitlines() if '=' in row)
+
+try:
+    expected = '__EXPECTED_MACHINE_SHA256__'
+    if hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest() != expected:
+        raise RuntimeError('TARGET_MACHINE_MISMATCH')
+    binaries = {}
+    for name in ('node', 'npm', 'npx', 'corepack'):
+        entry = shutil.which(name)
+        binaries[name] = {'path': entry, 'resolvedPath': os.path.realpath(entry) if entry else None}
+        if entry and name in ('node', 'npm'):
+            binaries[name]['version'] = run([entry, '--version'], False)
+    packages = run(['dpkg-query', '-W', '-f=${Package}\t${Version}\n', 'nodejs', 'npm'], False)
+    processes = []
+    for proc in pathlib.Path('/proc').iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if (proc/'comm').read_text().strip() != 'node':
+                continue
+            fields = (proc/'stat').read_text().rsplit(')', 1)[1].split()
+            groups = (proc/'cgroup').read_text().splitlines()
+            processes.append({'pid': int(proc.name), 'exe': os.readlink(proc/'exe'), 'startTicks': fields[19], 'cgroup': groups})
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    protected = {name: service(name) for name in ('yfn-workbench-api.service', 'yfn-workbench-web.service')}
+    containers = []
+    for name in ('yfn-postgres', 'yfn-qinglong', 'yfn-redis'):
+        state = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', name]))
+        containers.append({'name': name, 'running': state['Running'], 'pid': state['Pid'], 'startedAt': state['StartedAt']})
+    mem = {}
+    for line in pathlib.Path('/proc/meminfo').read_text().splitlines():
+        key, value = line.split(':', 1)
+        if key in ('MemTotal', 'MemAvailable'):
+            mem[key] = round(int(value.strip().split()[0]) / 1024 / 1024, 3)
+    info = {
+        'ok': True, 'readOnly': True, 'observedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'targetVerified': True, 'arch': platform.machine(), 'libc': list(platform.libc_ver()),
+        'binariesOnSudoPath': binaries, 'installedPackages': packages,
+        'nodeProcesses': processes, 'services': protected, 'containers': containers,
+        'memoryGiB': mem, 'optFreeGiB': round(shutil.disk_usage('/opt').free / 1024**3, 3),
+        'isolatedRuntimeRootExists': pathlib.Path('/opt/yfn-node').exists(),
+        'usrLocalNodeExists': pathlib.Path('/usr/local/bin/node').exists(),
+        'downloadTools': {x: shutil.which(x) for x in ('curl', 'tar', 'xz')}
+    }
+    print(json.dumps(info))
+except Exception:
+    print('NODE_PREFLIGHT_FAILED_DETAILS_REDACTED', file=sys.stderr)
+    sys.exit(1)
+NODE_PREFLIGHT_PY

@@ -1,0 +1,15 @@
+关键词选源启用：步骤06，本机API切换（各命令逐一核对）
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+前提：步骤05通过。已确认候选构建晚于所有backend源码，包含最新关键词和FBA库龄，不重复构建。
+
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step prepare -ReceiptName keyword-provider-activation -BuildName keyword-provider-change/backend
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step stop -ReceiptName keyword-provider-activation -BuildName keyword-provider-change/backend
+
+以下start是前台长驻命令，必须使用PI Bash runInBackground=true启动，勿用会被工具超时关闭的普通调用：
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step start -ReceiptName keyword-provider-activation -BuildName keyword-provider-change/backend
+
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step verify -ReceiptName keyword-provider-activation -BuildName keyword-provider-change/backend
+
+prepare捕获实时API身份及前端/隧道；stop重新核对身份，只停本地5080；start只绑定127.0.0.1:5080；verify核对代理health及保留进程，仅更新本机运行PID/时间。
+12公开运行文件白名单，不包含tests/pdb/private，不修改或发布服务器网页/API。
+回执位于本会话scratch/keyword-provider-activation/；已通过构建位于scratch/keyword-provider-change/backend/。

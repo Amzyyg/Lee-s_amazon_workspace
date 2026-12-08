@@ -1,0 +1,3 @@
+# Public anonymous GET only: /agent, /login, manifest-pinned main and Agent assets, protected Agent401 and private404.
+# No cookies, credentials, provider calls, business reads or writes.
+# Run session scratch agent-http-release.cjs 05.

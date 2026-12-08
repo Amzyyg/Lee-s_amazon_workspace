@@ -1,0 +1,6 @@
+# 前置：任务125暂停/无在途实例、四家均启用且顺序已同步、最终离线113+69项通过。
+# 核对线上旧源码/runtime哈希；备份后只更新translation_routing.py及实际runtime.routing。
+# primary=[硅基,讯飞,老魔,腾讯lite]，fallback=[]；每家均参与初始分摊，失败仍由其余三家兜底。
+# 保留50词/120批/480秒、每批最多4次、全轮120次尝试、1小时渠道暂停等既有预算。
+# 服务器内仅导入并用1000个合成词检查250/250/250/250分配，不调用供应商、不派发任务。
+node .\deploy\local\translation-routing\four-primary.cjs install

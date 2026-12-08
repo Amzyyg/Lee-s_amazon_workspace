@@ -1,0 +1,11 @@
+关键词选源启用：步骤07，恢复原关键词执行开关
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+命令（Windows PowerShell）：
+node .\deploy\local\keyword-provider\activation.cjs restore
+
+前提：数据库/采集只读验证通过，本机API23796已启用且本地只读接口/生产parser验证通过。
+重新核对关键词无在途、配置/历史数量/任务定时及服务器网页/API身份未变。
+仅从本轮私有备份原子恢复keyword_monitoring_runtime.json的原始字节，保持原权限；核对恢复后摘要一致。
+恢复既有execution_enabled=true，daily任务121仍0 9 * * *，manual任务123仍@once且disabled；不立即运行任何任务，不新增供应商调用。
+不发布或重启服务器网页/API。
+回执：tmp/keyword-provider-activation/restore.json，要求restored=true。

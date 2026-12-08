@@ -1,0 +1,8 @@
+销售人员仅数据库迁移＋本地应用启用：第2步，单次执行0033
+先核对第1步对象全部不存在、目标与权限正确。此步仅在前一步成功后执行。
+在本项目根目录执行：
+node .\deploy\local\sales-personnel\database.cjs migrate
+发送已复核的 database/migrations/0033_sales_personnel.sql 原文，经事务一次执行。
+仅新增本模块4表、1视图、索引/序列/授权及1条默认运营组配置；不修改现有业务数据，不重启数据库或服务器网页/API。
+回执 tmp/sales-personnel-activation/02-migrated.json，成功标记 MIGRATION_0033_COMMITTED。
+结果未知会只读核对并停止，不自动重试迁移。

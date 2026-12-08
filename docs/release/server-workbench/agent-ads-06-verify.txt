@@ -1,0 +1,14 @@
+Agent + 广告合并发布 — 第6步：有界服务器只读验收
+
+前置：05-activated.ok=true；agent-ads-20261110T053749Z已健康，原配置和6个Agent文件保持。
+检查：API/Agent健康、配置/模型/4会话及正确数据目录摘要、folders GET、四方法目录及daily-overview详情/历史、读路径不落盘；实际首页及AgentChatView/CampaignDetailView静态chunk字节一致。
+广告单样本：market49/campaign317181932773259，上海昨日完整日。先GET同范围广告组第一页最多25条，取真实rowId；再POST cumulative-comparison/query（只读查询，不是业务写入），offsets=7/14/21，仅一次、不重试、不换样本。
+核对窗口起止、行身份、五指标和partial/noRecord/uncovered/null语义。缺数不补0；无行/失败如实记录。
+不调用模型、authoring、JEV/翻译；不新建/修改文件夹/方法/会话，不采集、不迁移、不改配置。
+
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs verify
+
+回执：06-verified.json；广告原始有界响应06-responses.json，均在tmp/agent-ads-cloud-20261110。
+父代理将复用该响应离线执行生产前端parser，不重复请求业务接口。
+验收失败先区分脚本校验、运行故障与真实数据缺口，不自动重放成功发布步骤。

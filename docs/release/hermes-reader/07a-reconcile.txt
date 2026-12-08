@@ -1,0 +1,17 @@
+Hermes TLS步骤失败后的只读核实
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 07a-reconcile
+只读确认原配置已恢复、证书产物存在、尚未开放端口。不回显任何私钥。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+$SUDO docker exec -i yfn-postgres psql -X -q -A -t -U yfn_admin -d yfn_data <<'SQL_END'
+SHOW ssl;
+SELECT pg_postmaster_start_time();
+SELECT coalesce(json_agg(t),'[]') FROM (SELECT sourcefile,sourceline,name,error FROM pg_file_settings WHERE error IS NOT NULL)t;
+SELECT coalesce(json_agg(t),'[]') FROM (SELECT line_number,type,database,user_name,address,auth_method,error FROM pg_hba_file_rules WHERE error IS NOT NULL OR 'hermes_reader'=ANY(user_name))t;
+SQL_END
+$SUDO sha256sum /opt/yfn-data/postgresql/postgresql.conf /opt/yfn-data/postgresql/pg_hba.conf
+$SUDO openssl x509 -in /opt/yfn-data/postgresql/hermes-tls/server.crt -noout -dates -fingerprint -sha256
+$SUDO docker inspect -f '{{json .NetworkSettings.Ports}}' yfn-postgres </dev/null
+printf '[done]\n'

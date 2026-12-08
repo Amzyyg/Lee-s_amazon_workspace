@@ -1,0 +1,8 @@
+# Read-only check of still-valid source snapshots for the user's existing report task
+Task 4bd626bf-7dce-4849-8615-ca87f00b1657. User requests uncapped calls to reach a valid report and reminds that source files were already provided. Do not ask them to upload duplicates before verifying existing valid copies.
+One read-only step, browser native authenticated GET only:
+1. Fresh GET task; require idle and both artifact statuses ready and unexpired.
+2. Download prepared.json 077ad4a3-aa4c-44a4-ab3b-c315e31d36d2 (148000B) and analysis.json f14b2f05-84bd-490e-9b05-af39fe3eac48 (344871B). Check response bytes against metadata. Do not read any expired artifact endpoint.
+3. Hold bodies only in owned browser temporary memory. Output only top-level/nested field names, record counts, role/source ID counts, presence/type of question_set, lengths and hashes. No raw source text or old analysis conclusions in tool output or local diagnostics.
+4. The host source confirms report-finish injects the human-bound question-set.json into analysis.question_set; nevertheless inspect actual presence and shape before making any claim of recoverability. Do not infer or generate missing topic questions from model prose.
+5. No uploads, binding changes, history/expiry changes, model calls, Start/Stop, settings writes, SSH or release. Clear temporary probe after the read check unless a subsequent explicitly authorized step uses these still-valid snapshots.

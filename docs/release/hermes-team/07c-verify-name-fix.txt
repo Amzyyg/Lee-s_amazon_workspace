@@ -1,0 +1,31 @@
+Hermes七岗配置 第7c步：纠正验证工具名后复验
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 07c-verify-name-fix
+07b已证明原生MCP五工具真实名称mcp__yfn_readonly__*。只将verify_runtime.py预期命名从单下划线改双下划线；配置/工具代码/权限不变，保留失败日志，不删任何安全断言。
+重跑七岗原生加载及五平台过滤、真实stdio目录/规则/拒绝检查，最后一次6秒只读DB连接；无模型/飞书/任务/重启，网络错误单独报告不冒充成功。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess
+code=r'''
+from pathlib import Path
+import subprocess,sys,os,tempfile
+root=Path('/opt/data/yfn-readonly-team');f=root/'verify_runtime.py';old=f.read_bytes();a=b"expected={'mcp_yfn_readonly_'+n";b=b"expected={'mcp__yfn_readonly__'+n"
+if old.count(a)!=1 or b in old:raise RuntimeError('VERIFY_BASELINE_MISMATCH')
+new=old.replace(a,b);compile(new,str(f),'exec')
+(root/'runtime-verification.initial.log').write_bytes((root/'runtime-verification.log').read_bytes())
+fd,tmp=tempfile.mkstemp(dir=str(root))
+with os.fdopen(fd,'wb') as out:out.write(new)
+os.chmod(tmp,0o600);os.replace(tmp,f)
+r=subprocess.run([sys.executable,'-B',str(f)],text=True,capture_output=True,timeout=155)
+(root/'runtime-verification.log').write_text(r.stdout+'\n'+r.stderr)
+print(r.stdout)
+if r.returncode:raise RuntimeError('RUNTIME_VERIFICATION_FAILED_DETAILS_WITHHELD')
+'''
+r=subprocess.run(['docker','exec','-i','1Panel-hermes-agent-F8W7','/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=165)
+print(r.stdout)
+if r.returncode:raise RuntimeError('VERIFY_STEP_FAILED')
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

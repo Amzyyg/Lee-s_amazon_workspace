@@ -1,0 +1,5 @@
+异常精简 — 第5b步：切换未完成后的仅启动恢复
+已查明：第5步后5080无监听、dotnet进程0、新api-runtime.log不存在，旧API已停止但新进程未启动。根因未证明，不将切换报成功，不重复停止历史PID。
+PI持久后台runInBackground=true执行：
+& .\tmp\anomaly-refinement-activation\start-only.ps1
+仅在5080空闲且dotnet不存在时启动prepared.json中的已校验候选，沿用Development/回环/backend内容根/当前配置，记录宿主进入回执；不调用Stop-Process、不改前端/数据库/青龙。启动后独立查监听和日志，再重跑此前未到业务请求的第6步。

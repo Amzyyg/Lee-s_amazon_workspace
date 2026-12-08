@@ -1,0 +1,29 @@
+[Unit]
+Description=Standalone Mermaid read-only viewer and keyed canvas API
+After=network.target
+
+[Service]
+Type=simple
+User=mermaid-canvas
+Group=mermaid-canvas
+WorkingDirectory=/opt/mermaid-canvas/current
+Environment=NODE_ENV=production
+Environment=MERMAID_CANVAS_PORT=47831
+Environment=MERMAID_CANVAS_DATA=/opt/mermaid-canvas/data
+Environment=MERMAID_CANVAS_CONFIG=/opt/mermaid-canvas/private/cloud.json
+ExecStart=/opt/yfn-node/node-v24.22.2-linux-x64/bin/node /opt/mermaid-canvas/current/server.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/mermaid-canvas/data
+MemoryHigh=128M
+MemoryMax=256M
+TasksMax=64
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target

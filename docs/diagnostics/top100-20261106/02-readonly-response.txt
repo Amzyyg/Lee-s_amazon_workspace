@@ -1,0 +1,109 @@
+# Top100 diagnosis step 2. Read only the five observed failures and yesterday's matching first pages.
+# No provider calls, no cron dispatch, no credentials selected, no remote writes.
+set -eu
+sudo -n python3 - <<'TOP100_RESPONSE_PY'
+import hashlib, json, re, subprocess, sys
+sql = r"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SET LOCAL lock_timeout = '3s';
+SET LOCAL TIME ZONE 'Asia/Shanghai';
+SELECT json_build_object('readOnly', current_setting('transaction_read_only'), 'observedAt', now(),
+ 'responses', (SELECT json_agg(x) FROM (
+   SELECT a.response_id, a.site_code, a.run_id, a.http_status, a.error_code,
+     a.request_started_at, a.received_at,
+     extract(epoch FROM (a.received_at-a.request_started_at)) AS duration_seconds,
+     a.payload, a.requested_arguments = b.requested_arguments AS arguments_equal_yesterday,
+     a.provider_id = b.provider_id AND a.interface_id = b.interface_id AS provider_interface_equal_yesterday,
+     a.category_node_id = b.category_node_id AND a.category_path IS NOT DISTINCT FROM b.category_path AS category_equal_yesterday,
+     b.response_id AS yesterday_response_id, b.payload AS yesterday_payload,
+     (SELECT count(*) FROM raw.top100_category_product p WHERE p.response_id = a.response_id) AS raw_product_rows,
+     (SELECT json_agg(json_build_object('attempt', l.attempt_no, 'outcome', l.outcome,
+         'unit', l.unit, 'quantity', l.quantity, 'chargeState', l.charge_state,
+         'errorCode', l.error_code, 'sameCredentialAsYesterday',
+         l.credential_key_id IS NOT DISTINCT FROM (
+           SELECT v.credential_key_id FROM ops.usage_ledger v WHERE v.request_id = b.request_id AND v.attempt_no = 1 LIMIT 1)))
+      FROM ops.usage_ledger l WHERE l.request_id = a.request_id) AS ledger
+   FROM raw.top100_category_response a
+   JOIN LATERAL (
+     SELECT v.* FROM raw.top100_category_response v JOIN ops.top100_run t ON t.run_id = v.run_id
+     WHERE v.config_id = a.config_id AND t.business_date = DATE '2026-11-05' AND v.attempt_no = 1
+     ORDER BY v.response_id DESC LIMIT 1
+   ) b ON true
+   WHERE a.response_id IN (79,80,81,82,83) AND a.provider_id = 'sellersprite'
+   ORDER BY a.response_id
+ ) x)
+)::text;
+ROLLBACK;
+"""
+def safe_text(value):
+    value = re.sub(r'https?://\S+', '[URL_WITHHELD]', value)
+    value = re.sub(r'(?i)(bearer\s+|(?:api[-_]?key|secret|token|password)\s*[:=]\s*)\S+', '[CREDENTIAL_WITHHELD]', value)
+    value = re.sub(r'[A-Za-z0-9_+/=.-]{28,}', '[OPAQUE_VALUE_WITHHELD]', value)
+    return value[:1000]
+
+def safe(value):
+    if isinstance(value, dict):
+        return {k: ('[WITHHELD]' if re.search(r'(?i)secret|token|password|authorization|api.?key', k) else safe(v)) for k,v in value.items()}
+    if isinstance(value, list):
+        return [safe(v) for v in value[:10]]
+    if isinstance(value, str):
+        return safe_text(value)
+    return value
+
+def shape(payload):
+    result = payload.get('result') if isinstance(payload, dict) else None
+    business = None
+    if isinstance(result, dict):
+        business = result.get('structuredContent')
+        if not isinstance(business, (dict,list)):
+            for item in result.get('content', []):
+                if isinstance(item, dict) and item.get('type') == 'text':
+                    try:
+                        candidate = json.loads(item.get('text',''))
+                        if isinstance(candidate, (dict,list)):
+                            business = candidate
+                            break
+                    except (ValueError, TypeError):
+                        pass
+    data = business.get('data') if isinstance(business, dict) else None
+    return {'envelopeKeys': sorted(payload) if isinstance(payload,dict) else None,
+            'resultKeys': sorted(result) if isinstance(result,dict) else None,
+            'isError': result.get('isError') if isinstance(result,dict) else None,
+            'businessKeys': sorted(business) if isinstance(business,dict) else None,
+            'businessCode': safe(business.get('code')) if isinstance(business,dict) else None,
+            'dataKeys': sorted(data) if isinstance(data,dict) else None,
+            'total': data.get('total') if isinstance(data,dict) else None,
+            'itemsCount': len(data['items']) if isinstance(data,dict) and isinstance(data.get('items'),list) else None}
+try:
+    p = subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t',
+                        '-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],
+                       input=sql, text=True, capture_output=True, timeout=45)
+    if p.returncode != 0:
+        raise RuntimeError('READONLY_QUERY_FAILED')
+    result = json.loads(p.stdout.strip())
+    if result['readOnly'] != 'on' or len(result['responses']) != 5:
+        raise RuntimeError('RESPONSE_SCOPE_MISMATCH')
+    for item in result['responses']:
+        yesterday = item.pop('yesterday_payload')
+        failure = item.pop('payload')
+        if len(json.dumps(failure)) > 4096:
+            raise RuntimeError('FAILURE_BODY_UNEXPECTEDLY_LARGE')
+        item['failurePayloadSanitized'] = safe(failure)
+        item['yesterdayShape'] = shape(yesterday)
+    p = subprocess.run(['docker','exec','yfn-qinglong','sha256sum',
+                        '/ql/data/scripts/yfn_new/top100.py','/ql/data/scripts/yfn_new/yfn_top100.py'],
+                       capture_output=True, text=True, timeout=15)
+    if p.returncode != 0:
+        raise RuntimeError('COLLECTOR_HASH_READ_FAILED')
+    result['collectorHashes'] = {}
+    for line in p.stdout.splitlines():
+        digest, filename = line.split(None, 1)
+        if not re.fullmatch('[0-9a-f]{64}', digest):
+            raise RuntimeError('COLLECTOR_HASH_INVALID')
+        result['collectorHashes'][filename.strip()] = digest
+    print(json.dumps(result, ensure_ascii=True))
+except Exception:
+    print('TOP100_READONLY_RESPONSE_FAILED_DETAILS_WITHHELD', file=sys.stderr)
+    sys.exit(1)
+TOP100_RESPONSE_PY

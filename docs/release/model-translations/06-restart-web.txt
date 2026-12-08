@@ -1,0 +1,12 @@
+步骤6：后端 api-verified.json 已核对通过后，重启本机前端 Vite。
+只停止04-prepared中身份一致的local-web进程；从本项目frontend源码启动，127.0.0.1:5174 strictPort。
+保留现有 vite.config.ts 和私有预览密钥，不动隧道/API/青龙。
+
+项目根 PowerShell，在PI持久后台任务中执行：
+& .\tmp\model-translation-activation\restart-service.ps1 web
+
+另一个本地命令核对健康、代理、新页面组件并更新运行PID：
+& .\tmp\model-translation-activation\check-service.ps1 web
+
+回执：tmp/model-translation-activation/web-verified.json。
+不要终止承载Vite的后台任务。

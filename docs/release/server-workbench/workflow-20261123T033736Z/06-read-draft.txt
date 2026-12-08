@@ -1,0 +1,9 @@
+# Step06 - read-only existing failed draft acceptance; NO new model run
+Execute once from the project root using the saved strict SSH helper:
+node (Join-Path $env:PI_SCRATCH_DIR 'workflow-contract-readonly.cjs')
+Target: existing host, freshly resolved active Agent cwd must be workflow-20261123T033736Z/agent.
+Read only exact task4bd626bf, failed rund167bddc, its prepared artifactd633e1d3 and invalid draft83cae141; model configuration only hashed, not decoded or printed.
+Run deployed WorkflowEvidence.inspect and original insight.validate purely in memory on those existing files. No renderer output files, uploads, POST, paid calls, collector/business calls or service restart.
+Require new early gate to identify exactly three evidenceTextEmoji paths. Preserve old failed status and prior completed report. Hash task/prepared/draft/model before/after and require byte equality.
+Return fixed safe validator reason, safe JSON paths and counts only; no source quotations, thinking, tool arguments or credentials. Local nonsecret receipt: tmp/workflow-20261123T033736Z/06-read-draft.json.
+This is NOT another real-report validation and must not be reported as one. No further paid root-run authorization remains.

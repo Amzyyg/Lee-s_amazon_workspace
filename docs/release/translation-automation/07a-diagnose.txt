@@ -1,0 +1,60 @@
+STEP 07a  TRANSLATION AUTOMATION - READ-ONLY SYNC TRANSPORT DIAGNOSIS
+=====================================================================
+
+1. Purpose
+The explicit POST /api/model-settings/sync currently returns HTTP 502 with code
+syncTransportFailed (desiredRevision=rev_1, appliedRevision=null). This step isolates the
+failure layer without changing the durable revision and without installing any snapshot.
+
+It performs exactly two read-only actions:
+  a) queries the remote snapshot file for existence / revision / count / lang / mode only;
+  b) starts the real deploy/translation-sync.cjs with the actual local translation-only
+     payload (rev_1, current private keys) but intercepts child_process.spawn so the SSH
+     argv and environment are unchanged while stdin is replaced by '{}'.
+
+The deployed helper validates stdin strictly, so '{}' is rejected with PAYLOAD_INVALID
+before it can lock or write /ql/data/yfn-new-private/translation-keys.json. No provider is
+called, no worker runs, no task or database row changes.
+
+2. Preconditions
+- 0027 migration applied; the four scripts deployed; task 125 disabled.
+- New API 22312 running with private/backend.local.json TranslationAutomation enabled.
+- private/translation-sync.json, private/new-server/known_hosts and the askpass file exist.
+- tmp/202-overview-remote.cjs still reaches the server read-only.
+
+3. Command
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\07a-diagnose.cjs
+
+Receipt: tmp/translation-automation/07a-diagnose.json (nonsecret flags only).
+The process may print {"error":"SYNC_REMOTE_FAILED"} on stderr; that is the transport's
+normal fixed code when SSH exits non-zero, including the expected PAYLOAD_INVALID rejection.
+
+4. What the receipt contains
+- snapshot: queried, exists, parseable, revision, targetLanguage, count, mode, owner, bytes.
+- transport: exitCode, stderrBytes, helperCodes, payloadInvalid, sshAuthFailed,
+  hostKeyRejected, pathMissing, sudoDenied, connectFailed.
+- ok: true only when helperCodes contains PAYLOAD_INVALID (the diagnostic reached the helper).
+- No raw stderr, host, path, URL, key or secret is written.
+
+5. Expected successful diagnosis
+- snapshot.exists=false (or revision=null/count=null) because the failed sync never wrote.
+- transport.exitCode is non-zero, typically 255 (SSH) or 1 (helper rejection).
+- transport.helperCodes=["PAYLOAD_INVALID"], transport.payloadInvalid=true, receipt.ok=true.
+This proves the local transport, ssh executable, known_hosts, askpass, sudo/docker and the
+deployed helper path all work; the 502 cause is then above this layer (API payload/size,
+process invocation, or helper acknowledgement handling), not SSH reachability.
+
+6. Failure-layer flags
+- sshAuthFailed=true: password/askpass or publickey rejected; check the private connection file.
+- hostKeyRejected=true: known_hosts mismatch; do not disable StrictHostKeyChecking.
+- pathMissing=true: container, python or helper path absent on the server.
+- sudoDenied=true: non-interactive sudo or docker permission missing.
+- connectFailed=true: host unreachable or connection refused.
+- snapshot.queried=false: the separate read-only overview SSH helper failed; inspect that first.
+- helperCodes empty with no flags: stderr was empty; record exitCode and investigate the SSH build.
+
+7. Boundaries
+Read-only diagnosis only. The diagnostic reads private connection/key files into memory at
+runtime; it never prints or copies them. It never performs the real sync, never retries,
+never calls a provider, never runs the worker and never changes a task or database row.

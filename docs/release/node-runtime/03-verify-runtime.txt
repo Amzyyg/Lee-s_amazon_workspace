@@ -1,0 +1,49 @@
+# Step 3: read-only validation of the isolated Node runtime and protected services.
+# No package installation, model calls, configuration changes, or service restart.
+set -eu
+sudo -n python3 - <<'NODE_VERIFY_PY'
+import datetime, hashlib, json, os, pathlib, subprocess, sys
+
+def run(argv, env=None):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=20, env=env)
+    if p.returncode != 0:
+        raise RuntimeError('VERIFY_COMMAND_FAILED')
+    return p.stdout.strip()
+
+def service(name):
+    text = run(['systemctl', 'show', name, '--no-pager', '-p', 'ActiveState', '-p', 'SubState', '-p', 'MainPID', '-p', 'ExecMainStartTimestampMonotonic'])
+    return dict(row.split('=', 1) for row in text.splitlines() if '=' in row)
+
+try:
+    expected = '__EXPECTED_MACHINE_SHA256__'
+    if hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest() != expected:
+        raise RuntimeError('TARGET_MACHINE_MISMATCH')
+    root = pathlib.Path('/opt/yfn-node')
+    entry = root/'current/bin/node'
+    if (root/'current').resolve() != root/'node-v24.22.2-linux-x64':
+        raise RuntimeError('RUNTIME_TARGET_MISMATCH')
+    env = dict(os.environ)
+    env['PATH'] = str(root/'current/bin') + ':' + env.get('PATH', '')
+    env['npm_config_update_notifier'] = 'false'
+    env['npm_config_audit'] = 'false'
+    smoke = json.loads(run([str(entry), '--input-type=module', '-e', "import { randomUUID } from 'node:crypto'; import { ReadableStream } from 'node:stream/web'; console.log(JSON.stringify({node:process.version,arch:process.arch,esm:randomUUID().length===36,fetch:typeof fetch==='function',abort:typeof AbortController==='function',streams:typeof ReadableStream==='function'}));"], env=env))
+    npm_version = run([str(root/'current/bin/npm'), '--version'], env=env)
+    npx_version = run([str(root/'current/bin/npx'), '--version'], env=env)
+    legacy = run(['/usr/bin/node', '--version'])
+    protected = {name: service(name) for name in ('yfn-workbench-api.service', 'yfn-workbench-web.service')}
+    containers = []
+    for name in ('yfn-postgres', 'yfn-qinglong', 'yfn-redis'):
+        state = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', name]))
+        containers.append({'name': name, 'running': state['Running'], 'pid': state['Pid'], 'startedAt': state['StartedAt']})
+    healthy = smoke['node'] == 'v24.22.2' and smoke['arch'] == 'x64' and all(smoke[k] for k in ('esm', 'fetch', 'abort', 'streams')) and npm_version == npx_version
+    print(json.dumps({
+        'ok': True, 'targetVerified': True, 'readOnly': True, 'observedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'newRuntimeHealthy': healthy, 'nodeEntry': str(entry), 'smoke': smoke,
+        'npmVersion': npm_version, 'npxVersion': npx_version, 'legacyNodeVersion': legacy,
+        'services': protected, 'containers': containers,
+        'globalPathChanged': False, 'piInstalled': False, 'modelCalls': 0
+    }))
+except Exception:
+    print('NODE_RUNTIME_VERIFICATION_FAILED', file=sys.stderr)
+    sys.exit(1)
+NODE_VERIFY_PY

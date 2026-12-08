@@ -1,0 +1,8 @@
+# workflow-20261124T115807Z / 06 read-only real-run preflight
+Current authorization: upload repaired runtime and start ONE real cloud report root after deployment verification.
+Existing logged-in same-origin browser: http://42.194.143.38:18080
+GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657
+GET /api/agent/settings
+Return only task/revision/idle/selection, known artifact IDs/role/bytes/status/dates, last run identities, selected model protocol and numeric limits, settings revision. Never output keys, cookies, endpoints, document bodies or raw errors.
+Require no active run, current market08064eac-b491-4866-b409-9bb00866de9b and own842483b2-a582-4fd8-b80f-6c90116536ca plus question-set093a274c-c320-4ef7-8675-e69e0e5c6f87 ready, original expiry2026-11-26T09:19:04.783Z.
+No POST/PUT/PATCH, model/provider call, upload, restoration, renewal, collection or business mutation.

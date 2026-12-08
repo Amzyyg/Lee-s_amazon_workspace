@@ -1,0 +1,7 @@
+第 4 步：上传已校验微软官方 SHA-512 的 .NET 10.0.13 Linux x64 ASP.NET Core 运行时。
+仅经严格 SSH 写入 /opt/yfn-workbench/incoming/aspnetcore-runtime.tar.gz，若文件已存在则拒绝覆盖。
+再次核对机器指纹和文件哈希；不启动服务，不更改全局 dotnet。
+
+node .\deploy\server-workbench\execute.cjs runtime-upload
+
+回执：tmp/server-workbench/04-runtime-upload.json

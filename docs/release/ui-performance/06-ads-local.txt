@@ -1,0 +1,168 @@
+STEP 06 — LOCAL ACTIVATION OF THE ADVERTISING CANDIDATE (local machine only)
+================================================================================
+Goal: switch the LOCAL 5080 API from the FBA candidate to the new candidate that contains BOTH changes, then prove
+the advertising campaign-list response is unchanged and measure it. Every other local service stays untouched.
+Nothing here contacts the server, Git, the browser, the database schema or the frontend.
+
+Script : deploy/local/ui-performance/runtime.ps1     (one step per invocation, one receipt per step)
+Mode   : -Candidate ads        (the script's default is -Candidate fba; same mechanics, different receipts/build/gates)
+Receipts: %PI_SCRATCH_DIR%\ads-local\                 (hashes and counts only, never response values)
+Stage   : tmp/ui-performance/candidate-ads-<timestamp>\
+
+Why the script is shared: the FBA and ads candidates differ only in receipt directory, build output, gate evidence
+and the captured endpoint. -Candidate selects those; stop/start/rollback, identity re-grounding, the file whitelist
+and the kept-service checks are the same audited code path.
+
+--------------------------------------------------------------------------------
+0. PRECONDITIONS ALREADY SATISFIED (no action)
+--------------------------------------------------------------------------------
+  tmp/ui-performance/07-ads-equality.json            status "equal", oldMinusNew 0, newMinusOld 0
+                                                     old 620 rows / new 620 rows, EXCEPT ALL both directions 0
+  tmp/ui-performance/08-ads-candidate-plan-summary.json  status "planned",
+                                                     executionTimeMs 7144.436 vs old 16865.802, deltaMs -9721.366,
+                                                     martScanCount 2
+  Private SDK build: scratch\ads-build-out\Yfn.Workbench.Api.dll is newer than both changed modules, so no rebuild.
+  The folder also holds Yfn.Workbench.Checks.* from the focused offline test run; the activation stage uses an
+  exact-name whitelist (verified: 29 files in the build folder, 23 staged, 0 Checks artifacts).
+
+--------------------------------------------------------------------------------
+1. GATES THE SCRIPT ENFORCES ITSELF (all before anything is stopped)
+--------------------------------------------------------------------------------
+  - the equality receipt must be "equal" with both differences 0           (ADS_EQUALITY_NOT_PASSED)
+  - the candidate plan receipt must be "planned"                           (ADS_CANDIDATE_PLAN_NOT_PASSED)
+  - the live 5080 owner is re-grounded NOW (port owner + Win32_Process); no historical PID or path
+                                                                           (UNEXPECTED_API_IDENTITY)
+  - the running command line must be dotnet.exe + Yfn.Workbench.Api.dll + root + backend + --urls 127.0.0.1:5080,
+    and must carry no credential-shaped fragment                            (OLD_COMMAND_*)
+  - the staged DLL must be newer than FbaInventoryQueries.cs AND AdvertisingQueries.cs
+                                                                           (BUILD_STALE_REBUILD_NEEDED)
+  - appsettings.json in the build must hold no credential-shaped key        (APPSETTINGS_NOT_PUBLIC)
+  Kept services, re-grounded at each step: 5174 (frontend), 5091, 15433, 15701, 15434 (tunnels).
+  Note: -Candidate fba will now refuse with BUILD_STALE_REBUILD_NEEDED because build-out predates the ads source
+  change. That is intentional: a stale build is never staged and never rebuilt by this script.
+
+--------------------------------------------------------------------------------
+2. THE FIXED REQUEST (public, reviewable, asserted by the script)
+--------------------------------------------------------------------------------
+POST http://127.0.0.1:5080/api/ads/campaigns/query
+Header: X-Yfn-Local-Key (read at runtime from the app's own private config; never printed or stored)
+Timeout: 90 s. Exactly ONE request per side, no warm-up, no repeats.
+
+{"adType":"all","campaignState":"enabled","targetingMode":"all","preset":"custom","startDate":"2026-10-31",
+ "endDate":"2026-11-06","shopIds":[],"siteIds":[],"campaignText":"","campaignIds":[],"portfolioIds":[],
+ "ownerIds":[],"asinText":"","skuText":"","comparisonEnabled":false,"displayCurrency":"CNY",
+ "sort":{"field":"cost","direction":"desc"},"page":1,"pageSize":50}
+(written on one line in the script; sha256 of those exact bytes = 0c74560a6f3e567fc68cc0e533970c17b5ca3733eb050aaa37df5d150a9da579)
+
+Why this is the frontend contract and not a guess:
+  frontend/src/views/advertising/campaignCodec.ts:141-164  toScope() field set/order + sort, page, pageSize
+  frontend/src/types/advertising.ts:66-90                  AdsScope + AdsCampaignListRequest (19 keys, no more)
+  frontend/src/views/advertising/adsDates.ts:66-67         a non-preset range travels as preset "custom"
+  frontend/src/api/advertising.ts:646-648                  the whole request object is the POST body
+Verified statically: the 19 top-level keys match that order exactly, filters are empty, page 1 / size 50,
+comparisonEnabled false, displayCurrency CNY.
+
+--------------------------------------------------------------------------------
+3. WHAT IS COMPARED (and what is not)
+--------------------------------------------------------------------------------
+Per side the script records: status code, request sha256, response byte length, strict body sha256, a canonical
+(semantic) JSON sha256, and per-section digests. No response value is ever written to a receipt.
+
+Verdict order, in this order:
+  exclusion_mismatch  the two sides were captured with different exclusion settings (refused, never silently)
+  request_changed     the request sha differs (should be impossible with the fixed body)
+  identical           strict body byte hash equal -> strongest result
+  identical_modulo_key_order  canonical JSON equal (key order/spacing only)
+  payload_different   otherwise; the receipt lists the differing sections with element counts and both hashes, no values
+Compared sections: rows, count, total, page, pageSize, totals, comparison, comparisonCohort, queryEcho, coverage,
+source, grain, currency, asOf, lastPublishedAt, completeness, conversion, warnings, unavailableReason.
+
+Exclusions: NONE by default. Verified from source: no wall-clock timestamp exists anywhere in the campaign/overview
+response path (no DateTime.Now/UtcNow/DateTimeOffset.Now, no Stopwatch, no Guid.NewGuid). asOf and lastPublishedAt
+both derive from coverage.AsOf = max(projected_at) over mart.reporting_coverage, i.e. publication-derived, not
+per-request. If a collection publishes between the two captures they may differ; only then may -AllowVolatileAsOf
+be used, and it excludes exactly /asOf and /lastPublishedAt (top level), records that it was used in the receipt,
+and refuses if the two sides used different settings.
+
+--------------------------------------------------------------------------------
+4. STEP 1 — PREFLIGHT (read-only apart from creating the stage copy)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step preflight -Candidate ads
+
+Expected: PREPARED {"candidate":"ads","oldPid":22588,...}  (PID is the live owner, re-grounded, not assumed)
+          ... "stage":"...candidate-ads-<ts>","files":23,"keptPorts":[5174,5091,...],"gateStatus":"equal"}
+Receipt: %PI_SCRATCH_DIR%\ads-local\prepared.json  (old identity by hash, old DLL path, accepted args, kept services)
+
+--------------------------------------------------------------------------------
+5. STEP 2 — BASELINE (today's running API: the FBA candidate, old advertising SQL)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step baseline -Candidate ads
+
+One POST, 90 s timeout, no warm-up. The baseline may take ~20 s (old statement measured 16.9 s in the database plus
+transport). Receipt: ads-local\before.json (hashes, section digests, the fixed request body).
+Expected: BASELINE {"pid":22588,...}
+
+If you also want the overview cross-check (the overview reuses the same CTE for its daily trend), add -Overview to
+BOTH this step and the verify step. Using it on only one side is refused (OVERVIEW_SIDE_MISMATCH_...).
+
+--------------------------------------------------------------------------------
+6. STEP 3 — STOP (only the verified 5080 instance)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step stop -Candidate ads
+
+Refuses without before.json, refuses if the identity moved, stops only that PID, waits, confirms the process is gone
+and 5080 is free, and confirms 5174/5091/15433/15701/15434 unchanged.
+Expected: STOPPED: 5080 free; frontend, 5091 and tunnels unchanged.
+
+--------------------------------------------------------------------------------
+7. STEP 4 — START THE CANDIDATE (run this ONE step in the background)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step start -Candidate ads
+
+Run it as the single background command; the API process must outlive the step. Same environment, same --urls and
+--contentRoot as before, so the private configuration resolves exactly as it does today.
+
+--------------------------------------------------------------------------------
+8. STEP 5 — VERIFY (one POST + comparison)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step verify -Candidate ads
+  (add -Overview only if -Overview was used in step 2)
+
+Waits for /api/health (60 s, key header sent), confirms the listener is the candidate, takes ONE POST, compares, and
+re-checks the kept services. Receipt: ads-local\verify.json
+Pass criterion: status "identical" (or "identical_modulo_key_order" with both section hashes equal).
+Expected: VERIFIED {"candidate":"ads","status":"identical"}
+Exit code 3 means payload_different -> roll back (step 6) and report the differing sections from the receipt.
+
+--------------------------------------------------------------------------------
+9. STEP 6 — ROLLBACK (only if start or verify failed)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step rollback -Candidate ads
+
+Stops the candidate only if it owns 5080, then replays the accepted old argument list with the recorded old DLL path
+(the FBA candidate build), waits for health, and records rolled-back.json. It never guesses a command line.
+
+--------------------------------------------------------------------------------
+10. HONEST LIMITS
+--------------------------------------------------------------------------------
+- Timing is one local HTTP sample per side after no warm-up. The baseline also pays the old SQL cost, so the delta
+  is meaningful, but a single sample includes cache state: treat it as directional, not steady state.
+  The authoritative performance evidence is the database plan pair: 16865.802 ms -> 7144.436 ms (delta -9721.366).
+- The response comparison covers the campaign list (and the overview only if -Overview is used on both sides). Other
+  advertising endpoints are out of scope for this step.
+- Receipts contain hashes, element counts and the fixed public request body only. No response values, no key.
+- The equality evidence was produced against one published snapshot; it does not prove behaviour under a different
+  dataset scope, which would need its own step.
+- No index, DDL, collector, cache, frontend or contract change is part of this activation.
+
+--------------------------------------------------------------------------------
+11. OFFLINE CHECKS ALREADY RUN FOR THIS CANDIDATE (no DB, no network)
+--------------------------------------------------------------------------------
+  dotnet build backend.tests\Yfn.Workbench.Checks.csproj -c Release -p:OutDir=<scratch>\ads-build-out\
+      -> 0 warnings, 0 errors
+  --only advertising-performance  -> {"offlineChecks":85,"status":"passed","networkCalls":0,"databaseConnections":0}
+  --only advertising-parity       -> skipped by design: YFN_ADVERTISING_PARITY_CONNECTION not set, no connection attempted
+  Statement-contract guards updated for the consolidated read: keyword_history now asserts "FROM layer k" (one
+  uncorrelated scan) plus a new assertion that the shared layer read is the metadata-anchored mart scan; the mart
+  reference count pin moved 6 -> 4 and now also asserts the three lanes read the single layer set; the facts guard
+  anchors on "facts AS (" instead of the previous "WITH facts AS (" so it cannot become vacuous.

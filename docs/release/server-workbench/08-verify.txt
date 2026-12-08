@@ -1,0 +1,9 @@
+第 8 步：验证已部署服务，不触发采集或模型请求。
+检查全站密码认证、错误密码拒绝、API 内部密钥、同源检查、静态资源/深层路由、关键只读 API、模型配置顺序/启停/数量与原文件一致、Redis 认证 PING。
+比较数据库/青龙/Redis 容器启动时间与部署前基线，确认没有重启。
+核对现有青龙同步 helper 源码与本地一致，再以当前同一 revision/同一内容通过新受限同步通道确认；前后快照内容必须不变，不创建新版本、不改排程、不调用模型。
+不输出密码/Key/业务响应原文；不做浏览器或整机重启测试。
+
+node .\deploy\server-workbench\execute.cjs verify
+
+回执：tmp/server-workbench/08-verified.json

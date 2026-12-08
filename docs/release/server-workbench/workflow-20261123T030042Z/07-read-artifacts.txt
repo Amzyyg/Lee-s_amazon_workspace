@@ -1,0 +1,7 @@
+# Step 07 - read-only terminal and existing-artifact acceptance
+Target: existing authenticated browser task 4bd626bf-7dce-4849-8615-ca87f00b1657.
+Run: 57ba5cbc-5541-41fc-b360-fe467aba7582 (the already accepted sole real root run).
+Read current task and this run's outputArtifactIds only via existing workflow GET endpoints. Read existing report.md, report.html, analysis.json, evidence.json, coverage.json and four TSV files, plus prepared.json only if exact-quote checks need it.
+Record sanitized terminal/modelReceipt and artifact counters, calculate duration from server timestamps, and check complete chapters, 54-source coverage, source-exact quotes and matrices. Do not expose reasoning text, credentials, headers or unrelated data.
+Take the current task screenshot if available. Restore the browser's temporary observer only if the fetch wrapper is still ours; remove the observer after capture.
+No POST, model call, new run, chat, upload, configuration update, service restart or collector action. Keep prior failures unchanged.

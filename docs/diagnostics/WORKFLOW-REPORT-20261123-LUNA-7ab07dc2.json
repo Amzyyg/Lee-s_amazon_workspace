@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "taskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId": "7ab07dc2-31a8-465d-874a-737b08f7e556",
+  "agentRunId": "1157db2c-8d1b-4fee-8fe9-7279b5b1a44b",
+  "agentTaskId": "1bf1060c-c8f9-4612-ae34-fa453b7ab35c",
+  "attempt": 12,
+  "release": "workflow-20261123T083436Z",
+  "status": "failed",
+  "startedAt": "2026-11-23T08:41:24.160Z",
+  "endedAt": "2026-11-23T08:53:06.836Z",
+  "durationSeconds": 702.676,
+  "error": {
+    "code": "workflowArtifactExpired",
+    "message": "本轮输入已满72小时，文件已清除并停止运行；请重新上传后明确执行。",
+    "classification": "originalInputExpiry",
+    "providerTimeout": false,
+    "physicalFileDeletionIndependentlyChecked": false
+  },
+  "model": {"name": "gpt-6-luna", "thinkingLevel": "auto", "maxTokens": 16384, "contextWindow": 272000},
+  "requests": 36,
+  "fullReportValidations": 0,
+  "timeoutRecoveryEvents": 0,
+  "acceptedRegistrationEvents": {
+    "sections": 13,
+    "conclusions": 1,
+    "record_reviews": 1,
+    "qa_catalog": 1,
+    "qa_assignments": 1,
+    "countsAreEventsNotAuditedSourceCoverage": true
+  },
+  "publicRunEventCount": 132,
+  "repairPhaseEvents": 18,
+  "startPostsForThisRoot": 1,
+  "startHttpStatus": 202,
+  "newAuthorizationBudget": {"maximumRoots": 2, "usedRoots": 2, "additionalRootAuthorized": false},
+  "settingsPuts": 0,
+  "activeRunIdAtTerminalObservation": null,
+  "taskStatusAtTerminalObservation": "waiting",
+  "currentProducerArtifactMetadata": [
+    {"id":"077ad4a3-aa4c-44a4-ab3b-c315e31d36d2","name":"prepared.json","role":"prepared_answers","bytes":148000,"status":"ready","expiresAt":"2026-11-26T08:41:24.359Z"},
+    {"id":"89ba4e9e-fd90-4743-9e2a-abde0206227d","name":"review.md","role":"answer_review","bytes":137966,"status":"ready","expiresAt":"2026-11-26T08:41:24.361Z"}
+  ],
+  "preparedSourceParity": {
+    "executed": true,
+    "verifiedAt": "2026-11-23T08:44:05.659Z",
+    "sourceCount": 54,
+    "originalFieldsCompared": 108,
+    "asinParity": true,
+    "originalFieldParity": true,
+    "byteParity": true,
+    "scope": "Prepared data precheck before original input expiry; not full report acceptance"
+  },
+  "technicalAcceptance": {
+    "fullInspectorExecuted": false,
+    "passed": null,
+    "formalReportGenerated": false,
+    "analysisDraftPersisted": false,
+    "reason": "Run expired before a full validation or formal report; only two preparation artifacts were listed"
+  },
+  "semanticAcceptance": {"executed":false,"passed":null,"reason":"No formal report; B24 real-model topic completeness and quote support remain unverified"},
+  "visualAcceptance": {"executed":false,"passed":null,"screenshotAttempts":0,"reason":"No current report.html generated"},
+  "safeModelTelemetry": {
+    "protocol": "openai-responses",
+    "assistantResponses": 36,
+    "retainedResponses": 32,
+    "omittedResponses": 4,
+    "retainedStopReasonCounts": {"aborted":1,"stop":6,"toolUse":25},
+    "retainedUsageTotals": {"cacheRead":2064384,"cacheWrite":0,"input":87288,"output":27094,"reasoning":706,"totalTokens":2178766},
+    "retainedResponseTotals": {"textChars":0,"thinkingChars":0,"toolArgumentBytes":93832,"toolCalls":26},
+    "incompleteUsageNotFullBill": true,
+    "zeroRecordedThinkingCharsDoesNotProveNoReasoning": true
+  },
+  "retention": {
+    "earliestOriginalInputExpiry": "2026-11-23T08:53:06.809Z",
+    "originalInputRenewedReuploadedOrRecovered": false,
+    "inMemoryDraftResavedAfterExpiry": false,
+    "laterPreparationExpiryDoesNotExtendOriginalInput": true
+  },
+  "cleanup": {
+    "completedAt": "2026-11-23T08:54:36.133Z",
+    "originalMarketTemporaryDocumentRemovedByExpiryTimer": true,
+    "clearedExpiryTimers": 2,
+    "remainingTemporaryDocumentsRemoved": ["original-own","prepared.json"],
+    "fetchRestored": true,
+    "probeRemoved": true,
+    "oldProbeAbsent": true,
+    "userArtifactsOrHistoryModified": false
+  },
+  "sourceVerification": {
+    "workflowModelBytes": 57296,
+    "workflowModelSha256": "f5483552e4770f78eaefa56a366211e7c2de144307c185bd912cd9ea28dde64e",
+    "matchesDeployedReceipt": true,
+    "newProductionCodeEditsInTerminalFollowup": false
+  },
+  "overallAccepted": false,
+  "goalCompleted": false,
+  "remainingBlockers": ["originalInputExpired","paidRootBudgetExhausted","b24RealSemanticAcceptancePending"],
+  "businessBodyPersistedInThisReceipt": false,
+  "rawToolArgumentsOrProviderErrorsPersisted": false,
+  "originalInputsOrHistoryModified": false
+}

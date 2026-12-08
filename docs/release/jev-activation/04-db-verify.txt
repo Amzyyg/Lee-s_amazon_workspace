@@ -1,0 +1,43 @@
+STEP 04 JEV —— 0028 只读核验 + 回滚式角色探针 + 只读证据 SQL 探针（服务器）
+=====================================================================
+
+一、目的
+1) 核验表结构：16 列的列名/类型/可空性、主键、12 个 CHECK、指纹索引
+   (fingerprint, created_at DESC)、owner、权限（yfn_ops_app SELECT+INSERT 为真，
+   UPDATE/DELETE 为假；yfn_reader 对四类权限全为假）、core.schema_version 未变。
+2) 回滚式角色探针：在 BEGIN … ROLLBACK 内 SET LOCAL ROLE yfn_ops_app，使用与
+   backend/Infrastructure/JevJudgementStore.cs 完全相同的 UNNEST 批量 INSERT 形状写入两条
+   合成行（一条 confidence/usage/returned_model 全 NULL 的 code-gated 行，一条含真实
+   用量/置信度的行），读回校验 null/非 null 与 jsonb 概率已保存，ROLLBACK TO SAVEPOINT，
+   再以 admin 断言 probe-0028-* 残留为 0 且表行数不变。
+3) 只读证据 SQL 探针：以 yfn_reader 执行 JevJudgementQueries.SearchRowsSql 同一谓词
+   （相同 btrim 字符集、同大小写/空格规则）+ Site(mart.shops.market_name,country_code)、
+   Titles(mart.listings)、Coverage(mart.reporting_coverage)、ProductRows 读取，限定到
+   02 的样本身份，用于发现列/权限/关系缺失，而不是假设。
+
+二、执行命令（单独一次服务器调用；可在 03 成功后，或表已存在时单独执行）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-activation\04-db-verify.cjs
+
+三、预期状态与回执
+- tmp/jev-activation/04-verify.json：ok=true、failures=[]；
+  shape.columns/constraints/indexes/grants/rows；schemaVersionBefore=After；
+  roleProbe.ok=true（insert.visible=2、readback.nullCase=1、valueCase=1、jsonbStored=2、
+  leftover.probeRows=0、tableRows 不变）；sourceProbe.ok=true（currentUser=yfn_reader、
+  searchRows>=1、productRows=1，并含 site/title/coverage 计数与币种）。
+- 屏幕输出：ok/code/failures/warnings/tableRows/sourceProbeOk/receipt。
+- 该回执是 05 停止 API 的前置条件（05 要求 ok=true）。
+
+四、失败处理
+- NOT_APPLIED：表不存在，先执行 02/03；不要跳过。
+- COLUMN_*/PRIMARY_KEY_MISSING/CHECK_CONSTRAINT_COUNT/FINGERPRINT_INDEX_*/OPS_APP_*/
+  READER_*/SCHEMA_VERSION_CHANGED：0028 未按文件生效，停止；不要手工补列或改权限。
+- PROBE_* / ADMIN_ROLE_MEMBERSHIP_MISSING：真实阻塞，不绕过、不改用 API INSERT。
+- sourceProbe.ok=false（READER_PROBE_FAILED + detail 如 MISSING_COLUMN:xxx /
+  TERM_NOT_MATCHED / PRODUCT_SCOPE_MISSING）：这是源数据 SQL/结构的具体问题，ok 仍可能为
+  true（迁移本身正确）；必须把该 detail 报告给父级，不得声称 JEV 可用，07 的 GET
+  options 会真实暴露同一缺陷。是否继续激活 API 源码由父级明确决定。
+
+五、边界
+不写入任何业务数据、不 DROP/ALTER、不改 core.schema_version、不调用供应商、不发送
+POST /api/ads/jev/judge、不读 private 文件内容。探针事务始终 ROLLBACK。

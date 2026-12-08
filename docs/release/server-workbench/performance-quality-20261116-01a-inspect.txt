@@ -1,0 +1,27 @@
+# Bounded read-only performance/data-quality check. Execute ONLY this step.
+# node .\deploy\local\ui-performance\closeout-readonly.cjs 01a-inspect
+# Machine/current identity guard, local statement/lock timeout, read-only repeatable-read transaction, ROLLBACK.
+# No DDL/index/schema/maintenance/config/collector/business writes, no provider calls.
+import datetime,hashlib,json,pathlib,re,subprocess,time
+BASE=pathlib.Path('/opt/yfn-workbench')
+EXPECTED='54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+def need(v,code):
+    if not v: raise RuntimeError(code)
+stage='identity'
+try:
+    need(hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest()==EXPECTED,'MACHINE_ID_MISMATCH')
+    need((BASE/'current').resolve().name=='agent-ui-20261116T020333Z','CURRENT_CHANGED_RECONCILE')
+    sql=json.loads("\"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\\nSET LOCAL statement_timeout='30s'; SET LOCAL lock_timeout='2s'; SET LOCAL ROLE yfn_reader;\\nSELECT jsonb_build_object('kind','adSample','items',coalesce(jsonb_agg(t),'[]'::jsonb)) FROM (\\n SELECT source_account,market_id,campaign_id,min(business_date)::text AS start_date,max(business_date)::text AS end_date,count(*) AS fact_rows\\n FROM mart.reporting_ad_daily WHERE report_kind='campaign' AND market_id='49'\\n AND business_date BETWEEN DATE '2026-11-09' AND DATE '2026-11-15'\\n GROUP BY source_account,market_id,campaign_id ORDER BY count(*) DESC,campaign_id LIMIT 1\\n) t;\\nSET LOCAL ROLE yfn_ops_app;\\nSELECT jsonb_build_object('kind','recentRuns','items',coalesce(jsonb_agg(t),'[]'::jsonb)) FROM (\\n SELECT module_key,state,error_code,count(*) AS runs,min(requested_at) AS first_requested,max(requested_at) AS last_requested\\n FROM ops.refresh_request WHERE requested_at>=TIMESTAMPTZ '2026-11-09 00:00:00+08'\\n GROUP BY module_key,state,error_code ORDER BY module_key,state,error_code LIMIT 40\\n) t;\\nSET LOCAL ROLE yfn_reader;\\nSELECT jsonb_build_object('kind','naturalRankChecks','items',coalesce(jsonb_agg(t),'[]'::jsonb)) FROM (\\n SELECT reason,missing,count(*) AS checked_cells,min(source_date)::text AS first_date,max(source_date)::text AS last_date\\n FROM mart.keyword_natural_status WHERE source_date BETWEEN DATE '2026-11-09' AND DATE '2026-11-15'\\n GROUP BY reason,missing ORDER BY reason,missing\\n) t;\\nROLLBACK;\"")
+    before=time.monotonic()
+    stage='sql'
+    result=subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-A','-t','-q','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],input=sql,capture_output=True,text=True,timeout=150)
+    if result.returncode != 0:
+        code='STATEMENT_TIMEOUT' if 'statement timeout' in result.stderr else 'READONLY_SQL_FAILED_DETAILS_REDACTED'
+        print(json.dumps({'ok':False,'phase':"01a-inspect",'readOnly':True,'code':code,'retry':False}))
+    else:
+        stage='parse'
+        rows=[json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        print(json.dumps({'ok':True,'phase':"01a-inspect",'readOnly':True,'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'wallMs':round((time.monotonic()-before)*1000,2),'rows':rows,'businessWrites':0,'providerCalls':0,'collectorOperations':0}))
+except Exception as e:
+    code=str(e) if isinstance(e,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(e)) else 'READONLY_CHECK_FAILED_DETAILS_REDACTED'
+    print(json.dumps({'ok':False,'phase':"01a-inspect",'readOnly':True,'code':code,'stage':stage,'errorType':type(e).__name__,'retry':False}))

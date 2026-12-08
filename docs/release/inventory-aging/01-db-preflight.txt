@@ -1,0 +1,8 @@
+FBA库龄启用，第1步：服务器数据库只读预检
+范围：固定已保存主机密钥的42.194.143.38，yfn-postgres容器，yfn_data数据库，yfn_admin。
+动作：BEGIN READ ONLY；确认0030未安装、现有mart列顺序/FBA记录数/reader读取权限；ROLLBACK。
+不上传文件或秘密，不修改数据库，不重启服务器服务，不操作0031或采集。
+在项目根执行：
+node .\deploy\local\inventory-aging\db.cjs preflight
+回执：tmp/inventory-aging-activation/01-db-preflight.json
+执行后核对回执，再准备下一步。

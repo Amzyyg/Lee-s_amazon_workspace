@@ -1,0 +1,35 @@
+STEP 05 业务诊断 —— 仅在校验通过后更新本地运行回执（本地，唯一写私有文件的一步）
+=====================================================================
+
+一、目的
+在 04 已经对候选进程、health 和新增业务路由校验通过后，仅把 private/local-runtime.json 中
+processes.local-api.pid 更新为当前真实 5080 进程，并写入 apiUpdatedAt；其余字段（含其他进程记录、
+任何凭据类字段）必须逐项保持不变。不备份、不覆盖、不改任何秘密值。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\finalize.ps1 `
+      -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation"
+
+三、前置条件（不满足即拒绝，不写文件）
+- 04-verified.json 存在且 ok=true、options.ok=true；
+- stage 文件哈希仍一致；5174 Vite 与三条隧道身份与 01 记录一致；
+- 5080 监听者仍等于 04 记录的 apiPid，可执行文件与完整命令行哈希未变；
+- 一次直连 GET /api/health 返回 200 且 status=ok；
+- private/local-runtime.json 中 local-api 记录唯一；已存在 05-finalized.json 时拒绝。
+
+四、预期回执与输出
+- 05-finalized.json：ok=true、apiPid、apiUpdatedAt、runtime{path,fields}、effects；
+- 屏幕输出：FINALIZED ok=True apiPid=... receipt=...
+- 写后回读校验：local-api pid 已更新；其他进程记录序列化结果不变；processes/apiUpdatedAt 之外的顶层字段不变。
+
+五、失败处理
+- VERIFY_RECEIPT_MISSING / VERIFY_NOT_OK / VERIFY_OPTIONS_NOT_OK：回到 04，不要直接写文件。
+- API_PID_CHANGED_SINCE_VERIFY / API_EXECUTABLE_CHANGED / API_COMMAND_CHANGED / HEALTH_CHECK_FAILED：
+  进程与校验时不一致，停手并重新跑 04，不要猜 pid。
+- RUNTIME_LOCAL_API_ENTRY_NOT_UNIQUE / RUNTIME_UPDATE_NOT_READ_BACK / RUNTIME_OTHER_PROCESSES_CHANGED /
+  RUNTIME_FIELD_CHANGED：说明运行回执结构与预期不符；把当前状态留在 scratch 记录并报告，不要手工改该文件。
+
+六、边界
+仅一次私有文件元数据更新；不改端口、不改配置、不改凭据、不启停任何进程、
+不执行数据库或供应商操作。本步结束也不代表前端浏览器验收通过。

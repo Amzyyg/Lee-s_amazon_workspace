@@ -1,0 +1,10 @@
+所有站点单图＋快捷日期发布：步骤01，只读预检
+本次授权：用户明确“部署服务器”。只发布已完成应用，不迁移、不改青龙/私有配置、不采集/付费。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-project-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs preflight
+
+严格SSH主机密钥/机器指纹，核对当前版本、API/网关健康与实时启动身份、私有配置和关键词配置指纹、三数据容器启动时间。仅只读，不切换或重启。
+回执：tmp/keyword-project-export-server-20261105/01-preflight.json。

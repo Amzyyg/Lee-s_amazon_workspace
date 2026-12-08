@@ -1,0 +1,5 @@
+目的：只核对本机当前API、前端与隧道身份，按deps白名单暂存本次已构建API。无服务停止、无网络/数据库/模型调用。
+在本项目根目录的Windows PowerShell执行：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step prepare
+回执：$env:PI_SCRATCH_DIR\ads-fix-activation\prepared.json
+本次不执行数据库迁移，不使用历史PID。

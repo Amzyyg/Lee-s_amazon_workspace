@@ -1,0 +1,363 @@
+# STEP 03 install ONLY.
+# node .\deploy\server-workbench\performance-release.cjs 03
+# Strict SSH host identity; public frontend/API only. API restart ONLY in step04.
+# No Agent/Web/container restart, private upload, migrations, collectors or paid calls.
+# Step02 archive is supplied in-memory via the existing SSH stdin channel, not argv.
+# One explicit phase per invocation. No first-install, collector, provider or business operations.
+import datetime, hashlib, io, json, os, pathlib, re, shutil, subprocess, sys, tarfile, time
+import urllib.error, urllib.request
+BASE = pathlib.Path('/opt/yfn-workbench')
+PRIVATE = BASE/'shared/private/api'
+DATA = PRIVATE/'agent'
+NODE = '/opt/yfn-node/current/bin/node'
+UNITS = ('yfn-workbench-api.service','yfn-workbench-web.service','yfn-workbench-agent.service')
+CONTAINERS = ('yfn-postgres','yfn-qinglong','yfn-redis')
+
+def need(value, code):
+    if not value: raise RuntimeError(code)
+def sha(data): return hashlib.sha256(data).hexdigest()
+def read_json(file):
+    try: return json.loads(file.read_text(encoding='utf-8-sig'))
+    except Exception: raise RuntimeError('JSON_UNREADABLE_DETAILS_REDACTED')
+def command(args, timeout=40, cwd=None):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+    need(result.returncode == 0, 'COMMAND_FAILED_DETAILS_REDACTED')
+    return result.stdout.strip()
+def service(unit):
+    raw = command(['systemctl','show',unit,'--property=ActiveState,MainPID,ExecMainStartTimestamp','--no-pager'])
+    return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
+def container_states():
+    out = []
+    for name in CONTAINERS:
+        state = json.loads(command(['docker','inspect','--format','{{json .State}}',name]))
+        identifier = json.loads(command(['docker','inspect','--format','{{json .Id}}',name]))
+        need(state.get('Running') is True, 'DATA_CONTAINER_NOT_RUNNING')
+        out.append({'name':name,'id':identifier,'startedAt':state.get('StartedAt')})
+    return out
+
+def http(url, headers=None):
+    if url.startswith('http://127.0.0.1:18080/'):
+        headers = {'Host':'42.194.143.38:18080', **(headers or {})}
+    request = urllib.request.Request(url, headers={'Connection':'close', **(headers or {})}, method='GET')
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response: return response.status, response.read()
+    except urllib.error.HTTPError as error: return error.code, b''
+    except Exception: raise RuntimeError('HTTP_READ_FAILED_DETAILS_REDACTED')
+def agent(route):
+    runtime = read_json(DATA/'runtime.json')
+    need(runtime.get('port') == 5091 and isinstance(runtime.get('internalKey'), str), 'RUNTIME_INVALID')
+    code, data = http('http://127.0.0.1:5091/api/agent'+route, {'X-Yfn-Agent-Key':runtime['internalKey']})
+    need(code == 200, 'AGENT_READ_NOT_200')
+    try: return json.loads(data)
+    except Exception: raise RuntimeError('AGENT_RESPONSE_INVALID_DETAILS_REDACTED')
+def manifest(root, dependency_links=False):
+    need(root.is_dir() and not root.is_symlink(), 'TREE_ROOT_INVALID')
+    files = {}
+    for directory, dirs, names in os.walk(root, followlinks=False):
+        for name in sorted(dirs + names):
+            file = pathlib.Path(directory)/name
+            relative = file.relative_to(root).as_posix()
+            if file.is_symlink():
+                need(dependency_links and file.resolve(strict=True).is_relative_to(root.resolve()), 'UNEXPECTED_PUBLIC_LINK')
+                files[relative] = {'link':os.readlink(file)}
+            elif file.is_file():
+                data = file.read_bytes(); files[relative] = {'bytes':len(data),'sha256':sha(data)}
+            else: need(file.is_dir(), 'UNEXPECTED_FILE_TYPE')
+    return files
+def tree_digest(files): return sha(json.dumps(files, sort_keys=True, separators=(',',':')).encode())
+def private_summary():
+    files = manifest(DATA)
+    return {'files':len(files),'sha256':tree_digest(files)}
+def configuration_digest():
+    protected = [PRIVATE/name for name in ('backend.local.json','ai-models.json','translation-sync.json','admin-login.json','agent/runtime.json','agent/models.json')]
+    protected += [BASE/'shared/private/web/api-key.conf', BASE/'nginx.conf']
+    protected += [pathlib.Path('/etc/systemd/system')/unit for unit in UNITS]
+    digest = hashlib.sha256()
+    for file in protected:
+        need(file.is_file() and not file.is_symlink(), 'PROTECTED_CONFIGURATION_MISSING')
+        digest.update(str(file).encode()+b'\0'+file.read_bytes()+b'\0')
+    for file in (BASE/'shared/private/web/htpasswd', BASE/'shared/private/agent/agent-key.conf'):
+        need(not file.is_symlink(), 'PROTECTED_CONFIGURATION_LINK')
+        digest.update(str(file).encode()+b'\0'+(file.read_bytes() if file.exists() else b'absent')+b'\0')
+    return digest.hexdigest()
+def host_guard(p):
+    need(sha(pathlib.Path('/etc/machine-id').read_bytes()) == p['machineFingerprint'], 'HOST_IDENTITY_MISMATCH')
+    need(read_json(BASE/'deployment-owner.json').get('machineFingerprint') == p['machineFingerprint'], 'DEPLOYMENT_OWNER_MISMATCH')
+    need(configuration_digest() == p['protectedConfigurationsSha256'], 'CONFIGURATION_CHANGED_RECONCILE')
+def baseline_guard(p, current, agent_unchanged=True):
+    host_guard(p)
+    need((BASE/'current').resolve(strict=True) == current, 'CURRENT_CHANGED_RECONCILE')
+    need((current/'private').is_symlink() and (current/'private').resolve(strict=True) == PRIVATE, 'PRIVATE_LINK_CHANGED')
+    need(private_summary() == p['agentPrivate'], 'PRIVATE_DATA_CHANGED_RECONCILE_NO_OVERWRITE')
+    need(manifest(current/'backend') == p['backendFiles'], 'BACKEND_BYTES_CHANGED_RECONCILE')
+    services = {unit:service(unit) for unit in UNITS}
+    for unit in UNITS:
+        if agent_unchanged or unit != UNITS[2]: need(services[unit] == p['services'][unit], 'SERVICE_IDENTITY_CHANGED_RECONCILE')
+        need(services[unit].get('ActiveState') == 'active', 'SERVICE_NOT_ACTIVE')
+    need(container_states() == p['containers'], 'CONTAINER_IDENTITY_CHANGED_RECONCILE')
+    return services
+
+def secret_values():
+    values = set()
+    def collect(value):
+        if not isinstance(value, dict):
+            if isinstance(value, list):
+                for item in value: collect(item)
+            return
+        for key, item in value.items():
+            if isinstance(item,str) and len(item)>=8 and re.search(r'secret|api.?key|password|token|internal.?key|private.?key',key,re.I): values.add(item.encode())
+            elif isinstance(item,(dict,list)): collect(item)
+    for file in [PRIVATE/name for name in ('backend.local.json','ai-models.json','translation-sync.json','admin-login.json','agent/runtime.json','agent/models.json')]:
+        collect(read_json(file))
+    for file in (BASE/'shared/private/web/api-key.conf', BASE/'shared/private/agent/agent-key.conf'):
+        if file.exists():
+            for value in re.findall(r'(?:X-Yfn-[A-Za-z-]+|Authorization)\s+[\"\']?([^\s;\"\']+)',file.read_text(),re.I):
+                if len(value)>=8: values.add(value.encode())
+    return values
+
+def archive_files(p, data):
+    need(len(data) == p['archiveBytes'] and sha(data) == p['archiveSha256'], 'ARCHIVE_HASH_MISMATCH')
+    files = {}; expected = set(p['manifest']['files']) | {'release-manifest.json'}
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive:
+        for item in archive.getmembers():
+            need(item.isfile() and not item.issym() and not item.islnk() and item.name in expected and item.name not in files, 'ARCHIVE_MEMBER_NOT_ALLOWED')
+            need(item.size <= 20*1024*1024, 'ARCHIVE_MEMBER_TOO_LARGE')
+            content = archive.extractfile(item).read()
+            if item.name == 'release-manifest.json': need(sha(content) == p['manifestSha256'] and json.loads(content) == p['manifest'], 'MANIFEST_HASH_MISMATCH')
+            else: need({'bytes':len(content),'sha256':sha(content)} == p['manifest']['files'][item.name], 'MEMBER_HASH_MISMATCH')
+            files[item.name] = content
+    need(set(files) == expected, 'ARCHIVE_MEMBER_LIST_MISMATCH')
+    secrets = secret_values()
+    for content in files.values():
+        need(not any(value in content for value in secrets), 'SERVER_SECRET_IN_PACKAGE_DETAILS_REDACTED')
+        need(not re.search(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----', content), 'PRIVATE_KEY_IN_PACKAGE')
+    return files
+
+def save(file, value):
+    with file.open('x',encoding='utf-8') as stream:
+        json.dump(value,stream,ensure_ascii=False,indent=2); stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+    os.chmod(file,0o600)
+
+# Common strict host/config/archive/Agent helpers are prepended from the reviewed agent-ui-remote.py.
+# This batch changes frontend and API only. Never imports collectors or creates services/migrations.
+MACHINE = '54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+EXPECTED_CURRENT = 'performance-20261116T030911Z'
+SAMPLE_BODY = {'adType':'all','campaignState':'enabled','targetingMode':'all','preset':'custom','startDate':'2026-11-09','endDate':'2026-11-15','shopIds':[],'siteIds':['49'],'campaignText':'','campaignIds':['106880036415071'],'portfolioIds':[],'ownerIds':[],'asinText':'','skuText':'','comparisonEnabled':False,'displayCurrency':'CNY','sort':{'field':'cost','direction':'desc'},'page':1,'pageSize':50}
+SAMPLES = [('campaigns','/api/ads/campaigns/query',SAMPLE_BODY),('overview','/api/ads/overview/query',SAMPLE_BODY),('diagnostics','/api/business-diagnostics/asin?sourceAccount=jijia-main&marketId=49&asin=B0FWR3LSTR&endDate=2026-11-15&displayCurrency=original',None)]
+
+def current():
+    value = (BASE/'current').resolve(strict=True)
+    need(value.parent == BASE/'releases' and not value.is_symlink(),'CURRENT_PATH_INVALID')
+    return value
+
+def api_request(route, body=None):
+    need(route == '/api/health' or any(route == item[1] for item in SAMPLES),'BUSINESS_ROUTE_NOT_APPROVED')
+    key = read_json(PRIVATE/'backend.local.json')['LocalPreview']['Key']
+    headers = {'X-Yfn-Local-Key':key,'X-Yfn-Internal-Service':'agent','Content-Type':'application/json','Connection':'close'}
+    request = urllib.request.Request('http://127.0.0.1:5080'+route,data=None if body is None else json.dumps(body,separators=(',',':')).encode(),headers=headers,method='GET' if body is None else 'POST')
+    start = time.monotonic()
+    try:
+        with urllib.request.urlopen(request,timeout=90) as response:
+            data = response.read(4*1024*1024+1); code = response.status
+        need(len(data)<=4*1024*1024,'BUSINESS_RESPONSE_TOO_LARGE')
+        value = json.loads(data)
+        need(code == 200 and isinstance(value,dict),'BUSINESS_SAMPLE_INVALID')
+        return {'status':code,'wallMs':round((time.monotonic()-start)*1000,2),'bytes':len(data),'sha256':sha(data),'body':value}
+    except RuntimeError: raise
+    except Exception: raise RuntimeError('API_SAMPLE_FAILED_DETAILS_REDACTED')
+
+def service_cwds(states):
+    return {unit:str(pathlib.Path('/proc/'+value['MainPID']+'/cwd').resolve()) for unit,value in states.items()}
+
+def idle_agent():
+    health = agent('/health'); rows = agent('/sessions').get('sessions')
+    need(health.get('status') == 'ok' and health.get('activeRequests') == 0,'AGENT_ACTIVE_NO_API_RESTART')
+    need(isinstance(rows,list) and all(row.get('state') == 'idle' for row in rows),'AGENT_SESSION_ACTIVE')
+    need(not command(['ss','-Htn','state','established','sport = :5091']),'AGENT_CONNECTION_ACTIVE')
+    return len(rows)
+
+def kept_roots(release):
+    for item in sorted(release.iterdir()):
+        if item.name in ('backend','frontend','private','release-manifest.json'): continue
+        need(not item.is_symlink(),'PRESERVED_ROOT_LINK')
+        yield item
+
+def kept_files(release):
+    result = {}
+    for item in kept_roots(release):
+        if item.is_dir():
+            for name,value in manifest(item,True).items(): result[(item.relative_to(release)/name).as_posix()] = value
+        else:
+            need(item.is_file(),'PRESERVED_ROOT_INVALID')
+            data=item.read_bytes(); result[item.relative_to(release).as_posix()]={'bytes':len(data),'sha256':sha(data)}
+    return result
+
+def preflight():
+    need(sha(pathlib.Path('/etc/machine-id').read_bytes())==MACHINE,'MACHINE_ID_MISMATCH')
+    need(read_json(BASE/'deployment-owner.json').get('machineFingerprint')==MACHINE,'OWNER_ID_MISMATCH')
+    release=current(); need(release.name==EXPECTED_CURRENT,'CURRENT_VERSION_CHANGED_RECONCILE')
+    need((release/'private').is_symlink() and (release/'private').resolve()==PRIVATE,'PRIVATE_ROOT_INVALID')
+    states={unit:service(unit) for unit in UNITS}
+    need(all(v.get('ActiveState')=='active' for v in states.values()),'SERVICE_NOT_ACTIVE')
+    count=idle_agent(); before=private_summary(); protected=configuration_digest()
+    code,data=http('http://127.0.0.1:5080/api/health'); need(code==200 and json.loads(data).get('status')=='ok','API_UNHEALTHY')
+    models=read_json(DATA/'models.json'); keep=kept_files(release)
+    return {'readOnly':True,'machineFingerprint':MACHINE,'releaseId':release.name,'releasePath':str(release),'services':states,'serviceCwds':service_cwds(states),'containers':container_states(),'agentPrivate':before,'sessionCount':count,'modelMetadata':{'revision':models.get('revision'),'channels':len(models.get('channels',[]))},'protectedConfigurationsSha256':protected,'backendFiles':manifest(release/'backend'),'preservedFilesSha256':tree_digest(keep),'preservedFileCount':len(keep),'apiHealthy':True,'responses':{},'businessQueries':0,'realModelCalls':0,'collectorOperations':0,'privateFilesUploaded':0}
+
+def incoming(p):
+    need(re.fullmatch(r'diagnostics-[0-9]{8}T[0-9]{6}Z',p['releaseId']),'RELEASE_ID_INVALID')
+    return BASE/'incoming'/p['releaseId']
+
+def baseline(p, expected_current, api_changed=False):
+    host_guard(p); need(current()==expected_current,'CURRENT_CHANGED_RECONCILE')
+    need(private_summary()==p['agentPrivate'],'AGENT_PRIVATE_CHANGED_RECONCILE')
+    need((expected_current/'private').resolve()==PRIVATE,'PRIVATE_LINK_CHANGED')
+    states={unit:service(unit) for unit in UNITS}
+    for unit in UNITS:
+        need(states[unit].get('ActiveState')=='active','SERVICE_NOT_ACTIVE')
+        if not api_changed or unit!=UNITS[0]: need(states[unit]==p['services'][unit],'KEPT_SERVICE_CHANGED')
+    cwds=service_cwds(states)
+    for unit in UNITS[1:]: need(cwds[unit]==p['serviceCwds'][unit],'KEPT_CWD_CHANGED')
+    need(container_states()==p['containers'],'DATA_CONTAINER_CHANGED')
+    need(tree_digest(kept_files(expected_current))==p['preservedFilesSha256'],'AGENT_OR_SERVER_CODE_CHANGED')
+    if not api_changed: need(manifest(expected_current/'backend')==p['backendFiles'],'OLD_BACKEND_CHANGED')
+    return states
+
+def upload(p):
+    old=pathlib.Path(p['previous']); baseline(p,old)
+    dest=incoming(p); need(not dest.exists(),'UPLOAD_EXISTS_RECONCILE')
+    data=sys.stdin.buffer.read(p['archiveBytes']+1); files=archive_files(p,data)
+    need(not dest.parent.is_symlink(),'INCOMING_PARENT_LINK'); dest.parent.mkdir(exist_ok=True); dest.mkdir(mode=0o700)
+    with (dest/'release.tar.gz').open('xb') as stream: stream.write(data); stream.flush(); os.fsync(stream.fileno())
+    os.chmod(dest/'release.tar.gz',0o600)
+    return {'uploadedBytes':len(data),'archiveSha256':sha(data),'publicMembers':len(files),'secretScanPassed':True,'privateFilesUploaded':0,'currentUnchanged':True}
+
+def candidate(p):
+    dest=BASE/'releases'/p['releaseId']; need(dest.is_dir() and not dest.is_symlink(),'CANDIDATE_MISSING')
+    for name,expected in p['manifest']['files'].items():
+        file=dest/name; need(file.is_file() and not file.is_symlink(),'CANDIDATE_FILE_MISSING')
+        data=file.read_bytes(); need({'bytes':len(data),'sha256':sha(data)}==expected,'CANDIDATE_BYTES_CHANGED')
+    need(sha((dest/'release-manifest.json').read_bytes())==p['manifestSha256'],'CANDIDATE_MANIFEST_CHANGED')
+    for folder in ('frontend','backend'):
+        expected={name[len(folder)+1:]:value for name,value in p['manifest']['files'].items() if name.startswith(folder+'/')}
+        if folder=='backend': expected.update(p['backendPreserved'])
+        need(manifest(dest/folder)==expected,'CANDIDATE_MEMBER_SET_CHANGED')
+    need(tree_digest(kept_files(dest))==p['preservedFilesSha256'],'SERVER_AGENT_COPY_CHANGED')
+    need((dest/'private').is_symlink() and (dest/'private').resolve()==PRIVATE,'CANDIDATE_PRIVATE_LINK_INVALID')
+    return dest
+
+def install(p):
+    old=pathlib.Path(p['previous']); baseline(p,old); inc=incoming(p)
+    need(read_json(inc/'02-upload.json').get('ok') is True,'UPLOAD_NOT_VERIFIED')
+    dest=BASE/'releases'/p['releaseId']; need(not dest.exists(),'CANDIDATE_EXISTS_RECONCILE')
+    files=archive_files(p,(inc/'release.tar.gz').read_bytes())
+    need(os.statvfs(BASE).f_bavail*os.statvfs(BASE).f_frsize>2*1024*1024*1024,'DISK_SPACE_LOW')
+    dest.mkdir(mode=0o755)
+    for item in kept_roots(old):
+        target=dest/item.relative_to(old)
+        if item.is_dir(): shutil.copytree(item,target,symlinks=True)
+        else: shutil.copy2(item,target)
+    (dest/'backend').mkdir()
+    for name,expected in p['backendPreserved'].items(): shutil.copy2(old/'backend'/name,dest/'backend'/name)
+    for name,data in files.items():
+        target=dest/name; target.parent.mkdir(parents=True,exist_ok=True)
+        with target.open('xb') as stream: stream.write(data)
+        os.chmod(target,0o644)
+    for directory,dirs,names in os.walk(dest,followlinks=False):
+        if pathlib.Path(directory).is_relative_to(dest/'agent/node_modules'):
+            dirs[:]=[]; continue
+        os.chmod(directory,0o755)
+    (dest/'private').symlink_to(PRIVATE,target_is_directory=True)
+    runtime=command([str(BASE/'runtime/dotnet'),'--list-runtimes'])
+    need('Microsoft.AspNetCore.App 10.' in runtime and 'Microsoft.NETCore.App 10.' in runtime,'DOTNET_RUNTIME_UNAVAILABLE')
+    candidate(p); baseline(p,old)
+    return {'candidatePath':str(dest),'publicFilesVerified':len(p['manifest']['files']),'preservedFileCount':p['preservedFileCount'],'serverAgentAndDependenciesCopiedExactly':True,'privateFilesUploaded':0,'currentUnchanged':True,'servicesRestarted':[]}
+
+def switch(target,p):
+    link=BASE/('.current-'+p['releaseId']); need(not link.exists() and not link.is_symlink(),'TEMP_LINK_EXISTS_RECONCILE')
+    link.symlink_to(target,target_is_directory=True); os.replace(link,BASE/'current')
+
+def wait_api():
+    for _ in range(25):
+        try:
+            code,data=http('http://127.0.0.1:5080/api/health')
+            if code==200 and json.loads(data).get('status')=='ok': return
+        except Exception: pass
+        time.sleep(1)
+    raise RuntimeError('API_HEALTH_TIMEOUT')
+
+def response_differences(a,b,path=''):
+    if a==b: return []
+    if isinstance(a,dict) and isinstance(b,dict):
+        out=[]
+        for key in sorted(set(a)|set(b)):
+            if not path and key=='generatedAt': continue
+            if key not in a or key not in b: out.append(path+'/'+key)
+            else: out+=response_differences(a[key],b[key],path+'/'+key)
+        return out
+    if isinstance(a,list) and isinstance(b,list) and len(a)==len(b):
+        return sum((response_differences(x,y,path+'/'+str(i)) for i,(x,y) in enumerate(zip(a,b))),[])
+    return [path]
+
+def verify_state(p,dest,api_identity=None):
+    states=baseline(p,dest,True); candidate(p)
+    need(states[UNITS[0]]['MainPID']!=p['services'][UNITS[0]]['MainPID'],'API_PID_NOT_CHANGED')
+    need(pathlib.Path('/proc/'+states[UNITS[0]]['MainPID']+'/cwd').resolve()==dest/'backend','API_CWD_NOT_CANDIDATE')
+    wait_api(); need(agent('/health').get('status')=='ok','AGENT_UNHEALTHY')
+    names=['frontend/index.html']+[n for n in p['manifest']['files'] if re.fullmatch(r'frontend/assets/(?:index-|AsinDiagnosticsView-|diagnostics-).+\.(?:js|css)',n)]
+    need(len(names)>=4,'KEY_STATIC_ASSETS_MISSING')
+    for name in names:
+        expected=p['manifest']['files'][name]
+        code,data=http('http://127.0.0.1:18080/'+name[9:])
+        need(code==200 and {'bytes':len(data),'sha256':sha(data)}==expected,'KEY_STATIC_BYTES_MISMATCH')
+    need(http('http://127.0.0.1:18080/api/business-diagnostics/options')[0]==401,'API_ANONYMOUS_UNPROTECTED')
+    need(http('http://127.0.0.1:18080/private/backend.local.json')[0]==404,'PRIVATE_PATH_EXPOSED')
+    baseline(p,dest,True)
+    return {'verificationReadOnly':True,'checks':{'apiHealthy':True,'apiCwdAndBytesCandidate':True,'agentWebAndContainersPreserved':True,'cloudPrivateAndConfigurationPreserved':True,'keyFrontendBytesServed':True,'anonymousApi401':True,'privatePath404':True},'keyFrontendFilesServed':len(names),'services':states,'serviceCwds':service_cwds(states),'agentPrivate':private_summary(),'businessQueries':0,'realModelCalls':0,'collectorOperations':0,'privateFilesUploaded':0}
+
+def activate(p):
+    old=pathlib.Path(p['previous']); baseline(p,old); inc=incoming(p)
+    need(read_json(inc/'03-install.json').get('ok') is True,'INSTALL_NOT_VERIFIED')
+    need(not (inc/'04-started.json').exists(),'ACTIVATION_ALREADY_STARTED_RECONCILE')
+    dest=candidate(p); idle_agent(); time.sleep(2); idle_agent(); baseline(p,old)
+    need(not command(['ss','-Htn','state','established','sport = :5080']),'API_CONNECTION_ACTIVE')
+    save(inc/'04-started.json',{'previous':str(old),'candidate':str(dest),'at':datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    switched=False
+    try:
+        command(['systemctl','stop',UNITS[0]],timeout=60)
+        need(service(UNITS[0]).get('MainPID')=='0','API_STOP_NOT_CONFIRMED')
+        host_guard(p); need(private_summary()==p['agentPrivate'],'PRIVATE_CHANGED_DURING_STOP')
+        need(current()==old,'CURRENT_CHANGED_DURING_STOP'); switch(dest,p); switched=True
+        command(['systemctl','start',UNITS[0]],timeout=60); wait_api()
+        # Read-only checks are inside activation so any failure can restore code before leaving the batch.
+        result=verify_state(p,dest)
+        return {'readOnly':False,'activated':True,'rolledBack':False,'previousRelease':old.name,'servicesRestarted':[UNITS[0]],**result}
+    except Exception as error:
+        rollback=False
+        try:
+            need(current() in (old,dest),'ROLLBACK_CURRENT_CHANGED')
+            command(['systemctl','stop',UNITS[0]],timeout=60)
+            if switched: switch(old,p)
+            command(['systemctl','start',UNITS[0]],timeout=60); wait_api(); rollback=current()==old
+        except Exception: pass
+        code=str(error) if isinstance(error,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(error)) else 'ACTIVATION_CHECK_FAILED_DETAILS_REDACTED'
+        return {'ok':False,'readOnly':False,'activated':False,'rolledBack':rollback,'code':code,'privateDataRestored':False,'needsReconciliation':True}
+
+def main(phase,p=None):
+    try:
+        if phase=='preflight': result={'ok':True,'phase':phase,'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),**preflight()}
+        else:
+            names={'upload':'02-upload.json','install':'03-install.json','activate':'04-activate.json'}
+            need(phase in names,'UNKNOWN_PHASE'); target=incoming(p)/names[phase]
+            need(not target.exists(),'REMOTE_RECEIPT_EXISTS_DO_NOT_REPLAY')
+            payload={'upload':upload,'install':install,'activate':activate}[phase](p)
+            result={'ok':True,'phase':phase,'releaseId':p['releaseId'],'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),**payload}
+            # Business responses return to the authorized local acceptance file, not into immutable release receipts.
+            saved={k:v for k,v in result.items() if k!='responses'}; save(target,saved)
+    except Exception as error:
+        code=str(error) if isinstance(error,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(error)) else 'REMOTE_PHASE_FAILED_DETAILS_REDACTED'
+        result={'ok':False,'phase':phase,'readOnly':phase=='preflight','code':code,'reconcileBeforeRetry':True}
+    print(json.dumps(result,ensure_ascii=False))
+
+PLAN = json.loads("{\"releaseId\":\"diagnostics-20261116T063252Z\",\"previous\":\"/opt/yfn-workbench/releases/performance-20261116T030911Z\",\"machineFingerprint\":\"54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b\",\"protectedConfigurationsSha256\":\"8d365727d09e436709a180c80f31566499a77d492e24bae4e5ab9174b9686d02\",\"services\":{\"yfn-workbench-api.service\":{\"MainPID\":\"1347020\",\"ExecMainStartTimestamp\":\"Mon 2026-11-16 11:13:17 CST\",\"ActiveState\":\"active\"},\"yfn-workbench-web.service\":{\"MainPID\":\"1766735\",\"ExecMainStartTimestamp\":\"Mon 2026-11-09 14:11:44 CST\",\"ActiveState\":\"active\"},\"yfn-workbench-agent.service\":{\"MainPID\":\"1292725\",\"ExecMainStartTimestamp\":\"Mon 2026-11-16 10:07:01 CST\",\"ActiveState\":\"active\"}},\"serviceCwds\":{\"yfn-workbench-api.service\":\"/opt/yfn-workbench/releases/performance-20261116T030911Z/backend\",\"yfn-workbench-web.service\":\"/\",\"yfn-workbench-agent.service\":\"/opt/yfn-workbench/releases/agent-ui-20261116T020333Z/agent\"},\"containers\":[{\"name\":\"yfn-postgres\",\"id\":\"c83609df2cad5ebb4b0ebc00c5bc680141f30402fc8fc4d777f70a17f013088a\",\"startedAt\":\"2026-10-24T03:27:33.661873845Z\"},{\"name\":\"yfn-qinglong\",\"id\":\"18e29314ee491fb8c67c65121421bab27f4cfb40ab9a7f1de0e2930107bbb2e0\",\"startedAt\":\"2026-10-24T02:52:23.320905521Z\"},{\"name\":\"yfn-redis\",\"id\":\"1be5f4bb8fd3cf8bd814fa7990dcd6ee69f93669b6e4fa21d0580a709fdce06e\",\"startedAt\":\"2026-10-26T15:36:42.279478939Z\"}],\"agentPrivate\":{\"files\":25,\"sha256\":\"778c0f3ab479122ff561404fbc45f5b6c59147687816ee68bde11dd4215d5161\"},\"sessionCount\":12,\"modelMetadata\":{\"revision\":9,\"channels\":2},\"backendFiles\":{\"ClosedXML.Parser.dll\":{\"bytes\":192000,\"sha256\":\"8d36e75b9b238e57ddd4122d0e2f6105acdc873bce2f297277ae0a25ddf610eb\"},\"ClosedXML.dll\":{\"bytes\":1691136,\"sha256\":\"ab2c0487ba2f199986e6e47a295db1eccd2c9b78a55c8fc808c58b85fa59a8fd\"},\"DocumentFormat.OpenXml.Framework.dll\":{\"bytes\":471152,\"sha256\":\"ddae1f34e78971a731193e459c3aed54314f93a54d51c2457e12ccc169bf5663\"},\"DocumentFormat.OpenXml.dll\":{\"bytes\":6349424,\"sha256\":\"5a0c237a7467dde85bce402d124b7a07777531607837eb59ee62a9a79905ff43\"},\"ExcelNumberFormat.dll\":{\"bytes\":30720,\"sha256\":\"d7c45b8e4e1027831e2fc8cdf941faf51d28a66feacfcaaa737da73262e7b507\"},\"Microsoft.EntityFrameworkCore.Abstractions.dll\":{\"bytes\":34848,\"sha256\":\"84b1761d9958c208b48c0b028c54eddb4f17803039eb420c642cc71442e66a09\"},\"Microsoft.EntityFrameworkCore.Relational.dll\":{\"bytes\":2193952,\"sha256\":\"187eaad6b4ed168a3217677b8e9d325b7aeb94acf3a713f4d9556fa0057a526a\"},\"Microsoft.EntityFrameworkCore.dll\":{\"bytes\":2825760,\"sha256\":\"f90d2aac4e9923fdeb518d70d8143b3a45f5d44bc9b6f2efeb06f98376bc715f\"},\"Npgsql.EntityFrameworkCore.PostgreSQL.dll\":{\"bytes\":679424,\"sha256\":\"94fcf66e8e953fdb02c40c72ca89821dd5eed5324d4c0f12a7219ea8cd3d5a5e\"},\"Npgsql.dll\":{\"bytes\":1478656,\"sha256\":\"e2bcafe1660fe4543fe9dfcabed972ec8d32259e5ea8009462ce1de23c7034c2\"},\"Pipelines.Sockets.Unofficial.dll\":{\"bytes\":169984,\"sha256\":\"bf471ab897e997519b09b57e206f9d82dd4f3a9421fac014db8b2aebde9e206a\"},\"RBush.dll\":{\"bytes\":34816,\"sha256\":\"047e48ab058a783a1d0021ede9ac238e158ed43fa2368a15fd4ccd8f920ab6a1\"},\"SixLabors.Fonts.dll\":{\"bytes\":1135616,\"sha256\":\"e1e2f107e7c78fb859f1b23383107a125acd8b3a7470140850daa6f6f6c45d9f\"},\"StackExchange.Redis.dll\":{\"bytes\":1263104,\"sha256\":\"d206e385e455bdf16d5fc8db09dd3b2eec10f0699ec92a54b466bce8e6ed51fd\"},\"System.IO.Hashing.dll\":{\"bytes\":56632,\"sha256\":\"0dd5ba8eff8785d11ee47ca4c113360f8c338ad795683621771c3eccf4e707bd\"},\"System.IO.Packaging.dll\":{\"bytes\":142136,\"sha256\":\"12ddc8bff279fad856551a74894dc52b80fa437d5d2b32722e70ae6899217b7c\"},\"Yfn.Workbench.Api.deps.json\":{\"bytes\":10675,\"sha256\":\"9b38e536f3e114cc8866fe3c8f2fa398e196532c418d3871bb3ec82420c82b1b\"},\"Yfn.Workbench.Api.dll\":{\"bytes\":4537856,\"sha256\":\"ef1c1d1f8125043b84e83c52ffd1291622a6c92fbed1e6a3505fe01fd3f23c98\"},\"Yfn.Workbench.Api.runtimeconfig.json\":{\"bytes\":488,\"sha256\":\"5a26de741a59e2654c7badfe3d6d9a134bf09fe67f621f584e7746147c9d2686\"}},\"preservedFilesSha256\":\"4030f1b0d01999123d587a1408ad15784e2788ee00644e4a07fc6d4961a7ad4e\",\"preservedFileCount\":15432,\"backendPreserved\":{},\"sampleBaseline\":{},\"archiveBytes\":8659188,\"archiveSha256\":\"ca07e8295b0d996f13f1fb417a41e5a7dc3df196d66817f71d22634996fc7f85\",\"manifestSha256\":\"672ae724eca7373ae777d3b361eaad25b5c73c22800145eec07d7bdf4739c81f\",\"manifest\":{\"schema\":1,\"releaseId\":\"diagnostics-20261116T063252Z\",\"scope\":[\"frontend\",\"business-api-asin-diagnostics-and-accepted-sales-presentation\"],\"files\":{\"backend/ClosedXML.Parser.dll\":{\"bytes\":192000,\"sha256\":\"8d36e75b9b238e57ddd4122d0e2f6105acdc873bce2f297277ae0a25ddf610eb\"},\"backend/ClosedXML.dll\":{\"bytes\":1691136,\"sha256\":\"ab2c0487ba2f199986e6e47a295db1eccd2c9b78a55c8fc808c58b85fa59a8fd\"},\"backend/DocumentFormat.OpenXml.Framework.dll\":{\"bytes\":471152,\"sha256\":\"ddae1f34e78971a731193e459c3aed54314f93a54d51c2457e12ccc169bf5663\"},\"backend/DocumentFormat.OpenXml.dll\":{\"bytes\":6349424,\"sha256\":\"5a0c237a7467dde85bce402d124b7a07777531607837eb59ee62a9a79905ff43\"},\"backend/ExcelNumberFormat.dll\":{\"bytes\":30720,\"sha256\":\"d7c45b8e4e1027831e2fc8cdf941faf51d28a66feacfcaaa737da73262e7b507\"},\"backend/Microsoft.EntityFrameworkCore.Abstractions.dll\":{\"bytes\":34848,\"sha256\":\"84b1761d9958c208b48c0b028c54eddb4f17803039eb420c642cc71442e66a09\"},\"backend/Microsoft.EntityFrameworkCore.Relational.dll\":{\"bytes\":2193952,\"sha256\":\"187eaad6b4ed168a3217677b8e9d325b7aeb94acf3a713f4d9556fa0057a526a\"},\"backend/Microsoft.EntityFrameworkCore.dll\":{\"bytes\":2825760,\"sha256\":\"f90d2aac4e9923fdeb518d70d8143b3a45f5d44bc9b6f2efeb06f98376bc715f\"},\"backend/Npgsql.EntityFrameworkCore.PostgreSQL.dll\":{\"bytes\":679424,\"sha256\":\"94fcf66e8e953fdb02c40c72ca89821dd5eed5324d4c0f12a7219ea8cd3d5a5e\"},\"backend/Npgsql.dll\":{\"bytes\":1478656,\"sha256\":\"e2bcafe1660fe4543fe9dfcabed972ec8d32259e5ea8009462ce1de23c7034c2\"},\"backend/Pipelines.Sockets.Unofficial.dll\":{\"bytes\":169984,\"sha256\":\"bf471ab897e997519b09b57e206f9d82dd4f3a9421fac014db8b2aebde9e206a\"},\"backend/RBush.dll\":{\"bytes\":34816,\"sha256\":\"047e48ab058a783a1d0021ede9ac238e158ed43fa2368a15fd4ccd8f920ab6a1\"},\"backend/SixLabors.Fonts.dll\":{\"bytes\":1135616,\"sha256\":\"e1e2f107e7c78fb859f1b23383107a125acd8b3a7470140850daa6f6f6c45d9f\"},\"backend/StackExchange.Redis.dll\":{\"bytes\":1263104,\"sha256\":\"d206e385e455bdf16d5fc8db09dd3b2eec10f0699ec92a54b466bce8e6ed51fd\"},\"backend/System.IO.Hashing.dll\":{\"bytes\":56632,\"sha256\":\"0dd5ba8eff8785d11ee47ca4c113360f8c338ad795683621771c3eccf4e707bd\"},\"backend/System.IO.Packaging.dll\":{\"bytes\":142136,\"sha256\":\"12ddc8bff279fad856551a74894dc52b80fa437d5d2b32722e70ae6899217b7c\"},\"backend/Yfn.Workbench.Api.deps.json\":{\"bytes\":10675,\"sha256\":\"9b38e536f3e114cc8866fe3c8f2fa398e196532c418d3871bb3ec82420c82b1b\"},\"backend/Yfn.Workbench.Api.dll\":{\"bytes\":4268032,\"sha256\":\"445e97abd2ffae9f59883a545fdc219f3c13f7274121574b41c995a89ef9bcfe\"},\"backend/Yfn.Workbench.Api.runtimeconfig.json\":{\"bytes\":560,\"sha256\":\"94b92d437d5be753ff0ba94af9064dbd50f8bf1a7459debbedf6cb5699910d50\"},\"frontend/assets/AgentChatView-C0ED_d44.js\":{\"bytes\":551329,\"sha256\":\"d0bccc79098da7317afa34d6b9103f8c3a4bf5a361d2e2b32e0715f5290dd51c\"},\"frontend/assets/AgentSettingsView-CV8pQxU3.js\":{\"bytes\":164305,\"sha256\":\"0da2bfc2341ccddf0f9ccde6187cbbe417033705c9e45d09e85b4a258f4babbd\"},\"frontend/assets/AgentSettingsView-DcYHSIkf.css\":{\"bytes\":55268,\"sha256\":\"524ac126ad8f75d068edc1007fb9071303a21c66eb67f8ff0f80eac74e69d7bc\"},\"frontend/assets/AnomaliesView-D4Kf0TBC.js\":{\"bytes\":42491,\"sha256\":\"8b25a770e0ba38787e81bc0417766689b614bb44419caa98d8858a6fb7738281\"},\"frontend/assets/AnomaliesView-DE0ypXgH.css\":{\"bytes\":9504,\"sha256\":\"10e3cbc38007dd67172762669821ab4dd4cae571f27b4d4e278951c10a909bd0\"},\"frontend/assets/AppliedScope-BwkyTfzW.js\":{\"bytes\":1320,\"sha256\":\"1266735dca8878176ef2d32b60b7b4e2ef6b89d3210c28f8840d545facb5e76f\"},\"frontend/assets/AppliedScope-ssXbM7pi.css\":{\"bytes\":861,\"sha256\":\"925c57518030747c99421d10265856ea86ed5ee544e42c6e2bc618ab3d86c62f\"},\"frontend/assets/AsinDiagnosticsView-BT3xBTSM.css\":{\"bytes\":754,\"sha256\":\"cdb1853050a896ddc42690b9a5c097b4ab977733e107f79e40aea5f0878c72f5\"},\"frontend/assets/AsinDiagnosticsView-BkZkp8Xi.js\":{\"bytes\":47467,\"sha256\":\"763e37a048a470a2947e264137d0a9bc50cce8d191100e515859b04a09f38bd8\"},\"frontend/assets/BdStockPanel-DiVV4fb6.js\":{\"bytes\":12475,\"sha256\":\"b7bc2ec35f7bd2aee024680797ffeda6abd9b2f98e289284835d3b9aac7405fa\"},\"frontend/assets/BdTrendPanel-Bubamdkz.js\":{\"bytes\":5014,\"sha256\":\"8d72fa112b4d0a732fa69a8106d6052e084085fa36338442560fdb856875f0fe\"},\"frontend/assets/CampaignDetailView-BhCoZSn0.css\":{\"bytes\":12160,\"sha256\":\"66dfeb85ca81bc8baf2f21917e1020d53692f696a1802e23e4409b9b8fffe9ae\"},\"frontend/assets/CampaignDetailView-bx7d6zJ-.js\":{\"bytes\":121774,\"sha256\":\"6b404415660a2a0a23aa5199c7ab3373fb9143803b208c4f0583800c9afa1da6\"},\"frontend/assets/CampaignsView-B8MaIk_S.css\":{\"bytes\":4714,\"sha256\":\"963b7e232b371747e40cc00b8ec575cd906bbb181a0754591d99006d3dbcf2c1\"},\"frontend/assets/CampaignsView-ChwsCZoo.js\":{\"bytes\":39575,\"sha256\":\"80455002b6251d81b096be7be19bfef3eb84ffbc9a54a89b050f2cca3319f8bb\"},\"frontend/assets/CapabilityGate-B-Cwl1fq.js\":{\"bytes\":524,\"sha256\":\"68d7407e14f5a2ef6f876ae0ef314fc6448ffa1dd81f5c11d938b6b82a1f7da6\"},\"frontend/assets/CapabilityGate-fRtxatSB.css\":{\"bytes\":223,\"sha256\":\"46ec853987d909110fd9d678ecbfccf3366ff887cc9ee845d983f6a11f3c2cd8\"},\"frontend/assets/CollectionView-CYonfCiI.css\":{\"bytes\":5696,\"sha256\":\"dfc8066fd6d1e43a54a29542562ea28fe895e873799a258999139df22d38c259\"},\"frontend/assets/CollectionView-DhZVD6r4.js\":{\"bytes\":17085,\"sha256\":\"978a6d19a98b67cea92733509af71061e564dd18bccad8d2c4cb17e7ef0c512d\"},\"frontend/assets/ColumnGroupChooser-D5MBNoZE.js\":{\"bytes\":1096,\"sha256\":\"88d57fee2d4e4f610b789f120239c85f22b7a223afb775bcd17b8cb1beb7f3ba\"},\"frontend/assets/ColumnGroupChooser-Dz5TRFXn.css\":{\"bytes\":145,\"sha256\":\"45af61700d17cfe2a6eb68e8a528b2e43582d39188f284a89ebbaf672c3ae437\"},\"frontend/assets/ComparisonDelta-5hR9V5Il.css\":{\"bytes\":1453,\"sha256\":\"cdc8c2ba44e94d94c65052390ff1cb74fe2551135664db7ffbeb0041afccaf6b\"},\"frontend/assets/ComparisonDelta-CnKPZ3lP.js\":{\"bytes\":11062,\"sha256\":\"66fa7b68fc4f8fd081a43c6af19ef0ae97ccdd1ee7e0099001d2d390b649a6ea\"},\"frontend/assets/ConversionNote-DInDIor2.css\":{\"bytes\":397,\"sha256\":\"1f0f1406372f547b259bdd4d8be2ecadf5b723284e50d8ab00df449c3eddb48b\"},\"frontend/assets/ConversionNote-wYzXsdow.js\":{\"bytes\":977,\"sha256\":\"b5548edc21e1d07f713c3005378a486bd959e09c66ec4e82a88ad671dbb89c82\"},\"frontend/assets/CopyButton-C1TJ1M84.css\":{\"bytes\":1259,\"sha256\":\"500952af439a0d4952ed294dc28e565edbaa01a84736d237d9cf2e2d12be461a\"},\"frontend/assets/CopyButton-CiWsj2bG.js\":{\"bytes\":3140,\"sha256\":\"353dcd529add45b5f8156dcdcb0b00d6d74dc7434d484807332b74520c2e9e72\"},\"frontend/assets/CurrencySelect-FqOdzk-W.js\":{\"bytes\":1849,\"sha256\":\"2e613b95c29a6c8ef7a6c2a6848abfafad3d478923da146df94adac780903f40\"},\"frontend/assets/CurrencySelect-vhfTFWij.css\":{\"bytes\":517,\"sha256\":\"c0b37592e2114d82e0f8824d89b922d0467055f3c44b8ab78879404b6ae0fd61\"},\"frontend/assets/DailyReviewView-DMoS1CqI.css\":{\"bytes\":25203,\"sha256\":\"dd760fff9aae59e8493740020917b7fcedfac65f22566034a8d7bd94170008dc\"},\"frontend/assets/DailyReviewView-DVZ49xLN.js\":{\"bytes\":114446,\"sha256\":\"7960deea42451de188bff16c05d2807c8749645792c962c70033d0ff5fe5c9ed\"},\"frontend/assets/DataExplorerView-B81YC7E6.css\":{\"bytes\":4191,\"sha256\":\"239adefdbadfffa0274b4347d75a45fb2f8b453cd79fee9b41b82eb3d5cd6423\"},\"frontend/assets/DataExplorerView-Wm8fiYER.js\":{\"bytes\":20719,\"sha256\":\"5c899a86a3dd82d71fb43cf659b8bce67faaaf67c7efcce71aee2a5c01680d75\"},\"frontend/assets/DataState-BMmndxHT.css\":{\"bytes\":1148,\"sha256\":\"0aacaf9b24565f6deed09ae8911d71219c026bc3e9cd56bef37fdde95e99b008\"},\"frontend/assets/DataState-ClvaGuK9.js\":{\"bytes\":4086,\"sha256\":\"ca7fb8296ad96c46f992a90778f960bb9e0a0dd03dd41a8b7366e71fdd8dbe76\"},\"frontend/assets/DateRangeField-By9MX_ye.js\":{\"bytes\":1947,\"sha256\":\"7fbe3a28bba24f49a12e282163e64188494565ac4987a5396a2053233e96af15\"},\"frontend/assets/DateRangeField-DGvdZ3gE.css\":{\"bytes\":459,\"sha256\":\"2b75eeb8625ae50c440f786690bb68215edd8d09c09707c1425581b02617b59a\"},\"frontend/assets/DiagnosticsView-C4XJYTTD.js\":{\"bytes\":21867,\"sha256\":\"051d6618805a44f5082af838c65123c2908309505637e67f671214ec8dfb1cbf\"},\"frontend/assets/DomesticInventoryView-BV9h1cE5.css\":{\"bytes\":1794,\"sha256\":\"640adc4d02774eb38843451da097e2778e76ae09fd54c04863ca682421ab0da5\"},\"frontend/assets/DomesticInventoryView-CKJtylV5.js\":{\"bytes\":36537,\"sha256\":\"65b919c58125e95c839cccad4f910e4cc86ab1776410635ae110b05d39e3fc5b\"},\"frontend/assets/EChart-CYQc2rq6.js\":{\"bytes\":2861,\"sha256\":\"ff315d76639a021c030635a83d5f1ef18f6cf15207f66e5d508e9eab793133c5\"},\"frontend/assets/EChart-CaSiRxEn.css\":{\"bytes\":49,\"sha256\":\"732d1ff8d80b0fbb181ee99a1003b2363fb89ce8663840d384db6715184a7afb\"},\"frontend/assets/FbaFilterBar-BAzd8ik6.css\":{\"bytes\":5163,\"sha256\":\"d29867bc0f369130688ab7c6e2a2e6eeda78d2d4ee8219e011cb03e3769ecab8\"},\"frontend/assets/FbaFilterBar-DRtnS1tc.js\":{\"bytes\":20696,\"sha256\":\"6052b26e03f232976bb97ce9cafd76e231c78f066cb97dc4ad130065d889a058\"},\"frontend/assets/FbaInventoryView-BDEfJJoR.css\":{\"bytes\":5438,\"sha256\":\"815fedda80a3673be09f71d93a6f8f17f242e2b543d3db6278d3559d7afd96fb\"},\"frontend/assets/FbaInventoryView-zlEcG5cg.js\":{\"bytes\":103294,\"sha256\":\"cc4fbd49f6a30d11ca0b3f339bb4de04628032a9536ebf2a61419947221617e5\"},\"frontend/assets/FbaTransitView-CBLUIdFm.js\":{\"bytes\":22834,\"sha256\":\"30e0722e642a9cffa435bed9d4b5db7640b444ada507b544f2699cc847fe43ea\"},\"frontend/assets/FbaTransitView-Cz_NSus6.css\":{\"bytes\":5566,\"sha256\":\"9bdeb6de0a3566e202db279dd039ee94f24531c5438ab640fb7547bd49dcef23\"},\"frontend/assets/IdText-B8Il8KW9.js\":{\"bytes\":1865,\"sha256\":\"6ffe6547106fbccb52f1a66727a2edb931671e8c89c2b53d7b64fd27b27dc04e\"},\"frontend/assets/IdText-V0jQzN4L.css\":{\"bytes\":974,\"sha256\":\"206dcef9f75bd9d188358f4e39e74bd7aa3fd051de6e2cffccd23af0b59e087c\"},\"frontend/assets/InspectorDrawer-CcMQH3Wy.css\":{\"bytes\":87,\"sha256\":\"16925673f0612d54fd822a4e6f3994766b2c7b023d763ddacdf9515c6043bb8e\"},\"frontend/assets/InspectorDrawer-CdB2AmkS.js\":{\"bytes\":983,\"sha256\":\"bbf7fe7c61f663c121221805a36ac885aa87769c1239f60bfc8b6c9f2f02727c\"},\"frontend/assets/InventoryAgingView-I0sqM1rs.css\":{\"bytes\":7807,\"sha256\":\"488fc6a7dc1ec15aecec75ba5d61ebc0b6f43203a7bbb096d298ae24647f57a5\"},\"frontend/assets/InventoryAgingView-WhJuXTfq.js\":{\"bytes\":25439,\"sha256\":\"5fd35a5b1416b5a6278b0c8637f10f225078457bce1d5a6c5272d618e8fa7574\"},\"frontend/assets/JevJudgementCell-BE52X0iH.js\":{\"bytes\":34140,\"sha256\":\"08bd66e14e81f6bdcb1537d9c3045002495a643598ff4c499c7c745c4034cb75\"},\"frontend/assets/JevJudgementCell-DP1_WmNH.css\":{\"bytes\":2571,\"sha256\":\"94ebfe989e880b5b86539913a1724717f3b6940a18e372caa10e65b3123ebd6b\"},\"frontend/assets/ListingsView-BEwnaaOt.js\":{\"bytes\":21179,\"sha256\":\"d8091a3629e8755571d0bc8dd8e78298e35a98136f5f8696325291f091cedda1\"},\"frontend/assets/ListingsView-D2R2Azs0.css\":{\"bytes\":1907,\"sha256\":\"8885189b592c2edcf7d31f7b002e81e6f7acaef9b7045ef6881fe25b450accfa\"},\"frontend/assets/LoginView-C_Ks8nJ2.js\":{\"bytes\":8836,\"sha256\":\"fcaa489d413d52f10f2da713f24ea0073b38c849b9f89ec698c185dec7075443\"},\"frontend/assets/LoginView-Dq7a4h_T.css\":{\"bytes\":6496,\"sha256\":\"deceb0040ed52dc64c2ad6710f7030b29ffcae72346df3543761d6f1a350d72b\"},\"frontend/assets/McpActivityView-DWIlFUxW.js\":{\"bytes\":29676,\"sha256\":\"0de219be10e9246bee9f07e06971e9c59a1c5b7a0c1de73ae54c76621cf87a2c\"},\"frontend/assets/McpActivityView-pSovXOFU.css\":{\"bytes\":4156,\"sha256\":\"1cf8f926cb031d559737a1aea0b4eea5f43564040ca35203758b27741bb73b80\"},\"frontend/assets/McpBrowserView-BVSsz42b.css\":{\"bytes\":6362,\"sha256\":\"3116d69b21ff5812e0e978fe0bcd74e45550d03dc6c04b1af70af4549d0af227\"},\"frontend/assets/McpBrowserView-DGKzn6fd.js\":{\"bytes\":14481,\"sha256\":\"16483e0b41cadf74b91a665da6ae793e36f9c8ee2887343fa1f0871616e378f2\"},\"frontend/assets/McpCredentialsView-qEhL7HhV.js\":{\"bytes\":11995,\"sha256\":\"2b0422e2d7b81e44f409541937ba2be48702d9710190ea15ba02c03c70e7f690\"},\"frontend/assets/McpCredentialsView-u5_JbSD5.css\":{\"bytes\":2692,\"sha256\":\"3a66633c6b9ee019110d63e28a337c9210a60c0117f607c59ee25649bbd36d4a\"},\"frontend/assets/MetricValue-Bw_0-Z_n.js\":{\"bytes\":1133,\"sha256\":\"31a91394851df71b44d7b5266233ae20a9a00b656c59323725cefd39c64c70d2\"},\"frontend/assets/MetricValue-DP7t1HZw.css\":{\"bytes\":314,\"sha256\":\"a9ec5788682e17d9922afe83070676c5dbcb7b96b45aac4e28c4f87bb691aa59\"},\"frontend/assets/ModelSettingsView-Bblv9Gw_.js\":{\"bytes\":17415,\"sha256\":\"b333b234fb3e2518b582dbd8fbdf1945471be21384dac5856ad1f0468801a158\"},\"frontend/assets/ModelSettingsView-GY8tFKgJ.css\":{\"bytes\":3621,\"sha256\":\"74c19ff2b3664215303b673c49b7e0dc700af43e11e3f4f4e6d915d043ac7d5e\"},\"frontend/assets/NotFoundView-Bn6S7ivf.css\":{\"bytes\":358,\"sha256\":\"357b5660dd54d7ceccaa2e126e66d184a1ba80451baa09f8c529a98f8dc0e8fc\"},\"frontend/assets/NotFoundView-DVfW46qW.js\":{\"bytes\":743,\"sha256\":\"a9989d71de14c73be2838f19204703522ff8b8f4e23c8f270244a8361b8232e2\"},\"frontend/assets/OperationsView-BQ43geoN.js\":{\"bytes\":156552,\"sha256\":\"618c7c38013fb6ade03054ce40ec306bef786949caae0954a73656f5f4cd0a68\"},\"frontend/assets/OperationsView-DhXh-RC1.css\":{\"bytes\":27959,\"sha256\":\"63ab12e99b9be41748ef5ea3d565d8396f67f9744e616e91f384558496f5bb76\"},\"frontend/assets/OptionSelect-z6tJFNBI.js\":{\"bytes\":1718,\"sha256\":\"d40e72d7db52a3bbbadbea9744a11acc6f1368e59d1249534b73a7942a25897e\"},\"frontend/assets/OverviewView-C1Y3sPKV.css\":{\"bytes\":7900,\"sha256\":\"d953db38d4d912757b7228513b75b21635d0b2b9b26ae82e040e2758b0d7babd\"},\"frontend/assets/OverviewView-Ru4gOgyk.js\":{\"bytes\":37685,\"sha256\":\"ae8701aeaeb323b1a82f43fe0a972121b121a00e07544f1a0b91693c912ae1a3\"},\"frontend/assets/PageFrame-cZBrC4Ct.js\":{\"bytes\":2559,\"sha256\":\"d550f9d0d3fab199dd372f16602108b5496c2e216c0d18cab5934038d07ff7dd\"},\"frontend/assets/PageFrame-eg_jC8G1.css\":{\"bytes\":4559,\"sha256\":\"69bf08c1288e0c086956ac3aeebd94617046b89d6234524e4870e221edbd40c1\"},\"frontend/assets/PerformanceGoalsView-0ioThzQW.js\":{\"bytes\":104747,\"sha256\":\"ee326a66eed09c5d18731b8b41cacc88911dae806fb27c4db6764c0003d82fc0\"},\"frontend/assets/PerformanceGoalsView-CF0nL2Hm.css\":{\"bytes\":13065,\"sha256\":\"46053015d825d7445c1a622f6eaadd223644304d22896c0a7df59e6c8e44224f\"},\"frontend/assets/ProductReviewsView-CMlgMbnO.css\":{\"bytes\":21356,\"sha256\":\"724d3fead482db4f5e2b83f995dd6fd82f3d235ff1bf5c54dcd2397345b8ad2f\"},\"frontend/assets/ProductReviewsView-lFRox-Tl.js\":{\"bytes\":123320,\"sha256\":\"0a539a6a2edecaf257777dc8fee58a8306ac00fc14f2986479a3e9501fdea84b\"},\"frontend/assets/PromotionCalendarView-C4kZn2UF.js\":{\"bytes\":19021,\"sha256\":\"d44afda16451c949ea033ffaba57cb561b73fd0d791c5b79fa81fef536891fab\"},\"frontend/assets/PromotionCalendarView-CvMTukuA.css\":{\"bytes\":6106,\"sha256\":\"f2d077182b4ef97c5dc65bad9dcabd37a23f25b5ae30bf401e30209f400bde8a\"},\"frontend/assets/ProvenanceBar-BEaEMarB.js\":{\"bytes\":2221,\"sha256\":\"0f8d3018adc1455172df687529a0a76f11290b7a683d3815a265bd8cf9e3057d\"},\"frontend/assets/ProvenanceBar-DrZDZer2.css\":{\"bytes\":629,\"sha256\":\"bb1b66b685481b2f354dc453be6b7d0221ebea40f6c8ecb46ecffcd448e5b6c8\"},\"frontend/assets/QueryBar-CRfeX4AV.css\":{\"bytes\":1407,\"sha256\":\"36972846728cede3bc6bcd639a62f44e0b48a351bf3e1bcc6e42f44f085e4674\"},\"frontend/assets/QueryBar-DZLsGT22.js\":{\"bytes\":2161,\"sha256\":\"26fd7ce5335d85aa8d024804aceb4a9f502a6502abf26bd9bbc471145208a210\"},\"frontend/assets/QueryField-D7hmghZh.css\":{\"bytes\":1340,\"sha256\":\"486ad20ff0945bb1a31a1d8eb1c85fcb727148935be71717afdd57e8b6d840e4\"},\"frontend/assets/QueryField-Dj_7pffS.js\":{\"bytes\":627,\"sha256\":\"5189267776b319eb31c04a98ca48bdddf224d17bb1b3be551ad64a1249c63e07\"},\"frontend/assets/SalesPersonnelView-CgTxH9mq.css\":{\"bytes\":17517,\"sha256\":\"742dc1c023251d62643c86bc197f75758986efc6263fe1ec836fb3abbaec1de0\"},\"frontend/assets/SalesPersonnelView-iNVHsRvA.js\":{\"bytes\":74269,\"sha256\":\"6a52a8f73669146e7c50d28624e41cb5dfd6d8545d424a2404e605512bab19de\"},\"frontend/assets/SalesView-B7YZcU2t.css\":{\"bytes\":8948,\"sha256\":\"dd252997bb4cf7598942d577800f63ab4c94b13000ca4d2d5965441710d80ed5\"},\"frontend/assets/SalesView-CYVUNE9I.js\":{\"bytes\":32786,\"sha256\":\"a0a0686e5eeb39d743f634f9250a438e25a7c1f4f3bef47426e9347445ef15a8\"},\"frontend/assets/ShopGroupSelect-DRW8XC4l.js\":{\"bytes\":1598,\"sha256\":\"32702bcc0b8a2cf9132f07b31976515a7acb1145ba22d7142bc64e28f237e75c\"},\"frontend/assets/ShopsView-CielHw3T.css\":{\"bytes\":1330,\"sha256\":\"f40b384f120a128bb2800a6dd1bc19dba47eb06ef34460d5fc09a8b9632d0599\"},\"frontend/assets/ShopsView-D2zACoB1.js\":{\"bytes\":11029,\"sha256\":\"ed98ca9349dc0c5c285fedecc2c960f2908076bbb5fa57c69b16da05103d453c\"},\"frontend/assets/SortHead-CDviWWZv.js\":{\"bytes\":28283,\"sha256\":\"beb8b1d8ccd60f967407571b3ae7a40e07491f88f61a8e089cf6bb33fd5206a3\"},\"frontend/assets/SortHead-t3F73h1k.css\":{\"bytes\":2785,\"sha256\":\"1b03fa5ce2feec3113eda6fb5b835a69a4b9cb8ce9a113d57020a41bcfe26b4d\"},\"frontend/assets/StateNotice-DoQ87-s0.js\":{\"bytes\":1031,\"sha256\":\"59b3ec58f74d11f5584a801c192cbdd4463bead1f5a10ba6bdf445fa9cdce21e\"},\"frontend/assets/StateNotice-RmCdgyA6.css\":{\"bytes\":2261,\"sha256\":\"792729a8939f2429f4b8839e88adec77cd58617053692cde2b7578a1fa861755\"},\"frontend/assets/TablePager-BTBwKhOq.js\":{\"bytes\":2073,\"sha256\":\"a2fbc0935ef851d7ba3bd095407c420825ac7ec55652e70acfa17a8d6ea6622e\"},\"frontend/assets/TablePager-DjRWMAIv.css\":{\"bytes\":548,\"sha256\":\"c5261e07e06c10c43c294b6fce4d876baa62679e827eab0bf051416267c975b5\"},\"frontend/assets/TagBadge-BHI6PRic.css\":{\"bytes\":952,\"sha256\":\"e704c615f7587c057b7d39da285a33eed070c4573f3f7f2f14d0b5da6f7e9917\"},\"frontend/assets/TagBadge-DUpTync_.js\":{\"bytes\":370,\"sha256\":\"81064a8498b63f627f21eb7c61ac5002d580df668b3570190ddf0d2577c0f609\"},\"frontend/assets/_plugin-vue_export-helper-CbzhGN1J.js\":{\"bytes\":66798,\"sha256\":\"f9ed29d11f00facae5eeb7e139dea004fb76d8829b7d4f761e0c1d69cef9c482\"},\"frontend/assets/ads-Df3Bb4FT.css\":{\"bytes\":11573,\"sha256\":\"d0fa28a128fa97a7ec360621a0ff3578af4e47fd9f5a84fabf3b1c7546935ec6\"},\"frontend/assets/adsFormat-BtUNtwdI.js\":{\"bytes\":2231,\"sha256\":\"2912564de8f183b184bd5ecf4cfb247274947e99305221d9e9d6041c5e8c906e\"},\"frontend/assets/advertising-CCEj1fNi.js\":{\"bytes\":12857,\"sha256\":\"671206d625512b0950a1d6f370c23f4c8fc03832cd09efd843d92d75c33f56fb\"},\"frontend/assets/agentCandidate-BpzXDMIu.js\":{\"bytes\":2202,\"sha256\":\"dc3c0e843b04ed6dec3d9fda8d57dcfd5328adb208a0e6a8e7dff2961023fae3\"},\"frontend/assets/agentModel-DqXKXjb6.js\":{\"bytes\":15556,\"sha256\":\"dc5ecc26f122a428af1484cee3da23dfb733bb02aef22c96ff3b1b68e3025fea\"},\"frontend/assets/anomalyFormat-D7ayswmq.js\":{\"bytes\":6522,\"sha256\":\"dbae002e9c4755d832888151e037153b06c710a11c68093037cc7fc724c0fc4d\"},\"frontend/assets/businessDiagnostics-CKlVTQF2.js\":{\"bytes\":1202,\"sha256\":\"d59bdfa1cb5e4614a8fed663d3340fcca6980ec5d9ba02ea0c938ee2443f1400\"},\"frontend/assets/chartEngineBundle-PvX2i_2f.js\":{\"bytes\":554933,\"sha256\":\"ab716dfac418308942328319580445f3ff99c469c7dd794b289c9ad19b016189\"},\"frontend/assets/common-bErwKEP5.js\":{\"bytes\":113,\"sha256\":\"33937b3a89e7f67900e5b83fad599b4269bcd584b4f2b20be27c381c240f9781\"},\"frontend/assets/conversion-Bnn3xUvf.js\":{\"bytes\":1314,\"sha256\":\"562e7169ace4de604f2c3c7ad08d32f9cf2cb22edcc4527e225b48335a4cf50a\"},\"frontend/assets/currency-hMuLr0Jf.js\":{\"bytes\":288,\"sha256\":\"a361fd05826fead8f64a075c1b21fb63940dd30d91bcb83ae4d60c1386eb01ad\"},\"frontend/assets/dates-CRLgu_6R.js\":{\"bytes\":1162,\"sha256\":\"7e48bc874c187635c86202b6c4bfcb0e44d6c352804ce9a3651bc36e38a1f996\"},\"frontend/assets/devtools-EWN81iOl-Vf60s-ZW.js\":{\"bytes\":6831,\"sha256\":\"76f384a1ede17c00ce3769e69dc9f013836392d822a2fd6217ff58580578788a\"},\"frontend/assets/diagnostics-BFgUCMns.js\":{\"bytes\":36228,\"sha256\":\"d2de05c512ce5f3ec5b6b38869dd9ed99fe7ec29415fa6dd0309e0c5c7a0dcd3\"},\"frontend/assets/diagnostics-Cu5N-cA5.css\":{\"bytes\":41871,\"sha256\":\"b8899ecdb5e2d3d3ac71db3f81a7089e176c9e504ddf210518d117f11319d85f\"},\"frontend/assets/diagnosticsCharts-BpHhlH9g.js\":{\"bytes\":2483,\"sha256\":\"5fa633e8b0be2d7785b4eda227bbe7856dd83f49327a930ae5cd61f951440ad7\"},\"frontend/assets/diagnosticsFormat-C068tBu9.js\":{\"bytes\":41690,\"sha256\":\"29dcf563a921d09d44dd8fc337101b1f4e2913ab317f6e4c3f7c37f89e97bfdc\"},\"frontend/assets/dist-BdSg5LHE.js\":{\"bytes\":32931,\"sha256\":\"d600df4e6a955f19b1cfc2b11cfa48215b4de5ea2f0583bb459681f3644eee32\"},\"frontend/assets/endpoints-CsuyxEJS.js\":{\"bytes\":3084,\"sha256\":\"713c24bf8f896d93bb374dc1f5ca775bcbd612d5d6cff3ac330194714d7aab89\"},\"frontend/assets/format-Cegtij29.js\":{\"bytes\":1472,\"sha256\":\"1bdd8dcb2622f41314a19473aa072b3b83369acc60c334bbd2f7089c3ef98bb8\"},\"frontend/assets/guard-BvOFO01U.js\":{\"bytes\":4854,\"sha256\":\"39e7e8d5b5349a671bbf398bff7930c30231830b83b5a4b540f732f3264faf8f\"},\"frontend/assets/i18n-DT_TctXi.js\":{\"bytes\":405493,\"sha256\":\"12638208f4364a45bf0b66d477bf2ddf3f5ae49e9262f91d342069d3e33ec689\"},\"frontend/assets/index-ByxcfKmb.js\":{\"bytes\":441351,\"sha256\":\"000fb9ea374bf8786ec6328820cfd8c425f024fbddf875af0089c41991e6e60f\"},\"frontend/assets/index-CN2TR5n6.css\":{\"bytes\":213195,\"sha256\":\"d856d65fa2b3e6fa17a2f0fe76d64cd77201cff73eb6e48d7d3ff70636a48fe2\"},\"frontend/assets/mcpServices-CdlXHtzR.css\":{\"bytes\":515,\"sha256\":\"102989a144c70bf5dd07d2f64cd1495293145d62ae151416732717921e8e4eba\"},\"frontend/assets/message-box-ByNhUe9d.js\":{\"bytes\":94899,\"sha256\":\"705e34ceac86d5bc5e7a0cbbe5f5ab68530616ce8bdf1427998b702f5bb51a22\"},\"frontend/assets/operations-DuntsGIm.js\":{\"bytes\":10301,\"sha256\":\"0108c47f169429a50385b947e6370633cec5ce0d410ab2c628f8ef5c6657042f\"},\"frontend/assets/operationsFormat-BNy-NgTo.js\":{\"bytes\":10206,\"sha256\":\"f0083f2528ce655dff870642f3073f7754552833c3436d8094572fde0ae55054\"},\"frontend/assets/operationsFormat-Ca1GkgtU.css\":{\"bytes\":3592,\"sha256\":\"093b58d41ff4f0eab05acf7de99416dbce09ee6aff807505f2424c56f45c8d81\"},\"frontend/assets/pinia-Cdu1CkW7.js\":{\"bytes\":5989,\"sha256\":\"c609bdbbb877036ebfcb40eb4ab51b0b92342a9b65927dab4a3870e271a96a76\"},\"frontend/assets/queryCodec-D0UIC6DR.js\":{\"bytes\":845,\"sha256\":\"a78dc32f258649635c28964da0cec1c74ea6873870b2e40187fd0577bc257ed3\"},\"frontend/assets/runtime-dom.esm-bundler-4vo1GGQ2.js\":{\"bytes\":14388,\"sha256\":\"9249911b43517befbc45756ef66e47e12efb9237afedf179846616194e1fc962\"},\"frontend/assets/sales-DK3ywCiu.js\":{\"bytes\":4569,\"sha256\":\"588c70e947abcfc1c2f66fa153076b92cb8030f00b7a804f5432d5f189e4f9a9\"},\"frontend/assets/stale-4ApKpaOg.js\":{\"bytes\":358,\"sha256\":\"96a89684f33733b87d3b19c473a78fa39ad7f0874d48cd055933ff56b048d885\"},\"frontend/assets/tableViewport-sOxu2Xw6.js\":{\"bytes\":1285,\"sha256\":\"851b88bf1875dc0310921692c1f6234a1ff2fe6f9c5eac5da9945ad933513ff3\"},\"frontend/assets/translations-D8QpIKRX.js\":{\"bytes\":3659,\"sha256\":\"ad814655c8c043f0241f66492e7270fe2acb27b9b4e82fd1bb3289f9b1eed111\"},\"frontend/assets/trend-C8kqtCJ5.js\":{\"bytes\":701,\"sha256\":\"d5b89bd30b1945e0e353cadda24538ff9f38a28353b70b351cdba189a47d023d\"},\"frontend/assets/useQueryState-Cfha7a8h.js\":{\"bytes\":1081,\"sha256\":\"432d0a1d241204d449a438f4356d2e534529b3783233273c1f92dd9b8aebf687\"},\"frontend/assets/useScopedRequest-rVMr-Hm1.js\":{\"bytes\":368,\"sha256\":\"47ed4c8927ad7b188bd1daa79549500948896892cac20a2f2039301466020454\"},\"frontend/assets/useWriteAction-Dx7NbO0y.js\":{\"bytes\":735,\"sha256\":\"3de08d253e91e9365a9d979c272e9f21db4d49b222cbc1f2c87b71e3dce49283\"},\"frontend/assets/validate-BdvN8ppV.js\":{\"bytes\":10754,\"sha256\":\"824f85208fb8c0270d35a38472795c6865792b3f1b6819c84a1940b256203614\"},\"frontend/assets/vue-router-AXK8ocxo.js\":{\"bytes\":18729,\"sha256\":\"a77cb73b9455abe4ae6aabd30459feac9e2e471382c7402295b5a6fa2513838f\"},\"frontend/index.html\":{\"bytes\":1664,\"sha256\":\"9ba53cadea93d3d4c7ca364f5cbd77e99fbaa98de483295ab7dcb5cbf6b4fb25\"},\"frontend/mcp/catalog.json\":{\"bytes\":1497817,\"sha256\":\"6f1e7ffa45e38a2bf0e1a2137aa8d3e1b987f0aecc7a03936711d5cbbb5260fa\"}}}}")
+main("install", PLAN)

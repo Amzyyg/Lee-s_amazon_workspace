@@ -1,0 +1,23 @@
+Hermes宿主机 第3步：密码认证后只读确认身份
+目标固定：152.53.21.58:22 / root；预期hostname=v2202504269446335614、Debian12。
+仅使用private/hermes-host/connection.private.json、password.private.txt、known_hosts；不读取ERP目录或FinalShell保存密码。已核对ED25519=SHA256:NcKpVx3fg8Od6sVMh9vbECxBnRMTFaH6SbHMiWoklhE。
+本机执行（项目根PowerShell）：
+node "$env:PI_SCRATCH_DIR\hermes-host-readonly\inspect.cjs" 03-login
+认证：本机受限文件经SSH_ASKPASS管道提供，严格主机指纹校验，最多一次密码提示，禁止agent转发/公钥尝试/键盘交互/密码回显；密码不入命令参数或远端载荷。
+范围：先hostname、/etc/os-release；主机名和ID=debian/VERSION_ID=12完全匹配后只执行docker ps和读取Python是否存在。不读取容器环境变量、启动命令或秘密，不连接ERP，不重启/修改/创建任务。连接失败停止。
+---REMOTE-SHELL---
+set -eu
+printf 'HOSTNAME\n'
+h=$(hostname)
+printf '%s\n' "$h"
+[ "$h" = 'v2202504269446335614' ] || { printf 'HOSTNAME_MISMATCH\n' >&2; exit 41; }
+printf 'OS_RELEASE\n'
+cat /etc/os-release
+os_id=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"')
+os_version=$(sed -n 's/^VERSION_ID=//p' /etc/os-release | tr -d '"')
+[ "$os_id" = 'debian' ] && [ "$os_version" = '12' ] || { printf 'OS_MISMATCH\n' >&2; exit 42; }
+printf 'DOCKER_CONTAINERS\n'
+docker ps --format '{{.ID}}|{{.Names}}|{{.Image}}|{{.Status}}'
+printf 'HOST_PYTHON\n'
+command -v python3 || true
+printf '[done]\n'

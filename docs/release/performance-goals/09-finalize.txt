@@ -1,0 +1,38 @@
+STEP 09 性能目标 —— 本地运行元数据收尾（本地，唯一写私有文件的一步）
+==============================================================
+
+一、目的
+在 07 只读校验通过、08 服务器复核通过后，仅更新 private/local-runtime.json 中 local-api 的 pid 与 apiUpdatedAt，
+使本地运行回执与真实运行的候选进程一致。**不改任何其它条目、不改凭据、不改端口、不改前端与隧道信息。**
+
+二、前置条件（脚本自行校验，任何一项不符即拒绝）
+- 01/07 回执存在；07.ok=true 且 options 端点直连与同源都是 200。
+- 候选目录文件哈希仍与 01 一致；Vite 与三条隧道仍是 01 记录的那个进程（或仍缺席）。
+- 5080 当前 PID、可执行文件、命令行哈希与 07 记录的 identity 完全一致；直连 /api/health 200 且 status=ok。
+- private/local-runtime.json 存在且 local-api 条目唯一。
+
+三、执行命令（单独一次本地调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\performance-goals\finalize.ps1 -ReceiptDir "$env:PI_SCRATCH_DIR\performance-goals-activation"
+
+四、预期输出与回执
+- 屏幕：FINALIZED ok=True apiPid=<pid> previousPid=<旧 pid> receipt=<path>
+- 回执：$env:PI_SCRATCH_DIR\performance-goals-activation\09-finalized.json
+  ok=true；apiPid/previousPid/apiUpdatedAt；runtime.fields 只有 processes.local-api.pid 与 apiUpdatedAt；
+  verifyReceipt；verifiedEndpoints；rosterState；effects 声明只改这两处。
+- 退出码 0 表示激活步骤全部完成（本包不更新任何状态/交接文档，交付后由父级单独进行）。
+
+五、失败即停止
+- VERIFY_RECEIPT_MISSING / VERIFY_NOT_OK / VERIFY_OPTIONS_NOT_OK：07 未通过，不要收尾。
+- API_PID_CHANGED_SINCE_VERIFY / API_EXECUTABLE_CHANGED / API_COMMAND_CHANGED：5080 已不是 07 校验的那个进程，
+  停止；不要重写元数据去“对齐”一个不确定的进程。
+- HEALTH_CHECK_FAILED：收尾前健康检查失败，停止并回到 07。
+- RUNTIME_LOCAL_API_ENTRY_NOT_UNIQUE / RUNTIME_UPDATE_NOT_READ_BACK / RUNTIME_OTHER_PROCESSES_CHANGED /
+  RUNTIME_FIELD_CHANGED:*：元数据结构不符合预期或写回后比对失败；脚本会在同一进程内立即报错，需要人工核对
+  private/local-runtime.json 现状（不要用脚本以外的方式猜测字段）。
+- FINALIZE_RECEIPT_ALREADY_EXISTS：本目录已收尾过一次；不要重复执行。
+
+六、边界与回滚
+- 只改两个字段（local-api pid、apiUpdatedAt）；其它进程条目、其它顶层字段在写回后逐项做序列化比对，任何差异即报错。
+- 不读取、不打印、不复制任何凭据；不发送 HTTP 以外的动作；不重启任何进程。
+- 回滚：如需恢复元数据，只能由父级人工把 local-api.pid 改回 previousPid（回执里有 previousPid 与该时间戳）。

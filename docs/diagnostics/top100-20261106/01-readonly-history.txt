@@ -1,0 +1,52 @@
+# Top100 diagnosis step 1. Read-only, no provider/cron calls, no remote files changed.
+# Run via this project's pinned SSH host entry; credentials stay in private/new-server.
+set -eu
+sudo -n python3 - <<'TOP100_HISTORY_PY'
+import datetime, json, subprocess, sys
+sql = r"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SET LOCAL lock_timeout = '3s';
+SET LOCAL TIME ZONE 'Asia/Shanghai';
+SELECT json_build_object(
+  'database', current_database(), 'readOnly', current_setting('transaction_read_only'),
+  'observedAt', now(),
+  'configurations', (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+    SELECT config_id, project_id, site_code, label, provider_id, category_node_id, category_path,
+           enabled, created_at, updated_at, removed_at
+    FROM ops.top100_configuration ORDER BY created_at DESC LIMIT 30
+  ) x),
+  'runs', (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+    SELECT t.run_id, t.request_id, t.project_id, t.site_code, t.config_id, t.provider_id, t.interface_id,
+           t.category_node_id_at_request, t.category_path_at_request, t.business_date,
+           r.channel, r.state, r.requested_at, r.started_at, r.finished_at, r.error_code,
+           s.snapshot_id, s.completeness, s.product_count, s.page_count, s.published_at,
+           (SELECT count(*) FROM raw.top100_category_response a WHERE a.run_id = t.run_id) AS response_count,
+           (SELECT coalesce(json_agg(z), '[]'::json) FROM (
+             SELECT response_id, attempt_no, http_status, request_started_at, received_at, error_code,
+                    page_count, product_count, jsonb_typeof(payload) AS payload_type,
+                    octet_length(payload::text) AS payload_bytes
+             FROM raw.top100_category_response a WHERE a.run_id = t.run_id ORDER BY attempt_no LIMIT 15
+           ) z) AS responses
+    FROM ops.top100_run t JOIN ops.refresh_request r ON r.request_id = t.request_id
+    LEFT JOIN core.top100_snapshot s ON s.run_id = t.run_id
+    WHERE t.business_date >= DATE '2026-10-29'
+    ORDER BY t.created_at DESC LIMIT 100
+  ) x)
+)::text;
+ROLLBACK;
+"""
+try:
+    p = subprocess.run(['docker', 'exec', '-i', 'yfn-postgres', 'psql', '-X', '-q', '-A', '-t',
+                        '-v', 'ON_ERROR_STOP=1', '-U', 'yfn_admin', '-d', 'yfn_data'],
+                       input=sql, text=True, capture_output=True, timeout=45)
+    if p.returncode != 0:
+        raise RuntimeError('READONLY_QUERY_FAILED')
+    result = json.loads(p.stdout.strip())
+    if result['database'] != 'yfn_data' or result['readOnly'] != 'on':
+        raise RuntimeError('READONLY_TARGET_MISMATCH')
+    print(json.dumps(result, ensure_ascii=True))
+except Exception:
+    print('TOP100_READONLY_HISTORY_FAILED_DETAILS_WITHHELD', file=sys.stderr)
+    sys.exit(1)
+TOP100_HISTORY_PY

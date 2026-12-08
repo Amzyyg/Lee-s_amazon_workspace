@@ -1,0 +1,10 @@
+关键词重排PNG＋ASIN小图发布：步骤01，只读服务器预检
+授权：用户本次明确“部署到服务器，要快速”。仅应用发布，不迁移数据库、不修改青龙/私有配置、不调用供应商或派发采集。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs preflight
+
+复用现有严格SSH与机器指纹检查，核对当前release、API/网关健康与实时启动身份、配置保护摘要、数据库/青龙/Redis启动时间及已有关键词契约。无远端写入。
+回执：tmp/keyword-export-server-20261105/01-preflight.json

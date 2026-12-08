@@ -1,0 +1,67 @@
+# Read-only verification of the single accepted DE recollection. No dispatch, no provider call.
+set -eu
+sudo -n python3 - <<'TOP100_VERIFY_DE'
+import datetime, json, re, subprocess, time
+from zoneinfo import ZoneInfo
+RUN='ttr_90924093cd2e45699aaf1be2076438f3'
+REQUEST='ttq_65b6e7dd163d448a88c715cffe78c3dc'
+sql="""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='10s';
+SET LOCAL TIME ZONE 'Asia/Shanghai';
+SELECT json_build_object('readOnly',current_setting('transaction_read_only'),'observedAt',now(),
+ 'run',(SELECT row_to_json(x) FROM (
+   SELECT t.run_id,t.request_id,t.project_id,t.site_code,t.business_date,r.channel,r.state,
+     r.requested_at,r.started_at,r.finished_at,r.error_code,r.task_id,r.instance_id,
+     s.snapshot_id,s.completeness,s.product_count,s.page_count,s.published_at,
+     (SELECT count(*) FROM core.top100_product p WHERE p.snapshot_id=s.snapshot_id) AS actual_snapshot_rows
+   FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id)
+   LEFT JOIN core.top100_snapshot s ON s.run_id=t.run_id
+   WHERE t.run_id='ttr_90924093cd2e45699aaf1be2076438f3' AND t.request_id='ttq_65b6e7dd163d448a88c715cffe78c3dc') x),
+ 'responses',(SELECT coalesce(json_agg(x),'[]'::json) FROM (
+   SELECT a.response_id,a.attempt_no,a.http_status,a.error_code,a.request_started_at,a.received_at,
+     extract(epoch FROM (a.received_at-a.request_started_at)) AS duration_seconds,a.payload,
+     (SELECT count(*) FROM raw.top100_category_product p WHERE p.response_id=a.response_id) AS raw_product_rows
+   FROM raw.top100_category_response a WHERE a.run_id='ttr_90924093cd2e45699aaf1be2076438f3'
+   ORDER BY a.attempt_no LIMIT 20) x),
+ 'ledger',(SELECT coalesce(json_agg(x),'[]'::json) FROM (
+   SELECT attempt_no,outcome,error_code,unit,quantity,charge_state FROM ops.usage_ledger
+   WHERE request_id='ttq_65b6e7dd163d448a88c715cffe78c3dc' ORDER BY attempt_no LIMIT 20) x),
+ 'todayManualRuns',(SELECT coalesce(json_agg(x),'[]'::json) FROM (
+   SELECT t.site_code,t.run_id,r.state FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id)
+   WHERE t.project_id='prj_4d133d71d84547eabc85e62d3f25aa97' AND t.business_date=DATE '2026-11-06'
+     AND r.channel='manual' ORDER BY r.requested_at LIMIT 20) x))::text;
+ROLLBACK;
+"""
+try:
+    result=None
+    for n in range(8):
+        p=subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],input=sql,text=True,capture_output=True,timeout=15)
+        if p.returncode!=0: raise RuntimeError('VERIFICATION_QUERY_FAILED')
+        result=json.loads(p.stdout.strip())
+        if result['readOnly']!='on' or not result['run']: raise RuntimeError('RUN_NOT_FOUND')
+        if result['run']['state'] not in ('pending','processing'): break
+        if n<7: time.sleep(5)
+    for item in result['responses']:
+        payload=item.pop('payload')
+        envelope=payload.get('result',{}) if isinstance(payload,dict) else {}
+        body=envelope.get('structuredContent')
+        if not isinstance(body,(dict,list)):
+            body=None
+            for c in envelope.get('content',[]):
+                if isinstance(c,dict) and c.get('type')=='text':
+                    try: body=json.loads(c.get('text',''))
+                    except (ValueError,TypeError): pass
+                    if isinstance(body,(dict,list)): break
+        code=body.get('code') if isinstance(body,dict) else None
+        item['businessCode']=code if isinstance(code,(int,float)) or isinstance(code,str) and re.fullmatch('[A-Z0-9_]{1,64}',code) else None
+        item['businessDataNull']=isinstance(body,dict) and 'data' in body and body['data'] is None
+        item['serverInternalErrorMessageMatches']=isinstance(body,dict) and body.get('message')=='\u670d\u52a1\u5668\u5185\u90e8\u9519\u8bef'
+        data=body.get('data') if isinstance(body,dict) else None
+        item['itemsCount']=len(data['items']) if isinstance(data,dict) and isinstance(data.get('items'),list) else None
+    result['verificationReads']=n+1
+    result['terminal']=result['run']['state'] not in ('pending','processing')
+    print(json.dumps(result,ensure_ascii=True))
+except Exception as exc:
+    print(json.dumps({'ok':False,'runId':RUN,'safeCode':str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__,'noResubmit':True}))
+TOP100_VERIFY_DE

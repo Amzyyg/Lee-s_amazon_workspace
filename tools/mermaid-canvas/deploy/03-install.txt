@@ -1,0 +1,82 @@
+# Step 03 - first install into a dedicated, previously absent root. Does not start/restart any service.
+set -eu
+sudo -n python3 - <<'MERMAID_INSTALL'
+import hashlib, json, os, pathlib, pwd, shutil, subprocess, tarfile, time
+root = pathlib.Path('/opt/mermaid-canvas')
+release_id = 'canvas-20261111T034857Z'
+archive = pathlib.Path('/tmp/mermaid-canvas-20261111T034857Z.tar.gz')
+expected_hash = 'd13a08ee5d76dc200227e17addab4d3adbf0c45ebdd5a4954927f6aada91e460'
+unit = pathlib.Path('/etc/systemd/system/mermaid-canvas.service')
+node = '/opt/yfn-node/node-v24.22.2-linux-x64/bin/node'
+assert not root.exists() and not root.is_symlink(), 'CANVAS_ROOT_ALREADY_EXISTS'
+assert not unit.exists(), 'CANVAS_UNIT_ALREADY_EXISTS'
+try:
+    pwd.getpwnam('mermaid-canvas')
+except KeyError:
+    pass
+else:
+    raise RuntimeError('CANVAS_USER_ALREADY_EXISTS')
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected_hash, 'ARCHIVE_HASH_MISMATCH'
+assert not subprocess.check_output(['ss', '-H', '-ltn', 'sport = :47831'], text=True).strip(), 'CANVAS_PORT_IN_USE'
+assert int(subprocess.check_output([node, '--version'], text=True).strip().lstrip('v').split('.')[0]) >= 22
+
+def relative(member):
+    name = member.name[2:] if member.name.startswith('./') else member.name
+    if name in ('', '.') and member.isdir():
+        return ''
+    value = pathlib.PurePosixPath(name)
+    assert not value.is_absolute() and '..' not in value.parts and '\\' not in name, 'UNSAFE_ARCHIVE_PATH'
+    assert member.isfile() or member.isdir(), 'UNSAFE_ARCHIVE_TYPE'
+    return name.rstrip('/')
+
+with tarfile.open(archive, 'r:gz') as bundle:
+    members = {relative(m): m for m in bundle.getmembers() if m.isfile()}
+    for m in bundle.getmembers():
+        relative(m)
+    manifest = json.load(bundle.extractfile(members['release-manifest.json']))
+    assert manifest['releaseId'] == release_id, 'RELEASE_ID_MISMATCH'
+    records = {item['path']: item for item in manifest['files']}
+    assert set(members) == set(records) | {'release-manifest.json'}, 'ARCHIVE_WHITELIST_MISMATCH'
+    for name, record in records.items():
+        assert not name.startswith('private/') and '/private/' not in name, 'PRIVATE_FILE_IN_ARCHIVE'
+        content = bundle.extractfile(members[name]).read()
+        assert len(content) == record['bytes'], 'FILE_SIZE_MISMATCH'
+        assert hashlib.sha256(content).hexdigest() == record['sha256'], 'FILE_HASH_MISMATCH'
+    baseline = {}
+    for service in ['yfn-workbench-api.service', 'yfn-workbench-web.service', 'yfn-workbench-agent.service']:
+        baseline[service] = subprocess.check_output(['systemctl', 'show', service, '-p', 'ActiveState', '-p', 'MainPID'], text=True).strip()
+    subprocess.run(['useradd', '--system', '--home-dir', str(root), '--no-create-home', '--shell', '/usr/sbin/nologin', 'mermaid-canvas'], check=True)
+    account = pwd.getpwnam('mermaid-canvas')
+    root.mkdir(mode=0o755)
+    release = root / 'releases' / release_id
+    release.mkdir(parents=True, mode=0o755)
+    for name, member in members.items():
+        destination = release / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with destination.open('xb') as output:
+            shutil.copyfileobj(bundle.extractfile(member), output)
+        os.chmod(destination, 0o644)
+    for directory, _, _ in os.walk(release):
+        os.chmod(directory, 0o755)
+    data = root / 'data'
+    shutil.copytree(release / 'seed-data', data)
+    for directory, dirs, files in os.walk(data):
+        os.chown(directory, account.pw_uid, account.pw_gid)
+        os.chmod(directory, 0o750)
+        for name in files:
+            target = pathlib.Path(directory) / name
+            os.chown(target, account.pw_uid, account.pw_gid)
+            os.chmod(target, 0o640)
+    private = root / 'private'
+    private.mkdir(mode=0o750)
+    os.chown(private, 0, account.pw_gid)
+    (root / 'current').symlink_to(pathlib.Path('releases') / release_id)
+    with unit.open('xb') as output:
+        output.write((release / 'deploy/mermaid-canvas.service').read_bytes())
+    os.chmod(unit, 0o644)
+    subprocess.run([node, '--check', str(release / 'server.mjs')], check=True)
+    subprocess.run([node, '--check', str(release / 'auth.mjs')], check=True)
+    receipt = {'ok': True, 'releaseId': release_id, 'root': str(root), 'files': len(members), 'seedCanvases': len(list(data.rglob('*.mmd'))), 'started': False, 'existingServicesBaseline': baseline, 'installedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    (root / 'install-receipt.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
+    print(json.dumps(receipt))
+MERMAID_INSTALL

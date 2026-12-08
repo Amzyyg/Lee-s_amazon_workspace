@@ -1,0 +1,65 @@
+STEP 01 市场流量定时任务 request_id UUID 修复 —— 只读预检（执行前必读）
+
+一、目的
+在改动任何文件之前，只读取证：确认服务器上 /ql/data/scripts/yfn_new/market_traffic.py 与本地修复前基线
+(market_traffic.baseline.py) 逐字节一致（或仅行尾/末尾换行归一化后一致），并确认青龙定时任务此刻没有未结束
+的实例。本步骤不修改任何文件、任务、排程、进程或数据库业务数据，也不调用任何平台 API。
+
+二、本机执行命令（PowerShell，必须在本工作区根目录）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node "$env:PI_SCRATCH_DIR\market-traffic-id-release\run-step.cjs" 01-preflight
+
+  - 请先确认 $env:PI_SCRATCH_DIR 存在（本会话为
+    C:\Users\Administrator\.pi-desktop\scratch\4c9c81a7-d943-4e3c-8012-995831d79d60）。
+  - 必须从工作区根目录执行：runner 用当前目录校验 collectors/market_traffic.py 与
+    private/new-server/known_hosts 两个标记，不匹配会直接拒绝（WORKSPACE_MARKER_MISSING），不会连接服务器。
+  - 凭据只在 runner 进程内部读取 private/new-server/ssh.local.json，复用现有 askpass
+    (tmp/operations-dashboard/failure-20261028/ops-askpass.sh)，不复制、不打印密码。
+  - 主机指纹固定为 SHA256:DusvWaW/9XAlm7h5qLsxjXFa0u+RnFqMPaUDe3scnUQ，并与 known_hosts 逐字符比对；
+    StrictHostKeyChecking=yes，不做任何放宽。
+  - 传输固定为“框架模式”（framing）：stdin 第一行是本步骤脚本的 base64，远端用 `sh -c` 执行它，其后才是可选的
+    payload。步骤脚本不再作为 shell 程序从 stdin 解析，所以脚本内部任何读 stdin 的命令（如 `docker exec -i`）
+    都不会吞掉脚本剩余部分；若远端读不到/解不开第一行，会以 97/98 退出，runner 记为 FRAME_* 传输失败（退出码 1）。
+
+三、远端只读命令与读取范围
+  ssh -> 框架头：读第 1 行 base64 -> sh -c 执行步骤脚本（可选 payload 留在 stdin 尾部）
+       -> sudo -n docker inspect -f '{{.State.Running}}' yfn-qinglong              （仅判断容器是否运行）
+       -> sudo -n docker exec yfn-qinglong test -x /ql/data/yfn-new-private/venv/bin/python   （不接 stdin，另加 </dev/null）
+       -> sudo -n docker exec -i yfn-qinglong /ql/data/yfn-new-private/venv/bin/python -B - <基线raw sha256> <基线归一化 sha256>
+  容器内 Python 仅做以下读取（只返回哈希/大小/属主/计数，不返回任何文件内容）：
+  - /ql/data/scripts/yfn_new/market_traffic.py：sha256、字节数、mode、uid/gid、行尾与末尾换行、旧/新
+    request_id 生成方式出现次数、uuid 导入次数；与脚本内嵌基线哈希比较，输出
+    baseline_comparison = match_raw | match_normalized_lf | mismatch。
+  - 受保护文件哈希（仅哈希，不含内容）：/ql/data/scripts/yfn_new/{yfn_market_traffic.py,
+    market_traffic_runtime.json, keyword_monitoring.py, competitor_monitoring.py, top100.py, tunnel.py}
+    以及 /ql/data/yfn-new-private/{collector.json, tunnel.json}。
+  - 两个目录仅统计条目数（有上限），不递归、不列全量文件名。
+  - /ql/data/db/database.sqlite：以 mode=ro 只读连接；PRAGMA quick_check(1)；Crontabs 表中 command 严格等于
+    yfn_new/yfn_market_traffic.py --capability marketTraffic 的任务元数据（id/command/schedule/
+    allow_multiple_instances/status/isDisabled，存在哪列取哪列）；sqlite_master 与 PRAGMA 仅看任务相关表的
+    表名/列名，若存在带任务外键 + finished_at + exit_code 的实例表，则用该任务 id 统计总数与未结束数。
+    若实例表结构无法确认，明确返回 schemaStatus=unknown，不会声称任务空闲。
+  - 仅输出 Python 版本与 UTC / Asia-Shanghai 当前时间（日期时间，无敏感信息）。
+
+四、零变更声明
+本步骤没有写文件、重命名、chmod、上传、覆盖、删除；没有改排程/启停任务；没有 kill 进程；没有连接业务
+数据库执行查询（唯一 SQL 是 Qinglong 任务元数据，且连接为 mode=ro）；没有调用平台/供应商接口。
+
+五、预期结果与中止条件
+预期（全部满足才算 ready）：
+  - baseline_comparison = match_raw（若远端为 CRLF 则允许 match_normalized_lf）；
+  - task_match_count = 1，并报告实际任务 id（不假定 118，也不假定任何 PID）；
+  - 任务实例表结构已知，且 unfinished = 0（未结束实例数）；
+  - 8 个受保护文件均存在并有哈希；
+  - Python 版本与当前时间已返回，errors 为空。
+出现以下任一情况即视为未就绪（结果 blocked，仍会输出取证）：基线不匹配；容器未运行 / sudo -n 不可用 /
+venv Python 不存在；任务精确匹配数不是 1；实例表结构未知或未结束实例数 > 0；受保护文件缺失；读取报错。
+
+六、输出与退出码
+  - 本机日志：$env:PI_SCRATCH_DIR\market-traffic-id-release\01-preflight.log
+  - 结构化回执：$env:PI_SCRATCH_DIR\market-traffic-id-release\01-preflight.json（含 verdict.ready / verdict.blocked）
+  - 退出码：0 = 取证完成且 ready；3 = 取证完成但 blocked（以回执为准）；1 = 传输/回执解析失败，含框架传输失败
+    （receiptError = FRAME_SCRIPT_STDIN_MISSING / FRAME_BASE64_UNAVAILABLE，verdict 中为 transport_framing_failed）。
+    脚本内前置检查失败（容器未运行 88 / sudo -n 不可用 87 / venv Python 不存在 89）不产生回执，日志首行即为
+    precondition_failed=...，verdict.blocked 中记为 precondition_failed:...，runner 退出码 1（无取证可判定）。
+  注意：退出码 0 只代表预检通过，不代表已发布；下一步骤脚本须在查看本次回执后再准备。

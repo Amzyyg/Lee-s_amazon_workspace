@@ -1,0 +1,36 @@
+Hermes七岗配置 第5步：部署工具代码并离线测试
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 05-stage-and-test
+仅写/opt/data/yfn-readonly-team/erp_readonly.py与check_readonly.py，必须尚不存在，字节哈希回读。Python内存编译后运行check_readonly.py，审计钩子禁止socket.connect，不读取数据库凭据，不运行模型。失败只保留代码/测试证据，不写七岗配置。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7'):raise RuntimeError('CONTAINER_MISMATCH')
+code=r'''
+import sys,json,pathlib,os,hashlib,subprocess
+p=json.loads(sys.stdin.readline());root=pathlib.Path('/opt/data/yfn-readonly-team')
+if not (root/'deps/psycopg').is_dir():raise RuntimeError('DRIVER_MISSING')
+if set(p['files'])!={'erp_readonly.py','check_readonly.py'}:raise RuntimeError('PAYLOAD_ALLOWLIST')
+for n,s in p['files'].items():
+ if (root/n).exists():raise RuntimeError('TARGET_EXISTS')
+ compile(s,str(root/n),'exec')
+for n,s in p['files'].items():
+ fd=os.open(str(root/n),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+ with os.fdopen(fd,'w',encoding='utf8') as f:f.write(s)
+r=subprocess.run([sys.executable,'-B',str(root/'check_readonly.py')],text=True,capture_output=True,timeout=35,env={**os.environ,'HERMES_HOME':'/opt/data/profiles/amazon-director','PYTHONDONTWRITEBYTECODE':'1'})
+(root/'offline-check.log').write_text(r.stdout+'\n'+r.stderr);(root/'offline-check.log').chmod(0o600)
+print(json.dumps({'section':'staged','hashes':{n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in p['files']},'test_exit':r.returncode}))
+if r.returncode:
+ print(json.dumps({'error':'OFFLINE_CHECK_FAILED','diagnostic':r.stderr[-3000:]}));raise SystemExit(1)
+print(r.stdout)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(p)+'\n',capture_output=True,text=True,timeout=50)
+print(r.stdout)
+if r.returncode:raise RuntimeError('OFFLINE_CHECK_FAILED')
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

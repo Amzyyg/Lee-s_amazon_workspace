@@ -1,0 +1,38 @@
+STEP 03 翻译自动化 —— 0027 迁移（先只读预检，再执行一次，再核验）
+================================================================
+
+一、目的
+在 yfn-postgres / yfn_data / yfn_admin 上确认 0027 尚不存在后，只执行一次
+database/migrations/0027_translation_automation.sql，然后核验对象、列、约束、序列、权限，
+并在始终 ROLLBACK 的事务中做真实角色探针：yfn_ops_app 执行 API 实际使用的 UPDATE
+（API 角色没有 INSERT 权限），yfn_collector 插入缓存/attempt/run 并更新 run。
+探针后必须无残留行，gate 行仍为 1。
+
+二、执行命令（每步单独执行并读回执，前一步通过再做下一步）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\03-migrate.cjs preflight
+  node .\tmp\translation-automation\03-migrate.cjs apply
+  node .\tmp\translation-automation\03-migrate.cjs verify
+
+三、预期状态与回执
+- preflight：03-preflight.json ok=true；database=yfn_data、role=yfn_admin、
+  schemaVersion=3、cacheTable=true、gate/ledger/attempts/sequence 全 false。
+  若 gate 已存在：code=ALREADY_APPLIED，不执行 apply。
+- apply：03-migrate.json state="applied"、ok=true；migration 字段为相对路径；
+  verify 内含 detail/probe/leftovers，failures=[]。
+- verify：03-verify.json ok=true；schemaVersion 仍为 3；gate 行 enabled=false、
+  syncState=notConfigured、desired/applied=null；权限与迁移声明一致；
+  yfn_reader 对缓存/gate/run/attempt 均无新权限。
+- 状态迁移：0027 不存在 -> 已创建并核验（gate 单行，revision 序列，run/attempt 表）。
+
+四、失败处理
+- apply 失败：脚本只做一次只读复读，state 为 rolled-back / unknown-commit-present /
+  unknown；绝不自动重试。按回执决定人工处置。
+- apply 成功但 verify 失败：state=applied-verify-failed，迁移已提交，不回滚；
+  按 failures 固定代码定位（权限/对象/探针/残留）。
+- 探针失败（ADMIN_ROLE_MEMBERSHIP_MISSING / PROBE_FAILED）是真实阻塞：不绕过、不
+  改用 API INSERT。
+
+五、边界
+不改 core.schema_version，不写业务数据；探针只存在于 ROLLBACK 事务；不调用供应商、
+不建任务、不部署文件。

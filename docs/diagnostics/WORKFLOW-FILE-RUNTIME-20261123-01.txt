@@ -1,0 +1,13 @@
+目的：为用户已授权的一次本机文件式真实报告试跑，只读取得当前工作流仍有效的三份原输入。不是恢复、发布或新的云端运行。
+
+任务：4bd626bf-7dce-4849-8615-ca87f00b1657
+步骤：
+1. 在已有已登录的正式任务页面，以same-origin cookie GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657。核对activeRunId为空、当前绑定及三文件ready/字节/期限。该GET可能执行既有附件到期清理，不更改有效输入或延长期限。
+2. 只GET该任务下以下files/:id/download，按原字节arrayBuffer读取：
+market 08064eac-b491-4866-b409-9bb00866de9b 87035B SHA256 c1c90b5a1edd2434fec559d061dd05605271f5079ebd6c61396c9e2b9377051e
+own 842483b2-a582-4fd8-b80f-6c90116536ca 51379B SHA256 68f34ee529d5afe8eaf407d8cc41e0bb33f60dca8626bddcc3cb19c28eb069b4
+question-set 093a274c-c320-4ef7-8675-e69e0e5c6f87 6866B SHA256 8dde679936e9c48e9c9a1645f48b89da9bbb22848486fbf3b91244ffaef30d10
+三文件既有共同期限：2026-11-26T09:19:04.783Z。到期停止，不复制绕过期限。
+3. 浏览器仅将这三份文件的base64字节送入自建127.0.0.1一次性接收器，credentials=omit，不发送登录Cookie、模型配置、密钥或工作流历史。接收器全批核对字节/hash/期限后保存到本会话scratch专用试跑inputs，manifest最后写入，成功后退出。
+
+禁止：云端POST/PUT/PATCH/DELETE、新建run#15、修改task绑定/模型设置/服务、重放既有输入恢复/发布、下载过期正文或其他任务数据。浏览器只返回安全计数/ID/状态，不回显业务原文。

@@ -1,0 +1,7 @@
+# 第6步：新版云端只读验收，不模型/不采集/不写配置
+# 核对current新版、API/Agent健康、设置/3会话/私有文件保全、4分析方法、web/数据容器保持。
+# 对照包读取实际/login与6个相关页面静态chunk；核对Agent重试源码已加载。
+# 使用服务器内部密钥只GET：完整探针（含青龙任务实例）、三家MCP月汇总、JEV options仅Emrank固定模型。
+# 只读核对0034权限，不重放迁移。结果只保存必要响应，不回显秘密。
+# 回执：tmp/feedback-cloud-20261109/06-verified.json；响应另存06-responses.json。
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') verify

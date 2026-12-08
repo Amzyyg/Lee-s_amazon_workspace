@@ -1,0 +1,10 @@
+# workflow-20261124T115807Z / 07 ONE authorized real report start
+Same-origin authenticated browser API; never extract or copy credentials.
+Task4bd626bf-7dce-4849-8615-ca87f00b1657, revision6, expected previous runs15, activeRunIdnull.
+RequestKey05c5d50a-1ed8-4f03-92ab-633d11945331 (fixed; DO NOT generate another or repeat POST).
+GET task once to recheck idle/revision/inputIDs/ready/expiry.
+POST /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657/runs ONCE with:
+{revision:6,requestKey:'05c5d50a-1ed8-4f03-92ab-633d11945331',stepId:'report',selection:{channelId:'8b9075a7-aa69-4cd2-acdd-c3b821fc3253',modelId:'gpt-6-luna',thinkingLevel:'auto'},confirmed:true,instruction:<complete original-method report, all54 sources/multiple topics/exact evidence, no premature completion>}
+Preserve original question-set draft, input bytes and expiry2026-11-26T09:19:04.783Z. No local partial-draft import, input reupload/renewal, Settings PUT, business API writes, collection, model fallback or second root.
+Record only accepted run ID/request key/times/method hash and safe state. On uncertain result, GET task and reconcile exact request key; never replay POST.
+Model author and independent content reviewer share this run budget/cancellation/expiry. Original structured checks and content gate remain mandatory before formal generation.

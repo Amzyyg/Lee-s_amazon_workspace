@@ -1,0 +1,14 @@
+Agent + 广告合并发布 — 第1a步：补充正确的Agent应用数据保全基线（只读）
+
+第1步已成功，当前 feedback-20261110T013454Z，Agent会话4个、running=0。
+发现原适配器错误统计shared/private/agent网关配置目录；实际Agent数据由agent/src/main.mjs定位于shared/private/api/agent。
+本步不重跑整套预检、不更改原01-preflight.json；核对原部署基线、获取会话空闲/计数并对正确数据目录生成保全摘要。
+不输出会话内容或秘密，不写服务器文件，不切换服务，不调用模型/采集/业务写入。
+后续步骤必须使用本步的新独立回执作为Agent数据保全依据。
+
+Windows PowerShell，在项目根执行：
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs data-baseline
+
+回执：tmp/agent-ads-cloud-20261110/01a-agent-data.json
+核对ok、实际dataRoot、会话文件数与公开会话数一致、running=0后继续。

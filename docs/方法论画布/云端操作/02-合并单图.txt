@@ -1,0 +1,4 @@
+# 本地 PowerShell 执行；只更新云端 昨日销量与利润/00-方法总览.mmd。
+# 先读取最新 revision，须与本轮快照一致；候选图需通过渲染校验。
+# PUT 后再次 GET 核对内容与 SHA-256；其他画布、应用代码及服务均不修改。
+node (Join-Path $env:PI_SCRATCH_DIR 'unified-canvas-update.mjs') publish

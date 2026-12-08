@@ -1,0 +1,5 @@
+# 第7步：公网匿名访问检查，不发送密码/Cookie/内部Key
+# 只GET首页/login/auth-session应200，匿名采集健康与Agent健康应401。
+# 不调用浏览器、不写业务、不请求模型或采集；HTTP仍无TLS。
+# 回执：tmp/feedback-cloud-20261109/07-public.json
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') public

@@ -1,0 +1,5 @@
+# Read-only final check through the local API/Vite proxy and the production frontend parser.
+# Reuses the previously compiled parser; no repeated build/test suite, no configuration write.
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node 'C:\Users\Administrator\.pi-desktop\scratch\171e9a70-4a33-4ee1-b160-1ee2964e0451\amz-switch-activation\verify-ui.mjs' after
+# Receipt: tmp/amz-monitor/switches-ui-after.json

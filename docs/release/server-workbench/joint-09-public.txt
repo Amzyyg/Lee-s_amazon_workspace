@@ -1,0 +1,6 @@
+联合发布步骤09：公网匿名可达性
+$env:YFN_DEPLOY_BATCH='joint-release-20261105'
+$env:YFN_DEPLOY_PROFILE='joint-release'
+node deploy/server-workbench/update.cjs public
+唯一公网HTTP GET http://42.194.143.38:18080/，不发送网站密码或任何密钥，预期401。
+回执06-public.json。既有HTTP未加密边界不变；不进行浏览器或视觉验收。

@@ -1,0 +1,8 @@
+广州云合并更新 第8步：外网匿名访问检查
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs public
+
+仅无凭据GET http://42.194.143.38:18080 的首页/login/auth-session（200）及health/销售options/Agent健康（401）。
+不在明文HTTP发送密码或Cookie，不修改防火墙/域名/TLS，不调用模型或业务采集。
+成功回执08-public.json；公网仍HTTP无TLS，实际用户登录/浏览器视觉和真实模型质量未验。

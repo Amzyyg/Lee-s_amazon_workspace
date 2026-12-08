@@ -1,0 +1,9 @@
+促销日历启用，第2步：执行0026只读视图迁移。
+前置：第1步已确认新库yfn_data、yfn_admin，三个目标视图均不存在；044实体32、045实体664、046/047实体0。
+目标：新服务器42.194.143.38，yfn-postgres / yfn_data。
+仅执行 database/migrations/0026_promotion_calendar.sql：事务内新增1个core视图、2个mart视图，并授予yfn_reader两个mart SELECT。
+不改写业务行、不重采、不修改采集任务/配置、不改动既有表或schema_version。
+本地执行（项目根）：
+node .\tmp\promotion-calendar-activation\database.cjs apply
+回执：tmp/promotion-calendar-activation/02-applied.json、02-apply-output.txt。
+如提交结果不明，先只读核查对象，不重试CREATE。

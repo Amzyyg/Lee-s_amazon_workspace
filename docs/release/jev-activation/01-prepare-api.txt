@@ -1,0 +1,36 @@
+STEP 01 JEV —— 准备 API 产物并记录在线身份（本地，不停止、不启动、无网络）
+=====================================================================
+
+一、目的
+从已验收的最终 Release 构建（离线检查产物目录）按白名单复制 API 文件到唯一的
+tmp/jev-activation/api-<时间>/，逐文件 SHA256 双算校验；校验 DLL 晚于所有 backend
+.cs/.csproj 源文件；只读记录 5080 API、5174 Vite、15433 DB 隧道、15701 青龙隧道、
+15434 Redis 隧道的 pid/创建时间/可执行文件/命令行（掩码）+ 命令行哈希，以及旧 API 的
+DLL 与启动参数（用于失败回滚）。本步骤不停止/启动任何进程。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\jev-activation\01-prepare-api.ps1 -BuildPath "$env:PI_SCRATCH_DIR\jev-judgements-fix2\checks"
+
+仅在构建缺失或过旧（BUILD_IS_STALE）时，先由父级执行一次离线构建到 scratch，再重跑本步：
+  & .\private\tools\dotnet\dotnet.exe build .\backend\Yfn.Workbench.Api.csproj -c Release --no-restore -o "$env:PI_SCRATCH_DIR\jev-judgements-fix2\activation-build"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\jev-activation\01-prepare-api.ps1 -BuildPath "$env:PI_SCRATCH_DIR\jev-judgements-fix2\activation-build"
+
+三、预期状态与回执
+- tmp/jev-activation/01-prepared.json：ok=true；stage/dll/files/hashes（12 个文件：
+  Api.dll、deps.json、runtimeconfig.json、appsettings.json + deps 中 8 个运行时程序集）；
+  不含 PDB、Checks、private、tmp 内容。
+- old：当前 5080 的 pid/createdAt/executable/commandLine(掩码)/commandLineSha256/
+  dll/arguments；newArguments：候选启动参数（stage DLL + --urls + --contentRoot）。
+- services：五个端口各自的 pid/createdAt/executable/掩码命令行/命令行哈希。
+- runtime：private/local-runtime.json 的 local-api pid 是否与实时一致（只记录布尔值）。
+- 屏幕输出：PREPARED stage=... files=12 apiPid=... webPid=... dbTunnelPid=... qlTunnelPid=... redisTunnelPid=... runtimeApiPidMatches=...
+
+四、失败处理
+任何 *_MISSING / *_UNEXPECTED / BUILD_IS_STALE / STAGE_* 均表示真实阻塞：不停止旧 API，
+不启动新 API。已生成 01-prepared.json 时脚本拒绝覆盖；复核后由父级决定是否人工移出
+tmp/jev-activation 再重跑。
+
+五、边界
+不停止/启动进程；不写 private/local-runtime.json；不改后端源码、Vite 配置或依赖；
+不输出任何 Key、连接串或 private 文件内容。

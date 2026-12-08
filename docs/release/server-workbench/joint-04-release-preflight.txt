@@ -1,0 +1,7 @@
+联合发布步骤04：轮换完成后的独立发布基线（只读）
+前置：credentials-reconciled.json通过，本地配置已同步。此时重新取得保护配置基线；不覆盖或伪造轮换前基线。
+$env:YFN_DEPLOY_BATCH='joint-release-20261105'
+$env:YFN_DEPLOY_PROFILE='joint-release'
+node deploy/server-workbench/update.cjs preflight
+回执：tmp/joint-release-20261105/01-preflight.json
+核对current版本、API健康、服务/容器身份及轮换后的受保护配置。无迁移、无服务写入。

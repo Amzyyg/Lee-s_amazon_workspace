@@ -1,0 +1,6 @@
+# 第3步：仅上传已核对的公开归档，不安装/切换
+# 新版本feedback-20261110T013454Z；194公开文件，private/采集脚本0，实际tar清单通过。
+# 严格SSH主机身份，校验归档大小/摘要；相同目标存在时仅核对，不覆盖不同内容。
+# 服务器目标：/opt/yfn-workbench/incoming/feedback-20261110T013454Z.tar.gz，0600。
+# 回执：tmp/feedback-cloud-20261109/03-uploaded.json
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') upload

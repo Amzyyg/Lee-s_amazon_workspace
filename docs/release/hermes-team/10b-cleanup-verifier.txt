@@ -1,0 +1,46 @@
+业务验收超时后 第10b步：清理本次专用临时验收进程
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 10b-cleanup-verifier
+只在Hermes指定容器内，现场查找HERMES_ACCEPTANCE_BATCH=core且命令为python3 -B -的本次临时进程，及其直接子进程erp_readonly.py；数量异常中止。复核/proc starttime后仅SIGTERM这些当前进程。不使用历史PID、不停止主助手/网关/容器，不动业务。清理后核对进程和query.lock。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import pathlib,json,os,fcntl,signal,time
+procs={}
+for p in pathlib.Path('/proc').iterdir():
+ if not p.name.isdigit():continue
+ try:
+  env=(p/'environ').read_bytes().split(b'\0');cmd=(p/'cmdline').read_bytes().split(b'\0');stat=(p/'stat').read_text().split()
+  procs[int(p.name)]=(env,cmd,int(stat[3]),stat[21])
+ except (OSError,ValueError,IndexError):pass
+parents=[pid for pid,(env,cmd,ppid,start) in procs.items() if b'HERMES_ACCEPTANCE_BATCH=core' in env and cmd==[b'/opt/hermes/.venv/bin/python3',b'-B',b'-',b'']]
+if len(parents)>1:raise SystemExit('AMBIGUOUS_VERIFIER_COUNT')
+targets=[pid for pid,(env,cmd,ppid,start) in procs.items() if ppid in parents and cmd==[b'/opt/hermes/.venv/bin/python3',b'-B',b'/opt/data/yfn-readonly-team/erp_readonly.py',b'']]+parents
+sent=0
+for pid in targets:
+ try:
+  p=pathlib.Path('/proc')/str(pid)
+  if (p/'stat').read_text().split()[21]!=procs[pid][3]:raise SystemExit('PROCESS_CHANGED')
+  os.kill(pid,signal.SIGTERM);sent+=1
+ except FileNotFoundError:pass
+ except ProcessLookupError:pass
+time.sleep(2)
+with open('/opt/data/yfn-readonly-team/private/query.lock','r') as f:
+ try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);free=True;fcntl.flock(f,fcntl.LOCK_UN)
+ except BlockingIOError:free=False
+remaining=sum(1 for pid in targets if pathlib.Path('/proc',str(pid)).exists())
+print(json.dumps({'matched_verifiers':len(parents),'temporary_processes_terminated':sent,'remaining':remaining,'query_lock_free':free}))
+if remaining or not free:raise SystemExit(1)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=15)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

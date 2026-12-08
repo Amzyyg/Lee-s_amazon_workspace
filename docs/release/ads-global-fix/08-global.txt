@@ -1,0 +1,5 @@
+目的：只读验证真实关键词全局及下钻指标。查询DE进行中的广泛匹配活动，2026-11-03成本最高一条；从其已返回关键词选择一条有指标的身份，执行keyword全局查询。
+node .\deploy\local\ads-global-fix\diagnose.cjs global
+仅调用只读POST /api/ads/categories/broad/campaigns/query及两次GET /global。不调用JEV/翻译/采集，不写业务数据，不变更配置。
+回执：$env:PI_SCRATCH_DIR\ads-fix-activation\global-{campaign,keywords,drill,verified}.json
+验证真实已返回的展示、点击、花费、销售额、订单，缺失不得补0。

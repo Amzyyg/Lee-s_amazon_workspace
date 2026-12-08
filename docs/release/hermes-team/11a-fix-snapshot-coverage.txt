@@ -1,0 +1,19 @@
+Hermes业务验收 第11a步：当前FBA快照覆盖可读性修复
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 11a-fix-snapshot-coverage
+仅Hermes固定身份SSH；不登录ERP。先验证11步新版哈希，禁网络离线77项通过后备份并替换专用MCP/测试/7份查询技能。仅允许fba_publications＋dataset=api_107不填日期，其他日期边界不变；技能纠正范围匹配方法。原助手/配置/凭据/权限不变，无重启/业务SQL/模型/消息/任务。代码和无秘密载荷分离stdin。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i',name,'timeout','--kill-after=5s','60s','/opt/hermes/.venv/bin/python3','-B','-c',p['installer']],input=json.dumps(p['files']),capture_output=True,text=True,timeout=75)
+print(r.stdout)
+if r.returncode:print(json.dumps({'status':'UPDATE_FAILED','details_withheld':True}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

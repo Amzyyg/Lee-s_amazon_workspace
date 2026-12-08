@@ -1,0 +1,33 @@
+STEP 08 性能目标 —— 服务器只读复核：无探针残留、无无关变化（服务器）
+==================================================================
+
+一、目的（全部只读：BEGIN READ ONLY … ROLLBACK）
+在 07 HTTP 校验通过后，再确认服务器数据库没有被本包留下任何痕迹：
+1) 六张表仍然完整存在；
+2) 探针残留全为 0：探针 person（pgp_…a1/b2）、探针账户 probe-0029-account、year=2099 的 plan/target、
+   探针 transfer_id 或 "probe 0029 transfer"、探针审计 reason "probe 0029 audit"；
+3) 六表行数与 04 回执记录的一致（未被其它写入改动）；
+4) core.schema_version 仍等于 02 基线；ops schema 的无关表集合、pg_roles 角色集合无新增/删除。
+
+二、执行命令（单独一次服务器调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-goals\08-db-postcheck.cjs
+
+三、预期输出与回执
+- 屏幕：{"ok":true,"code":null,"failures":[],"probeResidue":{全 0},"rowCounts":{...},
+  "rowCountsEqualVerify":true,"receipt":"tmp/performance-goals-activation/08-postcheck.json"}
+- 回执：tmp/performance-goals-activation/08-postcheck.json（ok/failures；tables.rowCounts；probeResidue；
+  rowCountsEqualVerify；unrelatedObjects；effects=只读）
+- 退出码 0 后即可做 09（本地元数据收尾）。本步不通过时不要做 09。
+
+四、失败即停止
+- PREFLIGHT_RECEIPT_MISSING / VERIFY_RECEIPT_MISSING / VERIFY_NOT_OK：前置回执缺失或 04 未通过；先回到 02/04。
+- TABLES_INCOMPLETE:*：六表不齐（不应发生），停止并报告。
+- PROBE_ROWS_LEFT：仍有探针行残留。**不要自行 DELETE**；先由父级按回执定位并确认归属。
+- ROW_COUNTS_CHANGED_SINCE_VERIFY：04 之后表内容发生变化（可能是业务侧真实改动）；如实报告，不覆盖不改写。
+- SCHEMA_VERSION_CHANGED / SCHEMA_VERSION_CHANGED_AFTER_PROBES / UNRELATED_OPS_TABLE_CHANGED /
+  ROLE_ADDED:* / ROLE_REMOVED:*：无关对象被改动，停止并报告。
+
+五、边界与回滚
+- 只读；不写、不删、不修、不重跑迁移。
+- 回滚：本步无副作用。

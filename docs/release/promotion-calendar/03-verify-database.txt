@@ -1,0 +1,7 @@
+促销日历启用，第3步：新视图及真实数据只读核对。
+目标：新服务器42.194.143.38 / yfn_data。
+BEGIN READ ONLY，SET LOCAL ROLE yfn_reader；查询mart.promotion_calendar_event及source，按类型核对去重实体数、商品行数、店铺/ASIN、当前月活动，读取至多2条真实活动；核对只读授权；ROLLBACK。
+不写入合成或真实业务记录，不调用ERP或青龙。
+本地执行（项目根）：
+node .\tmp\promotion-calendar-activation\database.cjs verify
+回执：tmp/promotion-calendar-activation/03-verified.json。

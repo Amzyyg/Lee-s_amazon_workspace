@@ -1,0 +1,32 @@
+Hermes七岗配置 第7步：原生配置/工具隔离与MCP实测
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 07-verify-runtime
+把本项目deploy/hermes-team/verify_runtime.py写到专用目录（文件不存在才写）。逐岗单独进程使用当前Hermes load_config/MCP发现/实际get_tool_definitions，检查cli/feishu/cron/desktop/api_server均仅五个只读MCP工具；网络审计禁止原生加载进程发网，不调用模型/飞书，不启动网关。临时MCP子进程检查后shutdown。
+再用官方隔离SDK通过真实stdio协议验证工具列表、30对象目录、经营规则读取、非法数据集拒绝；最后对shops schema做一次真实只读数据库连接尝试（6秒超时），如不可用标为未接通。没有DML探针，无任务/消息。
+只新增测试代码/日志和框架必要本地cache，不改原助手/global config、既有.env或七岗原文；最后核对受保护文件和配置哈希。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7'):raise RuntimeError('CONTAINER_MISMATCH')
+code=r'''
+import pathlib,sys,json,subprocess,os
+p=json.loads(sys.stdin.readline());root=pathlib.Path('/opt/data/yfn-readonly-team');target=root/'verify_runtime.py'
+if target.exists():raise RuntimeError('VERIFY_FILE_EXISTS')
+compile(p['verify'],str(target),'exec')
+fd=os.open(str(target),os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+with os.fdopen(fd,'w',encoding='utf8') as f:f.write(p['verify'])
+r=subprocess.run([sys.executable,'-B',str(target)],text=True,capture_output=True,timeout=155)
+(root/'runtime-verification.log').write_text(r.stdout+'\n'+r.stderr);(root/'runtime-verification.log').chmod(0o600)
+print(r.stdout)
+if r.returncode:raise RuntimeError('RUNTIME_VERIFICATION_FAILED_DETAILS_WITHHELD')
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(p)+'\n',capture_output=True,text=True,timeout=165)
+print(r.stdout)
+if r.returncode:raise RuntimeError('VERIFY_STEP_FAILED')
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

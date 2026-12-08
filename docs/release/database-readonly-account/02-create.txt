@@ -1,0 +1,14 @@
+步骤02：创建独立PostgreSQL只读账号（仅一次，失败先核查，不盲重试）
+目标：42.194.143.38 / yfn-postgres / yfn_data。
+前置：01-preflight.json已确认目标、候选账号不存在、mart全部对象属yfn_admin、无PUBLIC写权限或PUBLIC可执行的业务SECURITY DEFINER函数。
+本地命令（生成新随机密码，只写private，不回显）：
+node "$env:PI_SCRATCH_DIR\database-readonly-account\run.cjs" stage
+远端单步命令：
+node "$env:PI_SCRATCH_DIR\database-readonly-account\run.cjs" create
+账号：yfn_data_viewer；LOGIN、NOSUPERUSER、NOCREATEDB、NOCREATEROLE、NOINHERIT、NOREPLICATION、NOBYPASSRLS，连接上限5。
+权限：CONNECT yfn_data；USAGE mart；SELECT mart已有表/视图；为yfn_admin未来在mart创建的表设置该账号的默认SELECT。其他角色和既有授权不改。
+会话默认只读；search_path=mart,pg_catalog；查询超时60秒、空闲事务超时60秒。
+仅事务内创建账号及相关授权；不创建操作系统账号，不提供SSH管理员凭据，不开放数据库公网端口，不改业务数据，不重启服务。
+私有连接信息：private/database-readonly-account/connection.json。
+无秘密回执：tmp/database-readonly-account/02-create.json。
+结果未知时先另行只读核查账号和权限，不重新生成密码或重放创建。

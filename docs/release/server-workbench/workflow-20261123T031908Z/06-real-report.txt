@@ -1,0 +1,13 @@
+# Step 06 - exactly ONE newly authorized real report after focused-delivery repair
+Authorization: user explicitly selected '允许修复、发布，并额外验证1次' after run 57ba5cbc completed.
+Require completed 05-verify for Agent release workflow-20261123T031908Z.
+Existing browser task: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Fresh GET must confirm idle, originals ready and exact input bindings:
+market 91c1e491-637a-4740-a700-dcb98b25c6f2
+own 0f8b26c0-61d9-48c3-a19f-ab07a98c3c23
+question_set 1992c26a-e5a4-4d3c-b102-8dffe102ae7b
+Selection fixed: channel 5c586cd0-2e6d-42e6-a657-103d80b1faa0 (Ollma), model deepseek-v4.1-flash:1017, thinking auto. Empty supplemental instruction.
+Retain prior completed report and all failed histories. Do not rerun select, upload or alter data/configuration.
+Use the actual report form: verify model/auto, tick explicit charge confirmation, click Start exactly once. A temporary browser-memory fetch observer may count only this task's start POST and keep safe task/events receipts; never change requests or retain credentials.
+Record accepted run ID, request count, server start/end and safe modelReceipt. After acceptance, GET only. Never replay POST after uncertainty or failure. No further root run or explanation chat.
+On terminal, download only this run's existing output files for read-only chapter/full-source/exact-quote/matrix acceptance. Save safe counts and screenshot; do not preserve reasoning text. Restore own fetch observer afterwards.

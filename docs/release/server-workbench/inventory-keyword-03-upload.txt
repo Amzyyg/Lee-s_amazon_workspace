@@ -1,0 +1,11 @@
+本轮第3步：上传并展开独立候选应用目录，尚不切换运行版本。
+执行前核对本轮源码指纹及本地包SHA256。严格SSH上传至当前数据服务器，服务器再次核对机器指纹、当前版本和配置保护指纹。
+检查解包实际文件白名单、关键产物哈希，并对服务器现有凭据做内存扫描；私有文件上传0个。
+沿用原服务器同步脚本，候选private链接到同一shared/private/api，不更新Key/密码/配置。
+不迁移数据库、不发布采集脚本、不改防火墙、不重启服务。
+
+$env:YFN_DEPLOY_BATCH='inventory-keyword-server-20261104'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs upload
+
+回执：tmp/inventory-keyword-server-20261104/03-installed.json

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent UI fixture — read only</title></head>
+<body style="margin:0"><div id="app"></div><script type="module">
+// Opt-in development-only fixture. It is NOT a production route or server auth bypass.
+const query = new URLSearchParams(location.search);
+if (query.get('host') === '1') {
+  // A real iframe CSS viewport, NOT device emulation. The host may horizontally overflow deliberately.
+  const width = [390,768,1024,1440].includes(Number(query.get('w'))) ? Number(query.get('w')) : 1440;
+  document.getElementById('app').remove();
+  const frame = document.createElement('iframe');
+  frame.id = 'agent-ui-check-frame';
+  frame.title = 'Read-only production component UI fixture';
+  frame.style.cssText = `display:block;width:${width}px;height:960px;border:0;background:white`;
+  frame.src = '/tests/agent-visual-preview.html?scenario=' + encodeURIComponent(query.get('scenario') || 'populated');
+  document.body.append(frame);
+} else {
+  // Install fake transport BEFORE real app loading. All /api stays in browser memory.
+  try {
+    const { installAgentVisualFixtures } = await import('/tests/agent-visual-fixtures.ts');
+    installAgentVisualFixtures();
+    history.replaceState({ uiFixture: true }, '', '/agent');
+    await import('/src/main.ts');
+  } catch (error) {
+    document.getElementById('app').textContent = 'UI_FIXTURE_FAILED: ' + (error instanceof Error ? error.message : String(error));
+  }
+}
+</script></body></html>

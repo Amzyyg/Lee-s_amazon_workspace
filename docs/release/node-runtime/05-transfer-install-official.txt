@@ -1,0 +1,93 @@
+# Python command executed via strict SSH: sudo -n python3 -c <this text>.
+# stdin contains ONLY the locally downloaded official Node archive, verified before SSH.
+# Reconciled prerequisite: /opt/yfn-node exists and is empty; legacy runtime remains unchanged.
+# This step writes only /opt/yfn-node, installs no Pi packages, and restarts no services.
+import datetime, hashlib, json, os, pathlib, platform, posixpath, subprocess, sys, tarfile, tempfile
+
+stage = 'IDENTITY'
+def run(argv, env=None, timeout=30):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+    if p.returncode != 0:
+        raise RuntimeError('COMMAND_FAILED')
+    return p.stdout.strip()
+
+try:
+    expected = '__EXPECTED_MACHINE_SHA256__'
+    if hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest() != expected:
+        raise RuntimeError('TARGET_MACHINE_MISMATCH')
+    if platform.machine() != 'x86_64':
+        raise RuntimeError('ARCH_MISMATCH')
+    version = 'v24.22.2'
+    name = 'node-' + version + '-linux-x64'
+    checksum = '48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75'
+    root = pathlib.Path('/opt/yfn-node')
+    if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
+        raise RuntimeError('RECONCILED_EMPTY_ROOT_CHANGED')
+    legacy_before = run(['/usr/bin/node', '--version'])
+    with tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
+        temp = pathlib.Path(temporary)
+        archive = temp / (name + '.tar.xz')
+        stage = 'RECEIVE_VERIFY_ARCHIVE'
+        digest = hashlib.sha256()
+        archive_bytes = 0
+        with archive.open('xb') as destination_file:
+            for chunk in iter(lambda: sys.stdin.buffer.read(1024 * 1024), b''):
+                archive_bytes += len(chunk)
+                if archive_bytes > 32039312:
+                    raise RuntimeError('ARCHIVE_TOO_LARGE')
+                digest.update(chunk)
+                destination_file.write(chunk)
+        if archive_bytes != 32039312 or digest.hexdigest() != checksum:
+            raise RuntimeError('ARCHIVE_IDENTITY_MISMATCH')
+        stage = 'VALIDATE_ARCHIVE_PATHS'
+        def within_package(value):
+            normalized = posixpath.normpath(value)
+            return normalized == name or normalized.startswith(name + '/')
+        with tarfile.open(archive, 'r:xz') as bundle:
+            members = bundle.getmembers()
+            if not members:
+                raise RuntimeError('EMPTY_ARCHIVE')
+            for member in members:
+                if member.name.startswith('/') or not within_package(member.name):
+                    raise RuntimeError('UNSAFE_ARCHIVE_PATH')
+                if member.issym() and not within_package(posixpath.join(posixpath.dirname(member.name), member.linkname)):
+                    raise RuntimeError('UNSAFE_ARCHIVE_SYMLINK')
+                if member.islnk() and not within_package(member.linkname):
+                    raise RuntimeError('UNSAFE_ARCHIVE_HARDLINK')
+                if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
+                    raise RuntimeError('UNSUPPORTED_ARCHIVE_ENTRY')
+        stage = 'EXTRACT'
+        run(['/usr/bin/tar', '--extract', '--xz', '--file', str(archive), '--directory', str(temp), '--no-same-owner', '--no-same-permissions'], timeout=45)
+        extracted = temp / name
+        env = dict(os.environ)
+        env['PATH'] = str(extracted/'bin') + ':' + env.get('PATH', '')
+        env['HOME'] = str(temp)
+        env['npm_config_update_notifier'] = 'false'
+        env['npm_config_audit'] = 'false'
+        stage = 'RUNTIME_SMOKE'
+        if run([str(extracted/'bin/node'), '--version'], env=env) != version:
+            raise RuntimeError('NODE_VERSION_MISMATCH')
+        npm_version = run([str(extracted/'bin/node'), str(extracted/'lib/node_modules/npm/bin/npm-cli.js'), '--version'], env=env)
+        npx_version = run([str(extracted/'bin/node'), str(extracted/'lib/node_modules/npm/bin/npx-cli.js'), '--version'], env=env)
+        stage = 'PUBLISH_ISOLATED_ENTRY'
+        destination = root / name
+        os.rename(extracted, destination)
+        (root/'current').symlink_to(name, target_is_directory=True)
+    stage = 'LEGACY_CHECK'
+    legacy_after = run(['/usr/bin/node', '--version'])
+    if legacy_after != legacy_before:
+        raise RuntimeError('LEGACY_NODE_CHANGED')
+    print(json.dumps({
+        'ok': True, 'targetVerified': True, 'observedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'version': version, 'npmVersion': npm_version, 'npxVersion': npx_version,
+        'sourceUrl': 'https://nodejs.org/dist/' + version + '/' + name + '.tar.xz',
+        'transfer': 'local-official-download-then-strict-ssh-stdin',
+        'archiveSha256': checksum, 'checksumVerified': True, 'archiveBytes': archive_bytes,
+        'runtimeDirectory': str(destination), 'nodeEntry': str(root/'current/bin/node'),
+        'npmEntry': str(root/'current/bin/npm'), 'npxEntry': str(root/'current/bin/npx'),
+        'legacyNodeVersion': legacy_after, 'globalPathChanged': False, 'servicesRestarted': False,
+        'piInstalled': False, 'modelCalls': 0
+    }))
+except Exception:
+    print('NODE_TRANSFER_INSTALL_FAILED_AT_' + stage, file=sys.stderr)
+    sys.exit(1)

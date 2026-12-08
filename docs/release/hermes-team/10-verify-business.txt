@@ -1,0 +1,20 @@
+Hermes业务只读验收 第10步：基础经营10对象及输入拒绝
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 10-verify-business
+仅Hermes152.53.21.58独立SSH，原只读MCP连接ERP42.194.143.38:25432/verify-full。stdin运行本地verify_business.py，HERMES_ACCEPTANCE_BATCH=core，不安装或修改服务器文件。
+最多10对象：schema、每对象5行样本和1行分页、100组聚合，与同账号独立SELECT核对。日期范围只取真实最新日期往前7天；min/max仅日期元数据。金额分币种、报表单粒度；8项非法输入和空结果检查。每SQL仍15秒，串行连接；容器内timeout 480秒并在5秒后强制收尾，宿主等待510秒。只输出统计/日期/发布摘要，不输出客户信息或业务明细。无模型/消息/调度/写业务/采集/重启。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_ACCEPTANCE_BATCH=core',name,'timeout','--kill-after=5s','480s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['verify'],capture_output=True,text=True,timeout=510)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

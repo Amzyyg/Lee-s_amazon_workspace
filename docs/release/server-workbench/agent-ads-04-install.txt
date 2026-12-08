@@ -1,0 +1,14 @@
+Agent + 广告合并发布 — 第4步：安装候选版本，不激活
+
+前置：03-uploaded.ok=true，当前仍feedback-20261110T013454Z。
+目标候选：/opt/yfn-workbench/releases/agent-ads-20261110T053749Z。
+核对原部署/配置/容器基线，校验归档实际成员及秘密排除；解包公开文件。
+复用旧版Linux node_modules（依赖锁必须一致），检查依赖链接并离线import Agent server模块；不启动main、不联网安装。
+保留translation同步工具，private链接仍指向/opt/yfn-workbench/shared/private/api。
+不切换current、不重启任何服务、不修改实际private、采集或数据库。
+
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs install
+
+回执：tmp/agent-ads-cloud-20261110/04-installed.json
+要求ok=true、agentDependencyImport=passed、privateFilesUploaded=0、servicesRestarted=false；核对后单独激活。

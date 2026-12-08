@@ -1,0 +1,4 @@
+异常广告规则 — 第4步只读验证
+执行：
+node .\tmp\anomaly-ads-density\verify.cjs
+经现有Vite代理分别GET lowCvr/zeroOrderWatch，pageSize100、最多5页；核对分页唯一键/总数、每个规则真实点击与订单/CVR条件、products与asins完全对应、图片http(s)。保存原始响应到scratch/anomaly-ads-density/live，摘要tmp/anomaly-ads-density/verified.json。无写库/采集。随后同批真实响应交前端parser并浏览器检查密度/图像/固定表头，成功后再登记新PID。

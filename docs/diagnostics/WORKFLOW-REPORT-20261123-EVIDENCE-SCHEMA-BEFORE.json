@@ -1,0 +1,23 @@
+{
+  "observedAt": "2026-11-23T06:06:09.567Z",
+  "offline": true,
+  "realProviderCalls": 0,
+  "injectedFetchCalls": 1,
+  "model": "gpt-6-luna",
+  "wireMaxOutputTokens": 16384,
+  "nativeSchemaAcceptsMixedReference": true,
+  "actualWireSchemaAcceptsMixedReference": true,
+  "evidenceProperties": [
+    "source_id",
+    "field",
+    "part",
+    "offset",
+    "count",
+    "quote",
+    "quote_id"
+  ],
+  "evidenceRequired": [],
+  "hasMutuallyExclusiveBranches": false,
+  "runtimeEvidenceResult": "quoteIdMismatch",
+  "strictExactSourceCheckUnchanged": true
+}

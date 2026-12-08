@@ -1,0 +1,92 @@
+{
+  "group": "admin",
+  "module": "erp-next/modules/admin/index.js",
+  "navIds": ["data", "mcp", "collection", "keys", "usage", "models", "agent"],
+  "upstreams": {
+    "backend": {
+      "host": "127.0.0.1",
+      "port": 5080,
+      "scheme": "http",
+      "authHeader": "X-Yfn-Local-Key",
+      "authSource": "private/backend.local.json → LocalPreview.Key (read by the proxy only, never sent to the browser)",
+      "notes": "All /api/* paths except /api/agent/* go here."
+    },
+    "agent": {
+      "host": "127.0.0.1",
+      "port": 5091,
+      "scheme": "http",
+      "authHeader": "X-Yfn-Agent-Key",
+      "authSource": "private/agent/runtime.json → internalKey (read by the proxy only, never sent to the browser)",
+      "notes": "Only /api/agent/* goes here. The proxy MUST NOT send X-Yfn-Local-Key to this upstream and MUST NOT fall back to 5080."
+    }
+  },
+  "transport": {
+    "methods": ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    "requirements": [
+      "Forward the exact method, path, query and JSON body; return the upstream status code and body verbatim (no rewriting, no retry, no fallback data).",
+      "PUT/PATCH/DELETE with a JSON body are required (service credentials, model credentials/order, agent settings and sessions). The current erp-next server.mjs allowlist only forwards exact GET/POST pairs and must be extended.",
+      "POST /api/agent/sessions/{id}/messages returns NDJSON (Content-Type application/x-ndjson) and MUST be streamed: no full-body buffering (the current text() implementation buffers), no shorter timeout than the run, and a client abort must close the upstream request.",
+      "Keep the upstream Content-Type; forward Accept: application/x-ndjson for the chat stream and Accept: application/json elsewhere.",
+      "Do not impose a 30s cap: the client uses its own bounded timeouts (see each endpoint). /api/agent/sessions/{id}/messages and /api/agent/test need >= 120s of headroom.",
+      "Raise the request-body limit for the chat stream: image messages carry base64 (up to ~7 MB per 5 MiB image); the current 65536-byte cap is too small.",
+      "No wildcard /api/* gateway: allowlist each pattern below individually, anchored at both ends.",
+      "No caching: keep Cache-Control: no-store, and never store request bodies (they can contain user-entered secrets).",
+      "Never log or echo Authorization-style headers or request bodies containing secrets.",
+      "The MCP catalogue is a published static file, not an API: serve /modules/admin/mcp/catalog.json with Content-Type application/json (the preview server's MIME map currently has no .json entry). No proxying and no upstream request is involved, and the file carries no secret."
+    ]
+  },
+  "endpoints": [
+    { "id": "data.catalog", "method": "GET", "path": "/api/data/datasets", "pathRegex": "^/api/data/datasets$", "upstream": "backend", "query": ["text", "layer"], "write": false },
+    { "id": "data.dataset", "method": "GET", "pathRegex": "^/api/data/datasets/[^/]+$", "upstream": "backend", "write": false },
+    { "id": "data.schema", "method": "GET", "pathRegex": "^/api/data/datasets/[^/]+/schema$", "upstream": "backend", "write": false },
+    { "id": "data.preview", "method": "GET", "pathRegex": "^/api/data/datasets/[^/]+/preview$", "upstream": "backend", "query": ["page", "pageSize"], "note": "count is null by contract: the pager never shows a total and next is offered only after a full page.", "write": false },
+
+    { "id": "collection.status", "method": "GET", "path": "/api/collection/status", "pathRegex": "^/api/collection/status$", "upstream": "backend", "write": false },
+    { "id": "collection.runs.list", "method": "GET", "path": "/api/collection/runs", "pathRegex": "^/api/collection/runs$", "upstream": "backend", "query": ["page", "pageSize"], "write": false },
+    { "id": "collection.runs.start", "method": "POST", "path": "/api/collection/runs", "pathRegex": "^/api/collection/runs$", "upstream": "backend", "clientTimeoutMs": 15000, "body": { "capabilityKey": "recentTwoDayAdsSales | todaySpSales | salesYesterdayToday" }, "externalEffect": "dispatches a fixed Qinglong collection task (may consume provider quota)", "confirmation": "explicit window.confirm in the page", "retry": "never; a timeout/network failure marks the task unconfirmed and re-reads status", "write": true },
+    { "id": "collection.run.detail", "method": "NONE", "pathRegex": "^$", "upstream": "none", "note": "The backend exposes no per-run detail route; the detail panel renders the same run record from /api/collection/status or /api/collection/runs.", "write": false },
+
+    { "id": "shared.options", "method": "GET", "path": "/api/shared-services/options", "pathRegex": "^/api/shared-services/options$", "upstream": "backend", "write": false },
+    { "id": "shared.credentials.create", "method": "POST", "path": "/api/shared-services/credentials", "pathRegex": "^/api/shared-services/credentials$", "upstream": "backend", "body": { "providerId": "string", "secret": "write-only", "priority": "positive integer (optional)" }, "secretInBody": true, "write": true },
+    { "id": "shared.credentials.replace", "method": "PATCH", "pathRegex": "^/api/shared-services/credentials/[^/]+$", "upstream": "backend", "body": { "secret": "write-only" }, "secretInBody": true, "confirmation": "explicit confirmation", "write": true },
+    { "id": "shared.credentials.disable", "method": "POST", "pathRegex": "^/api/shared-services/credentials/[^/]+/disable$", "upstream": "backend", "confirmation": "explicit confirmation", "write": true },
+    { "id": "shared.credentials.delete", "method": "DELETE", "pathRegex": "^/api/shared-services/credentials/[^/]+$", "upstream": "backend", "confirmation": "explicit confirmation", "write": true },
+    { "id": "shared.runs", "method": "GET", "path": "/api/shared-services/runs", "pathRegex": "^/api/shared-services/runs$", "upstream": "backend", "query": ["providerId", "interfaceId", "moduleKey", "projectId", "siteCode", "state", "channel", "limit", "offset"], "write": false },
+    { "id": "shared.usage", "method": "GET", "path": "/api/shared-services/usage", "pathRegex": "^/api/shared-services/usage$", "upstream": "backend", "query": ["providerId", "interfaceId", "moduleKey", "projectId", "siteCode", "granularity", "from", "to"], "write": false },
+
+    { "id": "models.settings", "method": "GET", "path": "/api/model-settings", "pathRegex": "^/api/model-settings$", "upstream": "backend", "write": false },
+    { "id": "models.credentials.create", "method": "POST", "path": "/api/model-settings/credentials", "pathRegex": "^/api/model-settings/credentials$", "upstream": "backend", "body": { "purpose": "translation | jev", "channel": "string", "baseUrl": "string", "model": "string", "secret": "write-only", "enabled": "boolean" }, "secretInBody": true, "write": true },
+    { "id": "models.credentials.update", "method": "PUT", "pathRegex": "^/api/model-settings/credentials/[^/]+$", "upstream": "backend", "body": { "channel": "string", "baseUrl": "string", "model": "string", "secret": "write-only (omitted when unchanged)", "enabled": "boolean" }, "secretInBody": true, "write": true },
+    { "id": "models.credentials.delete", "method": "DELETE", "pathRegex": "^/api/model-settings/credentials/[^/]+$", "upstream": "backend", "confirmation": "explicit confirmation", "write": true },
+    { "id": "models.order", "method": "PUT", "path": "/api/model-settings/order", "pathRegex": "^/api/model-settings/order$", "upstream": "backend", "body": { "purpose": "translation | jev", "ids": "every credential id of that purpose, in the new order" }, "write": true },
+    { "id": "models.sync", "method": "POST", "path": "/api/model-settings/sync", "pathRegex": "^/api/model-settings/sync$", "upstream": "backend", "clientTimeoutMs": 60000, "externalEffect": "pushes the saved translation key list to the existing Qinglong task", "confirmation": "explicit confirmation", "retry": "never; a timeout is reported as an unknown outcome", "write": true },
+    { "id": "translations.automation.status", "method": "GET", "path": "/api/translations/automation", "pathRegex": "^/api/translations/automation$", "upstream": "backend", "note": "404/503 are rendered as unavailable, never as zero counts.", "write": false },
+    { "id": "translations.automation.run", "method": "POST", "path": "/api/translations/automation/run", "pathRegex": "^/api/translations/automation/run$", "upstream": "backend", "clientTimeoutMs": 60000, "externalEffect": "dispatches the existing Qinglong translation task (may consume model credits)", "confirmation": "explicit confirmation; disabled while the server reports enabled=false", "retry": "never; a timeout is reported as an unknown outcome", "write": true },
+
+    { "id": "agent.settings.get", "method": "GET", "path": "/api/agent/settings", "pathRegex": "^/api/agent/settings$", "upstream": "agent", "write": false },
+    { "id": "agent.settings.put", "method": "PUT", "path": "/api/agent/settings", "pathRegex": "^/api/agent/settings$", "upstream": "agent", "body": { "revision": "integer", "channels": "ChannelWrite[]", "defaultSelection": "Selection | null" }, "secretInBody": true, "note": "409 means the revision is stale: reload and ask the user to repeat; never retried.", "write": true },
+    { "id": "agent.test", "method": "POST", "path": "/api/agent/test", "pathRegex": "^/api/agent/test$", "upstream": "agent", "clientTimeoutMs": 120000, "body": { "selection": "Selection" }, "externalEffect": "one real model request (paid)", "confirmation": "explicit confirmation", "retry": "never", "write": true },
+    { "id": "agent.sessions.list", "method": "GET", "path": "/api/agent/sessions", "pathRegex": "^/api/agent/sessions$", "upstream": "agent", "write": false },
+    { "id": "agent.sessions.create", "method": "POST", "path": "/api/agent/sessions", "pathRegex": "^/api/agent/sessions$", "upstream": "agent", "body": { "selection": "Selection (optional)", "businessScope": "BusinessScope (optional)" }, "note": "Never calls a model.", "write": true },
+    { "id": "agent.sessions.get", "method": "GET", "pathRegex": "^/api/agent/sessions/[^/]+$", "upstream": "agent", "write": false },
+    { "id": "agent.sessions.update", "method": "PATCH", "pathRegex": "^/api/agent/sessions/[^/]+$", "upstream": "agent", "body": { "selection": "Selection | businessScope: BusinessScope|null" }, "note": "409 scopeLocked once the conversation has messages.", "write": true },
+    { "id": "agent.sessions.stop", "method": "POST", "pathRegex": "^/api/agent/sessions/[^/]+/stop$", "upstream": "agent", "clientTimeoutMs": 15000, "note": "Uses its own controller, never the cancelled message stream controller.", "write": true },
+    { "id": "agent.sessions.messages", "method": "POST", "pathRegex": "^/api/agent/sessions/[^/]+/messages$", "upstream": "agent", "transport": "ndjson-stream", "requestContentType": "application/json", "accept": "application/x-ndjson", "responseContentType": "application/x-ndjson", "body": { "text": "string", "images": "MessageImage[] (optional)", "researchIds": "string[] (optional, <=2)", "knowledgeRefs": "{id,version}[] (optional)" }, "externalEffect": "streams one model run (paid) and may call business tools", "confirmation": "explicit send action", "retry": "never; closing the stream cancels the server run", "write": true },
+    { "id": "agent.knowledge.list", "method": "GET", "pathRegex": "^/api/agent/sessions/[^/]+/knowledge$", "upstream": "agent", "clientTimeoutMs": 30000, "transport": "api.send(GET)", "note": "Read with api.send('GET') instead of the shell read so the structured code survives: 409 knowledgeScopeRequired / sessionBusy. Never a fabricated empty list; a list for another identity or cutoff is rejected by the page.", "write": false },
+    { "id": "agent.knowledge.create", "method": "POST", "pathRegex": "^/api/agent/sessions/[^/]+/knowledge$", "upstream": "agent", "clientTimeoutMs": 30000, "body": { "kind": "goal | constraint", "title": "1–100 chars (trimmed)", "content": "1–2000 chars (trimmed)", "source": "1–300 chars (trimmed)", "validFrom": "YYYY-MM-DD", "validTo": "YYYY-MM-DD" }, "note": "Creates version 1 as a DRAFT; the scope comes from the session, never from the body; never confirms or selects.", "write": true },
+    { "id": "agent.knowledge.update", "method": "PUT", "pathRegex": "^/api/agent/sessions/[^/]+/knowledge/[^/]+$", "upstream": "agent", "clientTimeoutMs": 30000, "body": { "kind": "goal | constraint", "title": "string", "content": "string", "source": "string", "validFrom": "YYYY-MM-DD", "validTo": "YYYY-MM-DD", "version": "current positive integer" }, "note": "Writes the NEXT version as a draft; 409 knowledgeVersionConflict when stale (never retried; the list must be reloaded).", "write": true },
+    { "id": "agent.knowledge.confirm", "method": "POST", "pathRegex": "^/api/agent/sessions/[^/]+/knowledge/[^/]+/confirm$", "upstream": "agent", "clientTimeoutMs": 30000, "body": { "version": "current positive integer" }, "note": "Explicit confirmation of a draft; 409 knowledgeConflict on a same kind+title date overlap, knowledgeVersionConflict when stale.", "write": true },
+    { "id": "agent.knowledge.retire", "method": "POST", "pathRegex": "^/api/agent/sessions/[^/]+/knowledge/[^/]+/retire$", "upstream": "agent", "clientTimeoutMs": 30000, "body": { "version": "current positive integer" }, "note": "Explicit retirement; snapshots already sent with a message are not touched.", "write": true },
+    { "id": "agent.knowledge.select", "method": "NONE", "pathRegex": "^$", "upstream": "none", "note": "Selection is not a route: the page sends exact {id,version} pairs as the message body field knowledgeRefs (<=5, unique), and the host revalidates each against the session scope and cutoff.", "write": false },
+    { "id": "agent.models.discover", "method": "POST", "path": "/api/agent/models/discover", "pathRegex": "^/api/agent/models/discover$", "upstream": "agent", "clientTimeoutMs": 60000, "body": { "channelId": "string (optional)", "baseUrl": "string", "protocol": "openai-completions | openai-responses | anthropic-messages", "apiKey": "write-only (optional)" }, "secretInBody": true, "externalEffect": "one GET to the channel's model list API", "write": true },
+    { "id": "agent.models.recommendation", "method": "GET", "path": "/api/agent/models/recommendation", "pathRegex": "^/api/agent/models/recommendation$", "upstream": "agent", "query": ["modelId", "protocol"], "note": "Local catalog lookup only; no external request.", "write": false },
+    { "id": "agent.business.options", "method": "GET", "path": "/api/agent/business/options", "pathRegex": "^/api/agent/business/options$", "upstream": "agent", "clientTimeoutMs": 30000, "note": "Explicit action only; 503 = business backend unavailable, no fabricated choices.", "write": false },
+    { "id": "agent.evidence.get", "method": "GET", "pathRegex": "^/api/agent/sessions/[^/]+/evidence/[^/]+$", "upstream": "agent", "clientTimeoutMs": 30000, "note": "Reads this conversation's saved evidence copy: no business refetch, no model call.", "write": false },
+    { "id": "agent.research.options", "method": "GET", "path": "/api/agent/research/options", "pathRegex": "^/api/agent/research/options$", "upstream": "agent", "clientTimeoutMs": 30000, "note": "Explicit action only.", "write": false },
+    { "id": "agent.research.attach", "method": "POST", "pathRegex": "^/api/agent/sessions/[^/]+/research$", "upstream": "agent", "clientTimeoutMs": 40000, "body": { "projectId": "string", "siteCode": "UK | DE | FR | IT | ES", "date": "YYYY-MM-DD" }, "externalEffect": "reads an existing stored snapshot over GET only (no collection, no model call)", "confirmation": "explicit confirmation", "write": true },
+    { "id": "agent.research.get", "method": "GET", "pathRegex": "^/api/agent/sessions/[^/]+/research/[^/]+$", "upstream": "agent", "clientTimeoutMs": 30000, "write": false }
+  ],
+  "staticAssets": [
+    { "id": "mcp.catalog.asset", "path": "/modules/admin/mcp/catalog.json", "source": "erp-next/modules/admin/mcp/catalog.json", "contentType": "application/json; charset=utf-8", "bytes": 1497817, "note": "Published MCP documentation catalogue (142 entries, 3 providers, 14 public sources, no secret). Read by the /mcp page through fetch(new URL('./mcp/catalog.json', import.meta.url)) — a static file, not a proxy route and not an upstream request." }
+  ]
+}

@@ -1,0 +1,3 @@
+# 仅暂停固定翻译任务 125 的 cron；不停止/杀死在途实例，不影响其他采集任务。
+# 核对命令 yfn_new/yfn_translation.py、*/10 cron、单实例后执行并读回。
+node .\deploy\local\translation-routing\control.cjs pause

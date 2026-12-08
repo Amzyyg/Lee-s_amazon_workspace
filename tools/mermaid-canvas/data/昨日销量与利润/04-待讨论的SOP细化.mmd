@@ -1,0 +1,8 @@
+%% 这些是尚未确认的提议，不是正式执行规则。
+flowchart LR
+    A["待讨论，未进入已确认规则"] --> B["进一步拆分：流量减少，还是转化下降？"]
+    A --> C["每个原因记录支持证据，并安排后续验证"]
+    A --> D["补全数据缺失、对照冲突时的处理分支"]
+    A --> E["逐节点明确：触发、证据、判断、输出、缺数处理"]
+    classDef pending fill:#fff3d9,stroke:#c9a66a,color:#806132,stroke-dasharray:4 4
+    class A,B,C,D,E pending

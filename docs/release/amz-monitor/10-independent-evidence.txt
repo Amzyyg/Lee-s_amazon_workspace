@@ -1,0 +1,9 @@
+步骤10：A/B两任务云端独立只读核验（用户明确授权）
+执行：node .\deploy\amz-monitor\verify-evidence.cjs
+严格校验SSH主机密钥及机器指纹，服务器只读角色amz_web经TCP+TLS连接amz_monitor。
+单个REPEATABLE READ READ ONLY事务读取20表计数、A/B白名单证据、字段清单与配置；结束ROLLBACK。
+按对方提供Python json.dumps(ensure_ascii=False,sort_keys=True,default=str)与字符串排序/换行拼接规范，独立复算11组SHA256并比较完整预期值。
+检查A76+B74=150行，数据库总159行、无范围外数据；任务身份/日期/slot/完成态、A详情完成/商品身份与连续页、B搜索页完整；核对批准配置未变/global=false、published/baselines/observed/meta等仍0。
+不输出商品/命令原文，不回显密码；读取密码仅用于服务器进程内鉴权。
+数据库写入0，文件上传0，服务重启0，采集调用0，不授权24行发布提交。
+脱敏回执：tmp/amz-monitor/independent-evidence.json

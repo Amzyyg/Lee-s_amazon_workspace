@@ -1,0 +1,10 @@
+所有站点单图＋快捷日期发布：步骤03，上传安装候选版本
+前置：本批次预检、打包和本地扫描通过；上传前重新比对源码摘要。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-project-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs upload
+
+验证归档哈希/实际清单/服务器私有值，候选目录独立；保留服务器同步脚本与shared/private链接。此步不切current、不重启。
+回执：tmp/keyword-project-export-server-20261105/03-installed.json。

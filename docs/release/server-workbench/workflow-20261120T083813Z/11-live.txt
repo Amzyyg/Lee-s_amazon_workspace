@@ -1,0 +1,6 @@
+# workflow-20261120T083813Z: 11
+# PowerShell from the project root. SSH strict pinned identity, credentials only in process memory.
+node (Join-Path $env:PI_SCRATCH_DIR 'two-live.cjs') run 11
+Upload only the original 40-row market JSON to the successful new select task; verify bound file bytes. No model.
+Adapter SHA256: 9017564a594229a3982f0bd3c7f6d724bf39bd1788ae8c65fb1b75d6b6cc4bac / c07b4ede0a14f509dbd7b3d18ca8a12041742b2e20e6f71ff03c10656754ba57
+No other tasks, business APIs, data collection, service restarts or configuration writes.

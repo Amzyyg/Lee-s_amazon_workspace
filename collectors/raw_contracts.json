@@ -1,0 +1,6100 @@
+{
+  "version": 2,
+  "source": "Local full API documents + user-confirmed scope/rate decisions; runtime responses not yet verified",
+  "interfaces": [
+    {
+      "id": "087",
+      "name": "查询品类信息",
+      "category": "产品",
+      "endpoint": "/purchase/goods/category/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_087",
+      "table": "api_087_category_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [{}],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "本地接口文档：每1秒2次",
+      "rate_limit_type": "token_bucket",
+      "bucket_capacity": 2,
+      "rate_source": "本地接口文档",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": ["page", "pagesize"],
+      "request_fields": ["page", "pagesize", "valueList", "state"],
+      "blocked": [],
+      "notes": "用户重新授权查询品类字典用于销售层级筛选；不限定启用状态，保留完整分类。"
+    },
+    {
+      "id": "009",
+      "name": "查询亚马逊店铺信息",
+      "category": "基础数据",
+      "endpoint": "/middle/base/market/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "shops",
+      "table": "api_009_market_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": "marketListVos",
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {
+        "condition.marketIds": "market_ids"
+      },
+      "fixed": {
+        "condition": {}
+      },
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "SDK间隔1秒（非已核实上限）",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "condition"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "condition",
+        "condition.recordDateStart",
+        "condition.recordDateEnd",
+        "condition.marketIds"
+      ],
+      "blocked": [],
+      "notes": "当前20站点已入库；后续最新全量快照替换，不为建表重采。完整保留嵌套站点业务字段，认证字段仍脱敏。"
+    },
+    {
+      "id": "012",
+      "name": "查询汇率设置",
+      "category": "基础数据",
+      "endpoint": "/middle/base/rate/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_012",
+      "table": "api_012_rate_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "用户提供：桶速率，每1秒2次，桶容量2",
+      "rate_limit_type": "token_bucket",
+      "bucket_capacity": 2,
+      "rate_source": "用户补充的积加接口说明；用于覆盖旧本地资料，未进行在线请求验证",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "condition",
+        "condition.currency",
+        "condition.monthDate"
+      ],
+      "blocked": [],
+      "notes": "保留返回的汇率设置及其生效年月/日期，不因此称每日汇率行情；每日替换最新完整设置。"
+    },
+    {
+      "id": "017",
+      "name": "查询FBA配送信息列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/fbaShipment/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_017",
+      "table": "api_017_fbashipment_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeBegin",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "dateType": 0
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "dateType",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketIds",
+        "orderIds",
+        "dateType",
+        "purchaseStartDate",
+        "purchaseEndDate",
+        "shipmentStartDate",
+        "shipmentEndDate",
+        "estimatedArrivalDateBegin",
+        "estimatedArrivalDateEnd",
+        "createTimeBegin",
+        "createTimeEnd",
+        "updateTimeBegin",
+        "updateTimeEnd",
+        "orderTypes",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "018",
+      "name": "查询推广费用列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/openPromotionFee/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_018",
+      "table": "api_018_openpromotionfee_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "recodeStartDate",
+        "recodeEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketIds",
+        "recodeStartDate",
+        "recodeEndDate",
+        "happenStartDate",
+        "happenEndDate",
+        "apportionStartDate",
+        "apportionEndDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "020",
+      "name": "查询订单列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/order/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_020",
+      "table": "api_020_order_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "lastUpdateStartDate",
+        "lastUpdateEndDate"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "orderStatusList",
+        "shipFulfillment",
+        "orderType",
+        "orderIds",
+        "sellerOrderId",
+        "sellerOrderIds",
+        "marketIds",
+        "shipmentsMethod",
+        "starList",
+        "buyerEmails",
+        "asins",
+        "skus",
+        "mskus",
+        "page",
+        "pagesize",
+        "startDate",
+        "endDate",
+        "lastUpdateStartDate",
+        "lastUpdateEndDate"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "023",
+      "name": "查询退款订单列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/refundOrder/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_023",
+      "table": "api_023_refundorder_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "dateType": 0
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "date_slice",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "dateType",
+        "startDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketIds",
+        "orderId",
+        "dateType",
+        "startDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。",
+      "update_note": "No verified stable source row key: replace complete date slice/full set, never guess composite key. Historical slice corrections require replay."
+    },
+    {
+      "id": "024",
+      "name": "查询换货订单列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/replaceOrder/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_024",
+      "table": "api_024_replaceorder_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketIds",
+        "shipmentTimeStart",
+        "shipmentTimeEnd",
+        "createTimeStart",
+        "createTimeEnd",
+        "updateTimeStart",
+        "updateTimeEnd",
+        "replacementOrderIdList",
+        "originalOrderIdList",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "027",
+      "name": "查询退货订单列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/returnOrder/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_027",
+      "table": "api_027_returnorder_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeBegin",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "orderId",
+        "orderIds",
+        "purchaseStartDate",
+        "purchaseEndDate",
+        "returnStartDate",
+        "returnEndDate",
+        "updateTimeBegin",
+        "updateTimeEnd",
+        "createTimeBegin",
+        "createTimeEnd",
+        "marketIds",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "028",
+      "name": "查询商品信息列表",
+      "category": "销售",
+      "endpoint": "/operation/sale/selling/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "listings",
+      "table": "api_028_selling_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {
+        "marketIdList": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "state",
+        "marketIdList",
+        "msku",
+        "asin",
+        "variationAsin",
+        "sku",
+        "spu",
+        "isVague",
+        "fulfillment",
+        "addStartDate",
+        "addEndDate",
+        "firstSalesStartDate",
+        "firstSalesEndDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "当前4095条Listing已入库；最新全量快照，不套上架日期/开售日期窗口，不保存伪造的每日销售事实；本次不重跑。"
+    },
+    {
+      "id": "029",
+      "name": "查询FBA移除订单详情",
+      "category": "销售",
+      "endpoint": "/purchase/sale/storageRemovalOrder/detail",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_029",
+      "table": "api_029_storageremovalorder_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "030",
+        "bindings": {
+          "warehouseId": "shipWarehouseId",
+          "orderId": "orderId"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "warehouseId",
+        "orderId"
+      ],
+      "request_fields": [
+        "warehouseId",
+        "orderId"
+      ],
+      "blocked": [],
+      "notes": "依赖030移除订单列表的源编号，更新同一移除单详情；状态可能跨月变化。"
+    },
+    {
+      "id": "030",
+      "name": "查询FBA移除订单列表",
+      "category": "销售",
+      "endpoint": "/purchase/sale/storageRemovalOrder/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_030",
+      "table": "api_030_storageremovalorder_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeBegin",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 180,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "requestDateBegin",
+        "requestDateEnd",
+        "updateTimeEnd",
+        "updateTimeBegin",
+        "page",
+        "pagesize",
+        "orderTypeList",
+        "createWay"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "033",
+      "name": "关键词表现",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsKeywordAnalytical/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_033",
+      "table": "api_033_adskeywordanalytical_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDateData",
+        "endDateData"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "marketId",
+        "startDateData",
+        "endDateData"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "marketId",
+        "startDateData",
+        "endDateData"
+      ],
+      "blocked": [],
+      "notes": "文档明确startDateData=endDateData；每个单日全分页完成后替换该日。"
+    },
+    {
+      "id": "034",
+      "name": "搜索词表现",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsKeywordAnalytical/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_034",
+      "table": "api_034_adskeywordanalytical_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDateData",
+        "endDateData"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "marketId",
+        "startDateData",
+        "endDateData"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "marketId",
+        "startDateData",
+        "endDateData"
+      ],
+      "blocked": [],
+      "notes": "文档明确startDateData=endDateData；每个单日全分页完成后替换该日。"
+    },
+    {
+      "id": "035",
+      "name": "品牌广告-广告活动(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSbCampaign/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_035",
+      "table": "api_035_adssbcampaign_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "037",
+      "name": "品牌广告-商品投放报表(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSbTargeting/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_037",
+      "table": "api_037_adssbtargeting_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "038",
+      "name": "展示广告-广告活动(V3）",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSdCampaigns/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_038",
+      "table": "api_038_adssdcampaigns_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "039",
+      "name": "展示广告-商品报表(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSdProduct/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_039",
+      "table": "api_039_adssdproduct_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "040",
+      "name": "商品广告-广告活动(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSpCampaigns/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_campaign",
+      "table": "api_040_adsspcampaigns_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "041",
+      "name": "商品广告-广告位(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSpPlacement/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_placement",
+      "table": "api_041_adsspplacement_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "042",
+      "name": "商品广告-商品报表(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSpProduct/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_product",
+      "table": "api_042_adsspproduct_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "043",
+      "name": "商品广告-投放(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/adsSpProductTargeting/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_target",
+      "table": "api_043_adsspproducttargeting_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "startDate",
+        "endDate",
+        "count",
+        "nextId",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "044",
+      "name": "优惠券",
+      "category": "广告",
+      "endpoint": "/operation/ads/coupon/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_044",
+      "table": "api_044_coupon_query",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "活动/优惠实体及可能的累计表现，不是天然日报。按startDate/endDate更新日取变更，以站点＋活动源ID更新；保留活动起止日期，累计销售不能按抓取日重复相加。"
+    },
+    {
+      "id": "045",
+      "name": "秒杀",
+      "category": "广告",
+      "endpoint": "/operation/ads/deal/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_045",
+      "table": "api_045_deal_query",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "活动/优惠实体及可能的累计表现，不是天然日报。按startDate/endDate更新日取变更，以站点＋活动源ID更新；保留活动起止日期，累计销售不能按抓取日重复相加。"
+    },
+    {
+      "id": "046",
+      "name": "查询管理促销列表",
+      "category": "广告",
+      "endpoint": "/operation/ads/openManagePromotion/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_046",
+      "table": "api_046_openmanagepromotion_query",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "活动/优惠实体及可能的累计表现，不是天然日报。按startDate/endDate更新日取变更，以站点＋活动源ID更新；保留活动起止日期，累计销售不能按抓取日重复相加。"
+    },
+    {
+      "id": "047",
+      "name": "查询会员折扣列表",
+      "category": "广告",
+      "endpoint": "/operation/ads/openPrimeDiscount/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_047",
+      "table": "api_047_openprimediscount_query",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "活动/优惠实体及可能的累计表现，不是天然日报。按startDate/endDate更新日取变更，以站点＋活动源ID更新；保留活动起止日期，累计销售不能按抓取日重复相加。"
+    },
+    {
+      "id": "048",
+      "name": "品牌广告-关键词报表(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/sbKeywordsPage/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_048",
+      "table": "api_048_sbkeywordspage_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "049",
+      "name": "品牌广告-广告位(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/sbPlacementPage/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_049",
+      "table": "api_049_sbplacementpage_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "050",
+      "name": "品牌广告-用户搜索词(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/sbSearchKeywordsReport/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_050",
+      "table": "api_050_sbsearchkeywordsreport_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "startDate",
+        "endDate",
+        "count",
+        "nextId",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "051",
+      "name": "商品广告-关键词报表(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/spKeywordsPage/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_keyword",
+      "table": "api_051_spkeywordspage_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "count",
+        "nextId",
+        "startDate",
+        "endDate",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "052",
+      "name": "商品广告-用户搜索词-关键词(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/spSearchKeywordsReport/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_search_keyword",
+      "table": "api_052_spsearchkeywordsreport_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "startDate",
+        "endDate",
+        "count",
+        "nextId",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "053",
+      "name": "商品广告-用户搜索词-投放(V3)",
+      "category": "广告",
+      "endpoint": "/operation/ads/spSearchTargetingReport/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "sp_search_target",
+      "table": "api_053_spsearchtargetingreport_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "cursor",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDataDate",
+        "endDataDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketId": "market_id"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "marketId",
+        "count"
+      ],
+      "request_fields": [
+        "marketId",
+        "startDate",
+        "endDate",
+        "count",
+        "nextId",
+        "startDataDate",
+        "endDataDate"
+      ],
+      "blocked": [],
+      "notes": "用startDataDate=endDataDate筛数据/报表日，不用创建/查询日期代替；响应createDate映射需真实验证。日分组包含所有源粒度，不仅campaignId。"
+    },
+    {
+      "id": "054",
+      "name": "分时策略NEW",
+      "category": "广告",
+      "endpoint": "/operation/ads/strategyTemplate/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_054",
+      "table": "api_054_strategytemplate_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.records",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "model",
+        "model.adsType",
+        "model.strategyType",
+        "model.countryIds"
+      ],
+      "blocked": [],
+      "notes": "每天取授权范围的全部分页/全部状态，完整成功后事务切换最新快照；采集时间保留，业务日期不伪造。"
+    },
+    {
+      "id": "057",
+      "name": "买家之声列表",
+      "category": "客服",
+      "endpoint": "/operation/crm/customerVoice/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_057",
+      "table": "api_057_customervoice_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "pcxHealth",
+        "marketIds",
+        "productName",
+        "skus",
+        "mskus",
+        "asins",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "买家之声是当前状态列表，未见历史日期请求参数；全量快照，保留嵌套订单/投诉内容，但不虚构可回补的每日历史。"
+    },
+    {
+      "id": "059",
+      "name": "Review",
+      "category": "客服",
+      "endpoint": "/operation/crm/review/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_059",
+      "table": "api_059_review_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateDateBegin",
+        "updateDateEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "reviewIds",
+        "createDateBegin",
+        "createDateEnd",
+        "updateDateBegin",
+        "updateDateEnd",
+        "reviewDateBegin",
+        "reviewDateEnd",
+        "marketIds",
+        "states",
+        "results",
+        "orderIds",
+        "nameMatchType",
+        "asins"
+      ],
+      "blocked": [],
+      "notes": "Review有updateDateBegin/updateDateEnd，按更新日发现变更，按评论ID更新；业务留评日期不改为采集日期。"
+    },
+    {
+      "id": "063",
+      "name": "查询财务利润分析V2",
+      "category": "统计",
+      "endpoint": "/finance/sts/financialAnalysis/page/V2",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_063",
+      "table": "api_063_page_v2",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "queryType": "market",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        },
+        {
+          "queryType": "category",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        },
+        {
+          "queryType": "father_asin",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        },
+        {
+          "queryType": "asin",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        },
+        {
+          "queryType": "spu",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        },
+        {
+          "queryType": "sku",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        },
+        {
+          "queryType": "msku",
+          "costValues": 0,
+          "currency": "YUAN",
+          "dateType": 0
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 10,
+      "rate_evidence": "10秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "queryType",
+        "costValues",
+        "page",
+        "pagesize",
+        "currency",
+        "dateType"
+      ],
+      "request_fields": [
+        "queryType",
+        "costValues",
+        "page",
+        "pagesize",
+        "currency",
+        "dateType",
+        "monthDate",
+        "startDate",
+        "endDate",
+        "marketIds",
+        "categoryIds",
+        "brands",
+        "decimalPlaces",
+        "footerExpandDetails"
+      ],
+      "blocked": [],
+      "notes": "选dateType=0、startDate=endDate单日；queryType/成本取值/币种是独立口径，不能混加。月度结果归064。",
+      "timeout_seconds": 180,
+      "transport_evidence": "First two complete scopes succeeded, subsequent response timed out at 60 seconds; resume only complete-scope aware"
+    },
+    {
+      "id": "064",
+      "name": "财务利润分析-月度查询V2",
+      "category": "统计",
+      "endpoint": "/finance/sts/financialAnalysisMonth/query/V2",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_064",
+      "table": "api_064_query_v2",
+      "policy": "M",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "costValues": 0,
+          "currency": "YUAN"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "costValues",
+        "startDate",
+        "endDate",
+        "currency"
+      ],
+      "request_fields": [
+        "costValues",
+        "marketIds",
+        "startDate",
+        "endDate",
+        "currency"
+      ],
+      "blocked": [],
+      "notes": "原文明确：传入某月任何一天实际查询整月；即使开始=结束也不能当单日报表。"
+    },
+    {
+      "id": "065",
+      "name": "财务利润分析-结算明细",
+      "category": "统计",
+      "endpoint": "/finance/sts/financialProfitAnalysis/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_065",
+      "table": "api_065_financialprofitanalysis_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "currency": "YUAN"
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 2,
+      "rate_evidence": "2秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "startDate",
+        "endDate",
+        "currency"
+      ],
+      "request_fields": [
+        "saleOrderType",
+        "marketIds",
+        "page",
+        "pagesize",
+        "startDate",
+        "endDate",
+        "currency",
+        "feeType",
+        "type",
+        "platformCodes",
+        "transactionStatusList"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "066",
+      "name": "采购/到库成本分析",
+      "category": "统计",
+      "endpoint": "/finance/sts/profitCostAnalysis/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_066",
+      "table": "api_066_profitcostanalysis_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "currency": "YUAN",
+          "costType": 0,
+          "costValues": 0
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 5,
+      "rate_evidence": "5秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketIds",
+        "beginDate",
+        "endDate",
+        "currency",
+        "costType",
+        "shippmentType",
+        "page",
+        "pagesize",
+        "platformCodes",
+        "costValues"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "068",
+      "name": "商品表现",
+      "category": "统计",
+      "endpoint": "/operation/sts/listingAnalyzeMultiIndex/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_068",
+      "table": "api_068_listinganalyzemultiindex_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketList": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "groupByType": "asin",
+          "showCurrencyType": "YUAN",
+          "isShowTotal": false
+        },
+        {
+          "groupByType": "seller_sku",
+          "showCurrencyType": "YUAN",
+          "isShowTotal": false
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 5,
+      "rate_evidence": "5秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "groupByType",
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "isShowTotal",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "groupByType",
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "isShowTotal",
+        "page",
+        "pagesize",
+        "marketList",
+        "sku",
+        "asin",
+        "asinList",
+        "msku",
+        "mskuList"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；以请求日确定业务日期并核对statisticsDate。可能无可靠id/asin，不能凭空设日＋ASIN唯一键，可完整日批次替换。"
+    },
+    {
+      "id": "070",
+      "name": "产品表现",
+      "category": "统计",
+      "endpoint": "/operation/sts/productAnalyzeMultiIndex/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "product_performance",
+      "table": "api_070_productanalyzemultiindex_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {
+          "showCurrencyType": "YUAN"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；以请求日确定业务日期并核对statisticsDate。可能无可靠id/asin，不能凭空设日＋ASIN唯一键，可完整日批次替换。"
+    },
+    {
+      "id": "071",
+      "name": "销售利润分析",
+      "category": "统计",
+      "endpoint": "/operation/sts/saleProfit/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_071",
+      "table": "api_071_saleprofit_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketList": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "type": "PARENT",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "type": "ASIN",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "type": "MSKU",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "type": "MARKET",
+          "showCurrencyType": "YUAN"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "showCurrencyType",
+        "page",
+        "pagesize",
+        "type"
+      ],
+      "request_fields": [
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize",
+        "type",
+        "year",
+        "month",
+        "endYear",
+        "endMonth",
+        "marketList",
+        "asin",
+        "msku"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；日期、原币/换算币及返回维度分别保存；不将范围汇总当单日。"
+    },
+    {
+      "id": "072",
+      "name": "销售表现",
+      "category": "统计",
+      "endpoint": "/operation/sts/salesAnalysis/page",
+      "method": "POST",
+      "encoding": "json",
+      "total_change_restarts": 1,
+      "dataset": "api_072",
+      "table": "api_072_salesanalysis_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {
+          "groupByType": "seller_sku",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "asin",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "variation_asin",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "sku",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "spu",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "country",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "market",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "groupByType": "date",
+          "showCurrencyType": "YUAN",
+          "viewType": "DAY"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 5,
+      "rate_evidence": "5秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "groupByType",
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "groupByType",
+        "viewType",
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "sku",
+        "variationAsin",
+        "productName",
+        "asin",
+        "msku",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；旧18脚本实际调用本接口(groupByType=asin)，不是070。各groupByType须分别存口径；选date时viewType=DAY，不擅自混加不同层级。"
+    },
+    {
+      "id": "073",
+      "name": "店铺表现",
+      "category": "统计",
+      "endpoint": "/operation/sts/storeSalesPerformance/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_073",
+      "table": "api_073_storesalesperformance_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketList": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "showCurrencyType": "YUAN"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketList",
+        "showCurrencyType",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；日期、原币/换算币及返回维度分别保存；不将范围汇总当单日。"
+    },
+    {
+      "id": "074",
+      "name": "流量统计-ASIN",
+      "category": "统计",
+      "endpoint": "/operation/sts/traffic/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_074",
+      "table": "api_074_traffic_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketList": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "currency": "YUAN",
+          "viewType": "day"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "range_date_field": "dateline",
+      "required": [
+        "currency",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize",
+        "viewType"
+      ],
+      "request_fields": [
+        "marketList",
+        "currency",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize",
+        "viewType"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；存在viewType时选day，保留返回动态日期列与嵌套金额，不取跨日小计当单日值。"
+    },
+    {
+      "id": "075",
+      "name": "流量数据-ASIN",
+      "category": "统计",
+      "endpoint": "/operation/sts/trafficAnalysis/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_075",
+      "table": "api_075_trafficanalysis_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketList": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "currency": "YUAN"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 60,
+      "rate_evidence": "1分钟/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "range_date_field": "recordDate",
+      "required": [
+        "currency",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketList",
+        "currency",
+        "beginDate",
+        "endDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "beginDate=endDate单日；日期、原币/换算币及返回维度分别保存；不将范围汇总当单日。"
+    },
+    {
+      "id": "093",
+      "name": "查询产品详情",
+      "category": "产品",
+      "endpoint": "/purchase/goods/product/detail",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_093",
+      "table": "api_093_product_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "094",
+        "bindings": {
+          "id": "id"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "id"
+      ],
+      "request_fields": [
+        "id"
+      ],
+      "blocked": [],
+      "notes": "由094产品列表的产品ID逐个读取完整详情，随当前产品集合更新。"
+    },
+    {
+      "id": "094",
+      "name": "查询产品列表",
+      "category": "产品",
+      "endpoint": "/purchase/goods/product/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_094",
+      "table": "api_094_product_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "pageInfo.page",
+      "size_field": "pageInfo.pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "pageInfo.page",
+        "pageInfo.pagesize"
+      ],
+      "request_fields": [
+        "brandList",
+        "categoryList",
+        "pageInfo",
+        "pageInfo.page",
+        "pageInfo.pagesize",
+        "page",
+        "pagesize",
+        "skuList",
+        "platformMskuList",
+        "mskuList",
+        "state",
+        "dateType",
+        "startDate",
+        "endDate"
+      ],
+      "blocked": [],
+      "notes": "每天取授权范围的全部分页/全部状态，完整成功后事务切换最新快照；采集时间保留，业务日期不伪造。"
+    },
+    {
+      "id": "097",
+      "name": "查询调拨单详情",
+      "category": "库存",
+      "endpoint": "/fulfillment/inventory/transfer/detail",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_097",
+      "table": "api_097_transfer_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "098",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "code"
+      ],
+      "request_fields": [
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖098调拨列表code，按更新单据重取详情。"
+    },
+    {
+      "id": "098",
+      "name": "查询调拨单列表",
+      "category": "库存",
+      "endpoint": "/fulfillment/inventory/transfer/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_098",
+      "table": "api_098_transfer_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "arrivalWarehouseIds",
+        "codeList",
+        "createDateEnd",
+        "createDateStart",
+        "flag",
+        "page",
+        "pagesize",
+        "pick",
+        "status",
+        "statusList",
+        "updateTimeEnd",
+        "updateTimeStart",
+        "warehouseIds",
+        "actualDeliveryDateStart",
+        "actualDeliveryDateEnd",
+        "executorDateStart",
+        "executorDateEnd",
+        "pickTimeStart",
+        "pickTimeEnd"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "099",
+      "name": "查询站点库存分布",
+      "category": "库存",
+      "endpoint": "/purchase/inventory/marketInventory/query",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_099",
+      "table": "api_099_marketinventory_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "094",
+        "bindings": {
+          "sku": "sku"
+        },
+        "warehouse_cross": true
+      },
+      "lookback_days": 14,
+      "required": [
+        "sku",
+        "warehouseId"
+      ],
+      "request_fields": [
+        "sku",
+        "warehouseId"
+      ],
+      "blocked": [],
+      "notes": "必须SKU＋warehouseId；依赖完整产品/仓库列表枚举有效组合，最新状态，不可回补过去库存。"
+    },
+    {
+      "id": "101",
+      "name": "出入库明细V2",
+      "category": "库存",
+      "endpoint": "/purchase/inventory/storageInbound/detail",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_101",
+      "table": "api_101_storageinbound_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "102",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "code"
+      ],
+      "request_fields": [
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖102出入库记录的code，按父单更新详情。"
+    },
+    {
+      "id": "102",
+      "name": "出入库记录V2",
+      "category": "库存",
+      "endpoint": "/purchase/inventory/storageInbound/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_102",
+      "table": "api_102_storageinbound_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "createStartDate",
+        "createEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "type": "In"
+        },
+        {
+          "type": "Out"
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "type",
+        "warehouseIds",
+        "code",
+        "opType",
+        "createStartDate",
+        "createEndDate",
+        "remark",
+        "fcode",
+        "fcodeList"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "106",
+      "name": "查询FBA库存列表V2",
+      "category": "库存",
+      "endpoint": "/purchase/store/fbaInventory/page/V2",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_106",
+      "table": "api_106_page_v2",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {
+        "warehouseIdList": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "hideZeroQuantity": false
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "warehouseIdList",
+        "mskuList",
+        "asinList",
+        "parentAsinList",
+        "listingLevelList",
+        "listingStateList",
+        "state",
+        "storageCostAuthority",
+        "startCreateTime",
+        "endCreateTime",
+        "startUpdateTime",
+        "endUpdateTime",
+        "page",
+        "pagesize",
+        "hideZeroQuantity"
+      ],
+      "blocked": [],
+      "notes": "当前库存全量快照；不加最近创建日期过滤，不隐藏0库存，范围成功后替换。需要库存历史趋势应另用进销存/分类账，不能从当前库存补造。"
+    },
+    {
+      "id": "107",
+      "name": "查询产品库存",
+      "category": "库存",
+      "endpoint": "/purchase/store/inventory/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_107",
+      "table": "api_107_inventory_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "warehouse_scopes": [
+        {
+          "name": "fba",
+          "bindings": {
+            "warehouseIds": "warehouse_ids"
+          }
+        },
+        {
+          "name": "domestic_transit",
+          "bindings": {
+            "warehouseIds": "domestic_transit_warehouse_ids"
+          }
+        }
+      ],
+      "fixed": {},
+      "variants": [
+        {
+          "filterQuantity": false
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "productState",
+        "productTypeList",
+        "state",
+        "warehouseIds",
+        "productManagerAccountIdList",
+        "skuList",
+        "asinList",
+        "mskuList",
+        "filterQuantity"
+      ],
+      "blocked": [],
+      "notes": "当前库存全量快照；不加最近创建日期过滤，不隐藏0库存，范围成功后替换。需要库存历史趋势应另用进销存/分类账，不能从当前库存补造。"
+    },
+    {
+      "id": "115",
+      "name": "查询交货单明细",
+      "category": "采购",
+      "endpoint": "/purchase/srm/lotNo/detail",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_115",
+      "table": "api_115_lotno_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "116",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "code"
+      ],
+      "request_fields": [
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖116交货单列表code，父单更新后详情整体替换；不是只抓昨天创建的单。"
+    },
+    {
+      "id": "116",
+      "name": "查询交货单列表",
+      "category": "采购",
+      "endpoint": "/purchase/srm/lotno/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_116",
+      "table": "api_116_lotno_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginUpdateTime",
+        "endUpdateTime"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 60,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "code",
+        "codeList",
+        "skuList",
+        "deliveryWarehouseId",
+        "lotNoStateList",
+        "beginCreatedAt",
+        "endCreatedAt",
+        "beginUpdateTime",
+        "endUpdateTime"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "119",
+      "name": "查询采购计划明细",
+      "category": "采购",
+      "endpoint": "/purchase/srm/plan/detail",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_119",
+      "table": "api_119_plan_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "用户提供：桶速率，每1秒1次，桶容量1",
+      "rate_limit_type": "token_bucket",
+      "bucket_capacity": 1,
+      "rate_source": "用户补充的积加接口说明；用于覆盖旧本地资料，未进行在线请求验证",
+      "dependency": {
+        "parent": "120",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [],
+      "request_fields": [
+        "id",
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖120采购计划列表；119按code/id（原文二选一）取明细，129按计划code取关联采购单；应跟踪父单修改。"
+    },
+    {
+      "id": "120",
+      "name": "查询采购计划列表",
+      "category": "采购",
+      "endpoint": "/purchase/srm/plan/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_120",
+      "table": "api_120_plan_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginUpdateTime",
+        "endUpdateTime"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 60,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "arrvialWarehouseIdList",
+        "invoicesStateList",
+        "page",
+        "pagesize",
+        "createdStartDate",
+        "createdEndDate",
+        "beginUpdateTime",
+        "endUpdateTime",
+        "skuList",
+        "mskuList",
+        "fnskuList",
+        "codeList"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "121",
+      "name": "查询采购订单详情",
+      "category": "采购",
+      "endpoint": "/purchase/srm/procure/detail",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_121",
+      "table": "api_121_procure_detail",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "122",
+        "bindings": {
+          "poCode": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "poCode"
+      ],
+      "request_fields": [
+        "poCode"
+      ],
+      "blocked": [],
+      "notes": "依赖122采购订单列表poCode，更新同一采购单详情。"
+    },
+    {
+      "id": "122",
+      "name": "查询采购订单列表",
+      "category": "采购",
+      "endpoint": "/purchase/srm/procure/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_122",
+      "table": "api_122_procure_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "pageInfo.page",
+      "size_field": "pageInfo.pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginUpdateTime",
+        "endUpdateTime"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {},
+      "fixed": {
+        "pageInfo": {}
+      },
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "pageInfo",
+        "pageInfo.page",
+        "pageInfo.pagesize"
+      ],
+      "request_fields": [
+        "pageInfo",
+        "pageInfo.page",
+        "pageInfo.pagesize",
+        "codeList",
+        "customCode",
+        "customCodeList",
+        "supplierCodeList",
+        "skuList",
+        "invoicesStatusList",
+        "applyStatus",
+        "createStartDate",
+        "createEndDate",
+        "beginUpdateTime",
+        "endUpdateTime",
+        "reviewer",
+        "reviewStartDate",
+        "reviewEndDate"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "129",
+      "name": "查询关联采购订单信息",
+      "category": "采购",
+      "endpoint": "/purchase/srm/relevancePoInfo/query",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_129",
+      "table": "api_129_relevancepoinfo_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "120",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "code"
+      ],
+      "request_fields": [
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖120采购计划列表；119按code/id（原文二选一）取明细，129按计划code取关联采购单；应跟踪父单修改。"
+    },
+    {
+      "id": "137",
+      "name": "查询物流费用金额明细",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/cost/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_137",
+      "table": "api_137_cost_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [],
+      "request_fields": [
+        "codes",
+        "feeTypes",
+        "expenseTypes",
+        "updateTimeStart",
+        "updateTimeEnd",
+        "createTimeStart",
+        "createTimeEnd",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "138",
+      "name": "查询物流费用分摊明细",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/costShare/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_138",
+      "table": "api_138_costshare_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "codes",
+        "feeTypes",
+        "expenseTypes",
+        "updateTimeStart",
+        "updateTimeEnd",
+        "createTimeStart",
+        "createTimeEnd",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "142",
+      "name": "查询发货单列表",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/delivery/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_142",
+      "table": "api_142_delivery_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {
+        "warehouseIdList": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "codeList",
+        "country",
+        "createdTimeBegin",
+        "createdTimeEnd",
+        "diffStatus",
+        "statusList",
+        "updateTimeEnd",
+        "updateTimeStart",
+        "warehouseIdList",
+        "shipmentIds",
+        "page",
+        "pagesize",
+        "confirmShipmentDateBegin",
+        "confirmShipmentDateEnd",
+        "shipmentDateBegin",
+        "shipmentDateEnd"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "143",
+      "name": "查询发货单明细",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/delivery/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_143",
+      "table": "api_143_delivery_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {
+          "needItem": true
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "142",
+        "bindings": {
+          "deliveryCodes": "code"
+        },
+        "array_fields": [
+          "deliveryCodes"
+        ]
+      },
+      "lookback_days": 14,
+      "required": [],
+      "request_fields": [
+        "deliveryCodes",
+        "needItem",
+        "relevanceCodes",
+        "shipmentIds",
+        "statusList"
+      ],
+      "blocked": [],
+      "notes": "依赖142发货单列表编码；费用在单据创建后仍可修订，需跟随更新/未结算单，不只重抓最近新单。"
+    },
+    {
+      "id": "145",
+      "name": "发货单-查看实际费用",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/deliveryActualFee/query",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_145",
+      "table": "api_145_deliveryactualfee_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "142",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "code"
+      ],
+      "request_fields": [
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖142发货单列表编码；费用在单据创建后仍可修订，需跟随更新/未结算单，不只重抓最近新单。"
+    },
+    {
+      "id": "146",
+      "name": "查询发货单详情-装箱清单",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/deliveryCarton/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_146",
+      "table": "api_146_deliverycarton_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "142",
+        "bindings": {
+          "relateCode": "code"
+        },
+        "fixed": {
+          "itemType": 3
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "itemType",
+        "relateCode"
+      ],
+      "request_fields": [
+        "itemType",
+        "relateCode"
+      ],
+      "blocked": [],
+      "notes": "依赖交货/调拨/发货单code，itemType与relateCode须匹配；按父单整体替换装箱详情。"
+    },
+    {
+      "id": "149",
+      "name": "发货单-查看预估费用",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/deliveryFee/query",
+      "method": "GET",
+      "encoding": "json",
+      "dataset": "api_149",
+      "table": "api_149_deliveryfee_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "object",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "142",
+        "bindings": {
+          "code": "code"
+        }
+      },
+      "lookback_days": 14,
+      "required": [
+        "code"
+      ],
+      "request_fields": [
+        "code"
+      ],
+      "blocked": [],
+      "notes": "依赖142发货单列表编码；费用在单据创建后仍可修订，需跟随更新/未结算单，不只重抓最近新单。"
+    },
+    {
+      "id": "151",
+      "name": "查询FBA货件列表",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/shipment/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_151",
+      "table": "api_151_shipment_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updatedStartDate",
+        "updatedEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 60,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "statusList",
+        "shipmentIdList",
+        "warehouseIds",
+        "referenceIdList",
+        "relevanceCode",
+        "recordStartDate",
+        "recordEndDate",
+        "updatedStartDate",
+        "updatedEndDate",
+        "receivingStartDate",
+        "receivingEndDate",
+        "typeList",
+        "name"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "152",
+      "name": "查询FBA货件装箱清单",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/shipmentAttachment/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_152",
+      "table": "api_152_shipmentattachment_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.3333333333333333,
+      "rate_evidence": "1秒/3次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": {
+        "parent": "151",
+        "bindings": {
+          "shipmentItemQueryDTOS": "shipmentId"
+        },
+        "object_array": "shipmentItemQueryDTOS",
+        "object_key": "shipmentId"
+      },
+      "lookback_days": 14,
+      "required": [
+        "shipmentItemQueryDTOS",
+        "shipmentItemQueryDTOS.shipmentId"
+      ],
+      "request_fields": [
+        "shipmentItemQueryDTOS",
+        "shipmentItemQueryDTOS.shipmentId"
+      ],
+      "blocked": [],
+      "notes": "依赖151 FBA货件列表的shipmentId，批量shipmentItemQueryDTOS取装箱明细。"
+    },
+    {
+      "id": "153",
+      "name": "查询FBA货件看板",
+      "category": "物流",
+      "endpoint": "/fulfillment/ship/shipmentData/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_153",
+      "table": "api_153_shipmentdata_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "receivingDateBegin",
+        "receivingDateEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "date_slice",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "shipmentId",
+        "receivingDateBegin",
+        "receivingDateEnd"
+      ],
+      "blocked": [],
+      "notes": "按货件/收货日期查状态看板，按货件键更新；不是把接收累计数当每日新增，收货日期与创建日期不能混用。",
+      "update_note": "No verified stable source row key: replace complete date slice/full set, never guess composite key. Historical slice corrections require replay."
+    },
+    {
+      "id": "156",
+      "name": "查询STA货件装箱清单",
+      "category": "STA货件",
+      "endpoint": "/fulfillment/ship/staShipmentBoxInfo/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_156",
+      "table": "api_156_stashipmentboxinfo_query",
+      "policy": "L",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "用户提供：桶速率，每1秒1次，桶容量1",
+      "rate_limit_type": "token_bucket",
+      "bucket_capacity": 1,
+      "rate_source": "用户补充的积加接口说明；用于覆盖旧本地资料，未进行在线请求验证",
+      "dependency": {
+        "parent": "151",
+        "bindings": {
+          "shipmentItemQueryDTOS": "shipmentId"
+        },
+        "object_array": "shipmentItemQueryDTOS",
+        "object_key": "shipmentId"
+      },
+      "lookback_days": 14,
+      "required": [
+        "shipmentItemQueryDTOS",
+        "shipmentItemQueryDTOS.shipmentId"
+      ],
+      "request_fields": [
+        "shipmentItemQueryDTOS",
+        "shipmentItemQueryDTOS.shipmentId"
+      ],
+      "blocked": [],
+      "notes": "原文所属服务为履约/物流，依赖151货件ID，shipmentItemQueryDTOS每批最多20；完整保留箱/尺寸/重量/商品数组。"
+    },
+    {
+      "id": "157",
+      "name": "查询库位信息",
+      "category": "仓库",
+      "endpoint": "/fulfillment/store/location/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_157",
+      "table": "api_157_location_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "code",
+        "page",
+        "pagesize",
+        "status"
+      ],
+      "blocked": [],
+      "notes": "每天取授权范围的全部分页/全部状态，完整成功后事务切换最新快照；采集时间保留，业务日期不伪造。"
+    },
+    {
+      "id": "158",
+      "name": "查询入库单列表V2",
+      "category": "仓库",
+      "endpoint": "/fulfillment/store/selfInboundListAndDetail/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_158",
+      "table": "api_158_selfinboundlistanddetail_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {
+          "rnType": 0,
+          "dateType": 4
+        },
+        {
+          "rnType": 1,
+          "dateType": 4
+        },
+        {
+          "rnType": 3,
+          "dateType": 4
+        },
+        {
+          "rnType": 4,
+          "dateType": 4
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "rnType",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "billType",
+        "billCodes",
+        "dateType",
+        "startDate",
+        "endDate",
+        "receiveStatusList",
+        "orderStatusList",
+        "arrivalWarehouseIdList",
+        "rnType",
+        "orderType",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "159",
+      "name": "查询仓库-FBA仓",
+      "category": "仓库",
+      "endpoint": "/purchase/inventory/fbaWarehouse/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_159",
+      "table": "api_159_fbawarehouse_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "name",
+        "status",
+        "marketName",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "每天取授权范围的全部分页/全部状态，完整成功后事务切换最新快照；采集时间保留，业务日期不伪造。"
+    },
+    {
+      "id": "160",
+      "name": "查询仓库-自营仓",
+      "category": "仓库",
+      "endpoint": "/purchase/inventory/selfWarehouse/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_160",
+      "table": "api_160_selfwarehouse_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "name",
+        "status",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "每天取授权范围的全部分页/全部状态，完整成功后事务切换最新快照；采集时间保留，业务日期不伪造。"
+    },
+    {
+      "id": "162",
+      "name": "查询仓库信息列表",
+      "category": "仓库",
+      "endpoint": "/purchase/store/multiTypeWarehouse/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_162",
+      "table": "api_162_multitypewarehouse_page",
+      "policy": "S",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [],
+      "date_formats": [],
+      "bindings": {
+        "model.warehouseIdList": "warehouse_ids"
+      },
+      "fixed": {
+        "model": {}
+      },
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "model",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "model",
+        "model.warehouseIdList",
+        "model.warehouseName",
+        "model.status",
+        "model.typeList",
+        "model.startDate",
+        "model.endDate",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "每天取授权范围的全部分页/全部状态，完整成功后事务切换最新快照；采集时间保留，业务日期不伪造。"
+    },
+    {
+      "id": "163",
+      "name": "广告发票历史记录",
+      "category": "财务",
+      "endpoint": "/finance/asset/adsInvoice/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_163",
+      "table": "api_163_adsinvoice_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "startDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "dateType": 1,
+          "queryCurrency": "YUAN"
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "queryCurrency"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "invoiceId",
+        "dateType",
+        "startDate",
+        "endDate",
+        "status",
+        "paymentMethod",
+        "marketIds",
+        "queryCurrency"
+      ],
+      "blocked": [],
+      "notes": "发票记录按invoiceDate取历史、按发票ID更新；付款状态可跨月变化，不能7天后永久冻结。"
+    },
+    {
+      "id": "164",
+      "name": "查询其他费用分摊列表",
+      "category": "财务",
+      "endpoint": "/finance/asset/allocationDashboard/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_164",
+      "table": "api_164_allocationdashboard_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeBegin",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {
+          "currency": "YUAN"
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.3333333333333333,
+      "rate_evidence": "1秒/3次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "currency",
+        "page",
+        "pagesize",
+        "reversalFlag",
+        "allocationType",
+        "allocationStatusList",
+        "createdByList",
+        "allocationRangeList",
+        "allocationRuleList",
+        "createTimeBegin",
+        "createTimeEnd",
+        "updateTimeBegin",
+        "updateTimeEnd",
+        "sourceBillCodeList",
+        "sourceAllocationCodeList",
+        "originCodeList",
+        "billCodeList"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "165",
+      "name": "查询日期范围报告",
+      "category": "财务",
+      "endpoint": "/finance/asset/dateRangeReports/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_165",
+      "table": "api_165_daterangereports_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "purchaseStartDate",
+        "purchaseEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "queryDateType": 0
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "queryDateType",
+        "purchaseStartDate",
+        "purchaseEndDate",
+        "page",
+        "pagesize",
+        "orderType",
+        "marketIds",
+        "feeTypes",
+        "orderId"
+      ],
+      "blocked": [],
+      "notes": "交易报告按市场/零时区单日取齐，保留源ID、订单/结算关联和报告日期；历史费用/退款晚到需要更长回扫，不能只保留最后一天。"
+    },
+    {
+      "id": "166",
+      "name": "FBA进销存-成本",
+      "category": "财务",
+      "endpoint": "/finance/asset/fbaPsi/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_166",
+      "table": "api_166_fbapsi_page",
+      "policy": "M",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "month"
+      ],
+      "date_formats": [
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "type": "MSKU"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "month"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "month",
+        "warehouseIds",
+        "mskuList",
+        "skuList",
+        "warehouseType",
+        "productStatus",
+        "type"
+      ],
+      "blocked": [],
+      "notes": "保留每月历史，每天可重抓本月/上月；按月成功替换。文档只支持月份，不能伪造日数据，旧月修订另行回补。"
+    },
+    {
+      "id": "167",
+      "name": "FBA进销存-数量",
+      "category": "财务",
+      "endpoint": "/finance/asset/fbaPsiQuantity/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_167",
+      "table": "api_167_fbapsiquantity_page",
+      "policy": "M",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "month"
+      ],
+      "date_formats": [
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "type": "MSKU"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize",
+        "month"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "month",
+        "warehouseIds",
+        "mskuList",
+        "skuList",
+        "warehouseType",
+        "productStatus",
+        "type"
+      ],
+      "blocked": [],
+      "notes": "保留每月历史，每天可重抓本月/上月；按月成功替换。文档只支持月份，不能伪造日数据，旧月修订另行回补。"
+    },
+    {
+      "id": "169",
+      "name": "查询月结算",
+      "category": "财务",
+      "endpoint": "/finance/asset/monthlyStatementAmount/query",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_169",
+      "table": "api_169_monthlystatementamount_query",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "single",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data",
+      "response_kind": "array",
+      "total_path": null,
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "typeCode": 0,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 1,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 2,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 3,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 4,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 5,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 6,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 7,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 8,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 9,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        },
+        {
+          "typeCode": 10,
+          "viewType": "day",
+          "showCurrencyType": "YUAN"
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "typeCode",
+        "beginDate",
+        "endDate"
+      ],
+      "request_fields": [
+        "marketIds",
+        "showCurrencyType",
+        "typeCode",
+        "viewType",
+        "beginDate",
+        "endDate"
+      ],
+      "blocked": [],
+      "notes": "名字叫“月结算”，但文档支持viewType=day；按beginDate=endDate取单日。typeCode各费用类型分别取齐并保留，不与月/周重复累计。"
+    },
+    {
+      "id": "170",
+      "name": "查询付款单列表",
+      "category": "财务",
+      "endpoint": "/finance/asset/paymentbill/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_170",
+      "table": "api_170_paymentbill_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {
+          "currency": "YUAN"
+        }
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "currency",
+        "payStatusList",
+        "refundStatusList",
+        "billCodeList",
+        "applyCodeList",
+        "payableTargetCodeList",
+        "purchaseUserIds",
+        "purchaseDeptIds",
+        "realPayUserIds",
+        "payCurrency",
+        "applyCurrency",
+        "fcodeList",
+        "expectedPaymentDateStart",
+        "expectedPaymentDateEnd",
+        "realPayTimeStart",
+        "realPayTimeEnd",
+        "createTimeStart",
+        "createTimeEnd",
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "171",
+      "name": "查询退款单列表",
+      "category": "财务",
+      "endpoint": "/finance/asset/paymentRefund/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_171",
+      "table": "api_171_paymentrefund_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "date_formats": [
+        "datetime",
+        "datetime"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "beginDate",
+        "endDate",
+        "businessType",
+        "page",
+        "pagesize",
+        "realRefdundBeginDate",
+        "realRefdundEndDate",
+        "refundCode",
+        "refundStatus",
+        "sourceItemCode",
+        "supplierCodeList",
+        "updateTimeStart",
+        "updateTimeEnd"
+      ],
+      "blocked": [],
+      "notes": "首次覆盖已确认历史；之后按源更新时间逐日发现变更并按稳定业务键更新。无更新时间筛选的接口须重扫历史分日/待结单，不能只扫7天创建日期。不得用本日变更结果清空整表。"
+    },
+    {
+      "id": "172",
+      "name": "查询仓库进销存",
+      "category": "财务",
+      "endpoint": "/finance/asset/selfPsi/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_172",
+      "table": "api_172_selfpsi_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {
+          "type": "WAREHOUSE",
+          "defective": false,
+          "dateType": "DAY",
+          "zeroNotDisplay": false
+        },
+        {
+          "type": "WAREHOUSE",
+          "defective": true,
+          "dateType": "DAY",
+          "zeroNotDisplay": false
+        },
+        {
+          "type": "SKU",
+          "defective": false,
+          "dateType": "DAY",
+          "zeroNotDisplay": false
+        },
+        {
+          "type": "SKU",
+          "defective": true,
+          "dateType": "DAY",
+          "zeroNotDisplay": false
+        }
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "dateType",
+        "defective",
+        "page",
+        "pagesize",
+        "type",
+        "zeroNotDisplay"
+      ],
+      "request_fields": [
+        "beginDate",
+        "endDate",
+        "dateType",
+        "defective",
+        "month",
+        "page",
+        "pagesize",
+        "type",
+        "warehouseType",
+        "warehouseIds",
+        "zeroNotDisplay"
+      ],
+      "blocked": [],
+      "notes": "dateType=DAY，beginDate=endDate；单日进销存保留历史。MONTH口径单独处理，不能与日值相加。"
+    },
+    {
+      "id": "173",
+      "name": "查询月度仓储费",
+      "category": "财务",
+      "endpoint": "/finance/asset/storageFee/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_173",
+      "table": "api_173_storagefee_page",
+      "policy": "M",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "year",
+        "month"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {},
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "year",
+        "month"
+      ],
+      "blocked": [],
+      "notes": "保留每月历史，每天可重抓本月/上月；按月成功替换。文档只支持月份，不能伪造日数据，旧月修订另行回补。"
+    },
+    {
+      "id": "174",
+      "name": "查询长期仓储费",
+      "category": "财务",
+      "endpoint": "/finance/asset/storageLongFee/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_174",
+      "table": "api_174_storagelongfee_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "purchaseStartDate",
+        "purchaseEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 60,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "purchaseStartDate",
+        "purchaseEndDate",
+        "marketIds"
+      ],
+      "blocked": [],
+      "notes": "按snapshotDate/费用业务日单日取记录并更新；往往按周期出账，并非每天必有值。旧LONG_STORAGE_FEE窗口60天，不能机械缩为7天。"
+    },
+    {
+      "id": "175",
+      "name": "查询赔偿列表",
+      "category": "财务",
+      "endpoint": "/operation/asset/compensateInfo/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_175",
+      "table": "api_175_compensateinfo_page",
+      "policy": "E",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "purchaseStartDate",
+        "purchaseEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "marketIds": "market_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [
+        "id"
+      ],
+      "update_mode": "entity",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 60,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketIds",
+        "purchaseStartDate",
+        "purchaseEndDate",
+        "amazonOrderId",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "按approvalDate对应业务日单日补入并按赔偿ID更新；旧窗口60天，历史调整需回扫。"
+    },
+    {
+      "id": "176",
+      "name": "查询FBA库龄列表",
+      "category": "报表",
+      "endpoint": "/fulfillment/inventory/inventoryAge/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_176",
+      "table": "api_176_inventoryage_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "beginDate",
+        "endDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "warehouseIds",
+        "sku",
+        "fnsku",
+        "asin",
+        "productName",
+        "conditions",
+        "storageTypes",
+        "flagTypes",
+        "beginDate",
+        "endDate",
+        "beginCreateDate",
+        "endCreateDate",
+        "beginUpdateDate",
+        "beginEndDate"
+      ],
+      "blocked": [],
+      "notes": "虽名库龄快照，接口可按报告生成日期取历史：beginDate=endDate，以snapshotDate存日历史，不应当作106当前库存一起清空。"
+    },
+    {
+      "id": "177",
+      "name": "FBA库存分类账-一览视图-按日维度列表查询",
+      "category": "报表",
+      "endpoint": "/fulfillment/inventory/storageLedger/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_177",
+      "table": "api_177_storageledger_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "model.reportStartDate",
+        "model.reportEndDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "model.warehouseIds": "warehouse_ids"
+      },
+      "fixed": {
+        "model": {}
+      },
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 1,
+      "rate_evidence": "1秒/1次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 7,
+      "range_date_field": "reportDate",
+      "required": [
+        "model",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "model",
+        "model.asins",
+        "model.countries",
+        "model.dispositions",
+        "model.fnskus",
+        "model.mskus",
+        "model.skus",
+        "model.warehouseIds",
+        "model.reportStartDate",
+        "model.reportEndDate",
+        "model.startUpdateTime",
+        "model.endUpdateTime",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "日报用报表日期范围，开始=结束；更新日期另用于发现较老报表修订。明细需保持源粒度，不能仅SKU＋日去重。"
+    },
+    {
+      "id": "178",
+      "name": "FBA库存分类账-一览视图-按月维度列表查询",
+      "category": "报表",
+      "endpoint": "/fulfillment/inventory/storageLedgerMonth/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_178",
+      "table": "api_178_storageledgermonth_page",
+      "policy": "M",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "monthList"
+      ],
+      "date_formats": [
+        "date"
+      ],
+      "bindings": {
+        "warehouseIdList": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "monthList",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "monthList",
+        "page",
+        "pagesize",
+        "warehouseIdList",
+        "startUpdateTime",
+        "endUpdateTime"
+      ],
+      "blocked": [],
+      "notes": "保留每月历史，每天可重抓本月/上月；按月成功替换。文档只支持月份，不能伪造日数据，旧月修订另行回补。"
+    },
+    {
+      "id": "179",
+      "name": "查询FBA进销存列表",
+      "category": "报表",
+      "endpoint": "/purchase/inventory/purchaseSaleStorageFba/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_179",
+      "table": "api_179_purchasesalestoragefba_page",
+      "policy": "M",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "month"
+      ],
+      "date_formats": [
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "month",
+        "page",
+        "pagesize",
+        "type",
+        "valueType",
+        "warehouseIds"
+      ],
+      "blocked": [],
+      "notes": "保留每月历史，每天可重抓本月/上月；按月成功替换。文档只支持月份，不能伪造日数据，旧月修订另行回补。"
+    },
+    {
+      "id": "180",
+      "name": "FBA库存分类账-详细视图列表查询",
+      "category": "报表",
+      "endpoint": "/purchase/inventory/storageLedgerDetail/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_180",
+      "table": "api_180_storageledgerdetail_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "model.beginReportDate",
+        "model.endReportDate"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "model.warehouseIds": "warehouse_ids"
+      },
+      "fixed": {
+        "model": {}
+      },
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 7,
+      "range_date_field": "reportDate",
+      "required": [
+        "model",
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "model",
+        "model.beginReportDate",
+        "model.dispositions",
+        "model.endReportDate",
+        "model.eventTypes",
+        "model.mskus",
+        "model.skus",
+        "model.asins",
+        "model.warehouseIds",
+        "model.beginUpdateTime",
+        "model.endUpdateTime",
+        "model.referenceIds",
+        "page",
+        "pagesize"
+      ],
+      "blocked": [],
+      "notes": "日报用报表日期范围，开始=结束；更新日期另用于发现较老报表修订。明细需保持源粒度，不能仅SKU＋日去重。"
+    },
+    {
+      "id": "181",
+      "name": "查询FBA盘库列表",
+      "category": "报表",
+      "endpoint": "/purchase/store/inventoryAdjustments/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_181",
+      "table": "api_181_inventoryadjustments_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "zeroTimeZoneBegin",
+        "zeroTimeZoneEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "disposition",
+        "msku",
+        "page",
+        "pagesize",
+        "reasons",
+        "warehouseIds",
+        "zeroTimeZoneBegin",
+        "zeroTimeZoneEnd"
+      ],
+      "blocked": [],
+      "notes": "零时区日期筛选逐日取全量，不替换成北京时间日界；源事件全部保留。"
+    },
+    {
+      "id": "182",
+      "name": "查询库存动作列表",
+      "category": "报表",
+      "endpoint": "/purchase/store/inventoryEvent/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_182",
+      "table": "api_182_inventoryevent_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "zeroTimeZoneDateBegin",
+        "zeroTimeZoneDateEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.5,
+      "rate_evidence": "1秒/2次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "page",
+        "pagesize",
+        "warehouseIds",
+        "zeroTimeZoneDateBegin",
+        "zeroTimeZoneDateEnd"
+      ],
+      "blocked": [],
+      "notes": "零时区日期筛选逐日取全量，不替换成北京时间日界；源事件全部保留。"
+    },
+    {
+      "id": "183",
+      "name": "查询已接收库存列表",
+      "category": "报表",
+      "endpoint": "/purchase/store/inventoryReceipts/page",
+      "method": "POST",
+      "encoding": "json",
+      "dataset": "api_183",
+      "table": "api_183_inventoryreceipts_page",
+      "policy": "D",
+      "access_mode": "read_only",
+      "pagination": "page",
+      "page_field": "page",
+      "size_field": "pagesize",
+      "page_size": 100,
+      "record_path": "data.rows",
+      "response_kind": "array",
+      "total_path": "data.total",
+      "count_nested": null,
+      "date_fields": [
+        "marketDateBegin",
+        "marketDateEnd"
+      ],
+      "date_formats": [
+        "date",
+        "date"
+      ],
+      "bindings": {
+        "warehouseIds": "warehouse_ids"
+      },
+      "fixed": {},
+      "variants": [
+        {}
+      ],
+      "entity_key": [],
+      "update_mode": "scope",
+      "interval_seconds": 0.2,
+      "rate_evidence": "1秒/5次",
+      "rate_limit_type": null,
+      "bucket_capacity": null,
+      "rate_source": "本地参考资料",
+      "dependency": null,
+      "lookback_days": 14,
+      "required": [
+        "page",
+        "pagesize"
+      ],
+      "request_fields": [
+        "marketDateBegin",
+        "marketDateEnd",
+        "page",
+        "pagesize",
+        "warehouseIds",
+        "zeroZoneDateBegin",
+        "zeroZoneDateEnd"
+      ],
+      "blocked": [],
+      "notes": "市场日期或零时区日期二选明确口径逐日取齐；不能两个不同日界混采后重复累计。"
+    }
+  ]
+}

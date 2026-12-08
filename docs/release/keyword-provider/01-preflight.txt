@@ -1,0 +1,9 @@
+关键词选源启用：步骤01，只读预检
+授权边界：网页/API仅本地；服务器仅0031数据库迁移及关键词青龙脚本。此步骤不写服务器。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+命令（Windows PowerShell）：
+node .\deploy\local\keyword-provider\activation.cjs preflight
+
+检查固定目标、0031未安装、关键词配置/历史行数、两条既有任务和在途实例、关键词进程、现有文件权限及执行开关、服务器网页/API身份。
+凭据只从private在内存读取；不打印凭据，不发供应商调用，不调用刷新POST，不改定时和服务。
+回执：tmp/keyword-provider-activation/preflight.json；检查回执后才进入下一步。

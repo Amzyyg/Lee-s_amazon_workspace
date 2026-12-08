@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "feishu-readonly": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "D:\\AI项目\\YFN数据工作台\\YFN数据工作台-新项目\\tools\\feishu-mcp\\start.mjs"
+      ]
+    }
+  }
+}

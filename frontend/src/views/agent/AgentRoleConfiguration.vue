@@ -1,0 +1,55 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { fetchGuides, fetchPackages } from '../../api/agentAssets'
+import type { LibraryEntry, Selection, Settings, Thinking } from '../../types/agent'
+import type { GuideChoice, GuideRef, RoleAgentConfig, SkillPackage } from '../../types/agentAssets'
+import AgentNextIcon from './AgentNextIcon.vue'
+import AgentFormField from './AgentFormField.vue'
+import { t } from '../../i18n'
+import { assetError, assetText as a } from './agentAssetUi'
+const props=defineProps<{modelValue:RoleAgentConfig|null|undefined;settings:Settings|null;roles:LibraryEntry[];roleId?:string;locked:boolean}>()
+const emit=defineEmits<{'update:modelValue':[value:RoleAgentConfig|null]}>()
+const packages=shallowRef<SkillPackage[]>([]),guides=shallowRef<GuideChoice[]>([]),busy=ref(false),error=ref(''),loaded=ref(false)
+let controller:AbortController|null=null
+const config=computed(()=>props.modelValue??null),channels=computed(()=>(props.settings?.channels??[]).filter(x=>x.enabled)),channel=computed(()=>channels.value.find(x=>x.id===config.value?.selection?.channelId)),models=computed(()=>(channel.value?.models??[]).filter(x=>x.enabled)),model=computed(()=>models.value.find(x=>x.id===config.value?.selection?.modelId))
+const candidates=computed(()=>props.roles.filter(x=>x.id!==props.roleId && x.status==='active' && x.agent))
+function upgrade(on:boolean):void{if(props.locked)return;emit('update:modelValue',on?{mode:'agent',selection:null,skills:[],guides:[],delegates:[],maxDelegations:3,dataMode:'evidence'}:null)}
+function update<K extends keyof RoleAgentConfig>(key:K,value:RoleAgentConfig[K]):void{if(!props.locked&&config.value)emit('update:modelValue',{...config.value,[key]:value})}
+function bind(on:boolean):void{const first=channels.value[0],m=first?.models.find(x=>x.enabled);update('selection',on?{channelId:first?.id??'',modelId:m?.id??'',thinkingLevel:'auto'}:null)}
+function setChannel(key:string):void{const c=channels.value.find(x=>x.id===key);update('selection',{channelId:key,modelId:c?.models.find(x=>x.enabled)?.id??'',thinkingLevel:'auto'})}
+function setModel(key:string):void{if(config.value?.selection)update('selection',{...config.value.selection,modelId:key,thinkingLevel:'auto'})}
+function setThinking(value:Thinking):void{if(config.value?.selection)update('selection',{...config.value.selection,thinkingLevel:value})}
+function toggleSkill(item:SkillPackage,on:boolean):void{if(!config.value||!item.publishedVersion)return;update('skills',[...config.value.skills.filter(x=>x.id!==item.id),...(on?[{id:item.id,version:item.publishedVersion}]:[])])}
+function skillVersion(key:string,version:number):void{if(config.value)update('skills',config.value.skills.map(x=>x.id===key?{id:key,version}:x))}
+function removeSkill(key:string):void{if(config.value)update('skills',config.value.skills.filter(x=>x.id!==key))}
+const sameGuide=(x:GuideRef,y:GuideRef):boolean=>x.kind===y.kind&&x.id===y.id&&x.version===y.version&&x.resourceId===y.resourceId
+function toggleGuide(item:GuideRef,on:boolean):void{if(!config.value)return;const ref:GuideRef={kind:item.kind,id:item.id,version:item.version,...(item.kind==='resource'?{resourceId:item.resourceId}:{})};update('guides',[...config.value.guides.filter(x=>!sameGuide(x,ref)),...(on?[ref]:[])])}
+function toggleRole(key:string,on:boolean):void{if(config.value)update('delegates',[...config.value.delegates.filter(x=>x!==key),...(on?[key]:[])])}
+async function load():Promise<void>{if(props.locked||busy.value)return;const c=new AbortController();controller=c;busy.value=true;error.value='';try{const [p,g]=await Promise.all([fetchPackages(c.signal),fetchGuides(c.signal)]);if(!c.signal.aborted){packages.value=p;guides.value=g;loaded.value=true}}catch(e){if(!c.signal.aborted)error.value=assetError(e)}finally{if(controller===c){busy.value=false;controller=null}}}
+const guideText=(guide:GuideRef):string=>`${guide.kind}:${guide.id} @ v${guide.version}${guide.resourceId?` / ${guide.resourceId}`:''}`
+const selectionText=(value:Selection|null|undefined):string=>value?`${value.channelId} / ${value.modelId}`:a('inherit')
+onBeforeUnmount(()=>controller?.abort())
+</script>
+<template>
+<section data-agent="role-agent-config">
+  <label v-if="!config" class="check-row"><input type="checkbox" :checked="false" :disabled="locked" @change="upgrade(($event.target as HTMLInputElement).checked)"/>{{a('upgrade')}}</label>
+  <p v-if="!config" class="fine">{{a('upgradeHint')}}</p>
+  <template v-if="config">
+    <AgentFormField v-slot="{id}" label="默认模型" hint="只记录角色绑定；不会修改全局默认模型，也不会自动调用。" data-agent="role-model-binding"><select :id="id" class="select" :value="config.selection ? 'bound' : 'inherit'" :disabled="locked" @change="bind(($event.target as HTMLSelectElement).value==='bound')"><option value="inherit">{{a('inherit')}}</option><option value="bound" :disabled="!settings">{{a('bound')}}</option></select></AgentFormField>
+    <div v-if="config.selection" class="row2">
+      <AgentFormField v-slot="{id}" :label="t('agent.field.channel')"><select :id="id" class="select" :value="config.selection.channelId" :disabled="locked" @change="setChannel(($event.target as HTMLSelectElement).value)"><option v-if="!channel" :value="config.selection.channelId">{{config.selection.channelId || '—'}}</option><option v-for="c in channels" :key="c.id" :value="c.id">{{c.name}}</option></select></AgentFormField>
+      <AgentFormField v-slot="{id}" :label="t('agent.field.model')"><select :id="id" class="select" :value="config.selection.modelId" :disabled="locked" @change="setModel(($event.target as HTMLSelectElement).value)"><option v-if="!model" :value="config.selection.modelId">{{config.selection.modelId || '—'}}</option><option v-for="m in models" :key="m.id" :value="m.id">{{m.name}}</option></select></AgentFormField>
+    </div>
+    <div class="field" data-agent="role-mounts"><span class="lb">挂载 Skills</span><div class="a-tags"><span v-for="mounted in config.skills" :key="mounted.id" class="chip"><span class="nm">{{mounted.id}} @v{{mounted.version}}</span><button type="button" :disabled="locked" :aria-label="`${a('delete')} ${mounted.id}`" @click="removeSkill(mounted.id)"><AgentNextIcon name="x" class="sm"/></button></span><span v-if="!config.skills.length" class="fine">{{a('none')}}</span></div><div class="actions"><button type="button" class="btn xs" :disabled="locked || busy" :aria-busy="busy" @click="load">{{a('loadMounts')}}</button></div><span v-if="error" class="err" role="alert">{{error}}</span>
+      <fieldset v-if="loaded" class="form-fields" :disabled="locked || busy"><legend class="sr-only">{{a('mounts')}}</legend><div v-for="item in packages.filter(x=>x.publishedVersion)" :key="item.id"><label class="check-row"><input type="checkbox" :checked="config.skills.some(x=>x.id===item.id)" :disabled="(!item.enabled || !item.config.runnable) && !config.skills.some(x=>x.id===item.id)" @change="toggleSkill(item,($event.target as HTMLInputElement).checked)"/>{{item.title}}<span v-if="!item.enabled || !item.config.runnable" class="tag warn">{{!item.config.runnable ? a('runnableNo') : a('disabled')}}</span></label><select v-if="config.skills.some(x=>x.id===item.id)" class="select" :value="config.skills.find(x=>x.id===item.id)?.version" :aria-label="`${item.title} ${a('version')}`" @change="skillVersion(item.id,Number(($event.target as HTMLSelectElement).value))"><option v-for="release in item.releases" :key="release.version" :value="release.version">v{{release.version}}</option></select></div></fieldset><p class="hint">只挂载已发布的精确版本；停用或不可执行的资源不能新选。</p>
+    </div>
+    <details class="advanced"><summary>思考等级、指南与数据权限</summary><div class="advanced-body">
+      <AgentFormField v-if="config.selection" v-slot="{id}" :label="a('thinking')"><select :id="id" class="select" :value="config.selection.thinkingLevel" :disabled="locked" @change="setThinking(($event.target as HTMLSelectElement).value as Thinking)"><option v-for="level in model?.thinkingLevels??['auto']" :key="level" :value="level">{{level}}</option></select></AgentFormField><p class="fine">{{a('actualModel')}}</p>
+      <AgentFormField v-slot="{id}" :label="a('dataMode')"><select :id="id" class="select" :value="config.dataMode" :disabled="locked" @change="update('dataMode',($event.target as HTMLSelectElement).value as 'evidence'|'inherit')"><option value="evidence">{{a('evidenceOnly')}}</option><option value="inherit">{{a('readOnly')}}</option></select></AgentFormField>
+      <div class="field"><span class="lb">{{a('guides')}}</span><div class="a-tags"><span v-for="guide in config.guides" :key="guideText(guide)" class="chip"><span class="nm">{{guideText(guide)}}</span><button type="button" :disabled="locked" :aria-label="`${a('delete')} ${guideText(guide)}`" @click="toggleGuide(guide,false)"><AgentNextIcon name="x" class="sm"/></button></span><span v-if="!config.guides.length" class="fine">{{a('none')}}</span></div><fieldset v-if="loaded" class="form-fields" :disabled="locked || busy"><legend class="sr-only">{{a('guides')}}</legend><label v-for="guide in guides" :key="guideText(guide)" class="check-row"><input type="checkbox" :checked="config.guides.some(x=>sameGuide(x,guide))" @change="toggleGuide(guide,($event.target as HTMLInputElement).checked)"/><span>{{guide.title}} <code>{{guideText(guide)}}</code><template v-if="guide.path"> · {{guide.path}}</template></span></label></fieldset></div>
+    </div></details>
+    <details class="advanced" data-agent="role-delegates"><summary>委派白名单与次数上限 · {{config.delegates.length}} 个角色</summary><div class="advanced-body"><p class="fine">{{a('childHint')}}</p><fieldset class="form-fields" :disabled="locked"><legend class="sr-only">{{a('delegates')}}</legend><label v-for="role in candidates" :key="role.id" class="check-row"><input type="checkbox" :checked="config.delegates.includes(role.id)" @change="toggleRole(role.id,($event.target as HTMLInputElement).checked)"/><span>{{role.title}} · <span class="fine">{{selectionText(role.agent?.selection)}}</span></span></label><p v-if="!candidates.length" class="fine">{{a('noDelegates')}}</p></fieldset><div class="a-tags"><span v-for="key in config.delegates.filter(x=>!candidates.some(role=>role.id===x))" :key="key" class="chip"><span class="nm">{{key}}</span><button type="button" :disabled="locked" :aria-label="`${a('delete')} ${key}`" @click="toggleRole(key,false)"><AgentNextIcon name="x" class="sm"/></button></span></div><AgentFormField v-slot="{id}" :label="a('cap')"><input :id="id" type="number" class="input" :value="config.maxDelegations" min="0" max="3" :disabled="locked" @input="update('maxDelegations',Number(($event.target as HTMLInputElement).value))"/></AgentFormField></div></details>
+    <details class="advanced"><summary>角色模式</summary><div class="advanced-body"><label class="check-row"><input type="checkbox" :checked="true" :disabled="locked" @change="upgrade(($event.target as HTMLInputElement).checked)"/>{{a('upgrade')}}</label><p class="fine">{{a('upgradeHint')}}</p></div></details>
+  </template>
+</section>
+</template>

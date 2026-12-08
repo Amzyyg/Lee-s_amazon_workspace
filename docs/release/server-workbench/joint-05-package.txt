@@ -1,0 +1,8 @@
+联合发布步骤05：本地公开产物打包，无远端操作
+$env:YFN_DEPLOY_BATCH='joint-release-20261105'
+$env:YFN_DEPLOY_PROFILE='joint-release'
+node deploy/server-workbench/update.cjs prepare 'C:\Users\Administrator\.pi-desktop\scratch\0210a155-0dfe-431c-801d-96ac3dfa9f61\review-goals-backend\bin'
+复用最后通过的backend与frontend/dist，无重新构建/套件。
+清单只含deps派生后端运行DLL与前端dist，私有配置不打包。使用源码文件大小/mtime/ctime快照检测打包至上传的并发变化，不批量哈希源码；仅校验归档/API/index与必要保护配置摘要。
+必须再检查stage/release-manifest.json实际路径白名单及实际文件中的私有值零匹配，之后才允许上传。
+回执：tmp/joint-release-20261105/02-prepared.json

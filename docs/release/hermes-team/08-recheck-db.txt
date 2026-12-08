@@ -1,0 +1,40 @@
+Hermes云放行后 第8步：真实TLS只读登录复测
+用户已报告放行152.53.21.58/32到ERP TCP25432。
+执行（项目根PowerShell）：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 08-recheck-db
+目标SSH仅Hermes152.53.21.58，严格主机指纹，hostname和Hermes容器ID守卫；数据库由容器已部署工具使用hermes_reader/verify-full/CA连接，不更换凭据。
+仅读身份/TLS/只读事务/30对象SELECT权限计数及业务写权限计数、shops是否有记录；最多15秒SQL。无业务DML、无云规则/配置修改/服务重启/模型/消息/定时。失败仅输出类型与SQLSTATE，不显示连接秘密或原始错误正文。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import sys,json,datetime
+sys.path.insert(0,'/opt/data/yfn-readonly-team')
+import erp_readonly as m
+try:
+ with m.connection() as conn:
+  with conn.cursor() as cur:
+   cur.execute("SELECT current_user,current_database(),current_setting('transaction_read_only'),s.ssl,s.version,s.cipher,host(inet_client_addr()),current_timestamp FROM pg_stat_ssl s WHERE s.pid=pg_backend_pid()")
+   row=cur.fetchone();info=dict(zip(['role','database','transaction_read_only','ssl','tls_version','cipher','client_address','database_time'],row));info['database_time']=info['database_time'].isoformat()
+   cur.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='mart' AND c.relkind IN ('r','v','m','p','f') AND has_table_privilege(current_user,c.oid,'SELECT')")
+   selects=cur.fetchone()[0]
+   cur.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('mart','raw','core','ops','public') AND c.relkind IN ('r','v','m','p','f') AND has_table_privilege(current_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')")
+   writes=cur.fetchone()[0]
+   cur.execute('SELECT EXISTS(SELECT 1 FROM mart.shops LIMIT 1)');sample=cur.fetchone()[0]
+   ok=info['role']=='hermes_reader' and info['database']=='yfn_data' and info['transaction_read_only']=='on' and info['ssl'] and info['tls_version'] in ['TLSv1.2','TLSv1.3'] and info['client_address']=='152.53.21.58' and selects==30 and writes==0 and sample
+   print(json.dumps({'status':'PASS' if ok else 'FAIL','connection':info,'select_objects':selects,'business_write_privileges':writes,'shops_has_data':sample,'model_calls':0,'business_dml':0}))
+   if not ok:raise SystemExit(1)
+except Exception as e:
+ print(json.dumps({'status':'FAIL','error_type':type(e).__name__,'sqlstate':getattr(e,'sqlstate',None),'details_withheld':True}));raise SystemExit(1)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=45)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

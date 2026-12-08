@@ -1,0 +1,11 @@
+FBA库存分布、目标入口及已验证每日复盘发布：步骤01，只读预检
+本次授权：用户明确“推送到服务器部署”。仅更新网页/API，不迁移数据库、不改青龙或私有配置、不采集/付费。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='fba-review-server-20261105'
+$env:YFN_DEPLOY_PROFILE='fba-review'
+node .\deploy\server-workbench\update.cjs preflight
+
+严格SSH主机密钥和机器指纹，核对当前版本、API/网关健康与实时启动身份、保护配置指纹和三数据容器启动时间。
+本步只读，不上传、切换或重启；不重用历史PID。
+回执：tmp/fba-review-server-20261105/01-preflight.json。

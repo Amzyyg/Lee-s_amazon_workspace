@@ -1,0 +1,8 @@
+步骤3：上传候选版本并安装到新目录，不切换current、不重启服务。
+目标：42.194.143.38，/opt/yfn-workbench/releases/fix-20261104T122928Z。
+校验包完整性、实际解包清单及关键入口，与服务器当前秘密做内存比对防止夹带；不输出秘密。
+只链接既有shared/private/api；现有deploy/translation-sync-local.cjs从当前服务器版本复制，不上传本地私有配置。
+旧版本和现有服务保持不动。
+在项目根执行：
+node .\deploy\server-workbench\update.cjs upload
+回执：tmp/overview-sales-deployment/03-installed.json

@@ -1,0 +1,13 @@
+# workflow-20261126T021323Z — explicit cloud update scope
+User authorized updating cloud with the already-tested original-method restoration. This batch does not authorize a new model/report run.
+Use the existing strict SSH phase commands in 01–05, one phase at a time after checking its receipt. Never replay the 20261124 release or report Start.
+
+Expected delta: agent/src/workflows.mjs, agent/src/workflow-model.mjs and the two Alexa package references/runtime.md files. Package the actual fresh-cloud differences only. No frontend, API, private, dependency, test, fixture or input upload.
+
+Candidate-only removal: agent/src/workflow-review.mjs, only if the fresh cloud file has SHA256 9077aca743251f512f7ee0a64dcccba34143b29357b318f83e6f2e70caa84a3e and the local file is absent. This removal is recorded in the manifest and plan and validated again before candidate creation. Do not delete it from the running/previous release. The new candidate must have the exact intended public set; no generic deletion interface is added.
+
+Activate only after fresh idle/config/private/service checks. Restart only Agent. Preserve existing business API/Web/container identities, shared private configuration, current user data and original artifact expiry. Do not restore or renew any input. Code-only rollback on startup failure never restores private data.
+
+Verification is release verification only: exact public files and removal, current Agent cwd, runtime availability, formal-Host static resources and protected access. No paid provider, model, Embedding, business query/write, collector, browser login or new workflow run.
+
+Local publication-helper checks completed before the first remote step: actual install function in five temporary-fixture cases, including agent-only exact removal and combined-mode preservation; all five passed. Original workflow behavior checks remain the prior unchanged 48/48; they are not rerun or counted as real report quality.

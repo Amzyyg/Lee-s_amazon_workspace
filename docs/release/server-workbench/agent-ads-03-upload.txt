@@ -1,0 +1,12 @@
+Agent + 广告合并发布 — 第3步：仅上传公开包
+
+前置：02-prepared.ok=true；版本agent-ads-20261110T053749Z，196公开文件+manifest，private/collector均0。
+执行前核对打包源码元数据和包摘要未变；严格SSH仅上传至/opt/yfn-workbench/incoming/agent-ads-20261110T053749Z.tar.gz。
+服务器按主机身份/包摘要校验并保存0600；不安装、不切换、不重启、不写私有配置。
+
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs upload
+
+回执：tmp/agent-ads-cloud-20261110/03-uploaded.json
+要求ok=true、uploadedOnly=true、bytes=8487147后再单独安装。
+若结果未知，先核对远端归档和回执，不盲目重传。

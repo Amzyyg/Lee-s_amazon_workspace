@@ -1,0 +1,4 @@
+# Step 08 - run from the LOCAL project root in PowerShell.
+# Public HTTP validation: anonymous denial, viewer login/read/write denial, AI key read and same-content PUT, stale revision denial, logout.
+# Credentials are read privately by the script and are never printed. No discussion text changes.
+node .\tools\mermaid-canvas\deploy\verify-public.mjs

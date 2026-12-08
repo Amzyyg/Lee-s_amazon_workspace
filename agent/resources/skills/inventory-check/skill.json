@@ -1,0 +1,12 @@
+{
+  "description": "当前/历史库存边界、区域共享与库存覆盖核查。",
+  "triggers": [
+    "库存",
+    "缺货",
+    "断货",
+    "补货"
+  ],
+  "access": "business",
+  "collaborators": [],
+  "guides": []
+}

@@ -1,0 +1,17 @@
+// STEP 07: anonymous public HTTP acceptance only. Execute with Node from the project root.
+// No credentials, cookies, model calls, business queries, service commands or writes to the server.
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+(async()=>{
+ const out=path.join(process.cwd(),'tmp/agent-skill-cloud-20261112');
+ const verified=JSON.parse(fs.readFileSync(path.join(out,'06-receipt.json'),'utf8'));
+ if(verified.ok!==true)throw Error('SERVER_VERIFICATION_REQUIRED');
+ const receipt=path.join(out,'07-receipt.json');if(fs.existsSync(receipt))throw Error('RECEIPT_EXISTS_NO_REPLAY');
+ const checks=[];
+ for(const[route,wanted]of [['/',200],['/login',200],['/api/auth/session',200],['/api/sales/options',401],['/api/agent/health',401]]){
+  let status=0;try{const response=await fetch('http://42.194.143.38:18080'+route,{signal:AbortSignal.timeout(12000),redirect:'manual'});status=response.status;await response.body?.cancel();}catch{}
+  checks.push({route,status,wanted,ok:status===wanted});
+ }
+ const result={ok:checks.every(x=>x.ok),releaseId:verified.releaseId,checkedAt:new Date().toISOString(),checks,credentialsSent:false,tls:false,realModelCalls:0,businessQueries:0};
+ fs.writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result));if(!result.ok)process.exitCode=1;
+})().catch(e=>{console.error(/^[A-Z0-9_]+$/.test(e.message)?e.message:'PUBLIC_CHECK_FAILED');process.exitCode=1;});

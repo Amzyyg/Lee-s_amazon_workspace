@@ -1,0 +1,19 @@
+Hermes模型试跑 第14步：原生AIAgent启动与边界检查（无模型请求）
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 14-native-model-preflight
+仅Hermes152.53.21.58固定SSH/hostname/容器守卫。stdin运行deploy/hermes-team/model_trial.py，role=amazon-profit，mode=preflight。
+只加载现有配置、原生AIAgent、SOUL/5技能/5只读MCP工具；HTTP模型开关关闭，核对配置保护哈希。会在专用private/model-trials留受限日志/回执，并可能产生Hermes框架缓存，不改主助手/岗位配置。无模型请求、数据库业务查询、消息、任务、重启；容器内timeout90s，kill-after5s。失败不自动启动live。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_TRIAL_ROLE=amazon-profit','-e','HERMES_TRIAL_MODE=preflight',name,'timeout','--kill-after=5s','90s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['trial'],capture_output=True,text=True,timeout=110)
+print(r.stdout)
+if r.returncode:print(json.dumps({'status':'PREFLIGHT_FAILED','details_withheld':True}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

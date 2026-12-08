@@ -1,0 +1,24 @@
+步骤 03 — 容器内离线计划校验（不发任何 ERP 请求）
+=====================================================
+目标：42.194.143.38 上的青龙容器 yfn-qinglong（工作目录 /ql/data/scripts/yfn_new）
+目的：在真正采集前，用采集器自己的 raw_plan 计算 api_107 的两个声明作用域与请求体，
+      确认新配置确实会被计划成「domestic_transit 含 147」和「fba 仍为 21/22/37/38」，
+      并拿到新旧 scope_key 以便步骤 05 精确退场旧指针。
+
+本步性质：只调用 docker exec 运行
+    /ql/data/yfn-new-private/venv/bin/python -c "<raw_plan 纯计算>"
+  不调用 RawApi、不读 ERP 凭据、不连数据库、不写文件、不产生批次。
+
+本机执行：
+  node $env:PI_SCRATCH_DIR\wh147\remote.cjs 03-plan $env:PI_SCRATCH_DIR\wh147\03-plan.py 300000
+回执：tmp/collector-warehouse-147/03-plan.json
+
+判定（全部为真才进入步骤 04）：
+  two_scopes                声明作用域恰为 domestic_transit 与 fba
+  one_domestic_request      每个作用域各一个请求体
+  domestic_ids_include_147  domestic 请求 warehouseIds 含 147
+  fba_ids_unchanged         fba 请求 warehouseIds 仍是 [21,22,37,38]
+  scope_key_changed         domestic 的 scope_key 因仓库列表变化而变化（说明旧指针不会自动被覆盖）
+  request_validated         validate_request 对两个请求体均通过
+
+回滚：本步无需回滚（只读计算）。

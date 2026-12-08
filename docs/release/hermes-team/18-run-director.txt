@@ -1,0 +1,31 @@
+Hermes第18步：总管读取六岗最终报告并汇总
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 18-run-director
+仅Hermes152.53.21.58固定SSH/容器，gpt-6-luna via custom。从private/model-trials读取经过本轮核对的6个固定run_id报告；利润/运营/体验选修订版，旧错误报告不交总管。总管原生AIAgent、原SOUL/5技能，读取经营规则后生成汇总。仍仅5只读工具、≤7HTTP/6轮/2000输出token/read180秒，timeout600s。只返回报告，不发飞书/建定时/业务写/采集/重启；此为手动启动联动验收，不是常驻自动协作。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+bootstrap=r'''
+from pathlib import Path
+import json,sys
+p=json.load(sys.stdin);root=Path('/opt/data/yfn-readonly-team/private/model-trials')
+ids=['20261031T100146Z-amazon-profit-c59554','20261031T100203Z-amazon-operations-e3734c','20261031T095610Z-amazon-advertising-0c5877','20261031T095643Z-amazon-inventory-0aab03','20261031T100226Z-amazon-experience-f8457e','20261031T095801Z-amazon-intelligence-db691a']
+reports=[]
+for rid in ids:
+ receipt=json.loads((root/(rid+'.receipt.json')).read_text())
+ assert receipt['completed'] and not receipt['failed'] and receipt['protected_files_unchanged']
+ evidence=json.loads((root/(rid+'.evidence.json')).read_text())
+ reports.append({'role':receipt['role'],'run_id':rid,'report':evidence['report']})
+exec(compile(p['trial'],'<native-trial>','exec'),{'__name__':'__main__','DIRECTOR_REPORTS':reports})
+'''
+r=subprocess.run(['docker','exec','-i','-e','HERMES_TRIAL_ROLE=amazon-director','-e','HERMES_TRIAL_MODE=live',name,'timeout','--kill-after=5s','600s','/opt/hermes/.venv/bin/python3','-B','-c',bootstrap],input=json.dumps(p),capture_output=True,text=True,timeout=630)
+print(r.stdout)
+if r.returncode:print(json.dumps({'status':'DIRECTOR_FAILED','exit_code':r.returncode}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

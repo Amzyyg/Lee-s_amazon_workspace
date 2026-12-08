@@ -1,0 +1,11 @@
+FBA库存分布＋每日复盘发布：步骤03，上传并安装新版本，不激活
+前置：01预检、02打包/秘密扫描通过；候选fix-20261105T092301Z，旧版fix-20261105T063041Z。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='fba-review-server-20261105'
+$env:YFN_DEPLOY_PROFILE='fba-review'
+node .\deploy\server-workbench\update.cjs upload
+
+上传前复核包摘要和源文件未变化。通过严格SSH写入唯一新归档并校验、解包；核对服务器实际文件清单/大小及秘密扫描；原同步脚本从当前服务器版本保留，private仍链接同一shared/private。
+不上传私有文件，不覆盖旧版本，不切换current，不重启服务，不迁移或触发采集。
+回执：tmp/fba-review-server-20261105/03-installed.json。若结果未知先只读查状态，不重复上传。

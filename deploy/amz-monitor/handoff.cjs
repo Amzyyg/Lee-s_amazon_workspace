@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const h=require('../server-workbench/run.cjs');
+const c=h.read('private/amz-monitor/credentials.json');
+const dir=path.join(h.root,'private/amz-monitor/runner-handoff');fs.mkdirSync(dir,{recursive:true});
+const known=fs.readFileSync(path.join(h.root,'private/new-server/known_hosts'),'utf8').split(/\r?\n/).filter(x=>/^42\.194\.143\.38(?:,|\s)/.test(x)&&x.includes('ssh-ed25519'));
+if(known.length!==1)throw Error('HOST_KEY_SHAPE_UNEXPECTED');
+fs.writeFileSync(path.join(dir,'known_hosts'),known[0]+'\n');
+fs.writeFileSync(path.join(dir,'runner-connection.json'),JSON.stringify({ssh:{host:'42.194.143.38',port:22,username:'amz_tunnel',password:c.tunnel.password,knownHostsFile:'known_hosts',remoteHost:'127.0.0.1',remotePort:5432,localHost:'127.0.0.1',localPort:15432},database:{engine:'postgres',serverVersion:'17.11',host:'127.0.0.1',port:15432,name:'amz_monitor',username:'amz_runner',password:c.roles.amz_runner,sslmode:'require',timezone:'UTC'},security:'Private credentials. Import passwords into Windows Credential Manager. Never paste into AI chats, logs, source, or screenshots.'},null,2));
+fs.copyFileSync(path.join(h.root,'docs/amz-monitor/RUNNER-HANDOFF.md'),path.join(dir,'README.md'));
+fs.copyFileSync(path.join(h.root,'deploy/amz-monitor/schema.sql'),path.join(dir,'schema-reference.sql'));
+fs.copyFileSync(path.join(h.root,'参考/cloud/verify/expected-counts.json'),path.join(dir,'historical-expected-counts.json'));
+console.log(JSON.stringify({ok:true,files:fs.readdirSync(dir),privateDir:'private/amz-monitor/runner-handoff',containsOnlyRunnerAndTunnelSecrets:true,remoteWrites:0}));

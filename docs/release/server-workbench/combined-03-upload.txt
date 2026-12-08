@@ -1,0 +1,9 @@
+广州云合并更新 第3步：上传公有归档
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs upload
+
+只上传 tmp/combined-release-20261109/release.tar.gz 至服务器incoming/combined-20261109T084433Z.tar.gz，0600。
+上传前复核源码基线与归档摘要；服务器严格核对主机身份与相同摘要，不覆盖不同文件。
+不含私有配置/密钥/会话，不切换current、不重启任何服务。
+成功核对03-uploaded.json字节数和摘要后再执行安装。

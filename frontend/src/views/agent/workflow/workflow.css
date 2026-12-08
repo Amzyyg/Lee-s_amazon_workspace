@@ -1,0 +1,168 @@
+/* Workflow Library + Task Workspace in the YFN precision-grid language. Scoped under .ap and only to wf-* classes;
+ * reuses the Agent aliases from agentPrototype.css (themselves --yfn-* tokens) and adds no global rule or color literal.
+ * Layout: step rail | main canvas | collapsible chat; narrow widths stack. Opening/resizing never triggers runs. */
+.ap .grow { flex: 1 }
+.ap .wf-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px }
+.ap .wf-template .wf-desc { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-body) }
+.ap .wf-tpl-sec { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line-2) }
+.ap .wf-tpl-sec > .fine { font-size: 10.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase }
+.ap .wf-tpl-roles, .ap .wf-tpl-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px }
+.ap .wf-tpl-roles code { font-size: 11px; color: var(--muted) }
+.ap .wf-tpl-steps li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline }
+.ap .wf-tpl-steps .fine { flex-basis: 100% }
+
+/* Task list: one precision ledger with row dividers. */
+.ap .wf-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); overflow: hidden }
+.ap .wf-tasks > li + li { border-top: 1px solid var(--yfn-table-border) }
+.ap .wf-task { width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 0; border-radius: 0; background: var(--surface); text-align: left; transition: var(--t) }
+.ap .wf-task:hover { background: var(--yfn-table-row-hover) }
+.ap .wf-task:focus-visible { outline-offset: -2px }
+.ap .wf-task-t { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 1px }
+.ap .wf-task-t b { font-weight: 600; font-size: 12.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ap .wf-task time { font-variant-numeric: tabular-nums }
+
+/* Task workspace: step rail | canvas | chat. */
+.ap .wf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 224px minmax(0, 1fr); overflow: hidden }
+.ap .wf-body.chat-on { grid-template-columns: 224px minmax(0, 1fr) minmax(300px, 380px) }
+.ap .wf-rail { border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto; padding: 8px }
+.ap .wf-rail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px }
+.ap .wf-step { width: 100%; display: flex; gap: 9px; align-items: flex-start; padding: 7px 8px; border-radius: var(--r-md); border: 1px solid transparent; text-align: left; color: var(--ink-2); transition: var(--t) }
+.ap .wf-step:hover { background: var(--yfn-gray-75) }
+.ap .wf-step.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); box-shadow: inset 2px 0 0 var(--accent) }
+.ap .wf-step-n { width: 20px; height: 20px; flex: none; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--yfn-gray-75); border: 1px solid var(--line); font-size: 11px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums }
+.ap .wf-step.active .wf-step-n { background: var(--accent); border-color: var(--accent); color: var(--inverse) }
+.ap .wf-step-t { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.ap .wf-step-t b { font-size: 12.5px; font-weight: 600 }
+.ap .wf-step-t .tag { align-self: flex-start }
+.ap .wf-main { overflow-y: auto; min-width: 0; padding: 12px 14px 36px; display: flex; flex-direction: column; gap: 10px; background: var(--bg) }
+.ap .wf-main > .sec-h { margin: 6px 0 0; flex-wrap: wrap }
+.ap .wf-skip { margin: 0 }
+
+/* Input bindings. */
+.ap .wf-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px }
+.ap .wf-inputs > .banner { grid-column: 1 / -1 }
+.ap .wf-input { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.ap .wf-input-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -10px -12px 0; padding: 7px 12px; background: var(--head); border-bottom: 1px solid var(--line-2); border-radius: var(--r) var(--r) 0 0 }
+.ap .wf-input-h code { font-size: 11px; color: var(--muted) }
+.ap .wf-input-cur { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; word-break: break-all }
+.ap .wf-input-actions, .ap .wf-input-pending { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.ap .wf-input-actions .select { width: auto; max-width: 100%; flex: 1 1 180px }
+.ap .wf-input-pending { padding: 7px 9px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line-2); font-size: 12.5px; word-break: break-all }
+.ap .wf-file-pick { position: relative; cursor: pointer }
+.ap .wf-file-pick.disabled { opacity: .5; pointer-events: none }
+.ap .wf-file-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
+
+/* Run panel + model picker. */
+.ap .wf-run { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px }
+.ap .wf-run-actions, .ap .wf-qs-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.ap .wf-model { display: flex; flex-direction: column; gap: 6px }
+.ap .wf-model-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
+.ap .wf-q-field { display: flex; flex-direction: column; gap: 3px }
+.ap .wf-q-field .textarea { min-height: 0 }
+
+/* Progress: observation only — a technical completion is not a quality verdict. */
+.ap .wf-progress { border: 1px solid var(--accent-line); border-left: 3px solid var(--accent); border-radius: var(--r-md); background: var(--accent-soft); padding: 8px 12px; display: flex; flex-direction: column; gap: 4px }
+.ap .wf-progress-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.ap .wf-progress-h .fine { display: inline-flex; align-items: center; gap: 4px }
+.ap .wf-progress-line { margin: 0; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; font-variant-numeric: tabular-nums }
+.ap .wf-progress p, .ap .wf-preview p { margin: 0 }
+.ap .wf-events ol { margin: 6px 0 0; padding-left: 18px; font-size: 12px; max-height: 220px; overflow-y: auto }
+
+/* Artifacts and run history. */
+.ap .wf-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); overflow: hidden }
+.ap .wf-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 12px; border: 0; border-radius: 0; background: var(--surface) }
+.ap .wf-files > .wf-file + .wf-file, .ap .wf-files > li + li { border-top: 1px solid var(--yfn-table-border) }
+.ap .wf-file:hover { background: var(--yfn-table-row-hover) }
+.ap .wf-file.active { background: var(--yfn-table-row-selected); box-shadow: inset 2px 0 0 var(--accent) }
+.ap .wf-file.invalid { box-shadow: inset 2px 0 0 var(--warn) }
+.ap .wf-file-main { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 1px }
+.ap .wf-file-main b { font-weight: 600; font-size: 12.5px; color: var(--ink); word-break: break-all }
+.ap .wf-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.ap .wf-run-item { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); padding: 9px 12px; display: flex; flex-direction: column; gap: 6px }
+.ap .wf-run-item p { margin: 0 }
+.ap .wf-run-item .wf-files { box-shadow: none }
+.ap .wf-run-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums }
+
+/* Original-output preview (sandboxed HTML stays in its iframe; text keeps full width). */
+.ap .wf-preview { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px }
+.ap .wf-preview-h { display: flex; align-items: flex-start; gap: 8px; margin: -10px -12px 0; padding: 8px 10px 8px 12px; background: var(--head); border-bottom: 1px solid var(--line-2); border-radius: var(--r) var(--r) 0 0 }
+.ap .wf-preview-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+.ap .wf-preview-t b { word-break: break-all; color: var(--ink) }
+.ap .wf-preview-doc { max-height: 70vh; overflow-y: auto; padding: 4px 6px }
+.ap .wf-preview-html iframe { display: block; width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface) }
+.ap .wf-preview-pre { margin: 0; max-height: 60vh; overflow: auto; padding: 10px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line-2); font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word }
+
+/* Frozen question set. */
+.ap .wf-qs { display: flex; flex-direction: column; gap: 8px }
+.ap .wf-qs > .sec-h { margin: 6px 0 0 }
+.ap .wf-qs-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 }
+.ap .wf-q-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px }
+.ap .wf-q { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); box-shadow: var(--sh); padding: 10px 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.ap .wf-q[data-kind="supplementary"] { border-left: 3px solid var(--warn) }
+.ap .wf-q-h { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.ap .wf-q-h .select { width: auto }
+.ap .wf-q-source { grid-column: 1 / -1; padding: 7px 10px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line-2) }
+.ap .wf-q-source p { margin: 2px 0 0; color: var(--ink-2); white-space: pre-wrap }
+.ap .wf-q .wf-q-field:first-of-type { grid-column: 1 / -1 }
+.ap .wf-warn { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; color: var(--warn); margin: 0; font-size: 12px }
+.ap .wf-raw > summary { cursor: pointer; font-size: 12px; color: var(--ink-3) }
+.ap .wf-raw .textarea { margin-top: 6px; font-family: var(--mono); font-size: 12px }
+
+/* Task chat pane. */
+.ap .wf-chat { border-left: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+.ap .wf-chat-h { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: var(--head) }
+.ap .wf-chat-hint { margin: 0; padding: 8px 12px 0 }
+.ap .wf-chat-list { flex: 1; min-height: 120px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg) }
+.ap .wf-msg { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line) }
+.ap .wf-msg.user { background: var(--accent-soft); border-color: var(--accent-line) }
+.ap .wf-msg-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted) }
+.ap .wf-msg-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; line-height: 1.65; color: var(--ink-body) }
+.ap .wf-chat-form { border-top: 1px solid var(--line); padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--head) }
+.ap .wf-chat-form .wf-model-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+.ap .wf-chat-form .wf-model-row .select:last-child { grid-column: 1 / -1 }
+.ap .wf-chat-form p { margin: 0 }
+.ap .wf-chat-form .btn { align-self: flex-end }
+
+/* Select-stage results toggle, retention marks and the right-panel timeline. */
+.ap .wf-collapse { display: inline-flex; align-items: center; gap: 6px; font: inherit; color: inherit; padding: 2px 4px; border-radius: var(--r-sm) }
+.ap .wf-collapse:hover { background: var(--yfn-gray-75) }
+.ap .wf-collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.ap .wf-file.expired { opacity: .75; box-shadow: inset 2px 0 0 var(--line-3) }
+.ap .btn.disabled { opacity: .5; pointer-events: none }
+.ap .wf-msg.directive { border-left: 3px solid var(--accent) }
+.ap .wf-tl-event { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px; font-size: 12px; border-bottom: 1px solid var(--line-2) }
+.ap .wf-tl-event[data-kind="error"] .wf-tl-msg { color: var(--bad) }
+.ap .wf-tl-line { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap }
+.ap .wf-tl-msg { word-break: break-word }
+.ap .wf-tl-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px }
+.ap .wf-tl-file { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; word-break: break-all }
+.ap .wf-tl-file[data-expired="true"] { color: var(--muted) }
+/* Terminal errors stay prominent even when the process detail around them is collapsed. */
+.ap .wf-chat-list > .wf-tl-event[data-kind="error"] { border: 1px solid var(--bad-line); border-left: 3px solid var(--bad); border-radius: var(--r-md); padding: 6px 8px; background: var(--bad-soft) }
+/* Compact, collapsible process span (model requests / tool / script steps of one run). */
+.ap .wf-proc { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: 12px; min-width: 0 }
+.ap .wf-proc-h { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px 8px; border: 0; background: var(--head); border-radius: var(--r-md); color: inherit; font: inherit; text-align: left; cursor: pointer }
+.ap .wf-proc-h:hover { background: var(--yfn-gray-75) }
+.ap .wf-proc-h:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px }
+.ap .wf-proc-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ap .wf-proc-meta { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted) }
+.ap .wf-proc-body { padding: 0 8px 4px; border-top: 1px solid var(--line-2) }
+.ap .wf-proc-body .wf-tl-event:last-child { border-bottom: 0 }
+.ap .wf-public-pending { margin: 0; padding: 4px 8px; border-left: 3px solid var(--accent-line); background: var(--surface); border-radius: 0 var(--r-sm) var(--r-sm) 0 }
+/* "回到最新": pinned to the bottom edge of the list's own viewport (no page scrolling). */
+.ap .wf-follow { position: sticky; bottom: 0; align-self: center; z-index: 1; box-shadow: var(--sh-pop) }
+
+@media (max-width: 1100px) {
+  .ap .wf-body.chat-on { grid-template-columns: 200px minmax(0, 1fr) }
+  .ap .wf-body.chat-on .wf-chat { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); z-index: 40; box-shadow: var(--sh-pop) }
+  .ap .wf-body { position: relative }
+}
+@media (max-width: 860px) {
+  .ap .wf-body, .ap .wf-body.chat-on { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow-y: auto }
+  .ap .wf-rail { border-right: 0; border-bottom: 1px solid var(--line); padding: 6px; overflow-x: auto }
+  .ap .wf-rail ol { flex-direction: row }
+  .ap .wf-step { min-width: 150px }
+  .ap .wf-main { padding: 10px 10px 28px; overflow: visible }
+  .ap .wf-model-row, .ap .wf-q { grid-template-columns: minmax(0, 1fr) }
+  .ap .wf-templates { grid-template-columns: minmax(0, 1fr) }
+}

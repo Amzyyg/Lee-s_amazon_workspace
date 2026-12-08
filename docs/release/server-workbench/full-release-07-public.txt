@@ -1,0 +1,7 @@
+整套工作台与Agent发布：步骤07，从开发机做无凭据公网检查
+URL：http://42.194.143.38:18080
+动作：无Cookie、无Authorization，依次GET /、/login、/api/sales/options、/api/agent/health，分别期望200、200、401、401；最长12秒/请求，失败只记录，不自动重试、不修改服务器。
+说明：当前无TLS；本步骤不发送用户名/密码，不验证真实用户登录，不能据此声称公网安全或登录端到端通过。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs public
+回执：tmp/full-release-20261109/08-public.json

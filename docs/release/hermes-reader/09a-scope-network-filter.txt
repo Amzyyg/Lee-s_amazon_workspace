@@ -1,0 +1,40 @@
+Hermes远程直连 第9a步：收窄DOCKER-USER过滤匹配
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 09a-scope-network-filter
+原因：原过滤跳转只按连接原目标端口25432匹配，可能碰到其他容器访问无关25432。修改为同时限制入口eth0、目标PG容器5432和原始目标10.1.0.7:25432。源IP/DNAT/HBA/TLS不变。
+操作：核对已部署脚本sha256=6238f7a643a1b0f8a56aa60b56fb65d3ab324c3181731de646d3903f4c5da17e；验证候选语法；停止仅hermes-pg-access规则服务（移除旧规则），原子替换脚本并启动（安装新规则），失败恢复旧脚本并恢复原服务。备份受限存储。数据库容器不重启；无业务写，无新增来源或端口。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import sys,json,pathlib,hashlib,subprocess,os,tempfile
+p=json.load(sys.stdin);target=pathlib.Path('/opt/yfn-data/hermes-access.py');old=target.read_bytes();new=p['script'].encode('utf8');st=target.stat()
+if hashlib.sha256(old).hexdigest()!='6238f7a643a1b0f8a56aa60b56fb65d3ab324c3181731de646d3903f4c5da17e':raise RuntimeError('DEPLOYED_BASELINE_CHANGED')
+compile(new,str(target),'exec')
+backup=pathlib.Path('/opt/yfn-data/private/hermes-reader/hermes-access.before-filter-scope.py')
+fd=os.open(str(backup),os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+with os.fdopen(fd,'wb') as f:f.write(old)
+def run(args):
+ r=subprocess.run(args,text=True,capture_output=True,timeout=100)
+ if r.returncode:raise RuntimeError('SERVICE_COMMAND_FAILED')
+ return r.stdout.strip()
+def write(data):
+ fd,tmp=tempfile.mkstemp(prefix='.hermes-net-',dir=str(target.parent))
+ try:
+  with os.fdopen(fd,'wb') as f:os.fchown(f.fileno(),st.st_uid,st.st_gid);os.fchmod(f.fileno(),st.st_mode&0o777);f.write(data);f.flush();os.fsync(f.fileno())
+  os.replace(tmp,target)
+ finally:
+  if os.path.exists(tmp):os.unlink(tmp)
+run(['systemctl','stop','hermes-pg-access.service'])
+try:
+ write(new);run(['systemctl','start','hermes-pg-access.service'])
+ if run(['systemctl','is-active','hermes-pg-access.service'])!='active':raise RuntimeError('NOT_ACTIVE')
+except Exception:
+ subprocess.run(['systemctl','stop','hermes-pg-access.service'],capture_output=True)
+ write(old);run(['systemctl','start','hermes-pg-access.service']);raise
+print(json.dumps({'status':'PASS','sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'database_restarted':False,'source':'152.53.21.58/32','port':25432}))
+print(run(['iptables','-S','DOCKER-USER']))
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+printf '[done]\n'

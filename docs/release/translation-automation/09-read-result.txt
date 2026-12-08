@@ -1,0 +1,32 @@
+STEP 09 翻译自动化 —— 只读读取首次运行结果（不派发、不等待、不轮询）
+======================================================================
+
+一、目的
+一次只读查询：青龙任务实例（id/status/时间/exit_code）、ops.translation_automation_run
+最近一行（状态、translated/failed、按渠道计数）、缓存按 channel/model 的行数、
+attempt 按 error_code 的行数。不会出现源文本、供应商响应、密钥、URL 或请求体。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\09-read-result.cjs
+
+本脚本可稍后再次执行以获得更新快照；每次都是一次读取，不等待、不重复派发。
+
+三、预期状态与回执
+- tmp/translation-automation/09-read-result.json：
+  ok=true（存在最近 run 且 runningRuns=0）；
+  run.status 为 completed/partial/failed，run.translated、run.failed；
+  run.channels 为每渠道的 channel/model/translated/failed/errorCode；
+  cache.total、cache.byChannel 为实际渠道计数；
+  attempts.total/byCode 为冷却记录计数；
+  ql.instances 为最近实例，ql.newInstances 为相对 08 快照新增的实例；
+  usableForEnable 仅在 completed/partial 且 translated>0 且无 running run 时为 true。
+- 状态迁移：无结果 -> 已读取一次有界运行结果（不改变任何状态）。
+
+四、失败处理
+- SQL/SSH 失败：回执 ok=false + 固定 code，不重试。
+- 若 run=null 或 ql.error 非空：先确认 08 是否真的 accepted；不要自动重新派发。
+- status=failed 或 translated=0：usableForEnable=false，禁止进入 10。
+
+五、边界
+只读：一条 SQL 快照 + 一次任务实例读取；不派发、不等待、不启用、不调用供应商。

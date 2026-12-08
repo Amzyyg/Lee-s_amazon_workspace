@@ -1,0 +1,45 @@
+# Agent waiting diagnostic, STEP 01, READ ONLY.
+# Execute with the existing deploy/server-workbench/run.cjs strict SSH transport.
+# No application writes, service restart, provider calls, business queries or message replay.
+# Output metadata only; never conversation text, thinking, prompts, tokens, keys or raw logs.
+import collections, datetime, hashlib, json, pathlib, re, subprocess, urllib.request
+BASE = pathlib.Path('/opt/yfn-workbench')
+DATA = BASE/'shared/private/api/agent'
+def need(value, code):
+    if not value: raise RuntimeError(code)
+def read(file):
+    try: return json.loads(file.read_text(encoding='utf-8-sig'))
+    except Exception: raise RuntimeError('JSON_UNREADABLE_REDACTED')
+def command(args):
+    result = subprocess.run(args,capture_output=True,text=True,timeout=15)
+    need(result.returncode == 0,'READONLY_COMMAND_FAILED_REDACTED')
+    return result.stdout.strip()
+def get(route,key):
+    request = urllib.request.Request('http://127.0.0.1:5091/api/agent'+route,headers={'X-Yfn-Agent-Key':key},method='GET')
+    with urllib.request.urlopen(request,timeout=12) as response: return json.load(response)
+def safe_code(value):
+    return value if isinstance(value,str) and re.fullmatch('[A-Za-z][A-Za-z0-9_-]{0,80}',value) else None
+def run_summary(run):
+    events=run.get('events',[])
+    counts=collections.Counter(e.get('type') for e in events)
+    return {'id':run.get('id'),'sessionId':run.get('sessionId'),'status':run.get('status'),'startedAt':run.get('startedAt'),'endedAt':run.get('endedAt'),'errorCode':safe_code((run.get('error') or {}).get('code')),'lastSequence':run.get('lastSequence'),'lastEventAt':events[-1].get('recordedAt') if events else None,'lastEventType':events[-1].get('type') if events else None,'eventCounts':dict(counts),'deltaCharacters':sum(len(e.get('payload',{}).get('text','')) for e in events if e.get('type')=='delta'),'toolNames':sorted(set(e.get('payload',{}).get('name','') for e in events if e.get('type')=='tool')),'modelEvents':[{'at':e.get('recordedAt'),'requestNumber':e.get('payload',{}).get('requestNumber'),'compaction':e.get('payload',{}).get('compaction')} for e in events if e.get('type')=='model'][-8:],'selection':run.get('effectiveContext',{}).get('selection'),'limits':run.get('effectiveContext',{}).get('limits')}
+try:
+    need(hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest()=='54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b','HOST_IDENTITY_MISMATCH')
+    runtime=read(DATA/'runtime.json'); models=read(DATA/'models.json')
+    units={}
+    for unit in ('yfn-workbench-agent.service','yfn-workbench-api.service','yfn-workbench-web.service'):
+        properties=dict(row.split('=',1) for row in command(['systemctl','show',unit,'--property=ActiveState,MainPID,ExecMainStartTimestamp','--no-pager']).splitlines() if '=' in row)
+        pid=properties.get('MainPID','0')
+        if pid!='0': properties['cwd']=str(pathlib.Path('/proc/'+pid+'/cwd').resolve())
+        units[unit]=properties
+    health=get('/health',runtime['internalKey']); sessions=get('/sessions',runtime['internalKey']).get('sessions',[])
+    latest=sorted((DATA/'runs').glob('*/*.json'),key=lambda file:file.stat().st_mtime,reverse=True)[:8] if (DATA/'runs').exists() else []
+    journal=command(['journalctl','-u','yfn-workbench-agent.service','--since','-3 hours','-n','160','--no-pager','-o','cat'])
+    markers={marker:journal.count(marker) for marker in ('AGENT_START_FAILED','AGENT_LISTEN_FAILED','UnhandledPromiseRejection','TypeError','AbortError','TimeoutError','ERR_','Error:')}
+    cwd=pathlib.Path(units['yfn-workbench-agent.service']['cwd'])
+    source_hashes={name:hashlib.sha256((cwd/'src'/name).read_bytes()).hexdigest() for name in ('pi-runtime.mjs','runs.mjs','sessions.mjs','run-budget.mjs')}
+    output={'ok':True,'readOnly':True,'environment':'cloud','observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'services':units,'health':{key:health.get(key) for key in ('status','activeRequests','workspaceNext')},'sessionCount':len(sessions),'sessions':[{'id':s.get('id'),'state':s.get('state'),'updatedAt':s.get('updatedAt'),'selection':s.get('lastEffectiveSelection') or s.get('selection'),'lastErrorCode':safe_code((s.get('lastError') or {}).get('code'))} for s in sessions[:8]],'settings':{'revision':models.get('revision'),'runLimits':models.get('runLimits'),'channels':[{'id':c.get('id'),'protocol':c.get('protocol'),'host':urllib.request.urlparse(c.get('baseUrl','')).hostname if False else None,'enabled':c.get('enabled'),'hasKey':bool(c.get('apiKey')),'models':[{key:m.get(key) for key in ('id','enabled','reasoningMode','maxTokens','contextWindow')} for m in c.get('models',[])]} for c in models.get('channels',[])]},'recentRuns':[run_summary(read(file)) for file in latest],'journalMarkerCounts':markers,'runtimeSourceSha256':source_hashes,'realModelCalls':0,'applicationWrites':0}
+    print(json.dumps(output,ensure_ascii=False))
+except Exception as error:
+    code=str(error) if isinstance(error,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(error)) else 'READONLY_DIAGNOSTIC_FAILED_REDACTED'
+    print(json.dumps({'ok':False,'readOnly':True,'code':code}))

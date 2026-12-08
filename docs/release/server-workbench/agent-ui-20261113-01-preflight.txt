@@ -1,0 +1,109 @@
+# STEP 01 — read-only deployment preflight for the current Agent UI.
+# Execute from the current project root:
+# node .\deploy\server-workbench\agent-ui-step.cjs 01
+# Strict saved SSH host key; no service restart, package install, model/provider call,
+# business query, migration, collector operation, Skill import or configuration write.
+import datetime, hashlib, json, os, pathlib, re, subprocess, urllib.error, urllib.request
+BASE = pathlib.Path('/opt/yfn-workbench')
+PRIVATE = BASE / 'shared/private/api'
+DATA = PRIVATE / 'agent'
+MACHINE = '54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+UNITS = ('yfn-workbench-api.service','yfn-workbench-web.service','yfn-workbench-agent.service')
+CONTAINERS = ('yfn-postgres','yfn-qinglong','yfn-redis')
+def need(value, code):
+    if not value: raise RuntimeError(code)
+def sha(data): return hashlib.sha256(data).hexdigest()
+def read_json(path):
+    try: return json.loads(path.read_text(encoding='utf-8-sig'))
+    except Exception: raise RuntimeError('PRIVATE_JSON_UNREADABLE_DETAILS_REDACTED')
+def cmd(args):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=30)
+    need(result.returncode == 0, 'READ_ONLY_COMMAND_FAILED_DETAILS_REDACTED')
+    return result.stdout.strip()
+def svc(unit):
+    raw = cmd(['systemctl','show',unit,'--property=ActiveState,MainPID,ExecMainStartTimestamp','--no-pager'])
+    return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
+def get_json(url, headers=None):
+    request = urllib.request.Request(url, headers=headers or {}, method='GET')
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as error:
+        return error.code, None
+    except Exception: raise RuntimeError('READ_ONLY_HTTP_FAILED_DETAILS_REDACTED')
+def manifest(root):
+    files = {}
+    for directory, dirs, names in os.walk(root, followlinks=False):
+        need(not any((pathlib.Path(directory)/name).is_symlink() for name in dirs), 'UNEXPECTED_DIRECTORY_LINK')
+        for name in sorted(names):
+            file = pathlib.Path(directory)/name
+            need(file.is_file() and not file.is_symlink(), 'UNEXPECTED_FILE_TYPE')
+            data = file.read_bytes()
+            files[file.relative_to(root).as_posix()] = {'bytes':len(data),'sha256':sha(data)}
+    return files
+def tree_digest(files):
+    return sha(json.dumps(files, sort_keys=True, separators=(',',':')).encode())
+try:
+    fingerprint = sha(pathlib.Path('/etc/machine-id').read_bytes())
+    need(fingerprint == MACHINE, 'HOST_IDENTITY_MISMATCH')
+    need(read_json(BASE/'deployment-owner.json').get('machineFingerprint') == MACHINE, 'DEPLOYMENT_OWNER_MISMATCH')
+    release = (BASE/'current').resolve(strict=True)
+    need(release.parent == BASE/'releases' and re.fullmatch('[A-Za-z0-9_-]+',release.name), 'CURRENT_RELEASE_PATH_UNEXPECTED')
+    need((release/'private').resolve(strict=True) == PRIVATE, 'PRIVATE_LINK_UNEXPECTED')
+    need((release/'agent/src/../../private/agent').resolve(strict=True) == DATA, 'AGENT_DATA_ROOT_UNEXPECTED')
+    runtime = read_json(DATA/'runtime.json')
+    need(runtime.get('port') == 5091 and isinstance(runtime.get('internalKey'),str), 'AGENT_RUNTIME_INVALID')
+    headers = {'X-Yfn-Agent-Key':runtime['internalKey']}
+    status, health = get_json('http://127.0.0.1:5091/api/agent/health',headers)
+    need(status == 200 and health.get('status') == 'ok', 'AGENT_NOT_HEALTHY')
+    status, session_data = get_json('http://127.0.0.1:5091/api/agent/sessions',headers)
+    sessions = session_data.get('sessions') if isinstance(session_data,dict) else None
+    need(status == 200 and isinstance(sessions,list), 'SESSION_SUMMARY_UNREADABLE')
+    need(all(item.get('state') == 'idle' for item in sessions), 'AGENT_BUSY_NO_RELEASE')
+    if 'activeRequests' in health: need(health['activeRequests'] == 0, 'AGENT_ACTIVE_REQUESTS_NO_RELEASE')
+    endpoints = {}
+    for route in ('/workspace','/knowledge-base'):
+        code, _ = get_json('http://127.0.0.1:5091/api/agent'+route,headers)
+        need(code in (200,404), 'AGENT_COMPATIBILITY_PROBE_UNEXPECTED')
+        endpoints[route] = code
+    api_status, api_health = get_json('http://127.0.0.1:5080/api/health')
+    need(api_status == 200 and api_health.get('status') == 'ok', 'API_NOT_HEALTHY')
+    units = {unit:svc(unit) for unit in UNITS}
+    need(all(value.get('ActiveState') == 'active' for value in units.values()), 'SERVICE_NOT_ACTIVE')
+    containers = []
+    for name in CONTAINERS:
+        state = json.loads(cmd(['docker','inspect','--format','{{json .State}}',name]))
+        identifier = json.loads(cmd(['docker','inspect','--format','{{json .Id}}',name]))
+        need(state.get('Running') is True, 'DATA_CONTAINER_NOT_RUNNING')
+        containers.append({'name':name,'id':identifier,'startedAt':state.get('StartedAt')})
+    protected = [PRIVATE/name for name in ('backend.local.json','ai-models.json','translation-sync.json','admin-login.json','agent/runtime.json','agent/models.json')]
+    protected += [BASE/'shared/private/web/api-key.conf',BASE/'nginx.conf']
+    protected += [pathlib.Path('/etc/systemd/system')/unit for unit in UNITS]
+    digest = hashlib.sha256()
+    for file in protected:
+        need(file.is_file() and not file.is_symlink(), 'PROTECTED_CONFIGURATION_MISSING')
+        digest.update(str(file).encode()+b'\0'+file.read_bytes()+b'\0')
+    for file in (BASE/'shared/private/web/htpasswd',BASE/'shared/private/agent/agent-key.conf'):
+        need(not file.is_symlink(), 'PROTECTED_CONFIGURATION_LINK')
+        digest.update(str(file).encode()+b'\0'+(file.read_bytes() if file.exists() else b'absent')+b'\0')
+    private_files = manifest(DATA)
+    models = read_json(DATA/'models.json')
+    health_summary = {key:health.get(key) for key in ('status','workspaceNext','knowledgeBase','activeRequests','textSkills','libraryManagement','roleManagement','analysisBasis','mcpExecution') if key in health}
+    need((release/'agent/node_modules').is_dir(), 'ACTIVE_AGENT_DEPENDENCIES_MISSING')
+    public_files = {'backend':manifest(release/'backend'),'frontend':manifest(release/'frontend')}
+    agent_files = {str(file.relative_to(release)):sha(file.read_bytes()) for file in sorted((release/'agent/src').glob('*.mjs'))}
+    agent_files.update({'agent/'+name:sha((release/'agent'/name).read_bytes()) for name in ('package.json','package-lock.json')})
+    filesystem = os.statvfs(BASE)
+    print(json.dumps({'ok':True,'phase':'preflight','readOnly':True,'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+      'machineFingerprint':fingerprint,'releaseId':release.name,'releasePath':str(release),'privateLink':str(PRIVATE),'agentDataRoot':str(DATA),
+      'agentHealth':health_summary,'agentEndpointStatus':endpoints,'requiresAgentUpdate':endpoints['/workspace']!=200 or endpoints['/knowledge-base']!=200,
+      'sessionCount':len(sessions),'runningSessions':0,'activeRequestsProvided':'activeRequests' in health,
+      'agentPrivate':{'files':len(private_files),'sha256':tree_digest(private_files)},'agentPrivateFiles':private_files,
+      'modelMetadata':{'revision':models.get('revision'),'channels':len(models.get('channels',[]))},
+      'protectedConfigurationsSha256':digest.hexdigest(),'services':units,'containers':containers,
+      'agentFiles':agent_files,'publicFiles':public_files,'agentLockSha256':agent_files['agent/package-lock.json'],
+      'nodeVersion':cmd(['/opt/yfn-node/current/bin/node','--version']),'freeBytes':filesystem.f_bavail*filesystem.f_frsize,
+      'applicationFilesWritten':0,'realModelCalls':0,'businessQueries':0,'collectorOperations':0},ensure_ascii=False))
+except Exception as error:
+    code = str(error) if isinstance(error,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(error)) else 'PREFLIGHT_FAILED_DETAILS_REDACTED'
+    print(json.dumps({'ok':False,'phase':'preflight','readOnly':True,'code':code,'applicationFilesWritten':0}))

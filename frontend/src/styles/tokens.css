@@ -1,0 +1,399 @@
+/* =========================================================================
+   YFN Workbench Design Tokens — Deep Midnight/Slate Rail + Precision Light Grid
+   Direction: Deep midnight/slate navigation rail (#141B2D / #0F1523), pale gray
+   canvas (#F2F4F8), crisp white compact panels, indigo active accents (#4F46E5),
+   small business controls, dense numeric tables. All color literals live here.
+   ========================================================================= */
+:root {
+  /* Neutral scale (Swiss precision cool slate) */
+  --yfn-gray-0: #ffffff;
+  --yfn-gray-25: #f8fafc;
+  --yfn-gray-50: #f2f4f8;
+  --yfn-gray-75: #f1f5f9;
+  --yfn-gray-100: #e6ecf5;
+  --yfn-gray-200: #d8dee9;
+  --yfn-gray-300: #b8c4d8;
+  --yfn-gray-400: #94a3b8;
+  --yfn-gray-500: #64748b;
+  --yfn-gray-600: #475569;
+  --yfn-gray-700: #334155;
+  --yfn-gray-800: #1e293b;
+  --yfn-gray-900: #0f172a;
+
+  /* Deep Midnight-Ink Navigation Rail */
+  --yfn-rail-bg: #141b2d;
+  --yfn-rail-bg-deep: #0f1523;
+  --yfn-rail-hover: #1e2942;
+  --yfn-rail-border: #23304c;
+  --yfn-rail-border-hover: #36496d;
+  --yfn-rail-thumb: #2a3856;
+  --yfn-rail-thumb-hover: #3b4e75;
+  --yfn-rail-text: #cbd5e1;
+  --yfn-rail-muted: #7c8ba5;
+  --yfn-rail-strong: #f8fafc;
+  --yfn-rail-active-bg: #4f46e5;
+  --yfn-rail-active-text: #ffffff;
+  --yfn-rail-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 3px rgba(0, 0, 0, 0.26);
+  --yfn-rail-sub-active-bg: rgba(79, 70, 229, 0.22);
+  --yfn-rail-sub-active-fg: #e0e7ff;
+  --yfn-rail-btn-bg: rgba(255, 255, 255, 0.03);
+  --yfn-rail-flyout-shadow: 8px 0 24px rgba(15, 23, 42, 0.28);
+  --yfn-brand-mark-bg: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  --yfn-brand-mark-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+
+  --yfn-nav-bg: linear-gradient(180deg, #0d1322 0%, #131c31 100%);
+  --yfn-nav-surface: #0b101d;
+  --yfn-nav-card: rgba(255, 255, 255, 0.035);
+  --yfn-nav-card-border: rgba(148, 163, 184, 0.12);
+  --yfn-nav-divider: rgba(148, 163, 184, 0.1);
+  --yfn-nav-search-bg: rgba(15, 23, 42, 0.65);
+  --yfn-nav-search-focus: rgba(99, 102, 241, 0.45);
+  --yfn-nav-icon-box: rgba(255, 255, 255, 0.055);
+  --yfn-nav-icon-active-box: rgba(255, 255, 255, 0.18);
+  --yfn-nav-item-hover: rgba(255, 255, 255, 0.065);
+  --yfn-nav-item-active: linear-gradient(90deg, rgba(79, 70, 229, 0.92) 0%, rgba(99, 102, 241, 0.78) 100%);
+  --yfn-nav-item-active-border: rgba(165, 180, 252, 0.28);
+  --yfn-nav-accent-bar: #818cf8;
+  --yfn-nav-emblem-bg: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  --yfn-nav-emblem-ring: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 8px rgba(79, 70, 229, 0.35);
+  --yfn-nav-flyout-bg: #11182b;
+  --yfn-nav-flyout-shadow: 0 14px 32px rgba(8, 12, 24, 0.42), 0 2px 8px rgba(8, 12, 24, 0.24);
+
+  /* Legacy dock / shell aliases mapped to Deep Midnight-Ink */
+  --yfn-ink-950: #0b101d;
+  --yfn-ink-900: #0f1523;
+  --yfn-ink-800: #141b2d;
+  --yfn-ink-700: #1e2942;
+  --yfn-dock-text: #cbd5e1;
+  --yfn-dock-muted: #7c8ba5;
+  --yfn-dock-active: #6366f1;
+  --yfn-dock-focus: #a5b4fc;
+
+  --yfn-shell-bg: #141b2d;
+  --yfn-shell-bg-deep: #0f1523;
+  --yfn-shell-raised: #1e2942;
+  --yfn-shell-line: #23304c;
+  --yfn-shell-text: #cbd5e1;
+  --yfn-shell-muted: #7c8ba5;
+  --yfn-shell-strong: #ffffff;
+  --yfn-shell-active-bg: #4f46e5;
+  --yfn-shell-accent: #6366f1;
+
+  /* Indigo Active Accents & Semantic Precision Palette */
+  --yfn-brand-800: #3730a3;
+  --yfn-brand-700: #4338ca;
+  --yfn-brand-600: #4f46e5;
+  --yfn-brand-500: #6366f1;
+  --yfn-brand-200: #c7d2fe;
+  --yfn-brand-100: #e0e7ff;
+  --yfn-brand-50: #eef2ff;
+  --yfn-brand-focus-glow: 0 0 0 2px rgba(79, 70, 229, 0.14);
+
+  --yfn-info-600: #0284c7;
+  --yfn-info-border: #bae6fd;
+  --yfn-info-50: #f0f9ff;
+
+  --yfn-success-600: #059669;
+  --yfn-success-border: #a7f3d0;
+  --yfn-success-50: #ecfdf5;
+
+  --yfn-warning-600: #d97706;
+  --yfn-warning-border: #fde68a;
+  --yfn-warning-50: #fffbeb;
+
+  --yfn-danger-600: #dc2626;
+  --yfn-danger-border: #fecaca;
+  --yfn-danger-50: #fef2f2;
+
+  --yfn-whatif-600: #6d28d9;
+  --yfn-whatif-100: #ddd6fe;
+  --yfn-whatif-50: #f5f3ff;
+
+  /* Live Status Indicator Dots */
+  --yfn-dot-ok: #10b981;
+  --yfn-dot-ok-ring: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  --yfn-dot-warn: #f59e0b;
+  --yfn-dot-warn-ring: 0 0 0 3px rgba(245, 158, 11, 0.22);
+  --yfn-dot-err: #ef4444;
+  --yfn-dot-err-ring: 0 0 0 3px rgba(239, 68, 68, 0.22);
+  --yfn-dot-info: #6366f1;
+  --yfn-dot-info-ring: 0 0 0 3px rgba(99, 102, 241, 0.22);
+
+  /* Marketplace star rating */
+  --yfn-rating-star: #f59e0b;
+  --yfn-rating-track: var(--yfn-gray-300);
+
+  /* Surfaces and text */
+  --yfn-surface-app: var(--yfn-gray-50);
+  --yfn-surface-panel: var(--yfn-gray-0);
+  --yfn-surface-head: #fafbfd;
+  --yfn-surface-sunken: #f1f5f9;
+  --yfn-surface-subtle: var(--yfn-gray-25);
+  --yfn-surface-raised: var(--yfn-gray-0);
+  --yfn-surface-deck: var(--yfn-gray-25);
+  --yfn-surface-toolbar: var(--yfn-surface-deck);
+  --yfn-seg-track: #eff2f7;
+  --yfn-seg-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --yfn-border: var(--yfn-gray-200);
+  --yfn-border-subtle: var(--yfn-gray-100);
+  --yfn-border-strong: var(--yfn-gray-300);
+  --yfn-text-primary: var(--yfn-gray-900);
+  --yfn-text-body: var(--yfn-gray-800);
+  --yfn-text-secondary: var(--yfn-gray-600);
+  --yfn-text-muted: var(--yfn-gray-500);
+  --yfn-text-inverse: var(--yfn-gray-0);
+
+  /* Dense Numeric Data Tables */
+  --yfn-table-head-bg: #f4f6fa;
+  --yfn-table-head-fg: var(--yfn-gray-700);
+  --yfn-table-head-border: var(--yfn-gray-200);
+  --yfn-table-border: #e6ecf5;
+  --yfn-table-cell-divider: #eef2f7;
+  --yfn-table-row-bg: var(--yfn-gray-0);
+  --yfn-table-row-hover: #f7f9fd;
+  --yfn-table-hover-bg: var(--yfn-table-row-hover);
+  --yfn-table-row-selected: var(--yfn-brand-50);
+  --yfn-table-row-accent: var(--yfn-brand-600);
+  --yfn-table-row-group: #f4f6fa;
+  --yfn-table-row-expanded: var(--yfn-gray-25);
+  --yfn-table-total-bg: #eef2f8;
+  --yfn-table-total-border: var(--yfn-gray-300);
+  --yfn-table-pin-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.14);
+  --yfn-table-pin-edge: 1px 0 0 #e6ecf5;
+  --yfn-table-pin-inset-left: inset 10px 0 10px -10px rgba(15, 23, 42, 0.12);
+  --yfn-table-pin-inset-right: inset -10px 0 10px -10px rgba(15, 23, 42, 0.12);
+  --yfn-table-cell-px: 8px;
+  --yfn-table-max-h: clamp(280px, calc(100vh - 300px), 1400px);
+
+  /* Shared Panel Rhythm */
+  --yfn-bar-h: 34px;
+  --yfn-bar-px: 12px;
+  --yfn-foot-h: 36px;
+  --yfn-panel-pad: 10px 12px;
+  --yfn-panel-title-fs: var(--yfn-fs-base);
+
+  /* Compact Tabs & Segmented Controls */
+  --yfn-tab-track-bg: var(--yfn-seg-track);
+  --yfn-tab-track-border: var(--yfn-border);
+  --yfn-tab-track-radius: 5px;
+  --yfn-tab-item-radius: 3px;
+  --yfn-tab-gap: 2px;
+  --yfn-tab-pad: 2px;
+  --yfn-tab-h: 28px;
+  --yfn-tab-h-sm: 25px;
+  --yfn-tab-px: 9px;
+  --yfn-tab-fg: var(--yfn-text-muted);
+  --yfn-tab-hover-bg: var(--yfn-gray-75);
+  --yfn-tab-hover-fg: var(--yfn-text-primary);
+  --yfn-tab-active-bg: var(--yfn-gray-0);
+  --yfn-tab-active-fg: var(--yfn-brand-600);
+  --yfn-tab-active-border: var(--yfn-brand-600);
+  --yfn-tab-disabled-fg: var(--yfn-gray-400);
+
+  /* Chart Series Palette */
+  --yfn-chart-1: #4f46e5;
+  --yfn-chart-2: #059669;
+  --yfn-chart-3: #d97706;
+  --yfn-chart-4: #64748b;
+  --yfn-chart-5: #0284c7;
+  --yfn-chart-6: #db2777;
+  --yfn-chart-7: #65a30d;
+  --yfn-chart-8: #7c3aed;
+  --yfn-chart-grid: #e6ecf5;
+  --yfn-chart-text: #475569;
+
+  /* Deltas */
+  --yfn-delta-good: var(--yfn-success-600);
+  --yfn-delta-bad: var(--yfn-danger-600);
+  --yfn-delta-neutral: var(--yfn-gray-600);
+  --yfn-trend-up-bg: var(--yfn-success-50);
+  --yfn-trend-up-fg: #047857;
+  --yfn-trend-down-bg: var(--yfn-danger-50);
+  --yfn-trend-down-fg: #b91c1c;
+  --yfn-trend-same-bg: var(--yfn-info-50);
+  --yfn-trend-same-fg: #0369a1;
+
+  /* Value states */
+  --yfn-vs-missing-fg: var(--yfn-gray-400);
+  --yfn-vs-unknown-fg: var(--yfn-warning-600);
+  --yfn-vs-empty-fg: var(--yfn-info-600);
+  --yfn-vs-empty-bg: var(--yfn-info-50);
+  --yfn-vs-redacted-fg: var(--yfn-gray-700);
+  --yfn-vs-redacted-bg: var(--yfn-gray-100);
+  --yfn-vs-norecord-fg: var(--yfn-gray-500);
+  --yfn-vs-norecord-border: var(--yfn-gray-300);
+  --yfn-vs-uncovered-fg: var(--yfn-warning-600);
+  --yfn-vs-uncovered-bg: var(--yfn-warning-50);
+  --yfn-period-head-bg: var(--yfn-brand-50);
+  --yfn-period-head-fg: var(--yfn-brand-700);
+
+  /* Budget usage meter */
+  --yfn-usage-track: var(--yfn-gray-200);
+  --yfn-usage-fill: var(--yfn-brand-600);
+  --yfn-usage-over: var(--yfn-warning-600);
+  --yfn-usage-meter-w: 60px;
+  --yfn-usage-meter-h: 4px;
+
+  --yfn-whatif-hatch: var(--yfn-whatif-50);
+
+  /* Grouped metric headers */
+  --yfn-group-current-bg: var(--yfn-brand-50);
+  --yfn-group-current-fg: var(--yfn-brand-600);
+  --yfn-group-global-bg: #f3f0fa;
+  --yfn-group-global-fg: #5b4b8a;
+  --yfn-group-boundary: var(--yfn-gray-300);
+
+  /* Typography (compact cockpit density, zero hero typography) */
+  --yfn-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Helvetica Neue", Arial, sans-serif;
+  --yfn-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --yfn-font-table: "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Helvetica Neue", Arial, sans-serif;
+  --yfn-font-table-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", "Microsoft YaHei UI",
+    "PingFang SC", monospace;
+  --yfn-lh-table: 1.4;
+  --yfn-fs-xs: 11px;
+  --yfn-fs-sm: 11.5px;
+  --yfn-fs-base: 12px;
+  --yfn-fs-md: 13px;
+  --yfn-fs-lg: 14px;
+  --yfn-fs-xl: 17px;
+  --yfn-fs-xxl: 19px;
+  --yfn-lh-tight: 1.25;
+  --yfn-lh-base: 1.45;
+  --yfn-fw-regular: 400;
+  --yfn-fw-medium: 500;
+  --yfn-fw-semibold: 600;
+  --yfn-fw-bold: 700;
+  --yfn-tracking-tight: -0.015em;
+  --yfn-tracking-label: 0.01em;
+  --yfn-tracking-eyebrow: 0.04em;
+
+  /* Compact Spacing */
+  --yfn-space-1: 4px;
+  --yfn-space-2: 8px;
+  --yfn-space-3: 10px;
+  --yfn-space-4: 12px;
+  --yfn-space-5: 12px;
+  --yfn-space-6: 14px;
+  --yfn-space-7: 14px;
+  --yfn-space-8: 16px;
+
+  /* Precision Geometry & Subtle Elevation */
+  --yfn-radius-sm: 4px;
+  --yfn-radius-md: 5px;
+  --yfn-radius-panel: 6px;
+  --yfn-radius-lg: 6px;
+  --yfn-shadow-xs: 0 1px 1px rgba(15, 23, 42, 0.03);
+  --yfn-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --yfn-shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.035);
+  --yfn-shadow-2: 0 10px 28px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --yfn-shadow-sticky: 0 1px 0 var(--yfn-gray-200), 0 6px 10px -8px rgba(15, 23, 42, 0.16);
+  --yfn-focus-ring: 0 0 0 2px var(--yfn-gray-0), 0 0 0 4px var(--yfn-brand-600);
+  --yfn-focus-ring-inset: inset 0 0 0 2px var(--yfn-brand-600);
+  --yfn-scrim: rgba(15, 23, 42, 0.36);
+  --yfn-veil: rgba(255, 255, 255, 0.74);
+
+  /* Shell & Workspace Geometry */
+  --yfn-tabstrip-h: 44px;
+  --yfn-subnav-h: 30px;
+  --yfn-topbar-h: 44px;
+  --yfn-dock-w: 58px;
+  --yfn-section-w: 232px;
+  --yfn-rail-w: 232px;
+  --yfn-rail-w-collapsed: 56px;
+  --yfn-flyout-w: 244px;
+  --yfn-inspector-w: 440px;
+  --yfn-whatif-w: 640px;
+  --yfn-tray-w: 320px;
+  --yfn-nav-w: 232px;
+  --yfn-catalog-w: 252px;
+  --yfn-row-h: 30px;
+  --yfn-content-max: none;
+  --yfn-canvas-px: 10px;
+
+  /* Z-Layers */
+  --yfn-z-sticky: 20;
+  --yfn-z-rail: 60;
+  --yfn-z-topbar: 40;
+  --yfn-z-tray: 50;
+
+  /* Motion */
+  --yfn-dur-fast: 100ms;
+  --yfn-dur-base: 150ms;
+  --yfn-dur-slow: 200ms;
+  --yfn-ease: cubic-bezier(0.2, 0, 0, 1);
+  --yfn-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --yfn-transition-colors: background-color var(--yfn-dur-fast) var(--yfn-ease), border-color var(--yfn-dur-fast) var(--yfn-ease),
+    color var(--yfn-dur-fast) var(--yfn-ease), box-shadow var(--yfn-dur-fast) var(--yfn-ease);
+
+  /* Element Plus Mapping (Indigo + Compact 27px Controls) */
+  --el-color-primary: var(--yfn-brand-600);
+  --el-color-primary-light-3: #6366f1;
+  --el-color-primary-light-5: #818cf8;
+  --el-color-primary-light-7: #a5b4fc;
+  --el-color-primary-light-8: #c7d2fe;
+  --el-color-primary-light-9: #eef2ff;
+  --el-color-primary-dark-2: #4338ca;
+  --el-color-success: var(--yfn-success-600);
+  --el-color-warning: var(--yfn-warning-600);
+  --el-color-danger: var(--yfn-danger-600);
+  --el-color-error: var(--yfn-danger-600);
+  --el-color-info: var(--yfn-gray-500);
+  --el-font-family: var(--yfn-font-sans);
+  --el-font-size-base: var(--yfn-fs-base);
+  --el-font-size-small: var(--yfn-fs-sm);
+  --el-text-color-primary: var(--yfn-text-primary);
+  --el-text-color-regular: var(--yfn-gray-700);
+  --el-text-color-secondary: var(--yfn-text-secondary);
+  --el-text-color-placeholder: var(--yfn-gray-400);
+  --el-border-color: var(--yfn-border);
+  --el-border-color-hover: var(--yfn-border-strong);
+  --el-border-color-light: var(--yfn-border);
+  --el-border-color-lighter: var(--yfn-border-subtle);
+  --el-border-color-extra-light: var(--yfn-border-subtle);
+  --el-fill-color: var(--yfn-gray-100);
+  --el-fill-color-light: var(--yfn-gray-75);
+  --el-fill-color-lighter: var(--yfn-gray-50);
+  --el-fill-color-extra-light: var(--yfn-gray-25);
+  --el-fill-color-blank: var(--yfn-gray-0);
+  --el-bg-color-page: var(--yfn-surface-app);
+  --el-border-radius-base: var(--yfn-radius-md);
+  --el-border-radius-small: var(--yfn-radius-sm);
+  --el-box-shadow: var(--yfn-shadow-2);
+  --el-box-shadow-light: var(--yfn-shadow-2);
+  --el-box-shadow-lighter: var(--yfn-shadow-1);
+  --el-transition-duration: var(--yfn-dur-base);
+  --el-transition-duration-fast: var(--yfn-dur-fast);
+  --el-component-size: 27px;
+  --el-component-size-small: 26px;
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --yfn-tray-w: 340px;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root {
+    --yfn-tray-w: 300px;
+    --yfn-catalog-w: 240px;
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --yfn-canvas-px: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --yfn-dur-fast: 0ms;
+    --yfn-dur-base: 0ms;
+    --yfn-dur-slow: 0ms;
+    --el-transition-duration: 0ms;
+    --el-transition-duration-fast: 0ms;
+  }
+}

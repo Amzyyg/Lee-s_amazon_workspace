@@ -1,0 +1,7 @@
+第 9 步：从本机对公网 HTTP 入口做一次无凭据 GET，8 秒超时，不自动重试。
+预期：可达时返回 401 和密码挑战；不把用户名/密码或业务请求发到公网。
+不可达只能证明本次网络访问失败，不能单凭此确定云安全组或主机防火墙原因；端口放行由用户处理。
+
+node .\deploy\server-workbench\public-check.cjs
+
+回执：tmp/server-workbench/09-public-access.json

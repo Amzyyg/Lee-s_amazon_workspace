@@ -1,0 +1,4 @@
+异常精简 — 第5步：切换本机API
+在PI持久后台任务（runInBackground=true）执行：
+& .\tmp\anomaly-refinement-activation\switch.ps1
+再次核对prepared.json中PID25004的完整命令/创建时间/可执行路径/5080归属及候选12文件。健康后只停该API，启动新DLL，Development、回环5080、backend内容根及当前private配置保持。Vite17388/隧道2876不动。保留旧DLL；失败先读日志/进程，不盲重复启动或恢复旧配置。下一步实际只读GET验证EU及店铺名称/四日证据。

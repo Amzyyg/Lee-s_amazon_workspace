@@ -1,0 +1,6 @@
+# 第2步：Emrank单次有界实测（本次已授权最多2请求；本步只发1次）
+# 当前服务器读取已启用Emrank配置，不回显Key、不改配置，不向官方发请求。
+# 目标固定 https://emrank.tech/v1/decisions，合成产品标题与1个搜索词，1个Choice问题。
+# 最长45秒，不自动重试，费用unknown，不写ERP/判断缓存。
+# 结果未知时先核对回执，禁止盲重放。输出：tmp/emrank-probe-20261109/02-emrank-once.json
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-live-once.cjs')

@@ -1,0 +1,9 @@
+自然位补采整体启用：步骤12，公网无凭据探测
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-natural-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs public
+
+仅一次GET既有http://42.194.143.38:18080/，不跟随重定向、不发送凭据，期望401证明入口可达且受认证保护。
+不改防火墙/安全组/密码/服务，不触发采集。回执tmp/keyword-natural-server-20261105/06-public.json。

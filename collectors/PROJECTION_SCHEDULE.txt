@@ -1,0 +1,109 @@
+YFN REPORTING PROJECTION - SEPARATE QINGLONG PROCESSING SCHEDULE
+=================================================================
+Scope: projects already-captured raw batches into core.reporting_* (read via mart.reporting_*).
+It makes NO ERP request, does not collect, and is independent of the raw collection schedule,
+its gate and its allowlist. It does not wait for the 033/034 collection phases. Shops / 20 sites /
+4095 listings are already complete and are never recollected or reprojected by this task.
+
+Files (deployment paths; they are NOT all in one directory):
+  /ql/data/scripts/yfn_new/yfn_project.py            actual Qinglong entry (task script yfn_new/yfn_project.py; execs the private venv python)
+  /ql/data/scripts/yfn_new/reporting_project.py      pass implementation; no ERP client imported
+  /ql/data/yfn-new-private/reporting_runtime.json    authorization + budget for THIS pipeline (private config directory; created by ops, NOT by this code - see 1.)
+  /ql/data/scripts/yfn_new/reporting_progress.json   pass cursor, created/updated by the task itself in the actual script directory (see 5.)
+
+1. AUTHORIZATION (separate pipeline, default closed)
+   Ops creates /ql/data/yfn-new-private/reporting_runtime.json in the private config directory. It
+   is a NEW file for the projection pipeline and it is NOT created by this code: there is no
+   default private authorization, so a run started without it exits 1 with
+   PROJECTION_NOT_AUTHORIZED and does no work. The file is passed explicitly with --config, both
+   by the schedule (see 3.) and by any manual run. The raw collection config (raw_runtime.json) is
+   NOT read and NOT modified.
+
+     {
+       "projection_enabled": true,
+       "config_path": "/ql/data/yfn-new-private/collector.json",
+       "batch_cap": 5
+     }
+
+   - projection_enabled must be the boolean true. Missing file or any other value => the task
+     exits 1 with PROJECTION_NOT_AUTHORIZED and does no work. There is no fallback to the raw
+     collection gate: execution_enabled in raw_runtime.json authorizes nothing here.
+   - config_path is the FILE path of the existing private PostgreSQL config
+     /ql/data/yfn-new-private/collector.json (the same collector.json the collector uses), NOT a
+     directory. If it is not an existing file the task exits 1 with CONFIG_FILE_MISSING.
+     tunnel.json must sit next to it (collector.json's parent directory), because the tunnel config
+     is read from there.
+   - batch_cap is the per-slot batch budget (integer >= 1, default 5, no upper cap imposed).
+     It is a RESOURCE bound for one schedule slot (transaction count, rows projected, wall time),
+     not a throughput guarantee. Set it from measured batch cost on this host.
+
+   Entry with the dedicated private config passed explicitly (same form for the schedule and for a
+   manual run):
+     yfn_new/yfn_project.py --config /ql/data/yfn-new-private/reporting_runtime.json
+
+2. WHAT ONE PASS DOES (finite, fair)
+   - A pass projects at most `batch_cap` batches and attempts at most `2 x batch_cap` candidates.
+     It always ends; it never becomes a daemon.
+   - Candidates: batches that are published (raw.current_batch pointer), whose
+     raw.collection_batch.status is 'published', for source_account = collector.json source_account,
+     interfaces 035/037/038/039/040/041/042/043/048..053 plus 070/072, and that have no
+     core.reporting_batch row yet.
+   - Scanning is ordered by batch_id and driven by a small cursor (reporting_progress.json).
+     Forward from the cursor first; when fewer than the attempt budget remains, the scan WRAPS to
+     the oldest still-pending batch. Therefore a batch that keeps failing is revisited on later
+     passes but can never occupy the whole budget and hide later arrivals; a failed batch is not
+     marked projected, so it is retried after the raw defect or contract is fixed, and a restart
+     (or lost cursor) simply starts again from the oldest pending batch.
+   - Already-projected batches are excluded by core.reporting_batch, the advisory lock
+     (yfn-reporting-project) still guarantees one pass at a time, and each batch is still one
+     transaction with streamed pages. Re-running is always safe and never destructive.
+
+3. SCHEDULE (separate from collection; enable only by the deployment owner)
+   Qinglong task, type "Python script", entry: yfn_new/yfn_project.py
+   (/ql/data/scripts/yfn_new/yfn_project.py), with the dedicated config passed explicitly:
+     yfn_new/yfn_project.py --config /ql/data/yfn-new-private/reporting_runtime.json
+   Suggested starting point: every 15-30 minutes, one instance, no chained retries.
+   Catch-up capacity is NOT assumed here: how long a real backlog of many dates across several
+   interfaces takes depends on the actual per-batch cost on this host (page counts, rows, network
+   round trips through the tunnel) and on how much capacity the slot gets. There are no measured
+   per-batch numbers for this environment yet. To size the schedule, read the counters below after
+   the first few enabled passes instead of guessing:
+     pending_before  - batches still to project at the start of the pass (the real backlog)
+     attempts        - candidate batches this pass actually tried
+     processed       - batches written and recorded in core.reporting_batch (= batch_cap ceiling)
+     capped          - true when pending_before > attempts, i.e. work was left for the next slot
+   Drained when repeated passes report pending_before 0 (or only the known permanently failing
+   batches remain). If capped stays true, either add schedule slots or raise batch_cap within the
+   measured resource headroom; do not raise it beyond what one slot can finish inside the Qinglong
+   task timeout, and never run overlapping instances (the advisory lock makes the second one exit
+   with PROJECTION_ALREADY_RUNNING).
+
+4. READING A PASS
+   stdout is one JSON object per line:
+     {"interface": "040", "batch": 123, "status": "projected", "records": 17}
+     {"interface": "040", "batch": 124, "status": "skipped", "records": null}
+     {"interface": "070", "batch": 125, "status": "projection_failed", "error": "REPORT_DATE_MISMATCH_createDate"}
+     {"status": "projection_complete", "processed": 5, "failed": 1, "skipped": 0, "attempts": 10,
+      "batch_cap": 5, "capped": true, "pending_before": 412, "cursor": 120,
+      "cursor_next": 131, "erp_requests": 0}
+   - processed = batches projected this pass; attempts = candidates tried this pass (attempts can
+     exceed processed because failures/skips are still attempts).
+   - projection_failed lines are per batch and informational: no error table and no retry queue is
+     written. Data/contract failures (REPORT_DATE_MISMATCH_*, AD_IDENTITY_OR_SCOPE_INVALID,
+     SALES_MIXED_ROW_CURRENCY, ...) repeat until the raw batch or contract is fixed; they do not
+     block other batches and they are revisited when the scan wraps.
+   - Exit code 0 = clean pass, 1 = at least one failure or an authorization/schema/lock error
+     (then the last line is {"status": "failed", "error": "..."}).
+
+5. STATE FILES AND RECOVERY
+   /ql/data/scripts/yfn_new/reporting_progress.json (actual script directory, beside
+   reporting_project.py; NOT in the private config directory) holds only
+   {"last_batch_id": <bigint>}. It is written once per pass, after the pass, with umask 077 and an
+   atomic replace. Deleting it is safe: the next pass restarts the scan at the oldest pending batch
+   (idempotent). A crash before the save re-runs the same window; core.reporting_batch prevents
+   double projection. Never delete core.* rows or mart.* objects to "retry" - investigate the
+   failing batch instead.
+
+6. OUT OF SCOPE
+   033/034 collection, raw collection config, allowlist/gate changes, shops/listings re-collection,
+   schema/migration changes, mart grain changes, interfaces other than the ones listed in 2.

@@ -1,0 +1,7 @@
+联合发布步骤07：原子切换联合版本
+前置03-installed.json已核对。
+$env:YFN_DEPLOY_BATCH='joint-release-20261105'
+$env:YFN_DEPLOY_PROFILE='joint-release'
+node deploy/server-workbench/update.cjs activate
+只原子切换current并重启API，保留旧版本fix-20261105T092301Z。健康失败时只回退应用链接，不恢复任何已撤销凭据。网关/数据容器不重启，轮换后配置保持。
+回执04-activated.json。

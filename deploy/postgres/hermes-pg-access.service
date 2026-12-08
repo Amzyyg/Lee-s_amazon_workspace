@@ -1,0 +1,20 @@
+[Unit]
+Description=Hermes source-restricted PostgreSQL TLS network entry
+Requires=docker.service
+After=network-online.target docker.service
+Wants=network-online.target
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -B /opt/yfn-data/hermes-access.py apply
+ExecStop=/usr/bin/python3 -B /opt/yfn-data/hermes-access.py remove
+TimeoutStartSec=90
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

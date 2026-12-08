@@ -1,0 +1,20 @@
+{
+  "taskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId": "57ba5cbc-5541-41fc-b360-fe467aba7582",
+  "releaseId": "workflow-20261123T030042Z",
+  "status": "completed",
+  "startedAt": "2026-11-23T03:04:46.937Z",
+  "endedAt": "2026-11-23T03:10:30.917Z",
+  "durationSeconds": 343.98,
+  "startPostsObserved": 1,
+  "activeRunIdAtAcceptance": null,
+  "model": {"channelName":"Ollma","protocol":"openai-responses","id":"deepseek-v4.1-flash:1017","thinkingLevel":"auto","configuredMaxTokens":38400,"requests":32,"outputTokensAcrossResponses":107124,"lengthResponses":0},
+  "firstResponse": {"stopReason":"toolUse","rawStopReason":"completed","inputTokens":56866,"outputTokens":35349,"reasoningTokensReported":0,"thinkingChars":104513,"textChars":27,"toolCalls":1,"toolArgumentBytes":3123},
+  "firstModelRequestAt":"2026-11-23T03:04:47.144Z",
+  "firstAcceptedAnalysisAt":"2026-11-23T03:06:26.458Z",
+  "quality": {"chapters":13,"chapterRows":90,"sourceRecords":54,"recordReviews":54,"uniqueReviewedSources":54,"qaAssignments":54,"issueReviews":54,"qaTopics":15,"issueTopics":18,"findings":187,"evidenceQuotes":108,"allQuotesAreExactSourceSubstrings":true,"fullValidations":3,"finalValidation":"passed-host-check","reportMdBytes":69424,"reportHtmlBytes":101419,"htmlHasScript":false,"htmlHasExternalResource":false},
+  "tsvDataRows":{"提及归属审计.tsv":187,"提问作答矩阵.tsv":15,"类目QA清单.tsv":15,"问题点提及矩阵.tsv":18},
+  "comparison":{"available":false,"reason":"题集尚未确认冻结；只做全部问答探索。"},
+  "reportArtifactIds":{"report.md":"308ac6cf-2a4c-464d-94c6-7eaf4589af17","report.html":"82b575b6-aaba-4f7c-810a-fab2bfbf96fd","analysis.json":"cd29ebe2-8668-495c-955a-13fbd431dca0","coverage.json":"80064975-7aaf-493a-ab80-86711e154f72","evidence.json":"ec357563-7653-46ad-a84f-5d97adce6c2f"},
+  "evidenceBoundary":"Safe metadata only. No provider reasoning text, credentials, raw tool arguments or permanent copy of expiring artifacts. reasoning=0 does not mean no thinking: actual thinkingChars=104513. Old failed run has no recoverable usage receipt, so its exact reasoning/token split remains unknown. This run used unchanged generation instructions; its success alone is not proof that telemetry cured truncation."
+}

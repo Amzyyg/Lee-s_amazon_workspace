@@ -1,0 +1,11 @@
+自然位补采整体启用：步骤03，仅本地打包/扫描
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+复用本会话已通过的keyword-natural-supplement/backend（后端71项、0警告0错误）、frontend/dist（前端36项＋最终build通过）；不重新构建。
+
+$env:YFN_DEPLOY_BATCH='keyword-natural-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs prepare (Join-Path $env:PI_SCRATCH_DIR 'keyword-natural-supplement\backend')
+node (Join-Path $env:PI_SCRATCH_DIR 'keyword-natural-public-scan.cjs')
+
+检查实际公开白名单、源码新鲜度及上传前源码一致性；扫描应用包和唯一关键词脚本是否包含当前本地私有值，只输出布尔结果/计数。
+不上传private，不连接服务器；回执02-prepared.json、02-local-scan.json在tmp/keyword-natural-server-20261105/。

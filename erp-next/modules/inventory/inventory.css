@@ -1,0 +1,394 @@
+/* Inventory group styles. Every business-page rule is scoped under .next-inventory; the owned detail drawer uses
+   the group's inv- prefix because it mounts directly on <body>. Light rounded cards, charts, wide business tables
+   with a right-hand drawer: no demo data, no colors that imply state the data does not have. */
+.next-inventory {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  color: #142034;
+  --inv-border: #e6ebf2;
+  --inv-muted: #64748b;
+  --inv-accent: #2563eb;
+}
+
+.next-inventory,
+.inv-drawer {
+  font-variant-numeric: tabular-nums;
+}
+
+.next-inventory .inv-card,
+.inv-drawer .inv-card {
+  background: #fff;
+  border: 1px solid var(--inv-border);
+  border-radius: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.next-inventory .inv-card-head,
+.inv-drawer .inv-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--inv-border);
+  background: #fbfcfe;
+}
+
+.next-inventory .inv-card-head h2,
+.inv-drawer .inv-card-head h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.next-inventory .inv-card-body,
+.inv-drawer .inv-card-body {
+  padding: 12px 16px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.next-inventory .inv-hint {
+  margin: 0;
+  color: var(--inv-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.next-inventory .inv-state {
+  padding: 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+}
+
+.next-inventory .inv-note {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  overflow-wrap: anywhere;
+}
+
+.next-inventory .inv-note.error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.next-inventory .inv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #dbe4f0;
+  background: #f4f7fc;
+  color: #334155;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.next-inventory .inv-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.next-inventory .inv-chip.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.next-inventory .inv-chip.bad { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.next-inventory .inv-chip.muted { background: #f8fafc; color: #475569; }
+
+.next-inventory .inv-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.next-inventory .inv-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  background: #eef2f8;
+  border-radius: 10px;
+}
+
+.next-inventory .inv-seg button {
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #334155;
+  cursor: pointer;
+}
+
+.next-inventory .inv-seg button[aria-pressed='true'] {
+  background: #fff;
+  color: #1d4ed8;
+  box-shadow: 0 1px 2px #0f172a1a;
+  font-weight: 600;
+}
+
+.next-inventory .inv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--inv-border);
+  border-radius: 14px;
+}
+
+.next-inventory .inv-field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--inv-muted);
+}
+
+.next-inventory .inv-field select,
+.next-inventory .inv-field input,
+.next-inventory .inv-field textarea {
+  padding: 6px 8px;
+  border: 1px solid #dce4ee;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #142034;
+  background: #fff;
+  min-width: 120px;
+  max-width: 100%;
+}
+
+.next-inventory .inv-field select[multiple] { min-width: 180px; padding: 4px; }
+.next-inventory .inv-field textarea { min-width: 240px; min-height: 62px; font-family: inherit; }
+
+.next-inventory .btn {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid #dce4ee;
+  background: #fff;
+  color: #142034;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.next-inventory .btn.primary { background: var(--inv-accent); border-color: var(--inv-accent); color: #fff; font-weight: 600; }
+.next-inventory .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.next-inventory .inv-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--inv-accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.next-inventory .inv-link:hover { text-decoration: underline; }
+
+.next-inventory .inv-scroll {
+  max-width: 100%;
+  max-height: 64vh;
+  overflow: auto;
+  border: 1px solid var(--inv-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.next-inventory .inv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.next-inventory .inv-table th,
+.next-inventory .inv-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid #eef2f8;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.next-inventory .inv-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f7f9fc;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.next-inventory .inv-table tbody tr:hover { background: #f8fbff; cursor: pointer; }
+.next-inventory .inv-table td.inv-num,
+.next-inventory .inv-table .inv-num { white-space: nowrap; font-family: ui-monospace, SFMono-Regular, monospace; }
+.next-inventory .inv-table .inv-pager,
+.next-inventory .inv-pager { display: flex; }
+
+.next-inventory .inv-sort {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.next-inventory .inv-empty { padding: 16px; color: var(--inv-muted); text-align: center; }
+
+.next-inventory .inv-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--inv-border);
+  border-radius: 12px;
+}
+
+.next-inventory .inv-pager select { padding: 6px; border: 1px solid #dce4ee; border-radius: 8px; }
+.next-inventory .inv-pager button { padding: 6px 11px; border-radius: 8px; border: 1px solid #dce4ee; background: #fff; cursor: pointer; }
+.next-inventory .inv-pager button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.next-inventory .inv-thumb { width: 44px; height: 44px; border-radius: 8px; background: #f1f5f9; overflow: hidden; display: grid; place-items: center; }
+.next-inventory .inv-thumb img,
+.next-inventory .inv-thumb-img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
+.next-inventory .inv-photo { max-width: 240px; border-radius: 10px; border: 1px solid var(--inv-border); }
+.next-inventory .inv-product { display: grid; gap: 2px; min-width: 0; max-width: 340px; white-space: normal; }
+.next-inventory .inv-wrap { white-space: normal; overflow-wrap: anywhere; }
+.next-inventory .inv-total { display: grid; gap: 1px; }
+
+.next-inventory .inv-prov,
+.inv-drawer .inv-prov {
+  padding: 10px 14px;
+  border: 1px solid var(--inv-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.next-inventory .inv-prov summary { cursor: pointer; font-weight: 600; color: #475569; font-size: 13px; }
+.next-inventory .inv-echo { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font-size: 11px; color: var(--inv-muted); }
+
+.next-inventory .inv-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.next-inventory .inv-kpi {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--inv-border);
+  border-radius: 12px;
+}
+
+.next-inventory .inv-kpi strong { font-size: 18px; line-height: 1.3; }
+
+.next-inventory .inv-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.next-inventory .inv-donut { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 14px; align-items: center; }
+.next-inventory .inv-donut-svg { width: 168px; height: 168px; }
+.next-inventory .inv-donut-total { font-size: 13px; fill: #334155; font-weight: 600; }
+.next-inventory .inv-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.next-inventory .inv-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.next-inventory .inv-swatch { width: 10px; height: 10px; border-radius: 3px; background: #e2e8f0; }
+
+.next-inventory .inv-bars { display: grid; gap: 8px; }
+.next-inventory .inv-bar { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(60px, 2fr) minmax(70px, 1fr); gap: 10px; align-items: center; }
+.next-inventory .inv-bar-label { font-size: 12px; overflow-wrap: anywhere; }
+.next-inventory .inv-bar-track { height: 10px; background: #eef2f8; border-radius: 6px; overflow: hidden; }
+.next-inventory .inv-bar-fill { display: block; height: 100%; border-radius: 6px; background: var(--inv-accent); }
+.next-inventory .inv-bar-value { font-size: 12px; text-align: right; font-family: ui-monospace, monospace; }
+
+.next-inventory .inv-counts { display: grid; gap: 4px; }
+.next-inventory .inv-counts h4 { margin: 4px 0 0; font-size: 12.5px; color: #334155; }
+.next-inventory .inv-lane { display: grid; gap: 6px; }
+.next-inventory .inv-lane h4 { margin: 0; font-size: 12.5px; color: #334155; }
+.next-inventory .inv-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+
+.next-inventory .inv-dist { display: grid; gap: 12px; }
+
+/* Promotion calendar: one row per shop+product, one bar per activity, day grid as the shared axis. */
+.next-inventory .promo-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: #fff; border: 1px solid var(--inv-border); border-radius: 12px; }
+.next-inventory .promo-row { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid #eef2f8; align-items: start; }
+.next-inventory .promo-label { display: flex; gap: 8px; min-width: 0; }
+.next-inventory .promo-track { display: grid; gap: 3px; align-items: stretch; min-width: 0; padding: 2px 0; }
+.next-inventory .promo-day { display: block; height: 100%; min-height: 26px; border-left: 1px solid #eef2f8; }
+.next-inventory .promo-day.is-today { background: #eff6ff; }
+.next-inventory .promo-bar {
+  border: 1px solid #bfdbfe;
+  background: #dbeafe;
+  color: #1e3a8a;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.next-inventory .promo-bar.is-closed { background: #f1f5f9; border-color: #e2e8f0; color: #475569; }
+
+.next-inventory .inv-source-details { padding: 10px 12px; border: 1px solid var(--inv-border); border-radius: 12px; background: #fff; }
+.next-inventory .inv-source-details summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #475569; }
+
+/* Owned detail drawer: right side, light, rounded, independent scroll. */
+.inv-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(1180px, 96vw);
+  max-width: 96vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px 0 0 16px;
+  background: #f5f7fb;
+  color: #142034;
+  box-shadow: -12px 0 48px #0f172a26;
+  overflow: auto;
+}
+
+.inv-drawer::backdrop { background: #0f172a70; }
+.inv-drawer > .inv-card-head { position: sticky; top: 0; z-index: 3; background: #fff; border-radius: 16px 0 0 0; }
+.inv-drawer .inv-drawer-body { padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.inv-drawer .inv-detail { display: grid; gap: 12px; min-width: 0; }
+.inv-drawer .inv-scroll { max-height: none; }
+.inv-drawer .inv-table td { white-space: normal; overflow-wrap: anywhere; }
+.inv-drawer .inv-hint { color: #64748b; font-size: 12px; }
+.inv-drawer .inv-scopes { display: flex; flex-wrap: wrap; gap: 8px; }
+.inv-drawer .inv-chip { display: inline-flex; gap: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid #dbe4f0; background: #f4f7fc; font-size: 12px; }
+.inv-drawer .inv-note { padding: 9px 12px; border-radius: 10px; font-size: 12px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.inv-drawer .inv-note.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.inv-drawer .inv-product { display: grid; gap: 2px; }
+.inv-drawer .btn { padding: 7px 12px; border-radius: 9px; border: 1px solid #dce4ee; background: #fff; cursor: pointer; }
+
+@media (max-width: 900px) {
+  .next-inventory .inv-donut { grid-template-columns: 1fr; justify-items: start; }
+  .next-inventory .inv-bar { grid-template-columns: 100px minmax(30px, 1fr) 70px; }
+  .next-inventory .promo-row { grid-template-columns: 1fr; }
+  .inv-drawer { width: 100vw; max-width: 100vw; border-radius: 0; }
+}

@@ -1,0 +1,6 @@
+# workflow-20261120T083813Z / 03 install — execute only this step from project root.
+node .\deploy\server-workbench\workflow-release.cjs run workflow-20261120T083813Z 03
+Target: existing strict-SSH-identity workbench host.
+Scope: six approved Agent modules, two Alexa methods, workflow UI follow/fold only; retain cloud frontend for all other routes, skip local business/UI edits. No paid or business calls in release phases.
+Install independent candidate, copy unchanged cloud files and dependencies. No switch.
+Remote source SHA256: b92a9d6d605f988c307efbaf2675c7239c6f5cbe6ac85cd5cfe4ab155f0639d9

@@ -1,0 +1,29 @@
+[Unit]
+Description=YFN Workbench Agent loopback service
+After=network-online.target yfn-workbench-api.service
+Wants=network-online.target yfn-workbench-api.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=yfn-workbench
+Group=yfn-workbench
+WorkingDirectory=/opt/yfn-workbench/current/agent
+Environment=NODE_ENV=production
+Environment=TZ=Asia/Shanghai
+ExecStart=/opt/yfn-node/current/bin/node /opt/yfn-workbench/current/agent/src/main.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=control-group
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/yfn-workbench/shared/private/api/agent
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

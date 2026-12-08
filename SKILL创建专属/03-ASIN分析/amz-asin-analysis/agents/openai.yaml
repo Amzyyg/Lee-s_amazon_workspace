@@ -1,0 +1,7 @@
+name: amz-asin-analysis
+version: 2.0.0
+description: 单 ASIN 内部经营复盘与双格式报告
+entry: SKILL.md
+runtime: Python 3.9+ standard library; optional installed PostgreSQL adapter for fetch
+tier: 3
+dependencies: []

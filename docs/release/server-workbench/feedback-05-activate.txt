@@ -1,0 +1,8 @@
+# 第5步：配套切换现有云端工作台/API/Agent
+# 再核对当前combined版本、私有配置/Agent会话保护、数据容器和web身份；Agent必须空闲。
+# 停Agent -> 原子切换current到feedback-20261110T013454Z -> 重启API健康 -> 启Agent健康。
+# 只重启API/Agent，不重启web或数据库/青龙/Redis，不调用模型、不派发采集、不改配置/迁移。
+# 失败会停止新版Agent后恢复旧链接/API/Agent；旧combined-20261109T084433Z保留。
+# 不执行collector步骤，仅核对既有两脚本字节不变。
+# 回执：tmp/feedback-cloud-20261109/05-activated.json
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') activate

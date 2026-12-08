@@ -1,0 +1,5 @@
+# 第1c步：修正本地psql多行JSON回执解析后，重做相同只读元数据查询
+# 01b证明SSH连通且失败为JSONDecodeError；没有模型调用/迁移/配置写。
+# 不重试付费或业务写入，只读取元数据，保留旧失败回执。
+# 输出：tmp/emrank-probe-20261109/01-readonly.json
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-probe-inspect.cjs')

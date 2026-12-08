@@ -1,0 +1,34 @@
+Hermes七岗配置 第3b步：一次有界网络诊断
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 03b-network-diagnosis
+只从Hermes宿主与容器对ERP已知25432做一次TCP连接，各5秒；容器通过HTTPS api.ipify.org只查询出口IP，不携带秘密，不使用代理环境变量。读取managed目录存在性与model默认值类型（不输出值）。不修改防火墙/安全组/SSH，不认证ERP，不调用模型。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess,socket
+p=json.load(sys.stdin)
+try:
+ with socket.create_connection((p['host'],25432),timeout=5):host_ok=True
+except OSError:host_ok=False
+print(json.dumps({'section':'host_tcp','port':25432,'connected':host_ok}))
+code=r'''
+import json,sys,socket,urllib.request,pathlib,os,yaml
+p=json.loads(sys.stdin.readline())
+try:
+ with socket.create_connection((p['host'],25432),timeout=5):ok=True
+except OSError:ok=False
+try:
+ op=urllib.request.build_opener(urllib.request.ProxyHandler({}));v=op.open('https://api.ipify.org',timeout=8).read(64).decode().strip()
+ import ipaddress
+ ip=str(ipaddress.IPv4Address(v));egress_ok=ip=='152.53.21.58'
+except Exception:ip=None;egress_ok=False
+cfg=yaml.safe_load(pathlib.Path('/opt/data/config.yaml').read_text());model=cfg.get('model') or {}
+print(json.dumps({'section':'container_network','tcp_connected':ok,'egress_ipv4':ip,'matches_expected':egress_ok,'managed_dir_override_present':bool(os.environ.get('HERMES_MANAGED_DIR')),'system_managed_config_exists':pathlib.Path('/etc/hermes/config.yaml').exists(),'model_default_is_string':isinstance(model.get('default'),str),'model_api_key_is_literal':isinstance(model.get('api_key'),str) and '${' not in model.get('api_key',''),'model_url_is_literal':isinstance(model.get('base_url'),str) and '${' not in model.get('base_url','')}))
+'''
+r=subprocess.run(['docker','exec','-i','1Panel-hermes-agent-F8W7','/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(p)+'\n',text=True,capture_output=True,timeout=25)
+if r.returncode:raise RuntimeError('DIAG_FAILED')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

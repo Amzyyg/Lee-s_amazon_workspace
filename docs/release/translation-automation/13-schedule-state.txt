@@ -1,0 +1,52 @@
+STEP 13 翻译自动化 —— 只暂停/恢复固定 */10 定时任务（不派发、不杀实例、不改运行时）
+==========================================================================================
+
+一、目的
+发布窗口内只做一件事：把 mapping 里那个固定任务（capability translationAutomation，当前 id=125，
+命令 yfn_new/yfn_translation.py，计划 */10 * * * *，单实例）暂时 disable 或重新 enable。
+pause 不停止、不 kill 已在跑的实例，正在跑的一轮会自己跑完（in-flight 完成），暂停后不会再起新的一轮；
+本步骤不产生任何新的付费调用，也不改 runtime/密钥/worker/其他 cron。
+
+二、执行命令（两步分开执行，各自独立回执）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\13-schedule-state.cjs pause
+
+  （pause 之后、确认 13-pause.json ok=true 且 active 跑完，再离线 02、再受控发布 11）
+
+  node .\tmp\translation-automation\13-schedule-state.cjs resume
+  （resume 之后做 09 只读读取；不要手工再派发）
+
+三、pause 做什么
+1. 用现有 helper 读 private/backend.local.json 的 Collection.Target（仅执行，不打印任何密钥），
+   用同一个 Target 认证青龙。
+2. 从 mapping 取 TaskId 与 ExpectedCommand；必须与固定命令一致，否则 TASK_MAPPING_INVALID。
+3. 读 /open/crons，确认该 id 唯一命中、command 完全等于 yfn_new/yfn_translation.py、
+   schedule 等于 */10 * * * *、allow_multiple_instances=0（单实例）。
+4. 读 /open/crons/<id>/instances，先记录 total 与 active（finished_at 为 null 的数量），
+   pause 不等待、不改动这些实例。
+5. 仅当当前 isDisabled=0 时 PUT /open/crons/disable，body 为 [Number(id)]；然后重新读列表回读 isDisabled。
+6. 回执 tmp/translation-automation/13-pause.json：ok、state=paused、failures、taskId、
+   task.isDisabled（回读值，应为 1）、instances.total/active、effects/note 固定说明。
+
+四、resume 做什么、拒绝条件
+1. 先要求 tmp/translation-automation/11-parallel-publish.json 存在且 ok=true，否则
+   PUBLISH_RECEIPT_MISSING / PUBLISH_NOT_OK（发布没成功不允许恢复）。
+2. 重做第三节 2~4 的同一套固定任务校验（id/command/schedule/单实例）。
+3. 若存在 active 实例（finished_at 为 null），拒绝：TASK_STILL_RUNNING（等它跑完再执行一次 resume）。
+4. 仅当当前 isDisabled!=0 时 PUT /open/crons/enable，body 为 [Number(id)]；回读 isDisabled 必须为 0。
+5. 回执 tmp/translation-automation/13-resume.json：ok、state=resumed、task.isDisabled=0、
+   instances.total/active；resume 不派发，下一轮由 */10 自己触发。
+
+五、失败处理
+- 任何失败只写固定 code（如 MODE_REQUIRED、TASK_NOT_FOUND、TASK_COMMAND_UNEXPECTED、
+  TASK_SCHEDULE_UNEXPECTED、TASK_MULTI_INSTANCE、TASK_INSTANCES_INVALID、TASK_STILL_RUNNING、
+  PUBLISH_NOT_OK、QL_AUTH_FAILED、QL_CALL_FAILED、TASK_STILL_ENABLED/TASK_STILL_DISABLED、
+  TASK_SCHEDULE_CHANGED），state=aborted，不重试，不打印原始错误或凭据。
+- isDisabled 回读与期望不符时 ok=false 且退码 1；先查 13 回执，再决定是否手工确认状态，
+  不要连续重复执行，也不要改用其它方式停任务。
+
+六、边界
+- 只 PUT 一个接口（disable 或 enable），body 只有一个该任务 id；不碰 runtime 文件、密钥、worker、
+  实例（不 stop/kill）、不碰其它 cron、不派发 /open/crons/run、不读源码内容。
+- 回执只含 id/命令/计划/isDisabled/实例计数与固定 code，绝不含凭据、URL、请求体或原始错误。
+- 与 04/10/11 的回执完全独立：本步骤不改写这些文件，只读 11 的 ok。

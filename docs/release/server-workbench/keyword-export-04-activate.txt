@@ -1,0 +1,10 @@
+关键词重排PNG＋ASIN小图发布：步骤04，启用候选应用
+前置：步骤03成功，current仍为本批次预检的原版本，私有配置指纹未变。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs activate
+
+原子切换current，仅重启API；Nginx、数据库/青龙/Redis、本地服务不动。API健康失败时恢复原链接并核查恢复健康；不盲重试未知结果。旧版本保留。
+回执：tmp/keyword-export-server-20261105/04-activated.json。

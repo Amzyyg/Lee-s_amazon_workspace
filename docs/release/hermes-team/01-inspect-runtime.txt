@@ -1,0 +1,41 @@
+Hermes七岗配置 第1步：只读核实当前版本机制
+目标仅Hermes152.53.21.58，严格指纹，hostname=v2202504269446335614，容器1Panel-hermes-agent-F8W7/30ffb74023b7。
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 01-inspect-runtime
+仅读取已知Hermes程序源码和配置的非秘密结构/布尔值；不输出.env正文、密钥、完整环境、URL或模型凭据。不运行模型/CLI、不连接ERP、不重启、不创建任务。本机将程序源码取回scratch用于核实格式。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or m['Config']['Image']!='1panel/hermes-agent:2026.8.19':raise RuntimeError('HERMES_IDENTITY_MISMATCH')
+code=r'''
+import pathlib,json,base64,importlib.util,yaml
+r=pathlib.Path('/opt/hermes');home=pathlib.Path('/opt/data')
+names=['hermes_cli/config.py','hermes_cli/profiles.py','hermes_cli/profiles_config.py','hermes_cli/profiles_initialization.py','hermes_cli/skills_config.py','tools/registry.py','tools/mcp_tool.py','toolsets.py','model_tools.py','hermes_constants.py']
+sources=[]
+for n in names:
+ p=r/n
+ if p.is_file() and p.stat().st_size<350000:sources.append({'path':n,'base64':base64.b64encode(p.read_bytes()).decode()})
+print(json.dumps({'source_files':sources}))
+print(json.dumps({'section':'source_candidates','paths':[str(p.relative_to(r)) for pattern in ['tools/*mcp*','hermes_cli/*config*','hermes_cli/*tool*','hermes_cli/*profile*','plugins/*'] for p in r.glob(pattern) if p.is_file()][:100]}))
+print(json.dumps({'section':'dependencies','available':{n:importlib.util.find_spec(n) is not None for n in ['psycopg','psycopg2','mcp','yaml','sqlglot','pglast']}}))
+def summary(p):
+ d=yaml.safe_load(p.read_text()) if p.is_file() else {}
+ if not isinstance(d,dict):return {'parsed':False}
+ model=d.get('model');mcp=d.get('mcp_servers');pt=d.get('platform_toolsets');out={'parsed':True,'has_model':bool(model),'model_shape':type(model).__name__,'model_has_default':bool(model.get('default')) if isinstance(model,dict) else None,'model_has_base_url':bool(model.get('base_url')) if isinstance(model,dict) else None,'model_has_api_key':bool(model.get('api_key')) if isinstance(model,dict) else None,'has_mcp_servers':isinstance(mcp,dict) and bool(mcp),'platform_toolset_platforms':sorted(pt.keys()) if isinstance(pt,dict) else [],'has_toolsets':'toolsets' in d,'has_provider':'provider' in d,'has_plugins':'plugins' in d}
+ return out
+print(json.dumps({'section':'global_config_summary','summary':summary(home/'config.yaml')}))
+profiles=['amazon-director','amazon-operations','amazon-advertising','amazon-inventory','amazon-profit','amazon-experience','amazon-intelligence']
+for name in profiles:
+ d=home/'profiles'/name
+ print(json.dumps({'section':'profile_state','id':name,'config_exists':(d/'config.yaml').exists(),'env_exists':(d/'.env').is_file(),'plugins_directory_exists':(d/'plugins').is_dir(),'expected_skills_root':(d/'skills').is_dir()}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,text=True,capture_output=True,timeout=40)
+if r.returncode:raise RuntimeError('READ_FAILED_DETAILS_WITHHELD')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

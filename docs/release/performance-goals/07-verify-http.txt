@@ -1,0 +1,64 @@
+STEP 07 性能目标 —— 只读 HTTP 校验（本地，直连 5080 + 经 Vite 5174 同源）
+====================================================================
+
+一、目的
+在不写任何业务数据的前提下，验证候选 API 真实提供性能目标模块，并且浏览器实际收到的同源响应也一致。
+只使用 GET /api/health 与 GET /api/performance-goals/*；不发 PUT/POST/PATCH，不调用模型/翻译/JEV/采集/供应商接口。
+
+二、执行命令（单独一次本地调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\performance-goals\verify.ps1 -ReceiptDir "$env:PI_SCRATCH_DIR\performance-goals-activation"
+
+三、检查内容
+1) 身份：5080 监听者必须不是 01 记录的旧 PID，且可执行文件=01 的 dotnet、命令行含候选 DLL、contentRoot=backend、
+   urls=http://127.0.0.1:5080；Vite 与三条隧道仍是 01 记录的那个进程（或仍缺席）。
+2) 健康：GET /api/health 直连 5080 与经 5174 都必须 200 且 status=ok。
+3) 每个模块 GET 都发两次（直连 5080 带内部密钥、经 5174 走 Vite 代理），两次都必须 200：
+   - /api/performance-goals/options：module=performance-goals、route=/api/performance-goals、actor=local-preview、
+     currency.code=CNY、businessTimeZone=Asia/Shanghai、businessDate/lastElapsedDay/currentYear/currentQuarter 与
+     本机 UTC+8 业务日推算一致、yearRange=2000..2100、goalFields 恰好 2 项且都是 CNY、
+     observedOwnerIdentities.state ∈ {available, empty} 且 source=mart.reporting_sales_daily（unavailable=失败）、
+     rows 非空时首行 sourceAccount/ownerName 非空。
+   - /api/performance-goals/roster/{当前业务年}：year、currency=CNY、businessTimeZone、businessDate、people 数组存在。
+   - /api/performance-goals/plan/{当前业务年}：year、currency=CNY、team.peopleCount 存在；每个人 personId 匹配
+     ^pgp_[0-9a-f]{32}$、revision≥1、displayName 非空、months ∈ 1..12、quarters 恰好 4 项、transferredMonths 字段
+     恒存在（有转移行时 state=transferred 且带 transferId/transferredToPersonId）。
+   - /api/performance-goals/dashboard（默认=当前年当前季度）：scope.year/quarter、scope.today/lastElapsedDay、
+     currency.requested=applied=CNY、actualScope.currency=CNY、actualScope.state/coverage、team.actual.state、
+     team.completion.sales、warnings、people 数组；每个 person 的 personId/displayName/actual.state 存在。
+   - /api/performance-goals/dashboard?year=<当前年>&quarter=<当前季度>：scope.year/quarter 与参数一致。
+   - /api/performance-goals/audit?limit=5&offset=0：page=5、offset=0、hasMore、rows、actions 含 8 个动作；
+     rows 非空时每行 actor=local-preview 且 action 在白名单内。
+4) 前端源码是否被现有 Vite 服务（只读 GET，不做浏览器、不做视觉结论）：
+   - GET /goals/performance -> 200 且含 id="app"（SPA 回退）
+   - GET /src/router/index.ts -> 含 goals/performance
+   - GET /src/api/performanceGoals.ts -> 含 performance-goals（客户端 BASE 常量）
+   - GET /src/views/goals/PerformanceGoalsView.vue -> 200 且含 PgPlanPanel（该视图的子组件引用）
+5) 空名单是合法状态：rosterState 会明确写“empty roster … nothing was fabricated”，不会为了“看起来有数据”去创建人员/目标。
+
+四、预期输出与回执
+- 屏幕：VERIFIED ok=True code= apiPid=<pid> options=200 rosterPeople=<n> planPeople=<n> dashboardPeople=<n>
+  failures= payloads=<dir>
+- 回执：$env:PI_SCRATCH_DIR\performance-goals-activation\07-verified.json
+  ok=true；failures=[]；identity（apiPid/executable/commandLineSha256/candidateDll/contentRoot/vitePid 等）；
+  health（direct5080/via5174）；endpoints 逐项 directStatus/proxiedStatus/payloadFile；
+  observedOwnerIdentities 摘要；frontend 四项 httpStatus/missing；payloadDir；endpointPolicy；effects（只读）。
+- 同目录 http\<时间戳>\*.json 保存每个响应体（单个响应超过 512KB 会被截断，仅用于人工核对形状）。
+- 退出码 0 才能做 08 与 09。
+
+五、失败即停止
+- API_PID_NOT_REPLACED / CANDIDATE_DLL_NOT_RUNNING / API_CONTENT_ROOT_CHANGED / API_URLS_CHANGED / API_HOST_CHANGED：
+  5080 上不是本包候选；不要用历史 PID 或端口规则处理，先确认，再决定是否 06b。
+- HEALTH_CHECK_FAILED：直连或经 Vite 的健康检查失败；先看 06-api-runtime.log，不要立刻重启。
+- *_DIRECT_HTTP_<code> / *_PROXY_HTTP_<code> / *_ERROR_ENVELOPE / *_JSON_UNREADABLE：某个模块响应失败。
+  503 通常意味着配置连接不可用或 0029 未生效（看 title/detail 的 unavailableReason），必须回到 03/04 结论核对。
+- OPTIONS_* / ROSTER_* / PLAN_* / DASHBOARD_* / AUDIT_* 字段断言失败：契约不符，按 code 报告，不改前端、不改后端。
+- OPTIONS_OBSERVED_STATE:unavailable：源历史负责人身份读不到（真实阻塞），停止并报告。
+- FRONTEND_*_HTTP_* / FRONTEND_*_MARKER:*：现有 Vite 未提供该源码/路由。**不要重启 Vite**（本包不重启前端）；
+  记录为事实并报告，由父级决定后续。
+- VITE_NOT_RUNNING / PRIVATE_CONFIG_MISSING / PREPARED_RECEIPT_MISSING：前置不满足。
+
+六、边界与回滚
+- 纯只读 GET；不改 private/local-runtime.json（改元数据是 09）；不改任何进程；不写数据库；不导出大段业务数据
+  （payload 仅限本模块响应，且带 512KB 上限）。
+- 回滚：本步无副作用。若校验不通过且决定放弃候选，执行 06b-start-rollback.txt。

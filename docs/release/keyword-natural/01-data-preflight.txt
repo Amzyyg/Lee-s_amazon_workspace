@@ -1,0 +1,10 @@
+自然位补采整体启用：步骤01，数据库/青龙只读预检
+本次授权：0032数据库迁移、关键词青龙脚本、配套服务器网页/API。不得手动采集、补跑旧请求或新增付费调用。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\keyword-supplement.cjs preflight
+
+固定42.194.143.38:22，严格SSH主机密钥及机器指纹；读取yfn_data/0032是否存在、关键词配置及请求/raw/core/usage数量。
+使用服务器当前私有配置内的青龙凭据，仅查询精确daily/manual命令的任务与实例；检查容器内关键词进程、脚本/wrapper/runtime权限和摘要、私有配置保护指纹，不回显秘密。
+要求关键词无在途实例/进程、开放请求0；遇到已安装或部分安装0032先核查，不重复DDL。
+此步无写入、无重启、无供应商调用。回执：tmp/keyword-natural-server-20261105/data-preflight.json。

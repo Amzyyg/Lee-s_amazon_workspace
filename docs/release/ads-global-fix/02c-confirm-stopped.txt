@@ -1,0 +1,9 @@
+目的：旧API已确认退出，只补回执，不再次停止任何进程。
+$dir = Join-Path $env:PI_SCRATCH_DIR 'ads-fix-activation'
+$state = [IO.File]::ReadAllText((Join-Path $dir 'prepared.json')) | ConvertFrom-Json
+if (Get-CimInstance Win32_Process -Filter "ProcessId=$($state.old.pid)") { throw 'OLD_API_PRESENT' }
+if (Get-NetTCPConnection -State Listen -LocalPort 5080 -ErrorAction SilentlyContinue) { throw 'PORT_IN_USE' }
+$value = @{at=[DateTimeOffset]::Now.ToString('o'); oldPid=$state.old.pid; portFree=$true; confirmedAfterStop=$true}
+[IO.File]::WriteAllText((Join-Path $dir 'stopped.json'), ($value | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+$value | ConvertTo-Json -Compress
+下一独立03-start会再次核对前端及隧道身份、端口空闲。

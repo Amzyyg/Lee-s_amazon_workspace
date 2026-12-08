@@ -1,0 +1,10 @@
+关键词选源启用：步骤05，只读验证数据库及采集发布
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+命令（Windows PowerShell）：
+node .\deploy\local\keyword-provider\activation.cjs verify
+
+验证0031字段默认Sorftime、raw日期可空、按源mart视图及真实yfn_reader角色SELECT。
+比较原配置列表/组合/启用状态、keyword请求/raw/core/usage数量、来源历史、旧mart定义；核对wrapper和任务定时未变。
+核对服务器网页/API PID及启动时间和数据库启动时间未变。
+此步无写入，无供应商请求；关键词执行开关仍冻结，等本地API切换后恢复原字节。
+回执：tmp/keyword-provider-activation/verify.json。

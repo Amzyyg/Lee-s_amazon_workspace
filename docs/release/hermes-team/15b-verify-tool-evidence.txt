@@ -1,0 +1,50 @@
+Hermes模型试跑 第15b步：只读解析既有工具证据包装
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 15b-verify-tool-evidence
+仅Hermes固定身份SSH，读取已完成run_id的evidence.json，递归解析Hermes包裹字符串中的JSON，仅输出是否有经营规则/店铺行/字段映射及错误代码，不输出内容、金额、店铺标识或密钥。无模型请求、无数据库查询、无配置修改/消息/任务。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+from pathlib import Path
+import json
+p=Path('/opt/data/yfn-readonly-team/private/model-trials/20261031T094246Z-amazon-profit-bd6dc0.evidence.json')
+e=json.loads(p.read_text());decoder=json.JSONDecoder()
+def unpack(value,depth=0):
+ if depth>8:return []
+ if isinstance(value,dict):
+  found=[value] if any(k in value for k in ['rows','columns','reference','error']) else []
+  for k in ['result','structuredContent','content','text']:
+   if k in value:found.extend(unpack(value[k],depth+1))
+  return found
+ if isinstance(value,list):return [x for v in value[:20] for x in unpack(v,depth+1)]
+ if isinstance(value,str):
+  for i,c in enumerate(value):
+   if c not in '{[':continue
+   try:data,_=decoder.raw_decode(value[i:]);found=unpack(data,depth+1)
+   except (ValueError,RecursionError):continue
+   if found:return found
+ return []
+results=[]
+for row in e['tool_trace']:
+ if 'name' in row:results.append({'tool':row['name'],'verified':False})
+ elif 'tool_result' in row:
+  for data in unpack(row['tool_result']):
+   if 'reference' in data:results[-1].update({'verified':True,'reference':'经营规则.md' if data['reference']=='经营规则.md' else 'other','has_reference_content':bool(data.get('content'))})
+   elif 'rows' in data:results[-1].update({'verified':True,'returned':data.get('returned'),'has_more':data.get('has_more'),'data_complete':data.get('data_complete')})
+   elif 'columns' in data:results[-1].update({'verified':True,'column_count':len(data['columns'])})
+   elif 'error' in data:results[-1].update({'error_present':True})
+print(json.dumps({'tool_results':results,'new_model_calls':0,'usage_unknown':True},ensure_ascii=False))
+if len(results)!=3 or not all(r['verified'] and not r.get('error_present') for r in results):raise SystemExit(1)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=20)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

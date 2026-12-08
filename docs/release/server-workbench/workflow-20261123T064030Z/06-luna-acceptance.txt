@@ -1,0 +1,11 @@
+Luna final authorized real report acceptance — 2026-11-23
+Release: workflow-20261123T064030Z
+Task: 4bd626bf-7dce-4849-8615-ca87f00b1657
+Scope: second and final new paid ROOT after historical Luna attempt 8. Previous new root 54175e77-1ae2-4e61-a8fd-064d7fa55f64 failed; do not replay it.
+1. Browser authenticated GET task/settings: confirm idle, original market/own/question_set ready and unexpired, unchanged revision9/global limits/default, existing gpt-6-luna/auto 16384/272000 selected only for report.
+2. Keep owned fetch observer, reset per-run event cursor only after acceptance is reconciled. Real report form fee confirmation and Start exactly once. Unknown POST result must be reconciled by GET, never replayed blindly. No settings PUT.
+3. Poll new accepted run and its event pages to terminal. No concurrent run, Agent restart or deployment while active.
+4. Complete downloads for only new producerRunId into transient browser memory. Verify original byte sizes (including BOM), thirteen chapters, all54 record/QA/issue reviews, exact source quotes, original108 fields, MD/HTML and four TSV matrices, independent arithmetic, draft comparison constraints, actual sandboxed HTML preview.
+5. Separately inspect semantic multi-topic completeness and object attribution, including S11 noise and M28/M32 runtime; do not certify from counts or host completed status alone.
+6. Save only safe metrics/IDs/reasons and limited screenshot; no permanent copy of expiring input or report body. Preserve all previous immutable failed runs and72h expiry.
+7. At two new roots used, no further paid root/model substitution without a new authorization. Clean owned fetch observer/transient bodies at actual end. Do not modify global defaults, ordinary chat, API/Web, private settings, collectors, methods or original inputs.

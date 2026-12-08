@@ -1,0 +1,10 @@
+自然位补采整体启用：步骤11，恢复原关键词执行开关
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\keyword-supplement.cjs restore
+
+必须已有0032/脚本、应用、生产parser和新策略08-policy-verified四组通过回执。
+重新核对无关键词在途/开放请求、原历史/名单/组合/任务/私有配置不变，新检查表仍0行。
+仅把keyword_monitoring_runtime.json按本轮备份原字节原子恢复，保持uid/gid/mode；核对摘要一致、execution_enabled恢复原true。
+每日121仍0 9 * * *，手动123仍@once禁用/单实例，不触发任何任务、不补跑旧请求、不产生验收付费调用。
+回执：tmp/keyword-natural-server-20261105/data-restore.json。

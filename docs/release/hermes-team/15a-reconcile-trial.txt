@@ -1,0 +1,48 @@
+Hermes模型试跑 第15a步：超时后的只读回执/临时进程核对
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 15a-reconcile-trial
+仅Hermes固定SSH/hostname/容器守卫。读取本次run_id=20261031T094246Z-amazon-profit-bd6dc0受限证据，输出工具结果形状/行数/错误码与使用量字段是否存在，不回显模型密钥/金额/店铺ID/完整日志。核对当前带HERMES_TRIAL_MODE=live进程及对应profile的MCP进程数量、query.lock。无新模型/数据库查询/配置修改/重启/消息/任务，不按历史PID杀进程。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+from pathlib import Path
+import json,fcntl
+root=Path('/opt/data/yfn-readonly-team')
+rid='20261031T094246Z-amazon-profit-bd6dc0'
+e=json.loads((root/'private/model-trials'/(rid+'.evidence.json')).read_text())
+summary=[]
+for row in e['tool_trace']:
+ if 'name' in row:summary.append({'tool':row['name']})
+ elif 'tool_result' in row:
+  data=row['tool_result']
+  if isinstance(data,str):
+   try:data=json.loads(data)
+   except ValueError:data={}
+  if isinstance(data,dict):summary[-1].update({'result_keys':sorted(data),'returned':data.get('returned'),'has_more':data.get('has_more'),'error':data.get('error')})
+print(json.dumps({'tool_evidence_summary':summary,'assistant_report_chars':len(e['report']),'message_count':len(e['messages']),'messages_have_usage':any('usage' in x for x in e['messages'])}))
+trial=[];mcp=[]
+for path in Path('/proc').iterdir():
+ if not path.name.isdigit():continue
+ try:
+  env=(path/'environ').read_bytes().split(b'\0');cmd=(path/'cmdline').read_bytes().split(b'\0')
+  if b'HERMES_TRIAL_MODE=live' in env and any(b'python' in v for v in cmd):trial.append(int(path.name))
+  if b'HERMES_HOME=/opt/data/profiles/amazon-profit' in env and b'/opt/data/yfn-readonly-team/erp_readonly.py' in cmd:mcp.append(int(path.name))
+ except OSError:pass
+with open(root/'private/query.lock','r') as guard:
+ try:fcntl.flock(guard,fcntl.LOCK_EX|fcntl.LOCK_NB);free=True;fcntl.flock(guard,fcntl.LOCK_UN)
+ except BlockingIOError:free=False
+print(json.dumps({'live_trial_processes':trial,'profit_mcp_processes':mcp,'query_lock_free':free,'new_model_calls':0}))
+if trial or mcp or not free:raise SystemExit(1)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=20)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

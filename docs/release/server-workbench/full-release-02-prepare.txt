@@ -1,0 +1,14 @@
+整套工作台与Agent发布：步骤02，本地准备公开包与私有配置包（不连接服务器）
+前置：01-preflight.json 的 ok=true，releaseId=fix-20261105T152135Z，privateLink=/opt/yfn-workbench/shared/private/api。
+输入：
+- API发布目录：parent提供的已构建目录，必须含 Yfn.Workbench.Api.dll、Yfn.Workbench.Api.deps.json、Yfn.Workbench.Api.runtimeconfig.json。
+- 前端发布目录：默认 .\frontend\dist，必须含 index.html。
+动作：按实际文件白名单打包 backend、frontend、agent/src、package.json、package-lock.json、.npmrc、新的Nginx模板/Agent unit；按size/mtime记录源码基线并检查构建不早于源码；单独生成0600私有配置包（admin-login.json、Agent runtime/models/知识/记忆/技能/角色/MCP/会话）。
+构建新鲜度：frontend/vite.config.ts 仅挂载本机Vite auth-gate插件、不参与vite build，作为唯一显式豁免不参与“产物早于源码”判定，但仍记录在source-baseline中；其他构建输入照常判定。不重新构建。
+限制：agent/runtime.json只改写allowedOrigins为 http://42.194.143.38:18080，port=5091、internalKey及模型/设置原样；不复制Windows node_modules；不读取或回显任何私有值；公开包与本地私有秘密做内存比对。
+私有落盘：暂存树 private/deployment/full-release-20261109/stage/（0700/0600，仅prepare期间存在，失败时finally删除）；私有包 private/deployment/full-release-20261109/private-config.tar.gz（0600，保留到parent确认发布后自行清理）。
+tmp 只存公开产物与回执，且私有文件只出现名称/数量/哈希，不出现任何值。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs prepare "<API发布目录>" ".\frontend\dist"
+回执：tmp/full-release-20261109/02-prepared.json、source-baseline.json
+公开产物：tmp/full-release-20261109/release.tar.gz；私有产物不在tmp下。

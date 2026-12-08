@@ -1,0 +1,48 @@
+Hermes第24步：完整单次流程七岗联动一次（新证据+6岗+总管），只生成不发送；单次有界读数不代表来源全量数据
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 24-full-run
+最新结果：2026-10-31T11:11:41.598Z COMPLETE（batch 20261031-full01，全部原始证据在服务器 private/full-runs/20261031-full01；未复用旧运行ID或旧报告；E16 FBA ASIN current 500行分页上限has_more）。
+仅Hermes 152.53.21.58固定SSH指纹/hostname/容器1Panel-hermes-agent-F8W7守卫，沿用已授权gpt-6-luna via custom。先在容器内由full_run.py直连只读库采集全新证据（shops真实账号/市场/国家映射，最近14天072日聚合，近7天ASIN，SP/SB/SD两期，coverage四接口，FBA/国内/107/货件，退货/评论/发布，市场/关键词/竞品/Top100），每请求分页100行（部分来源用更小的显式页上限），最多20页/2000行，并记录has_more/capped/errors；只调用已安装erp_readonly的query_rows/aggregate_rows，无任意SQL、无网络采集、无ERP SSH。随后六专业岗+总管各用原生AIAgent单次请求（REVIEW_TASK注入，0工具、1次HTTP、2000输出token、read180秒），证据包每岗≤20000字符，缺失日不补零、金额分币种、比较标暂定。仅当六岗全部完成才运行总管；任一缺失则partial且不产生总管报告、不发送。全新目录private/full-runs/20261031-full01独占创建，已存在直接中止以避免自动付费重跑。无飞书、无定时、无重启、无业务写；模型可能计费。容器侧timeout -k5s 900s，主机子进程910s、外层925s，runner 960s。
+步骤修订：每岗容器侧timeout --kill-after=5s 210s、主机等待220s；超时后HTTP次数记未知（不记0）且不重试；总预算不足时明确跳过并在partial/gaps中记录，不承诺七岗一定齐全。shops只取country_code UK/GB/FR/IT/ES/DE并二次过滤，非优先店铺不进入市场清单；发现多账号时以MULTIPLE_ACCOUNTS_REQUIRES_SCOPE中止，不静默只用accounts[0]。证据包按章节预算分配（每节有最低份额、截断处有真实标记），主台账按域均分并包含ASIN与SP活动明细；分页按实际返回行数推进offset（服务端45000字符上限会少于100行）。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+if not isinstance(p,dict) or not isinstance(p.get('fullrun'),str) or 'def collect()' not in p['fullrun']:
+    print(json.dumps({'status':'PAYLOAD_REQUIRED','detail':'fullrun'}));raise SystemExit(96)
+if not isinstance(p.get('trial'),str) or "'REVIEW_TASK' in globals()" not in p['trial']:
+    print(json.dumps({'status':'PAYLOAD_REQUIRED','detail':'trial'}));raise SystemExit(96)
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:
+    print(json.dumps({'status':'HERMES_CONTAINER_MISMATCH'}));raise SystemExit(42)
+container=r'''
+import json,sys,os,tempfile,shutil,subprocess,pathlib
+p=json.load(sys.stdin)
+base=pathlib.Path('/opt/data/yfn-readonly-team/private/full-run-staging')
+base.mkdir(mode=0o700,exist_ok=True);os.chmod(base,0o700)
+stage=pathlib.Path(tempfile.mkdtemp(prefix='p',dir=str(base)));os.chmod(stage,0o700)
+try:
+    fr=stage/'full_run.py';fr.write_text(p['fullrun']);os.chmod(fr,0o600)
+    tr=stage/'model_trial.py';tr.write_text(p['trial']);os.chmod(tr,0o600)
+    env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',HERMES_TRIAL_SOURCE=str(tr))
+    r=subprocess.run(['/opt/hermes/.venv/bin/python3','-B',str(fr)],env=env,capture_output=True,text=True,timeout=860)
+    print(r.stdout,flush=True)
+    if r.returncode:
+        print(json.dumps({'status':'FULL_RUN_FAILED','exit_code':r.returncode,'stderr_lines':len((r.stderr or '').strip().splitlines())}),flush=True)
+        raise SystemExit(r.returncode)
+finally:
+    shutil.rmtree(stage,ignore_errors=True)
+'''
+r=subprocess.run(['docker','exec','-i',name,'timeout','--kill-after=5s','900s',
+                  '/opt/hermes/.venv/bin/python3','-B','-c',container],
+                 input=json.dumps(p),capture_output=True,text=True,timeout=910)
+print(r.stdout,flush=True)
+if r.returncode:
+    print(json.dumps({'status':'REMOTE_RUN_FAILED','exit_code':r.returncode,
+                      'stderr_lines':len((r.stderr or '').strip().splitlines())}),flush=True)
+    raise SystemExit(r.returncode)
+HOST_PY
+)
+timeout -k 5s 925s python3 -B -c "$CODE"
+printf '[done]\n'

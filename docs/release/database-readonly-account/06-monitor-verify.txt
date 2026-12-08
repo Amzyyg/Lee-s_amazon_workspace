@@ -1,0 +1,9 @@
+步骤06：独立验证监控库只读权限与原工作台权限保全
+命令（项目根目录）：
+node "$env:PI_SCRATCH_DIR\monitor-reader-extension\run.cjs" verify
+复用原private数据库密码，经SSH加密stdin、容器stdin传递；TCP+TLS分别登录amz_monitor和yfn_data，验证实际用户、默认只读、查询路径、业务表有界读取；错误密码须明确认证失败。
+amz_monitor：20/20表可读；所有非系统对象写权限0、无序列USAGE/UPDATE、无schema/database CREATE或TEMP、无SECURITY DEFINER越权、无角色成员关系。为amz_owner后续public表的默认SELECT已设置。
+BEGIN READ WRITE中测试products/settings/monitor_targets的零行UPDATE/DELETE、建表/临时表/schema、SET ROLE amz_owner/amz_runner/amz_config，共12项必须权限拒绝，最终ROLLBACK；无测试行写入。
+yfn_data：45个mart对象SELECT完整，业务读取成功，写权限及ops/core/raw读取仍为0。
+核对账号全局属性、其他角色ACL摘要、HBA与容器启动/端口映射均与预检一致。
+回执：tmp/database-readonly-account/06-monitor-verify.json（无秘密）。

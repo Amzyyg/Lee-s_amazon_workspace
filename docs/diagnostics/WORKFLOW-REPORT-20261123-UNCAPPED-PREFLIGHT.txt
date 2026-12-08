@@ -1,0 +1,9 @@
+# Current-task uncapped authorization: metadata-only preflight
+User explicitly authorizes continuing this report task without the prior paid-root/call count cap. This does not change global settings, model selection, file retention, historical runs or method hash.
+Task: 4bd626bf-7dce-4849-8615-ca87f00b1657
+Browser: use existing authenticated work-panel page, no login secrets read or saved.
+One read-only step:
+1. GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657 using existing authenticated browser fetch; output only task/run IDs, status, selection shape, artifact IDs/names/roles/status/bytes/expiry and binding field shapes.
+2. GET /api/agent/settings; output only revision, channel count, default-selection-null and runtime-limit values/field shapes. Never output credentials, endpoint configuration or headers.
+No artifact body download, no expired content restoration, no POST/PATCH/PUT/DELETE, no paid model call, no server SSH, no deployment, no Start or Stop.
+If valid inputs are absent, request explicit user choice to supply original files or authorize deriving a new input set from a still-valid preparation snapshot, preserving original history and deadlines. Do not do that derivation under this preflight.

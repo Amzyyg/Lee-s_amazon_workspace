@@ -1,0 +1,12 @@
+第 2 步（已执行记录）：本地构建与首次发布准备，不连接服务器。
+以下是首次部署命令，不要在现有 stage 或服务器已上线后直接重放 prepare；后续发布另行使用新版本目录。
+
+.\private\tools\dotnet\dotnet.exe build .\backend\Yfn.Workbench.Api.csproj --no-restore -c Release -p:UseAppHost=false -o .\tmp\server-workbench\build-api
+cd frontend
+npm.cmd run build
+cd ..
+node .\deploy\server-workbench\prepare.cjs
+
+本轮运行时：官方10.0.13 Linux x64 ASP.NET Core包，官方Blob源低速断点/分段续传后校验SHA-512；最终49,429,198字节，详见02-runtime.json。未校验文件不得上传/运行。
+产物：tmp/server-workbench/release.tar.gz、stage/release-manifest.json、02-prepared.json。
+配置单独生成在private/server-workbench；普通发布包不含私有材料。

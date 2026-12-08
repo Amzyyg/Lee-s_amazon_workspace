@@ -1,0 +1,7 @@
+# 第8步：新后端实际健康处理链的只读验证
+# 通过本地已有隧道读取0034视图/MCP运行元数据及青龙任务/实例；120秒总时限。
+# 不启动API服务、不停止现有进程、不写状态/配置、不发模型/采集、不发布服务器。
+# 使用本机private/backend.local.json，只在进程内读取，禁止回显连接/Key。
+# 回执：tmp/emrank-probe-20261109/08-live-health.json，摘要仅状态计数。
+$root=(Get-Location).Path
+& .\private\tools\dotnet\dotnet.exe (Join-Path $env:PI_SCRATCH_DIR 'probe-live-handler.dll') (Join-Path $root 'backend\bin\Debug\net10.0') (Join-Path $root 'private\backend.local.json') (Join-Path $root 'tmp\emrank-probe-20261109\08-live-health.json')

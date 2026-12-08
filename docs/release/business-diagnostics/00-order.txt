@@ -1,0 +1,49 @@
+业务诊断模块 本地 API 激活步骤总览（脚本已准备，尚未执行）
+=========================================================
+本目录每个 TXT 只对应一次本地执行；按顺序逐步执行并读回执，前一步通过再做下一步。
+所有脚本不调用供应商、不写数据库、不启停 Vite 或隧道、不改依赖；唯一写私有文件的动作是最后一步 finalize。
+
+工作目录（每一步都先执行）：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+
+脚本（durable，deploy/local/business-diagnostics/）：
+  prepare.ps1    准备/校验构建产物，记录在线身份；不停止不启动、不发 HTTP
+  stop.ps1       仅停止 prepare 记录的 5080 API（前台一次）
+  start.ps1      在 PI 持久后台任务中前台启动候选 API（不停止任何进程）
+  start.ps1 -Rollback  仅失败时：用已知旧 DLL + 当前配置重启（不停止、不 kill）
+  verify.ps1     只读 HTTP 校验（经 Vite 5174），保存完整业务响应
+  finalize.ps1   校验通过后仅更新 private/local-runtime.json 的 local-api pid/apiUpdatedAt
+
+临时产物目录（会话 scratch，回执与响应都在这里）：
+  $env:PI_SCRATCH_DIR\diagnostics-activation
+  -> 01-prepared.json、02-stopped.json、03-api-runtime.log、04-verified.json、05-finalized.json、http\<时间>\<响应>.json
+
+运行时白名单候选目录（durable）：
+  tmp/business-diagnostics-activation/api-<时间戳>
+
+顺序、作用范围与回执：
+  01-prepare.txt       本地  按 deps 白名单准备运行文件、校验 DLL 不早于源码、记录 5080/5174/15433/15701/15434 身份
+                             -> 01-prepared.json
+  02-stop.txt          本地  仅停止已记录的 5080 API（前台执行一次）-> 02-stopped.json
+  03-start.txt         本地  PI 持久后台任务中前台启动候选 API -> 03-api-runtime.log（无回执）
+  03b-start-old.txt    本地  仅失败时：旧 DLL + 当前配置重启 -> 03-api-old.log
+  04-verify.txt        本地  只读 HTTP 校验 + 保存完整业务响应 -> 04-verified.json + http\<时间>\
+  05-finalize.txt      本地  仅校验通过后更新本地运行回执 -> 05-finalized.json
+
+硬性顺序：
+  01 -> 02 -> 03（后台常驻）-> 04 -> 05。
+  停止与启动是两个独立调用，任何时候不要在同一次调用里 stop+start。
+  03 必须在 PI 持久后台任务中运行（runInBackground=true，无超时）；父级结束该后台任务，API 会随之结束。
+  04 的 query 与 drill 参数必须由父级按实际契约给出；脚本不猜测路由形状，缺参数时该 drill 记为 notAttempted。
+
+禁止事项：
+  不调用模型/JEV/翻译/采集/供应商接口；verify 只允许 GET /api/health 与 GET /api/business-diagnostics/*。
+  不停止 Vite(5174)、DB/青龙/Redis 隧道(15433/15701/15434)，不改其配置。
+  不回显 private 目录内容、Key 或连接串；脚本内部读取私有配置仅在内存中使用。
+  本目录与脚本不代表“已激活”；只有实际回执才是状态依据，状态/交接文档由后续独立步骤更新。
+
+待定输入（执行前必须由父级确认）：
+  - 已验收 Release 产物路径（prepare -BuildPath）。
+  - /api/business-diagnostics/options 的实际 query 参数与字段路径（ShopField/ShopIdField/EndDateField）。
+  - dashboard / asin / campaign 的实际路由与 query。
+  - 前端 src/api/businessDiagnostics.ts 的导出名；解析器集成校验器待前端落地后在 scratch 中运行（不属于应用代码）。

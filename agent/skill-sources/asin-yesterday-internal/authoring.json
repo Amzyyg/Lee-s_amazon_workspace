@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "asin-yesterday-internal",
+  "title": "单ASIN昨日经营诊断｜仅内部数据",
+  "source": "development",
+  "methodAuthority": "原稿→逐字节运行副本：tools/mermaid-canvas/data/ASIN昨日数据/00-讨论草图.mmd v0.9为唯一完整经营方法，package/sops/yesterday.mmd与之完全相同；SHA256 fec7a514a60a9acbd1248a919b4c004c4f0202029f1f3c24ad24a9dc695c54eb。包含完整销量/广告/利润/共同条件路径和逐对象完成合同；references/html-output.md只规范同源展示。旧v0.8及发布v1保持在独立基线/正式归档，不回填新版成绩。",
+  "cloudBase": {
+    "targetHash": "947cb731776249adc58dbf3e2848bcf0d1ab6c63c962fc0a8ca158a8aba5cdc5",
+    "state": {
+      "version": 3,
+      "draftVersion": 1,
+      "publishedVersion": 1,
+      "enabled": true,
+      "auto": false,
+      "hasUnpublishedChanges": false,
+      "title": "单ASIN昨日经营诊断｜仅内部数据",
+      "source": "development",
+      "filesHash": "0206a9f730df69f1f4634db74ad815cad6ecda477973c29984fbd13b1d405a33",
+      "schemaVersion": 2,
+      "directories": ["references", "sops", "diagrams", "scripts"]
+    }
+  }
+}

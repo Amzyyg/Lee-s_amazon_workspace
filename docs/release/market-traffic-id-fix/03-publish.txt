@@ -1,0 +1,63 @@
+STEP 03 市场流量定时任务 request_id UUID 修复 —— 单文件受控原子发布（执行前必读）
+
+一、目的
+把唯一授权改动发布到 /ql/data/scripts/yfn_new/market_traffic.py：request_id 由“时间戳+站点”改为
+uuid4 不透明 id，消除同一批次多 scope 主键冲突。本步骤是全流程唯一有线上写入的步骤，写入白名单仅为：
+  1) 该线上脚本文件本身（单次原子 os.replace，同目录 0644/uid1000/gid1001）；
+  2) /ql/data/yfn-new-private/backup-market-traffic-id-<utc>-<suffix>/ 下的旧字节备份（目录0700/文件0600）；
+  3) 同目录隐藏暂存文件 .market_traffic.idfix-<suffix>.stage（成功后即消失）。
+不新建/不删除其他文件，不改任务、排程、启停、API、数据库，绝不启动采集器。
+
+二、本机执行命令（PowerShell，必须在本工作区根目录，按顺序执行）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node "$env:PI_SCRATCH_DIR\market-traffic-id-release\prepare-publish.cjs"
+  node "$env:PI_SCRATCH_DIR\market-traffic-id-release\run-step.cjs" 03-publish --payload "$env:PI_SCRATCH_DIR\market-traffic-id-release\payloads\03-publish.payload.json"
+
+  - prepare-publish.cjs 只有在 01b-idle 与 02-offline 回执均为 sshExit=0 / verdict.ready=true / [done]、
+    且候选与当前 check/迁移字节未变时才生成 payload；任一回执缺失、blocked、标记缺失或哈希过期即拒绝
+    （PRIOR_NOT_READY / STALE_02_CANDIDATE / STALE_02_CHECK / STALE_01B_*），不会产生发布 payload。
+  - 候选必须等于已授权值 a9ef8de600992ae7c90ef0885e894cd116f9c6046dcb5ac854360e264c4cf088、
+    43696 字节；旧目标必须仍为 02924669165f821a8c8cc47195a92651476c92d7367fc59bd3c521b33827dd5f、
+    43512 字节；内嵌基线与 01b 受保护哈希必须一致。
+  - run-step.cjs 连接前再次校验 payload 候选/旧哈希/任务元数据/实例数与 01b、02 回执一致，过期即拒绝，
+    不会带着被替换或陈旧的 payload 连接服务器。
+
+三、远端执行顺序（全部在容器 yfn-qinglong 内，前置检查失败以 87/88/89 退出）
+  A. 发布前复核（只读，未做任何写）：
+     - 目标不是符号链接，raw sha256=0292…dd5f、43512 字节、uid1000/gid1001/mode0644；
+     - 8 个受保护文件哈希与 01b 回执完全一致；
+     - /ql/data/db/database.sqlite 以 mode=ro：Crontabs 精确 1 条且 id=118、schedule='0 9 * * 1'、
+       allow_multiple_instances=0、isDisabled=0、status=1；RunningInstances 按 cron_id=118 总数与 01b 一致、
+       未结束数=0。
+  B. 确定性变换守卫：由线上基线字节计算“在 import re 旁加入一次 import uuid + 恰好把唯一的
+     request_id = 'mts_' + datetime.now(...)+'_'+site_code 一行替换为同样的两行注释与
+     request_id = 'mts_' + uuid.uuid4().hex”，候选必须逐字节等于该结果（仅允许已知的一次末尾换行归一化）。
+     不一致立即失败关闭，不做任何写入。
+  C. 备份：在 /ql/data/yfn-new-private 下新建唯一 backup-market-traffic-id-<utc>-<8hex>/（O_EXCL，目录0700），
+     写入 market_traffic.py 旧字节（文件0600、fsync），校验哈希/大小/权限；同名已存在绝不覆盖。
+  D. 暂存：同目录 .market_traffic.idfix-<suffix>.stage，O_EXCL 写入候选、uid1000/gid1001、mode0644、fsync，
+     校验哈希与属主/权限。
+  E. 替换：紧接着再次复核目标旧哈希/大小/属主/权限/非链接与任务/空闲状态，全部不变后只执行一次
+     os.replace(stage, target)。任何歧义不自动重试。
+  F. 回读：目标 raw sha256 必须等于候选 a9ef…f088、43696 字节、uid1000/gid1001/mode0644、非链接，
+     且旧生成方式出现 0 次、uuid 生成方式 1 次、import uuid 1 次。
+     若回读失败：立即用同一目录隐藏 rollback 暂存把旧字节原子写回，恢复原属主/权限，并在回执报告
+     rollback.performed/rollback.ok；不自动重试发布。
+  G. 复核任务与实例：任务元数据不变、未结束数=0、实例总数与发布前一致；暂存文件已清理。
+
+四、零变更声明（除上述白名单外）
+没有改 cron/任务/排程/启停、没有 dispatch、没有重启 API、没有数据库写入（sqlite 全程 mode=ro）、没有
+供应商/HTTP 调用、没有启动采集器、没有改其他脚本或私有配置。备份只落在私有目录，不进入脚本目录。
+
+五、预期结果与中止条件
+ready（退出码 0）需同时满足：applied=true、verify.ok=true、未发生 rollback、备份存在且哈希=旧哈希、
+备份文件0600/目录0700、8 个受保护哈希不变、任务元数据不变、实例未结束数发布前后均为 0 且总数不变、
+targetAfter=候选、暂存已清理、errors 为空。
+任一不满足即 blocked（退出码 3，仍输出取证；若已替换但回读失败会自动回滚并报告）。若出现传输歧义
+（ssh 非 0 或回执缺失），不要重复执行本步骤，直接做 04-postcheck 的只读取证并由人工判断。
+
+六、输出与退出码
+  - 日志：$env:PI_SCRATCH_DIR\market-traffic-id-release\03-publish.log
+  - 回执：$env:PI_SCRATCH_DIR\market-traffic-id-release\03-publish.json（含 backup.path、old/new 哈希与 verdict）
+  - 退出码：0 = 发布并回读通过；3 = 取证完成但 blocked；1 = 传输/回执解析失败或 ssh 非 0。
+  回执会报告备份目录绝对路径、旧/新 sha256、字节数、属主/权限、受保护文件与任务是否不变、实例数前后值。

@@ -1,0 +1,63 @@
+# STEP01 read-only: recent API journal summary for ASIN diagnostic500. No retries of the business endpoint.
+# Execute from project root: node "$env:PI_SCRATCH_DIR\asin-500-readlogs.cjs"
+# Existing strict saved SSH transport. No service/config/data writes, HTTP, SQL, tests, collectors or providers.
+# Raw journal stays in server memory. Output only timestamps, route paths without query strings, exception names,
+# timeout/duplicate/type flags and public code-method names; never raw messages, params, credentials or business rows.
+import datetime, hashlib, json, pathlib, re, subprocess
+BASE=pathlib.Path('/opt/yfn-workbench')
+UNIT='yfn-workbench-api.service'
+EXPECTED_MACHINE='54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+def need(v,c):
+    if not v: raise RuntimeError(c)
+def run(args,timeout=25):
+    r=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
+    need(r.returncode==0,'NATIVE_LOG_READ_FAILED_DETAILS_REDACTED')
+    return r.stdout
+try:
+    need(hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest()==EXPECTED_MACHINE,'HOST_IDENTITY_MISMATCH')
+    owner=json.loads((BASE/'deployment-owner.json').read_text())
+    need(owner.get('machineFingerprint')==EXPECTED_MACHINE,'DEPLOYMENT_OWNER_MISMATCH')
+    release=(BASE/'current').resolve(strict=True)
+    need(release.name=='fresh-read-20261119T072619Z','CURRENT_VERSION_CHANGED_RECONCILE')
+    state=dict(row.split('=',1) for row in run(['systemctl','show',UNIT,'--property=ActiveState,MainPID,ExecMainStartTimestamp','--no-pager']).splitlines() if '=' in row)
+    raw=run(['journalctl','-u',UNIT,'--since','30 minutes ago','-n','1200','--output=json','--no-pager'])
+    records=[];skipped=0
+    for line in raw.splitlines():
+        try:
+            obj=json.loads(line);records.append((obj.get('__REALTIME_TIMESTAMP'),str(obj.get('MESSAGE',''))))
+        except Exception:skipped+=1
+    markers=[i for i,(_,m) in enumerate(records) if '/api/business-diagnostics/' in m or 'BusinessDiagnostics' in m or 'BdAsin' in m]
+    chosen=set()
+    for i in markers:
+        chosen.update(range(max(0,i-32),min(len(records),i+7)))
+    if not chosen:
+        for i,(_,m) in enumerate(records):
+            if re.search(r'Unhandled exception|unhandled exception|TimeoutException|PostgresException|NpgsqlException',m):
+                chosen.update(range(max(0,i-2),min(len(records),i+6)))
+    events=[]
+    for i in sorted(chosen):
+        stamp,message=records[i]
+        routes=sorted(set(re.findall(r'/api/business-diagnostics/[A-Za-z0-9_/-]+',message)))
+        names=sorted(set(re.findall(r'\b(?:System|Npgsql|Microsoft)\.[A-Za-z0-9_.+]*Exception\b',message)))
+        methods=sorted(set(re.findall(r'BusinessDiagnostics[A-Za-z0-9_]*\.(?:<)?([A-Za-z][A-Za-z0-9_]*)',message)))
+        states=sorted(set(re.findall(r'\b(?:42P01|42703|42883|42501|57014|22003|22007|23505|08006|40001)\b',message)))
+        flags={name:bool(re.search(pattern,message,re.I)) for name,pattern in {
+            'readTimeout':r'timeout during reading attempt|timeout while reading|reading.*timed out',
+            'commandTimeout':r'command timeout|commandtimeout|statement timeout',
+            'unhandled':r'unhandled exception',
+            'duplicateKey':r'same key has already been added|duplicate key',
+            'typeConversion':r'unable to cast|invalid cast|input string.*correct format',
+            'sequenceContract':r'sequence contains|grand.total row',
+            'cancelled':r'operation.*canceled|operation.*cancelled|query.*cancelled|query.*canceled'
+        }.items()}
+        if not(routes or names or methods or states or any(flags.values())):continue
+        at=datetime.datetime.fromtimestamp(int(stamp)/1000000,datetime.timezone.utc).isoformat() if stamp else None
+        events.append({'at':at,'routes':routes,'exceptionTypes':names,'diagnosticMethods':methods,'sqlStates':states,
+            'flags':[k for k,v in flags.items() if v]})
+    result={'ok':True,'readOnly':True,'releaseId':release.name,'apiState':state,'windowMinutes':30,
+        'journalRecordsRead':len(records),'parseSkipped':skipped,'diagnosticMarkerRecords':len(markers),
+        'events':events[-80:],'eventsTruncated':len(events)>80,'rawLogsReturned':False,
+        'businessRequests':0,'databaseQueries':0,'servicesRestarted':[],'writes':0}
+except Exception as e:
+    result={'ok':False,'readOnly':True,'code':str(e) if isinstance(e,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(e)) else 'DIAGNOSTIC_LOG_READ_FAILED_DETAILS_REDACTED','rawLogsReturned':False}
+print(json.dumps(result,ensure_ascii=False))

@@ -1,0 +1,11 @@
+本轮第4步：切换至已安装候选版本，仅重启应用API。
+前置：03-installed.json ok=true，当前仍为预检版本且服务器配置保护指纹一致。
+原子切换current到本轮新版本，systemctl restart yfn-workbench-api.service；健康未通过自动恢复旧current并重启API，报告回退实际状态。
+Nginx从current/frontend提供静态文件，不重启网关；不重启数据库/Redis/青龙，不改私有配置、访问密码、任务和数据库结构。
+原版本完整保留，不清理历史版本。本机预览不停止/不切换。
+
+$env:YFN_DEPLOY_BATCH='inventory-keyword-server-20261104'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs activate
+
+回执：tmp/inventory-keyword-server-20261104/04-activated.json

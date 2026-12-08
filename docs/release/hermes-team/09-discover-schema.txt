@@ -1,0 +1,20 @@
+Hermes只读业务验收 第9步：30数据集真实MCP字段发现
+执行（项目根PowerShell）：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 09-discover-schema
+目标仅Hermes152.53.21.58（独立SSH、固定指纹、hostname/容器守卫）；数据库实际目的ERP42.194.143.38:25432，由原只读工具读取原凭据并verify-full。
+本地deploy/hermes-team/verify_business.py经stdin在容器内存运行，不安装文件，不改配置；真实stdio schema/catelog，最多30数据集，查询15秒上限，串行连接。输出字段元数据与哈希检查，不打印配置或业务记录。核对原助手/七岗保护哈希。无模型/消息/任务/业务DML/采集/重启。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=p['verify'],capture_output=True,text=True,timeout=150)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

@@ -1,0 +1,97 @@
+# STEP 01: read-only preflight through the existing strict-identity SSH transport.
+# No service stop, configuration write, model call, business query, collection, migration or Skill mutation.
+import base64, datetime, hashlib, json, os, pathlib, re, subprocess, urllib.request
+BASE = pathlib.Path('/opt/yfn-workbench')
+EXPECTED_MACHINE = '54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+SOURCE_ID = 'local-methodology:single-asin-diagnosis-complete'
+def need(ok, code):
+    if not ok: raise RuntimeError(code)
+def sha(data): return hashlib.sha256(data).hexdigest()
+def read_json(path):
+    try: return json.loads(path.read_text(encoding='utf-8-sig'))
+    except Exception: raise RuntimeError('PRIVATE_JSON_UNREADABLE')
+def command(args):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=30)
+    need(p.returncode == 0, 'READ_ONLY_COMMAND_FAILED')
+    return p.stdout.strip()
+def tree(root, omit_skill=False):
+    entries=[]
+    for directory, dirs, names in os.walk(root, followlinks=False):
+        need(not any((pathlib.Path(directory)/n).is_symlink() for n in dirs), 'PRIVATE_DIRECTORY_LINK_REVIEW_REQUIRED')
+        if omit_skill: dirs[:]=[n for n in dirs if not (pathlib.Path(directory)/n).relative_to(root).as_posix().startswith('import-backups')]
+        for name in names:
+            p=pathlib.Path(directory)/name
+            need(p.is_file() and not p.is_symlink(), 'PRIVATE_FILE_TYPE_REVIEW_REQUIRED')
+            rel=p.relative_to(root).as_posix()
+            if omit_skill and rel=='skills.json': continue
+            entries.append((rel,p))
+    h=hashlib.sha256()
+    for rel,p in sorted(entries):
+        h.update(rel.encode()); h.update(b'\0'); h.update(p.read_bytes()); h.update(b'\0')
+    return {'files':len(entries),'sha256':h.hexdigest()}
+def svc(name):
+    raw=command(['systemctl','show',name,'--property=ActiveState,MainPID,ExecMainStartTimestamp','--no-pager'])
+    return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
+def get_agent(suffix,key):
+    req=urllib.request.Request('http://127.0.0.1:5091/api/agent'+suffix,headers={'X-Yfn-Agent-Key':key})
+    with urllib.request.urlopen(req,timeout=20) as response: return json.load(response)
+try:
+    machine=sha(pathlib.Path('/etc/machine-id').read_bytes())
+    need(machine==EXPECTED_MACHINE,'HOST_IDENTITY_MISMATCH')
+    release=(BASE/'current').resolve(strict=True)
+    need(release.parent==BASE/'releases','CURRENT_RELEASE_PATH_UNEXPECTED')
+    private=(release/'private').resolve(strict=True)
+    need(private==BASE/'shared/private/api','PRIVATE_LINK_UNEXPECTED')
+    data=(release/'agent/src/../../private/agent').resolve(strict=True)
+    need(data==private/'agent','AGENT_DATA_ROOT_UNEXPECTED')
+    runtime=read_json(data/'runtime.json')
+    need(runtime.get('port')==5091 and isinstance(runtime.get('internalKey'),str),'AGENT_RUNTIME_INVALID')
+    health=get_agent('/health',runtime['internalKey'])
+    need(health.get('status')=='ok' and health.get('textSkills') is True,'AGENT_HEALTH_UNEXPECTED')
+    sessions=get_agent('/sessions',runtime['internalKey']).get('sessions')
+    need(isinstance(sessions,list),'SESSION_SUMMARY_INVALID')
+    need(all(s.get('state')=='idle' for s in sessions),'AGENT_BUSY_NO_RELEASE')
+    session_files=list((data/'sessions').glob('*.json')) if (data/'sessions').exists() else []
+    need(len(session_files)==len(sessions),'AGENT_DATA_ROOT_SESSION_COUNT_MISMATCH')
+    listed=get_agent('/library/skills',runtime['internalKey']).get('items')
+    need(isinstance(listed,list),'SKILL_LIST_INVALID')
+    matching=[s for s in listed if str(s.get('source','')).startswith(SOURCE_ID+';')]
+    need(len(matching)<=1,'MULTIPLE_SOP_SOURCE_MATCHES')
+    settings=read_json(data/'models.json')
+    protected_paths=[private/n for n in ['backend.local.json','ai-models.json','translation-sync.json','admin-login.json','agent/runtime.json','agent/models.json']]
+    protected_paths += [BASE/'shared/private/web/api-key.conf',BASE/'nginx.conf']
+    protected_paths += [pathlib.Path('/etc/systemd/system')/n for n in ['yfn-workbench-api.service','yfn-workbench-web.service','yfn-workbench-agent.service']]
+    protected=hashlib.sha256()
+    for p in protected_paths:
+        need(p.is_file() and not p.is_symlink(),'PROTECTED_CONFIGURATION_MISSING')
+        protected.update(str(p).encode()+b'\0'+p.read_bytes()+b'\0')
+    for p in [BASE/'shared/private/web/htpasswd',BASE/'shared/private/agent/agent-key.conf']:
+        need(not p.is_symlink(),'PROTECTED_CONFIGURATION_LINK')
+        protected.update(str(p).encode()+b'\0'+(p.read_bytes() if p.exists() else b'absent')+b'\0')
+    services={n:svc(n) for n in ['yfn-workbench-api.service','yfn-workbench-web.service','yfn-workbench-agent.service']}
+    need(all(s.get('ActiveState')=='active' for s in services.values()),'SERVICE_NOT_ACTIVE')
+    source_files={}
+    for p in sorted((release/'agent/src').glob('*.mjs')):
+        need(p.is_file() and not p.is_symlink(),'AGENT_SOURCE_LINK_UNEXPECTED')
+        source_files['agent/src/'+p.name]=sha(p.read_bytes())
+    for n in ['package.json','package-lock.json']:
+        source_files['agent/'+n]=sha((release/'agent'/n).read_bytes())
+    web={}
+    for p in sorted((release/'frontend').rglob('*')):
+        if p.is_file():
+            need(not p.is_symlink(),'FRONTEND_LINK_UNEXPECTED')
+            web[p.relative_to(release/'frontend').as_posix()]={'bytes':p.stat().st_size,'sha256':sha(p.read_bytes())}
+    public={}
+    for n in ['agent/src/main.mjs','agent/src/library.mjs','agent/src/sessions.mjs','frontend/index.html']:
+        public[n]=base64.b64encode((release/n).read_bytes()).decode('ascii')
+    print(json.dumps({'ok':True,'readOnly':True,'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+      'machineFingerprint':machine,'releaseId':release.name,'releasePath':str(release),'privateLink':str(private),'agentDataRoot':str(data),
+      'agentPrivate':tree(data),'agentProtectedWithoutSkill':tree(data,True),'protectedConfigurationsSha256':protected.hexdigest(),
+      'sessionCount':len(sessions),'runningSessions':0,'skillCount':len(listed),'matchingSop':[{'id':s['id'],'version':s['version'],'status':s['status'],'contentSha256':sha(s['content'].encode())} for s in matching],
+      'modelMetadata':{'revision':settings.get('revision'),'channels':len(settings.get('channels',[]))},
+      'services':services,'nodeVersion':command(['/opt/yfn-node/current/bin/node','--version']),
+      'agentFiles':source_files,'frontendFiles':web,'apiDllSha256':sha((release/'backend/Yfn.Workbench.Api.dll').read_bytes()),
+      'publicSourceFiles':public,'filesWritten':0,'businessQueries':0,'realModelCalls':0,'collectorOperations':0},ensure_ascii=False))
+except Exception as e:
+    code=str(e) if re.fullmatch('[A-Z0-9_]+',str(e)) else 'READ_ONLY_PREFLIGHT_FAILED_DETAILS_REDACTED'
+    print(json.dumps({'ok':False,'readOnly':True,'code':code,'filesWritten':0}))

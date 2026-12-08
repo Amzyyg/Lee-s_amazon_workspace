@@ -1,0 +1,8 @@
+# workflow-20261123T083436Z — final NEW authorized Luna root2/2, only after confirmed #11 semantic failure and concrete B24 repair
+Task UI: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+1. Read task and settings, require idle and the original market/own/question_set ready and unexpired. Preserve original bytes, bindings, method hash and retention deadlines. No upload/renewal or global settings PUT.
+2. Require task selection self-use Pro_gpt / gpt-6-luna / auto, original16384 output/272000 context and global null limits. Actual UI fee confirmation and Start ONCE. Reconcile uncertain response by GET, never replay POST.
+3. This consumes the existing NEW budget's last root, not a third permission. Read-only poll this exact new run. Same-root corrections remain inside the original run and deadline.
+4. Inspect only this producer's actual outputs, original byte/BOM parity,13 chapters,54 source audits/QA mappings/issue reviews,108 unchanged source fields, explicit topic_checks across the actual issue catalog, exact supporting quotes, independent matrices and four TSVs. Independently inspect real multi-topic semantics and evidence support; completed or fixture labels are not a semantic pass.
+5. Attempt sandbox HTML visual inspection within available browser capability. On failure preserve truthful limited evidence, not a claimed screenshot pass. No raw business documents, thoughts, tool arguments or vendor errors persisted in diagnostics.
+6. No more roots, automatic model fallback, input expiry extension or original-history changes. At terminal collect safe evidence and restore only owned fetch observer, remove all temporary business document/event memory. If an input expires, do not recover/reupload/renew automatically.

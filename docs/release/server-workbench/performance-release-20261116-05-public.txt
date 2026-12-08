@@ -1,0 +1,5 @@
+# STEP 05 — public anonymous verification only. Execute from the current project root.
+node .\deploy\server-workbench\performance-release.cjs public
+# Checks login/Agent shells, main/CampaignDetail/DailyReview/Agent public assets and exact manifest bytes.
+# Anonymous API/Agent must be401; private config path must be404.
+# No cookies, passwords, tokens, authenticated公网 requests, business queries, model calls or server mutation.

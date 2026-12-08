@@ -1,0 +1,5 @@
+异常精简 — 第4步：准备已验证候选
+用户已授权修好后一并切换本机API；无迁移/采集/凭据变更。
+执行：
+& .\tmp\anomaly-refinement-activation\prepare.ps1
+复用scratch/anomaly-refinement/eu-fix/build最终176项通过构建；核对DLL晚于源码，按API依赖白名单复制12运行文件到新目录，逐文件校验，拒绝测试/秘密/子目录。记录实际5080/5174/15433/15701身份，必须与当前API运行登记/上一回执一致。保留旧构建，不停服务。

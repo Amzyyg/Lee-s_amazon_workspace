@@ -1,0 +1,122 @@
+STEP 03 — LOCAL API CANDIDATE ACTIVATION (local machine only, no server, no release)
+================================================================================
+Goal: switch the LOCAL 5080 API to the candidate build that contains the FBA /options change, prove the payload is
+equivalent and measure it, keeping every other local service untouched.
+
+Gates, in order. Stop at the first failure and report the code.
+  1. Step 02 explains the FBA statement and its receipt says status "planned".
+  2. Step 03 (preflight) re-grounds the live 5080 owner, stages an API-only file set, and captures the CURRENT
+     payload + timing while the old build is still serving.
+  2. STEP 03 (preflight) re-grounds the live 5080 owner, stages an API-only file set, and refuses unless the plan
+     receipt passed.
+  3. STEP 04 captures the CURRENT payload and timing while the old build is still serving.
+  4. STEP 05 stops only the verified 5080 instance.
+  5. STEP 06 starts the candidate in the background.
+  6. STEP 07 compares payload and timing, then reports.
+  7. STEP 08 (rollback) is used ONLY if STEP 06 or 07 failed.
+Nothing here touches the server, Git, the database schema, or the frontend.
+
+--------------------------------------------------------------------------------
+STEP 03 — PREFLIGHT (read-only except creating the stage copy; captures BEFORE data)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step preflight
+
+What it does, in order:
+  - refuses unless step 02's receipt is status "planned" (FBA_PLAN_STEP_NOT_PASSED) — this is the "plan must pass
+    before stop" gate;
+  - re-grounds the live 5080 owner NOW (Get-NetTCPConnection + Win32_Process); no historical PID or path is used;
+    accepts only dotnet.exe + Yfn.Workbench.Api.dll + project root + backend + http://127.0.0.1:5080
+    (UNEXPECTED_API_IDENTITY otherwise);
+  - refuses outright if the running command line contains a credential-shaped fragment
+    (OLD_COMMAND_CONTAINS_CREDENTIAL_SHAPE), because such a line could not be reproduced losslessly;
+  - validates the ACCEPTED LAUNCH SHAPE before anything is stopped, from tokens rather than a greedy match, so the
+    extracted DLL can never span the executable path. Accepted: dotnet.exe <api dll> followed only by
+    --urls / --contentRoot / --environment pairs. It refuses with OLD_COMMAND_SHAPE_UNSUPPORTED,
+    OLD_COMMAND_FLAG_UNSUPPORTED:<flag>, OLD_COMMAND_SHAPE_UNSUPPORTED_VALUE_MISSING, OLD_COMMAND_URLS_UNEXPECTED,
+    OLD_COMMAND_CONTENTROOT_MISSING / _UNRESOLVED / _UNEXPECTED, or OLD_DLL_PATH_UNRESOLVED. Any custom flag is
+    refused here instead of being silently dropped by a later rollback;
+  - stores the validated argument list (oldArgs) so rollback replays it EXACTLY, including --environment, and a
+    SHA256 of the old command line for identity comparison. No command text and no secret is written anywhere;
+  - checks the candidate DLL is not older than backend/Modules/FbaInventoryQueries.cs (BUILD_STALE_REBUILD_NEEDED
+    only if it is; no rebuild otherwise);
+  - builds an explicit whitelist: Yfn.Workbench.Api.dll, .deps.json, .runtimeconfig.json, appsettings.json plus the
+    17 runtime assemblies named by the deps file (the list was inspected: none of them contains "test" or "checks").
+    Exclusion is by exact test-artifact name (Yfn.Workbench.Checks.*) and *.pdb only — a substring rule would also
+    drop a legitimate library whose name merely contains those letters — and the exclusion is asserted;
+  - verifies every file exists, copies it, compares sizes, and asserts the stage contains exactly the whitelist;
+  - confirms appsettings.json in the build carries no credential-shaped key (APPSETTINGS_NOT_PUBLIC);
+  - records the kept services on ports 5174 / 5091 / 15433 / 15701 / 15434, each re-grounded NOW (5091 is included
+    because another session moved it, so its owner is never taken from an older receipt).
+
+Expected output (flags only, never a value or a command line):
+  PREPARED {"oldPid":...,"oldCreated":"...","oldArgsFlags":["--urls","--contentRoot"],"stage":"...candidate-<ts>","files":<n>,"keptPorts":[...],"planStatus":"planned"}
+
+--------------------------------------------------------------------------------
+STEP 04 — BASELINE (old build, before it is stopped)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step baseline
+
+Re-verifies the 5080 identity (API_IDENTITY_CHANGED if it moved), then calls /api/inventory/fba/options on
+127.0.0.1:5080 exactly ONCE, timed. No warm-up and no repeats (unnecessary tests are not run). The local preview key
+is read at runtime from the app's own private configuration, sent as X-Yfn-Local-Key, and never printed or stored.
+Receipt: before.json — requests=1, timedMs, bytes, sha256 of the body, a structural fingerprint (option counts,
+capability flags, dateLimits, paging) and a note. No option value is written.
+Expected: BASELINE {"pid":...,"timedMs":...,"bytes":...,"sha256":"..."}
+Honest limit recorded in the receipt: a single sample per side may include that build's own first-request JIT/pool
+warm-up, so it is not a steady-state figure.
+
+--------------------------------------------------------------------------------
+STEP 05 — STOP (only the verified 5080 instance)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step stop
+
+Refuses without before.json, refuses if the identity moved, stops only that PID, waits, confirms the process is gone
+and 5080 is free, and confirms the kept services are unchanged. Records stopped.json.
+Expected: STOPPED: 5080 free; frontend, 5091 and tunnels unchanged.
+
+--------------------------------------------------------------------------------
+STEP 06 — START THE CANDIDATE (run this ONE step in the background)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step start
+
+Run the Bash tool with runInBackground: true for exactly this command and nothing else; the API process must outlive
+the step. It runs Development, sets --urls http://127.0.0.1:5080 and --contentRoot <root>\backend (identical to the
+old process, so private/backend.local.json is resolved exactly as before) and tees to api.log.
+
+--------------------------------------------------------------------------------
+STEP 07 — VERIFY (payload equivalence + timing)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step verify
+
+Waits for /api/health (60s), sending the same X-Yfn-Local-Key header it always sends (health is exempt from the key in
+the middleware; the header is sent so there is one code path and so the call stays correct if that exemption changes).
+It confirms the listener's command contains the candidate DLL (CANDIDATE_NOT_RUNNING otherwise), captures AFTER data
+with exactly ONE timed request — same single-sample method as the baseline — and confirms kept services unchanged.
+On either failure receipt the recorded owner is the hashed identity (Safe), never a raw command line.
+Receipt: verify.json. Status meaning:
+  identical                        byte-identical body — strongest result
+  equivalent_structure_values_differ  same structure/counts, values differ (report it; a collection publish between
+                                     the two captures is the likely cause — do not call this a pass)
+  payload_different                structure or counts differ — exit code 3, treat as a failure and roll back
+Timing is one local HTTP sample per side (no warm-up, no repeat); database time is NOT isolated by this step.
+Expected: VERIFIED {"status":"identical","beforeMs":...,"afterMs":...,"fingerprintEqual":true}
+
+--------------------------------------------------------------------------------
+STEP 08 — ROLLBACK (only if step 06 or 07 failed)
+--------------------------------------------------------------------------------
+  & deploy\local\ui-performance\runtime.ps1 -Step rollback
+
+If the candidate is listening it is stopped; then the accepted argument list recorded at preflight is REPLAYED
+verbatim (project dotnet + recorded DLL path + the same --urls/--contentRoot and any --environment that was present),
+started detached, and health is waited for. Because the shape was validated before the stop, no custom flag can be
+lost. It refuses if the listener is not the candidate (PORT_NOT_CANDIDATE) or if no accepted args were recorded
+(ROLLBACK_HAS_NO_ACCEPTED_ARGS). Records rolled-back.json.
+
+--------------------------------------------------------------------------------
+NOT DONE BY ANY OF THESE STEPS
+--------------------------------------------------------------------------------
+- No server connection, no deploy, no release, no Git, no browser, no install, no build (unless preflight reports
+  BUILD_STALE_REBUILD_NEEDED, which is a separate decision).
+- No advertising code change. The advertising checks planned from the earlier source diagnosis (bounded EXPLAIN of
+  CampaignCte and DailySql for one list and one overview request) are PENDING and not part of this activation.
+- No schema, index, migration or publish action of any kind.

@@ -1,0 +1,8 @@
+步骤11：A店铺发布24行独立只读复验
+执行：node .\deploy\amz-monitor\verify-publication.cjs
+固定主机密钥/机器指纹，amz_web只读账号经TLS，在单个REPEATABLE READ READ ONLY事务内查询，最后ROLLBACK。
+复算baselines1/observed22/published1三个完整SHA256，与原候选完整摘要比较。
+核对基线日2026-11-13、first_date分布19/2/1、当前19商品及额外3历史ASIN、指定A指针，无关键词指针。
+同时复算原150行11摘要、任务身份/完成状态、批准设置及目标版本不变；核对20表总183行、范围外6表为空/global=false。
+不提交数据、不修改指针/开关/权限、不重启服务、不触发采集。
+回执：tmp/amz-monitor/independent-publication.json；保留上一轮independent-evidence.json。

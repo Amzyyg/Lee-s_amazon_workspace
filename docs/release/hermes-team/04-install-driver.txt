@@ -1,0 +1,30 @@
+Hermes七岗配置 第4步：安装隔离PostgreSQL驱动
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 04-install-driver
+只在Hermes持久目录/opt/data/yfn-readonly-team/deps安装固定版本psycopg[binary]==3.2.13，使用现有uv --target，不修改/升级Hermes venv，不重启服务。不调用模型/ERP/飞书/定时。
+通过官方PyPI HTTPS获取二进制wheel，禁止源构建；失败中止，不换不明镜像。新目录必须不存在；安装成功后只导入驱动打印版本，日志只存部署目录，不回显依赖环境配置。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess
+name='1Panel-hermes-agent-F8W7';m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7'):raise RuntimeError('CONTAINER_MISMATCH')
+code=r'''
+import pathlib,subprocess,os,json,sys
+root=pathlib.Path('/opt/data/yfn-readonly-team')
+if root.exists():raise RuntimeError('DEPLOYMENT_DIRECTORY_EXISTS')
+root.mkdir(mode=0o700);(root/'private').mkdir(mode=0o700)
+env={k:os.environ[k] for k in ['PATH','HOME','LANG'] if k in os.environ};env['UV_CACHE_DIR']=str(root/'build-cache');env['UV_NO_CONFIG']='1'
+r=subprocess.run(['/usr/local/bin/uv','pip','install','--python',sys.executable,'--target',str(root/'deps'),'--index-url','https://pypi.org/simple','--only-binary',':all:','psycopg[binary]==3.2.13'],env=env,text=True,capture_output=True,timeout=110)
+(root/'driver-install.log').write_text(r.stdout+'\n'+r.stderr);(root/'driver-install.log').chmod(0o600)
+if r.returncode:raise RuntimeError('DRIVER_INSTALL_FAILED_LOG_RETAINED')
+sys.path.insert(0,str(root/'deps'));import psycopg
+print(json.dumps({'driver':'psycopg','version':psycopg.__version__,'isolated_target':True,'hermes_environment_changed':False,'services_restarted':False}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,text=True,capture_output=True,timeout=125)
+if r.returncode:raise RuntimeError('ISOLATED_DRIVER_STEP_FAILED_DETAILS_WITHHELD')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

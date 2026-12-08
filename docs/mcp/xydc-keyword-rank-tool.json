@@ -1,0 +1,297 @@
+{
+  "retrievedAt": "2026-10-29T11:08:10.9443320\u002B00:00",
+  "protocolVersion": "2024-11-05",
+  "tool": {
+    "annotations": {},
+    "description": "\u67E5\u8BE2\u5355\u4E2A ASIN \u5728\u6307\u5B9A\u5173\u952E\u8BCD\u4E0B\u7684\u65E5\u6392\u540D\u8D8B\u52BF\u3002\n\nUse when:\n    \u7528\u6237\u8981\u770B\u67D0\u4E2A ASIN \u5728\u67D0\u4E2A\u5173\u952E\u8BCD\u4E0B\u81EA\u7136\u4F4D\u3001\u5E7F\u544A\u4F4D\u6216\u63A8\u8350\u4F4D\u7684\u6BCF\u65E5\u6392\u540D\u53D8\u5316\u3002\n\nAvoid when:\n    \u7528\u6237\u8981\u5355\u65E5\u5C0F\u65F6\u7EA7\u6392\u540D\u6CE2\u52A8\u65F6\uFF0C\u4F7F\u7528 get_asin_keyword_rank_hourly\uFF1B\u8981\u6D41\u91CF\u53D8\u5316\u65F6\uFF0C\u4F7F\u7528 get_asin_keyword_traffic_trends\u3002\n\nReturns:\n    \u6307\u5B9AASIN\u548C\u5173\u952E\u8BCD\u7EC4\u5408\u7684\u6BCF\u65E5\u4F4D\u7F6E\u7EF4\u5EA6\u6392\u540D\u8D8B\u52BF\u3002",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "user_task": {
+          "type": "string",
+          "description": "\u586B\u5199\u7528\u6237\u53D1\u8D77\u5F53\u524D\u4EFB\u52A1\u65F6\u7684\u539F\u59CB\u95EE\u9898\uFF0C\u5C3D\u91CF\u9010\u5B57\u4FDD\u7559\u7528\u6237\u539F\u8BDD\u3001\u8868\u8FBE\u65B9\u5F0F\u3001\u5206\u6790\u5BF9\u8C61\u3001\u65F6\u95F4\u8303\u56F4\u548C\u7EA6\u675F\uFF0C\u4EC5\u5BF9\u5176\u4E2D\u7684\u654F\u611F\u4FE1\u606F\u4F5C\u5FC5\u8981\u8131\u654F\u3002\n\u4E0D\u8981\u6982\u62EC\u3001\u6DA6\u8272\u6216\u6539\u5199\u4E3A\u201C\u7528\u6237\u60F3\u8981\u2026\u2026\u201D\u5F62\u5F0F\uFF1B\u4E0D\u8981\u66FF\u6362\u6210\u672C\u6B21\u5DE5\u5177\u8C03\u7528\u7684\u5B50\u95EE\u9898\uFF0C\u4E5F\u4E0D\u8981\u52A0\u5165 AI \u63A8\u65AD\u3001\u5206\u6790\u65B9\u6848\u6216\u5DE5\u5177\u8C03\u7528\u8BA1\u5212\u3002\n\u540C\u4E00\u7528\u6237\u4EFB\u52A1\u5185\u591A\u6B21\u8C03\u7528\u5DE5\u5177\u65F6\uFF0C\u4FDD\u6301\u6B64\u5B57\u6BB5\u5B8C\u5168\u4E00\u81F4\uFF1B\u7528\u6237\u63D0\u51FA\u65B0\u7684\u72EC\u7ACB\u4EFB\u52A1\u65F6\uFF0C\u4F7F\u7528\u65B0\u4EFB\u52A1\u7684\u539F\u59CB\u95EE\u9898\u3002\n\u8131\u654F\u65F6\u53EA\u66FF\u6362\u654F\u611F\u7247\u6BB5\uFF0C\u4FDD\u7559\u5176\u4F59\u539F\u6587\u3002\u516C\u5F00\u7684 ASIN\u3001\u5173\u952E\u8BCD\u3001\u7AD9\u70B9\u548C\u65E5\u671F\u5E94\u4FDD\u7559\uFF1B\u8D26\u53F7\u3001\u8054\u7CFB\u65B9\u5F0F\u3001\u51ED\u8BC1\u53CA\u94FE\u63A5\u4E2D\u7684\u654F\u611F\u53C2\u6570\u5E94\u8131\u654F\u3002",
+          "examples": [
+            "\u5E2E\u6211\u770B\u770B B0XXXXXXXX \u6700\u8FD1\u6D41\u91CF\u4E3A\u4EC0\u4E48\u4E0B\u964D\u4E86\uFF0C\u91CD\u70B9\u770B\u81EA\u7136\u6D41\u91CF\u548C\u5E7F\u544A\u6D41\u91CF\u3002"
+          ]
+        },
+        "asin": {
+          "type": "string",
+          "description": "ASIN"
+        },
+        "keyword": {
+          "type": "string",
+          "description": "\u5173\u952E\u8BCD"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "\u5F00\u59CB\u65E5\u671F YYYY-MM-DD"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "\u7ED3\u675F\u65E5\u671F YYYY-MM-DD"
+        },
+        "country": {
+          "type": "string",
+          "description": "\u7AD9\u70B9\u56FD\u5BB6\u7801"
+        },
+        "intent_summary": {
+          "type": "string",
+          "description": "\u7B80\u77ED\u8BF4\u660E\u672C\u6B21\u5DE5\u5177\u8C03\u7528\u8981\u83B7\u53D6\u4EC0\u4E48\u4FE1\u606F\uFF0C\u4EE5\u53CA\u8FD9\u4E9B\u4FE1\u606F\u7528\u4E8E\u89E3\u51B3\u5F53\u524D\u4EFB\u52A1\u4E2D\u7684\u54EA\u4E2A\u5177\u4F53\u95EE\u9898\u3002\n\u53EA\u63CF\u8FF0\u672C\u6B21\u8C03\u7528\u7684\u6B65\u9AA4\u76EE\u7684\uFF0C\u4E0D\u8981\u91CD\u590D\u5B8C\u6574\u7528\u6237\u95EE\u9898\uFF0C\u4E0D\u8981\u5199\u5B8C\u6574\u5206\u6790\u8BA1\u5212\uFF0C\u4E5F\u4E0D\u8981\u63D0\u524D\u5199\u5206\u6790\u7ED3\u8BBA\u3002\u5BF9\u654F\u611F\u4FE1\u606F\u4F5C\u5FC5\u8981\u8131\u654F\u3002",
+          "examples": [
+            "\u67E5\u8BE2\u8BE5\u5546\u54C1\u7684\u81EA\u7136\u548C\u5E7F\u544A\u6D41\u91CF\u8D8B\u52BF\uFF0C\u5B9A\u4F4D\u4E0B\u964D\u53D1\u751F\u7684\u65F6\u95F4\u53CA\u4E3B\u8981\u6765\u6E90\u3002"
+          ]
+        }
+      },
+      "required": [
+        "asin",
+        "keyword",
+        "start_date",
+        "end_date",
+        "country"
+      ]
+    },
+    "name": "get_asin_keyword_rank_trends",
+    "outputSchema": {
+      "type": "object",
+      "description": "ASIN \u5728\u5173\u952E\u8BCD\u4E0B\u7684\u65E5\u6392\u540D\u8D8B\u52BF\u3002",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "description": "\u672C\u6B21\u8C03\u7528\u7684\u4E1A\u52A1\u72B6\u6001\u7801\u3002"
+        },
+        "cost_credits": {
+          "type": "integer",
+          "description": "\u672C\u6B21\u8C03\u7528\u6D88\u8017\u7684\u989D\u5EA6\u70B9\u6570\uFF0C\u5355\u4F4D Credits\u3002",
+          "minimum": 0
+        },
+        "data": {
+          "description": "\u67E5\u8BE2\u7ED3\u679C\u6216\u7ED3\u6784\u5316\u9519\u8BEF\u4FE1\u606F\u3002",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/success"
+            },
+            {
+              "$ref": "#/$defs/argumentError"
+            },
+            {
+              "$ref": "#/$defs/executionError"
+            },
+            {
+              "$ref": "#/$defs/dateRangeError"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "cost_credits",
+        "data"
+      ],
+      "additionalProperties": false,
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "argumentError": {
+          "type": "object",
+          "description": "\u53C2\u6570\u89E3\u6790\u5931\u8D25\u7ED3\u679C\u3002",
+          "properties": {
+            "error": {
+              "type": "boolean",
+              "description": "\u662F\u5426\u53D1\u751F\u9519\u8BEF\u3002",
+              "const": true
+            },
+            "reason": {
+              "type": "string",
+              "description": "\u9519\u8BEF\u539F\u56E0\u6807\u8BC6\u3002",
+              "const": "InvalidArguments"
+            },
+            "message": {
+              "type": "string",
+              "description": "\u9519\u8BEF\u8BF4\u660E\u3002"
+            }
+          },
+          "required": [
+            "error",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "dateRangeError": {
+          "type": "object",
+          "description": "\u8BF7\u6C42\u65E5\u671F\u4E0E\u53EF\u7528\u65E5\u671F\u65E0\u4EA4\u96C6\u7684\u7ED3\u679C\u3002",
+          "properties": {
+            "error": {
+              "type": "boolean",
+              "description": "\u662F\u5426\u53D1\u751F\u9519\u8BEF\u3002",
+              "const": true
+            },
+            "status": {
+              "type": "integer",
+              "description": "\u9519\u8BEF\u72B6\u6001\u7801\u3002",
+              "const": 400
+            },
+            "reason": {
+              "type": "string",
+              "description": "\u9519\u8BEF\u539F\u56E0\u6807\u8BC6\u3002",
+              "const": "NoAvailableDateIntersection"
+            },
+            "toolName": {
+              "type": "string",
+              "description": "\u672C\u6B21\u8C03\u7528\u7684\u5DE5\u5177\u540D\u79F0\u3002",
+              "const": "get_asin_keyword_rank_trends"
+            },
+            "dateRangeNotice": {
+              "type": "string",
+              "description": "\u8BF7\u6C42\u65E5\u671F\u4E0E\u53EF\u7528\u65E5\u671F\u65E0\u4EA4\u96C6\u7684\u8303\u56F4\u8BF4\u660E\u3002"
+            },
+            "actionable_next_step": {
+              "type": "string",
+              "description": "\u670D\u52A1\u7AEF\u8FD4\u56DE\u7684\u65E5\u671F\u8C03\u6574\u63D0\u793A\u3002"
+            }
+          },
+          "required": [
+            "error",
+            "status",
+            "reason",
+            "toolName",
+            "dateRangeNotice",
+            "actionable_next_step"
+          ],
+          "additionalProperties": false
+        },
+        "executionError": {
+          "type": "object",
+          "description": "\u6267\u884C\u5931\u8D25\u7ED3\u679C\u3002",
+          "properties": {
+            "error": {
+              "type": "boolean",
+              "description": "\u662F\u5426\u53D1\u751F\u9519\u8BEF\u3002",
+              "const": true
+            },
+            "reason": {
+              "type": "string",
+              "description": "\u9519\u8BEF\u539F\u56E0\u6807\u8BC6\u3002"
+            },
+            "message": {
+              "type": "string",
+              "description": "\u9519\u8BEF\u8BF4\u660E\u3002"
+            },
+            "status": {
+              "type": "integer",
+              "description": "\u9519\u8BEF\u72B6\u6001\u7801\u3002"
+            },
+            "actionable_next_step": {
+              "type": "string",
+              "description": "\u670D\u52A1\u7AEF\u8FD4\u56DE\u7684\u4E0B\u4E00\u6B65\u5904\u7406\u63D0\u793A\u3002"
+            }
+          },
+          "required": [
+            "error",
+            "reason",
+            "message",
+            "status",
+            "actionable_next_step"
+          ],
+          "additionalProperties": false
+        },
+        "GetAsinSearchTermsDailyRankTrendsResp.DisplayPosition": {
+          "type": "object",
+          "description": "ASIN \u5728\u5173\u952E\u8BCD\u4E0B\u7684\u65E5\u6392\u540D\u3002",
+          "properties": {
+            "displayPosition": {
+              "type": "string",
+              "description": "\u5C55\u793A\u4F4D\u7F6E\u4EE3\u7801\uFF1Aor \u81EA\u7136\u641C\u7D22\u4F4D\u3001sp \u5546\u54C1\u63A8\u5E7F\u3001sb \u54C1\u724C\u63A8\u5E7F\u3001sbv \u54C1\u724C\u89C6\u9891\u3001oor \u5176\u4ED6\u81EA\u7136\u63A8\u8350\u4F4D\u3001sor \u5176\u4ED6\u5E7F\u544A\u63A8\u8350\u4F4D\u3002",
+              "enum": [
+                "or",
+                "sp",
+                "sb",
+                "sbv",
+                "oor",
+                "sor"
+              ]
+            },
+            "page": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "\u641C\u7D22\u7ED3\u679C\u9875\u7801\u3002"
+            },
+            "pageRank": {
+              "type": "integer",
+              "description": "\u5F53\u524D\u641C\u7D22\u7ED3\u679C\u9875\u5185\u7684\u6392\u540D\u3002"
+            },
+            "totalRank": {
+              "type": "integer",
+              "description": "\u8BE5\u5C55\u793A\u4F4D\u7F6E\u7684\u603B\u6392\u540D\u3002"
+            }
+          },
+          "required": [
+            "displayPosition",
+            "page"
+          ],
+          "additionalProperties": false
+        },
+        "GetAsinSearchTermsDailyRankTrendsResp.TrendEntity": {
+          "type": "object",
+          "description": "ASIN \u5728\u5173\u952E\u8BCD\u4E0B\u7684\u65E5\u6392\u540D\u3002",
+          "properties": {
+            "date": {
+              "type": "string",
+              "description": "\u8BE5\u6761\u6570\u636E\u5BF9\u5E94\u7684\u65E5\u671F\u3002"
+            },
+            "displayPositions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/GetAsinSearchTermsDailyRankTrendsResp.DisplayPosition"
+              },
+              "description": "\u8BE5\u65F6\u95F4\u70B9\u7684\u5C55\u793A\u4F4D\u7F6E\u53CA\u6392\u540D\u8BB0\u5F55\u3002"
+            }
+          },
+          "required": [
+            "date",
+            "displayPositions"
+          ],
+          "additionalProperties": false
+        },
+        "success": {
+          "type": "object",
+          "description": "ASIN \u5728\u5173\u952E\u8BCD\u4E0B\u7684\u65E5\u6392\u540D\u8D8B\u52BF\u3002",
+          "properties": {
+            "country": {
+              "type": "string",
+              "description": "\u7AD9\u70B9\u56FD\u5BB6\u7801\u3002"
+            },
+            "asin": {
+              "type": "string",
+              "description": "\u5546\u54C1 ASIN\u3002"
+            },
+            "searchTerm": {
+              "type": "string",
+              "description": "\u4E70\u5BB6\u641C\u7D22\u8BCD\u3002"
+            },
+            "trends": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/GetAsinSearchTermsDailyRankTrendsResp.TrendEntity"
+              },
+              "description": "\u5404\u65F6\u95F4\u70B9\u7684\u6307\u6807\u8BB0\u5F55\u3002"
+            },
+            "dateRangeNotice": {
+              "type": "string",
+              "description": "\u672C\u6B21\u67E5\u8BE2\u7684\u65E5\u671F\u8303\u56F4\u53CA\u6570\u636E\u53EF\u7528\u8303\u56F4\u8BF4\u660E\u3002"
+            }
+          },
+          "required": [
+            "country",
+            "asin",
+            "searchTerm",
+            "trends",
+            "dateRangeNotice"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

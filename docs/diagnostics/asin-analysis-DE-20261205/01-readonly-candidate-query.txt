@@ -1,0 +1,111 @@
+任务：在德国站按商品标题包含“暴风机”找出昨天销量下降的一个子 ASIN，后续仅对选定的单一店铺 + market_id + ASIN 执行分析。
+
+日期口径：Skill 使用北京时间 business_date。当前日期 2026-12-05，T-1=2026-12-04；候选窗口为 2026-11-21 至 2026-12-04，T-1 对比近 7 日均值时按 Skill 定义包含 T-1。
+
+数据范围：只读数据库 yfn_data 的 mart；限定 mart.shops.country_code='DE'，仅匹配最新已发布商品标题 ILIKE '%暴风机%'；销售事实只读 mart.reporting_sales_daily，source_key='salesAnalysis'、dimension='asin'。market_id、source_account 和 currency 始终分开，不跨店铺、站点或币种相加。只取候选标题对应的 ASIN。
+
+连接约束：使用本机现有 SSH 隧道 127.0.0.1:15433；账号来自 private/database-readonly-account/connection.json 中已验证的只读 yfn_data_viewer 配置；TLS sslmode=require。密码只由运行进程从 private 配置读取到内存，不进入命令行、TXT、日志或结果输出。执行前核对本机隧道进程；不得新建 SSH 隧道、改配置或重启服务。
+
+事务约束：Npgsql 以 IsolationLevel.RepeatableRead 开启事务，首句 SET TRANSACTION READ ONLY，再执行 SET LOCAL statement_timeout='60s'；随后仅执行以下 SELECT 并 COMMIT。禁止 INSERT、UPDATE、DELETE、DDL、采集、模型、其他数据库或任何服务器配置操作。
+
+执行命令（从项目根目录运行；运行器只读取上述私有连接文件，不打印连接串/密码）：
+& '.\private\tools\dotnet\dotnet.exe' run --no-restore --project '.\tmp\asin-analysis-DE-20261205\readonly-query\ReadonlyQuery.csproj' -- candidate '.\tmp\asin-analysis-DE-20261205\candidate.json'
+
+查询 1：匹配德国站最新商品标题，保留精确店铺和商品身份。
+WITH de_shops AS (
+  SELECT DISTINCT ON (source_account, market_id)
+         source_account, market_id, store_name, market_name, country_code
+  FROM mart.shops
+  WHERE upper(btrim(country_code)) = 'DE'
+  ORDER BY source_account, market_id, published_at DESC NULLS LAST, row_no DESC
+), latest_listings AS (
+  SELECT DISTINCT ON (l.source_account, l.market_id, l.listing_id)
+         l.source_account, l.market_id, l.listing_id, l.asin, l.title, l.sales_state,
+         l.currency, l.published_at, l.batch_id, l.row_no
+  FROM mart.listings l
+  ORDER BY l.source_account, l.market_id, l.listing_id,
+           l.published_at DESC NULLS LAST, l.batch_id DESC, l.row_no ASC
+)
+SELECT s.source_account, s.market_id, s.store_name, s.market_name,
+       l.listing_id, upper(btrim(l.asin)) AS asin, l.title, l.sales_state, l.currency,
+       l.published_at
+FROM latest_listings l
+JOIN de_shops s ON s.source_account=l.source_account AND s.market_id=l.market_id
+WHERE l.asin IS NOT NULL AND btrim(l.asin)<>'' AND l.title ILIKE '%' || @term || '%'
+ORDER BY s.source_account, s.market_id, upper(btrim(l.asin)), l.published_at DESC;
+
+查询 2：只对查询 1 返回的候选 ASIN 查询 14 日销售事实，并按源币种分组。每个字段同时返回源行数与非空行数；任何 NULL 保留为 NULL，禁止当作 0。窗口内缺日按实际有效天数计算并报告。
+WITH de_shops AS (
+  SELECT DISTINCT ON (source_account, market_id) source_account, market_id, country_code
+  FROM mart.shops
+  WHERE upper(btrim(country_code))='DE'
+  ORDER BY source_account, market_id, published_at DESC NULLS LAST, row_no DESC
+), latest_listings AS (
+  SELECT DISTINCT ON (l.source_account, l.market_id, l.listing_id)
+         l.source_account, l.market_id, l.listing_id, l.asin, l.title,
+         l.published_at, l.batch_id, l.row_no
+  FROM mart.listings l
+  ORDER BY l.source_account, l.market_id, l.listing_id,
+           l.published_at DESC NULLS LAST, l.batch_id DESC, l.row_no ASC
+), title_candidates AS (
+  SELECT DISTINCT l.source_account, l.market_id, upper(btrim(l.asin)) AS asin
+  FROM latest_listings l
+  JOIN de_shops s ON s.source_account=l.source_account AND s.market_id=l.market_id
+  WHERE l.asin IS NOT NULL AND btrim(l.asin)<>'' AND l.title ILIKE '%' || @term || '%'
+)
+SELECT f.source_account, f.market_id, upper(btrim(f.asin)) AS asin,
+       f.business_date, f.currency, count(*) AS source_rows,
+       count(f.units) AS units_rows, CASE WHEN count(f.units)=count(*) THEN sum(f.units) END AS units,
+       count(f.orders) AS orders_rows, CASE WHEN count(f.orders)=count(*) THEN sum(f.orders) END AS orders,
+       count(f.sales) AS sales_rows, CASE WHEN count(f.sales)=count(*) THEN sum(f.sales) END AS sales,
+       count(f.actual_sales) AS actual_sales_rows, CASE WHEN count(f.actual_sales)=count(*) THEN sum(f.actual_sales) END AS actual_sales,
+       count(f.net_profit) AS net_profit_rows, CASE WHEN count(f.net_profit)=count(*) THEN sum(f.net_profit) END AS net_profit,
+       count(f.ad_spend) AS ad_spend_rows, CASE WHEN count(f.ad_spend)=count(*) THEN sum(abs(f.ad_spend)) END AS ad_spend,
+       count(f.ad_sales) AS ad_sales_rows, CASE WHEN count(f.ad_sales)=count(*) THEN sum(f.ad_sales) END AS ad_sales,
+       count(f.clicks) AS clicks_rows, CASE WHEN count(f.clicks)=count(*) THEN sum(f.clicks) END AS clicks,
+       count(f.impressions) AS impressions_rows, CASE WHEN count(f.impressions)=count(*) THEN sum(f.impressions) END AS impressions,
+       count(f.ad_orders) AS ad_orders_rows, CASE WHEN count(f.ad_orders)=count(*) THEN sum(f.ad_orders) END AS ad_orders,
+       count(f.refunds) AS refunds_rows, CASE WHEN count(f.refunds)=count(*) THEN sum(f.refunds) END AS refunds,
+       count(f.refund_amount) AS refund_amount_rows, CASE WHEN count(f.refund_amount)=count(*) THEN sum(f.refund_amount) END AS refund_amount,
+       count(f.returns) AS returns_rows, CASE WHEN count(f.returns)=count(*) THEN sum(f.returns) END AS returns,
+       max(f.published_at) AS published_at
+FROM mart.reporting_sales_daily f
+WHERE f.source_key='salesAnalysis' AND f.dimension='asin'
+  AND f.business_date BETWEEN DATE '2026-11-21' AND DATE '2026-12-04'
+  AND EXISTS (
+    SELECT 1 FROM title_candidates t
+    WHERE t.source_account=f.source_account AND t.market_id=f.market_id
+      AND t.asin=upper(btrim(f.asin))
+  )
+GROUP BY f.source_account, f.market_id, upper(btrim(f.asin)), f.business_date, f.currency
+ORDER BY f.source_account, f.market_id, asin, f.business_date, f.currency;
+
+查询 3：仅核对候选标题所涉及店铺在 2026-11-21 至 2026-12-04 的 072/asin 已发布覆盖记录；不把覆盖记录数冒充某个 ASIN 的完整性。
+WITH de_shops AS (
+  SELECT DISTINCT ON (source_account, market_id) source_account, market_id
+  FROM mart.shops
+  WHERE upper(btrim(country_code))='DE'
+  ORDER BY source_account, market_id, published_at DESC NULLS LAST, row_no DESC
+), latest_listings AS (
+  SELECT DISTINCT ON (l.source_account, l.market_id, l.listing_id)
+         l.source_account, l.market_id, l.listing_id, l.asin, l.title,
+         l.published_at, l.batch_id, l.row_no
+  FROM mart.listings l
+  ORDER BY l.source_account, l.market_id, l.listing_id,
+           l.published_at DESC NULLS LAST, l.batch_id DESC, l.row_no ASC
+), title_markets AS (
+  SELECT DISTINCT l.source_account, l.market_id
+  FROM latest_listings l
+  JOIN de_shops s ON s.source_account=l.source_account AND s.market_id=l.market_id
+  WHERE l.asin IS NOT NULL AND btrim(l.asin)<>'' AND l.title ILIKE '%' || @term || '%'
+)
+SELECT c.source_account, c.market_id, c.business_date, c.interface_code, c.dimension,
+       c.scope_key, c.batch_id, c.row_count, c.projected_rows, c.projected_at, c.warnings
+FROM mart.reporting_coverage c
+JOIN title_markets t ON t.source_account=c.source_account AND t.market_id=c.market_id
+WHERE c.interface_code='072' AND c.dimension='asin'
+  AND c.business_date BETWEEN DATE '2026-11-21' AND DATE '2026-12-04'
+  AND c.projected_at IS NOT NULL
+ORDER BY c.source_account, c.market_id, c.business_date, c.scope_key, c.batch_id;
+
+输出：仅在本地 tmp/asin-analysis-DE-20261205/ 保存候选摘要与原始窄范围读取，候选摘要不列出无关店铺/ASIN。完成后选择一个数据完整、确有 T-1 下降的对象；若没有确切标题匹配或覆盖不足，不猜翻译、不补零、不伪造结果。

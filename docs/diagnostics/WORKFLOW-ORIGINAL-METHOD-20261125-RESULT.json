@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-25T13:16:14.593Z",
+  "status": "local-original-method-restored-offline-verified",
+  "userDirection": "按用户原有Skill与脚本执行，不另设防御性业务验收门禁。",
+  "scope": {
+    "removed": [
+      "workflow-review.mjs and independent reviewer invocation",
+      "mandatory duplicate per-source review indexes, QA mappings and review excerpts",
+      "contentReview pending/rejected/failed gating of report-finish",
+      "mandatory quality-review.json output and reviewer-only cancellation path"
+    ],
+    "preserved": [
+      "original Skill business method and original Python business rules",
+      "original report-check and report-finish with nine output files",
+      "native JSON serialization and explicit upsert identity repair",
+      "exact quotation checks, input scope, cancellation, expiry and immutable history"
+    ],
+    "documentationUpdated": true,
+    "localReleaseProbeUpdated": true,
+    "serverOperations": 0,
+    "realModelCalls": 0,
+    "settingsWrites": 0,
+    "historicalRunsRewritten": false
+  },
+  "verification": {
+    "redRegression": {"tests": 3, "failed": 3, "passed": 0, "log": "workflow-original-method-red.log", "sha256": "dd525eae5f0cb38f2dcaba688f4e6626ed76c9d9de9723fb9422f6f71f0c6e60"},
+    "offlineChecks": {
+      "command": "node --test tests/workflows.test.mjs tests/workflow-json-repair.test.mjs tests/workflow-model-receipt.test.mjs tests/alexa-skill-packages.test.mjs",
+      "cwd": "agent",
+      "tests": 48,
+      "passed": 48,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "log": "workflow-original-method-checks.log",
+      "sha256": "79b97acc201f763969e9f674faa2849470c0a62e07a0e735402b42c72de25965",
+      "scope": "Offline fixtures using actual Pi Completions/Responses adapters and original Python, never a paid provider or production connection."
+    },
+    "behavior": [
+      "Original check receipt contains no additional pending-review gate",
+      "One author context renders the exact original nine output files",
+      "Rendering failure can be corrected in the same analysis file",
+      "An author within its quota is not charged a second reviewer step",
+      "54-source dual-protocol fixture preserves original nested records and generates four TSV files",
+      "Original invalid-quote, missing-audit, cancellation and expiry checks still pass"
+    ],
+    "syntaxAndPureLocalReleaseProbe": "passed",
+    "productionReviewerReferencesRemaining": 0,
+    "runtimeDescriptionsByteEqual": true,
+    "originalPythonParity": {
+      "insight.py": "d0eb67d31d20227b6ce772f40eda7a54135c2a2d1a92fa9095818304606c2aed",
+      "matrices.py": "eebed88bafae103e2d666815efeb3cf2bc4ebd89ed92b19040dbbce49c031fcd",
+      "byteEqualToReference": true,
+      "allPythonFilesClaimedIdentical": false
+    }
+  },
+  "sourceHashes": {
+    "agent/src/workflows.mjs": "75e87e1959a9a9a90c7919e7792166a536c71d0246f45238e72bae4c9cbbccff",
+    "agent/src/workflow-model.mjs": "342fe900001111d74d4d0fce204113d2eff87130f9d7762a6b057e26b3dfd0cb",
+    "agent/tests/workflows.test.mjs": "b0793f9c70c05759768c4b8291f39b7ba8a28f1edb4f4b462a18a993ba37ff8a",
+    "bothAlexaRuntimeDescriptions": "a25f41ebb218d12d2d87d3348d7dc7af914bf2e74af7d080ed3f903d7ae9238b"
+  },
+  "activation": {
+    "localPersistentServiceReloaded": false,
+    "publishedToCloud": false,
+    "newRealRunStarted": false,
+    "lastVerifiedCloudRelease": "workflow-20261124T115807Z",
+    "previousCloudRun": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+    "previousCloudRunStatus": "failed",
+    "previousCloudFailureHistoryPreserved": true,
+    "newFinalReportAccepted": false
+  },
+  "remaining": "本地回退与离线检查完成；尚未发布此回退或进行新的真实模型运行，不能据此宣称成品已生成。"
+}

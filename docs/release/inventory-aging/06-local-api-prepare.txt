@@ -1,0 +1,8 @@
+FBA库龄启用，第6步：准备本机API切换（仅本机）
+复用本会话已通过编译的inventory-aging-api构建，不重新编译当前包含其他未启用功能的源码。
+复用已读取的本机runtime.ps1，重新确认5080进程完整身份，保留5174与15433/15701/15434隧道。
+只复制deps清单内公开运行文件到新本地目录，不复制私有配置，不上传服务器。
+项目根执行：
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step prepare -ReceiptName inventory-aging-local -BuildName inventory-aging-api
+回执：$env:PI_SCRATCH_DIR\inventory-aging-local\prepared.json
+此步骤不停止服务；核对回执后单独执行stop/start。

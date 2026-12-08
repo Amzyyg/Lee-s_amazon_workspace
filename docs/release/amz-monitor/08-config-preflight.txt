@@ -1,0 +1,7 @@
+步骤08：配置初始化前只读预检
+执行：node .\deploy\amz-monitor\bootstrap.cjs preflight
+使用已固定SSH主机密钥和机器指纹，不读取/输出数据库密码。
+查询amz_monitor20表行数，必须全部为空；核对数据库容器启动时间/端口。
+计算已批准候选摘要；automation.enabled必须false，排除meta_public。
+服务器写入0，不改配置、不触发采集、不重启服务。
+回执：tmp/amz-monitor/config-preflight.json

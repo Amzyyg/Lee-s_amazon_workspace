@@ -1,0 +1,31 @@
+Hermes七岗配置 第5b步：修正离线测试参数（不改工具代码）
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 05b-fix-check
+仅check_readonly.py两处参数切片纠正；已部署旧hash必须b03441f6ea1c47020d9d1c560a98a4fb413593056ac4001285d75c7dc2640c0f。保留原测试日志，断言未删除。工具代码不变，无网络/数据库/模型调用，未写岗位配置。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+code=r'''
+import pathlib,hashlib,json,sys,subprocess,os,tempfile
+p=json.loads(sys.stdin.readline());root=pathlib.Path('/opt/data/yfn-readonly-team');target=root/'check_readonly.py';old=target.read_bytes()
+if hashlib.sha256(old).hexdigest()!='b03441f6ea1c47020d9d1c560a98a4fb413593056ac4001285d75c7dc2640c0f':raise RuntimeError('CHECK_BASELINE_CHANGED')
+new=p['check'].encode();expected=old.replace(b'*base[:8],limit,0',b'*base[:7],limit,0').replace(b'*base[:9],10001',b'*base[:8],10001')
+if new!=expected:raise RuntimeError('UNEXPECTED_TEST_CHANGE')
+compile(new,str(target),'exec');(root/'offline-check.initial.log').write_bytes((root/'offline-check.log').read_bytes())
+fd,tmp=tempfile.mkstemp(dir=str(root))
+with os.fdopen(fd,'wb') as f:f.write(new)
+os.chmod(tmp,0o600);os.replace(tmp,target)
+r=subprocess.run([sys.executable,'-B',str(target)],text=True,capture_output=True,timeout=35,env={**os.environ,'HERMES_HOME':'/opt/data/profiles/amazon-director','PYTHONDONTWRITEBYTECODE':'1'})
+(root/'offline-check.log').write_text(r.stdout+'\n'+r.stderr)
+print(r.stdout)
+if r.returncode:print(r.stderr[-2000:]);raise SystemExit(1)
+'''
+r=subprocess.run(['docker','exec','-i','1Panel-hermes-agent-F8W7','/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(p)+'\n',text=True,capture_output=True,timeout=45)
+print(r.stdout)
+if r.returncode:raise RuntimeError('OFFLINE_CHECK_FAILED')
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

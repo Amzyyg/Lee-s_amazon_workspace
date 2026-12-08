@@ -1,0 +1,10 @@
+第 3 步：安装网页/API 所需宿主机依赖。
+目标：已核对当前数据库所在服务器 42.194.143.38，执行时再次检查机器指纹。
+安装 Ubuntu 软件源中的 nginx、nodejs、libicu74；不新增 Docker 容器。
+临时 policy-rc.d 禁止软件包自动启动/重启服务，结束后移除；默认 nginx 服务禁用且不启动。
+不重启已有数据库、青龙、Redis；不改防火墙/云安全组，不改系统全局时区。
+新建 /opt/yfn-workbench 应用目录，尚不启动网页/API。
+
+node .\deploy\server-workbench\execute.cjs dependencies
+
+脱敏回执：tmp/server-workbench/03-dependencies.json

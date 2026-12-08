@@ -1,0 +1,334 @@
+{
+  "status": "passed",
+  "scope": "source mapping, schema and synthetic projection only",
+  "skillId": "asin-yesterday-sales",
+  "files": 15,
+  "filesHash": "a62a5ae256c1bcee8669fbbc1ab14e2c92c3fd34431195d5c22207e98b6ecb7a",
+  "localLinks": 39,
+  "sourceFiles": [
+    {
+      "path": "agent/src/workbench-catalog.mjs",
+      "sha256": "dd4b5a6d9cb09b96719f53f9114e787d0d6596cc747ba7cae83d76fc4ed3606e"
+    },
+    {
+      "path": "agent/src/workbench-client.mjs",
+      "sha256": "01b7b4a3f2832d6dc2366d59d5e176fef8314baa6edcccc1b3f92fa4aecebc82"
+    },
+    {
+      "path": "backend/Modules/SalesQueries.cs",
+      "sha256": "5936ac92701e3df4ca0526f1c8059b3e5c5ebb9d52476880ba1e989c49ebb0b0"
+    },
+    {
+      "path": "backend/Modules/BusinessDiagnosticsQueries.cs",
+      "sha256": "14ebe7a4a383974f28c42b030cafe0908f73275e4613ae0dccb03663a5182819"
+    },
+    {
+      "path": "backend/Modules/BusinessDiagnosticsContracts.cs",
+      "sha256": "bf79b4abc894571fbc9724d513c114f417294b0ff62f07311abdd88d49469319"
+    },
+    {
+      "path": "backend/Modules/AdvertisingQueries.cs",
+      "sha256": "ecc4bf050b509d7993ecba3b321602b02f3f68ee348053462b079a14186935d9"
+    },
+    {
+      "path": "backend/Modules/AdvertisingDetailQueries.cs",
+      "sha256": "ea484a7ff03495e02abb095dfe06f61197e122b1a1f91512549be1a2443184a9"
+    },
+    {
+      "path": "backend/Modules/AdvertisingWorkflowQueries.cs",
+      "sha256": "cce0df0489ff807e0b45eaa194f8c6c0c4ee76c90557042a4734b8660704246f"
+    },
+    {
+      "path": "backend/Modules/AdvertisingTermQueries.cs",
+      "sha256": "6ef062ae79ed1f7697dad5d07879d7e11417e16881bc84ddd1111e63bb032d36"
+    },
+    {
+      "path": "backend/Modules/ReportingContracts.cs",
+      "sha256": "a8ac20f90cc57923fb4825bab5392456bcfd831f62c10efeff684cee9340e2f2"
+    },
+    {
+      "path": "backend/Infrastructure/ReadQueries.cs",
+      "sha256": "0dcfc82671337a2ccd52af0e92d9cc4c62d9f4c06b93293df9512d4260115b91"
+    },
+    {
+      "path": "collectors/reporting_project.py",
+      "sha256": "967cd338cc0b1ce1febcf697b8dc34732f4a9c8ec2bc0fa3ca562982ec346961"
+    },
+    {
+      "path": "collectors/raw_contracts.json",
+      "sha256": "de54007081e3c1b3246447042d0ecf80280d6f61da6416b402d364c5bbdfce04"
+    },
+    {
+      "path": "database/migrations/0003_reporting_projections.sql",
+      "sha256": "f5def7a17a3bcd18aa13abdb9cdd519a619ce1a4c7cc562cb0289fdab590e86e"
+    },
+    {
+      "path": "database/migrations/0007_advertising_source_details.sql",
+      "sha256": "ecb1a82b1bdab89fc7b8cc932e967ca0e9d4edbeed9ad4a7b55f002580d12630"
+    },
+    {
+      "path": "database/migrations/0008_sales_category.sql",
+      "sha256": "72c1ab565e7b0cdf7b0fa68bb9b80e891dd01fc6ede773e17420bf80fadd7ad2"
+    }
+  ],
+  "sourceAssertions": 22,
+  "requestRecipes": [
+    {
+      "name": "身份目录",
+      "operation": "diagnostic_options",
+      "method": "GET",
+      "apiPath": "/api/business-diagnostics/options",
+      "parameterKeys": []
+    },
+    {
+      "name": "销售筛选目录",
+      "operation": "sales_options",
+      "method": "GET",
+      "apiPath": "/api/sales/options",
+      "parameterKeys": []
+    },
+    {
+      "name": "昨日销售",
+      "operation": "sales_salesAnalysis",
+      "method": "POST",
+      "apiPath": "/api/sales/salesAnalysis/query",
+      "parameterKeys": [
+        "asinSkuTerms",
+        "comparisonEnabled",
+        "displayCurrency",
+        "endDate",
+        "includeToday",
+        "page",
+        "pageSize",
+        "shopIds",
+        "siteIds",
+        "startDate",
+        "termField"
+      ]
+    },
+    {
+      "name": "前日销售",
+      "operation": "sales_salesAnalysis",
+      "method": "POST",
+      "apiPath": "/api/sales/salesAnalysis/query",
+      "parameterKeys": [
+        "asinSkuTerms",
+        "comparisonEnabled",
+        "displayCurrency",
+        "endDate",
+        "includeToday",
+        "page",
+        "pageSize",
+        "shopIds",
+        "siteIds",
+        "startDate",
+        "termField"
+      ]
+    },
+    {
+      "name": "历史7日销售",
+      "operation": "sales_salesAnalysis",
+      "method": "POST",
+      "apiPath": "/api/sales/salesAnalysis/query",
+      "parameterKeys": [
+        "asinSkuTerms",
+        "comparisonEnabled",
+        "displayCurrency",
+        "endDate",
+        "includeToday",
+        "page",
+        "pageSize",
+        "shopIds",
+        "siteIds",
+        "startDate",
+        "termField"
+      ]
+    },
+    {
+      "name": "历史14日销售",
+      "operation": "sales_salesAnalysis",
+      "method": "POST",
+      "apiPath": "/api/sales/salesAnalysis/query",
+      "parameterKeys": [
+        "asinSkuTerms",
+        "comparisonEnabled",
+        "displayCurrency",
+        "endDate",
+        "includeToday",
+        "page",
+        "pageSize",
+        "shopIds",
+        "siteIds",
+        "startDate",
+        "termField"
+      ]
+    },
+    {
+      "name": "精确ASIN历史基准",
+      "operation": "diagnostic_asin",
+      "method": "GET",
+      "apiPath": "/api/business-diagnostics/asin",
+      "parameterKeys": [
+        "asin",
+        "displayCurrency",
+        "endDate",
+        "marketId",
+        "sourceAccount"
+      ]
+    },
+    {
+      "name": "昨日相关活动发现",
+      "operation": "ads_campaigns",
+      "method": "POST",
+      "apiPath": "/api/ads/campaigns/query",
+      "parameterKeys": [
+        "adType",
+        "asinText",
+        "campaignState",
+        "comparisonEnabled",
+        "displayCurrency",
+        "endDate",
+        "page",
+        "pageSize",
+        "shopIds",
+        "siteIds",
+        "startDate",
+        "targetingMode"
+      ]
+    },
+    {
+      "name": "精确ASIN广告归属",
+      "operation": "diagnostic_advertising",
+      "method": "GET",
+      "apiPath": "/api/business-diagnostics/advertising",
+      "parameterKeys": [
+        "adType",
+        "asin",
+        "displayCurrency",
+        "endDate",
+        "level",
+        "marketId",
+        "page",
+        "pageSize",
+        "sourceAccount"
+      ]
+    },
+    {
+      "name": "活动商品证据",
+      "operation": "ads_products",
+      "method": "GET",
+      "apiPath": "/api/ads/campaigns/__market__/__campaign__/products",
+      "parameterKeys": [
+        "campaignId",
+        "displayCurrency",
+        "endDate",
+        "marketId",
+        "page",
+        "pageSize",
+        "startDate"
+      ]
+    },
+    {
+      "name": "指定组投放表现",
+      "operation": "ads_targets",
+      "method": "GET",
+      "apiPath": "/api/ads/campaigns/__market__/__campaign__/targets",
+      "parameterKeys": [
+        "adGroupId",
+        "aggregate",
+        "campaignId",
+        "displayCurrency",
+        "endDate",
+        "marketId",
+        "page",
+        "pageSize",
+        "startDate"
+      ]
+    },
+    {
+      "name": "指定关键词实际搜索词",
+      "operation": "ads_searchTerms",
+      "method": "GET",
+      "apiPath": "/api/ads/campaigns/__market__/__campaign__/searchTerms",
+      "parameterKeys": [
+        "adGroupId",
+        "aggregate",
+        "campaignId",
+        "displayCurrency",
+        "endDate",
+        "marketId",
+        "page",
+        "pageSize",
+        "startDate",
+        "targetFamily",
+        "targetId"
+      ]
+    },
+    {
+      "name": "活动位置表现",
+      "operation": "ads_placements",
+      "method": "GET",
+      "apiPath": "/api/ads/campaigns/__market__/__campaign__/placements",
+      "parameterKeys": [
+        "campaignId",
+        "displayCurrency",
+        "endDate",
+        "marketId",
+        "page",
+        "pageSize",
+        "startDate"
+      ]
+    },
+    {
+      "name": "跨来源同词明细",
+      "operation": "ads_term_items",
+      "method": "POST",
+      "apiPath": "/api/ads/terms/items/query",
+      "parameterKeys": [
+        "aggregate",
+        "campaignId",
+        "displayCurrency",
+        "endDate",
+        "identityMode",
+        "keywordText",
+        "kind",
+        "marketId",
+        "page",
+        "pageSize",
+        "selectedAsin",
+        "shopIds",
+        "siteIds",
+        "startDate",
+        "windows"
+      ]
+    }
+  ],
+  "schemaPositive": 14,
+  "schemaNegative": 3,
+  "projectionFixtures": 3,
+  "changedPackageFiles": [
+    "SKILL.md",
+    "references/data-contract.md",
+    "references/data-source-map.md",
+    "sops/method.md"
+  ],
+  "originalTreeFilesUnchanged": 8,
+  "htmlTemplateAndPreviewUnchanged": true,
+  "configUnchanged": true,
+  "caseDefinitions": 16,
+  "caseDefinitionsExecuted": 0,
+  "reviewStatus": "draft",
+  "trials": 0,
+  "modelCalls": 0,
+  "businessQueries": 0,
+  "databaseQueries": 0,
+  "networkCalls": 0,
+  "skillRuns": 0,
+  "formalPublication": false,
+  "remaining": [
+    "relatedScope/windowTotals absent from current Agent projection",
+    "No independent ad units in checked projection",
+    "No general order-level records in mapped operations",
+    "Live field availability/deployment parity and business quality untested"
+  ]
+}

@@ -1,0 +1,8 @@
+促销日历精简改版，第1步：本机API发布准备，不停止服务。
+用户已确认“一并启用，直接完成”。本次无数据库迁移。
+复用本轮scratch/promotion-calendar-refine/backend-build，25项模块检查和Release构建已通过。
+按API deps.json运行依赖白名单复制到tmp/promotion-calendar-refinement/deploy-时间/api；不复制私有配置或测试程序，逐文件字节一致核对。
+记录5080/5174/15433/15701当前进程身份，核对runtime API PID、路径、命令及创建时间。
+执行：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tmp\promotion-calendar-refinement\prepare-api.ps1
+回执：tmp/promotion-calendar-refinement/prepared.json。

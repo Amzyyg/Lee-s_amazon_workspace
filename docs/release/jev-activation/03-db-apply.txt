@@ -1,0 +1,32 @@
+STEP 03 JEV —— 0028 仅执行一次（服务器，写 ops 新表；不重试、不删除）
+=====================================================================
+
+一、目的
+在 02 预检通过后，读取 database/migrations/0028_jev_search_term_judgement.sql 的原始内容，
+在独立事务中执行一次：CREATE TABLE ops.jev_search_term_judgement + 指纹索引 + COMMENT
++ GRANT SELECT,INSERT TO yfn_ops_app；不写任何业务行，不改 core.schema_version。
+脚本先做“新鲜缺席复检”，若表已存在则拒绝执行并提示改跑 04。
+
+二、执行命令（单独一次服务器调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-activation\03-db-apply.cjs
+
+三、预期状态与回执
+- 拒绝条件：02-preflight.json 缺失/ok!=true/超过 30 分钟/migration.sha256 已变化 -> 直接退出，
+  不执行任何 SQL。
+- 若表已存在：tmp/jev-activation/03-apply.json state=already-present、
+  code=ALREADY_PRESENT_RUN_VERIFY，退出码 1；此时不要修改脚本重跑，改跑 04 核验。
+- 成功：state=applied、ok=true、commitMarker=MIGRATION_0028_COMMITTED、
+  migration.sha256 为实际执行内容的 SHA-256；03-apply-output.txt 只在确认提交标记后写入。
+- 屏幕输出：{ok:true,state:"applied",migrationSha256,...,receipt}。
+
+四、失败/不确定处理
+- 执行报错：只做一次只读存在性复读，state=unknown-commit-present / rolled-back / unknown，
+  退出码 1；绝不自动重试、绝不 DROP/删除、绝不手工改表。
+- 提交标记缺失：同样只复读一次，state=commit-marker-missing-table-present/absent，
+  退出码 1；按回执人工处置（若表已在，直接 04 核验；不要再次 apply）。
+- psql 原始错误文本不写入回执，只保留固定代码。
+
+五、边界
+不执行 0025/0027 或其他迁移；不创建/修改凭证；不调用供应商；不动既有自动化任务；
+不停止任何进程（本步与翻译队列空闲无关，新表不影响既有任务）。

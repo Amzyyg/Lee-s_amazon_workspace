@@ -1,0 +1,8 @@
+# 第7步：已授权最小迁移0034，只执行一次
+# 预检06确认yfn_data/yfn_admin、视图不存在、reader无raw权限。
+# 执行database/migrations/0034_collection_health.sql事务，有限statement/lock超时；不修改业务数据/采集排程。
+# 新增mart.collection_health_interface，唯一新授权reader SELECT此视图；不加raw/core权限，不修改schema_version。
+# 同一步SET ROLE yfn_reader实际查询视图，并核对原raw拒绝/新view只读/所有者/状态计数。
+# 失败或结果未知先只读确认，禁止重放迁移。不重启/发布应用。
+# 回执：tmp/emrank-probe-20261109/07-db-applied.json
+node (Join-Path $env:PI_SCRATCH_DIR 'probe-db-apply.cjs')

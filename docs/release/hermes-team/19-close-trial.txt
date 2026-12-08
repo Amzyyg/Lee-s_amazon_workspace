@@ -1,0 +1,42 @@
+Hermes第19步：模型试跑结束只读核对及最终报告清单
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 19-close-trial
+仅Hermes固定SSH/容器守卫。读取本轮10个固定run的receipt统计HTTP/token/cost_status，核对原保护哈希、当前试跑/MCP进程与query.lock。无模型/DB查询，无配置修改/消息/任务/重启。只列最终7岗run与数量，原始日志和密钥不回显。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7';m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+from pathlib import Path
+import json,hashlib,fcntl
+root=Path('/opt/data/yfn-readonly-team');folder=root/'private/model-trials'
+ids=['20261031T095151Z-amazon-profit-3d5f6f','20261031T095520Z-amazon-operations-32fd9f','20261031T095610Z-amazon-advertising-0c5877','20261031T095643Z-amazon-inventory-0aab03','20261031T095721Z-amazon-experience-030566','20261031T095801Z-amazon-intelligence-db691a','20261031T100146Z-amazon-profit-c59554','20261031T100203Z-amazon-operations-e3734c','20261031T100226Z-amazon-experience-f8457e','20261031T100344Z-amazon-director-20bc56']
+receipts=[json.loads((folder/(i+'.receipt.json')).read_text()) for i in ids]
+assert all(r['completed'] and not r['failed'] and r['protected_files_unchanged'] for r in receipts)
+install=json.loads((root/'installation-receipt.json').read_text());protected={**install['protected_hashes'],**install['created_config_hashes']}
+ok=all(hashlib.sha256(Path(f).read_bytes()).hexdigest()==h for f,h in protected.items());assert ok
+active=[]
+for p in Path('/proc').iterdir():
+ if not p.name.isdigit():continue
+ try:
+  env=(p/'environ').read_bytes().split(b'\0');cmd=(p/'cmdline').read_bytes().split(b'\0')
+  if b'HERMES_TRIAL_MODE=live' in env and any(b'python' in x for x in cmd):active.append(int(p.name))
+  elif b'/opt/data/yfn-readonly-team/erp_readonly.py' in cmd and any(x.startswith(b'HERMES_HOME=/opt/data/profiles/amazon-') for x in env):active.append(int(p.name))
+ except OSError:pass
+with open(root/'private/query.lock','r') as f:
+ try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);free=True;fcntl.flock(f,fcntl.LOCK_UN)
+ except BlockingIOError:free=False
+assert not active and free
+print(json.dumps({'status':'PASS','completed_native_runs':len(receipts),'http_requests':sum(len(r['http_attempts']) for r in receipts),'http_200':sum(x.get('status')==200 for r in receipts for x in r['http_attempts']),
+ 'input_tokens_excluding_cache':sum(r.get('input_tokens',0) or 0 for r in receipts),'output_tokens':sum(r.get('output_tokens',0) or 0 for r in receipts),'cache_read_tokens':sum(r.get('cache_read_tokens',0) or 0 for r in receipts),'total_tokens':sum(r.get('total_tokens',0) or 0 for r in receipts),
+ 'cost_known':False,'cost_statuses':sorted({r.get('cost_status','unknown') for r in receipts}),'protected_files_unchanged':ok,'trial_processes_remaining':len(active),'query_lock_free':free,'new_model_calls':0}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=20)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

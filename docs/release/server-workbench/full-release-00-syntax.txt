@@ -1,0 +1,4 @@
+整套发布步骤00：远端解释器语法检查（只读、无业务执行）
+目标：42.194.143.38，沿用严格known_hosts的run.cjs SSH包装。
+执行：读取本地full-release.py，通过SSH stdin调用服务器Python compile(source,'full-release.py','exec')，只编译，不exec、不创建文件、不启动服务。
+说明：本机没有可用Python，使用目标机解释器确认语法兼容；输出仅PYTHON_COMPILE_OK或固定脱敏错误。

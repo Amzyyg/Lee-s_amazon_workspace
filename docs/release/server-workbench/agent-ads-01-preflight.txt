@@ -1,0 +1,16 @@
+Agent + 广告累计周期/表格修复合并发布 — 第1步：只读服务器预检
+
+授权：本轮用户明确要求将两会话修复一起部署到现有服务器。
+目标：42.194.143.38；预期当前版本 feedback-20261110T013454Z。
+范围：核对主机身份、部署owner、版本、API/Agent健康、登录门禁、Agent空闲/设置计数、私有数据保全摘要、依赖锁、磁盘、web/数据容器和既有采集脚本保持信息。
+不上传、不安装、不切换、不重启、不执行迁移、不保存配置/会话、不采集、不调用模型。
+使用既有严格 known_hosts SSH 传输；凭据仅由本机既有私有配置供传输读取，不输出、不入包。
+本机Python不可用；服务器Python会先解析完整脚本，预检执行自身仅只读。
+
+Windows PowerShell，在唯一项目根执行：
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs preflight
+
+回执：tmp/agent-ads-cloud-20261110/01-preflight.json
+必须核对 ok=true、当前版本和Agent running=0 后，才单独推进准备包。
+失败不删除回执重跑；先确认失败原因及服务器实际状态。

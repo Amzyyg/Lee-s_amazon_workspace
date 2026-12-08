@@ -1,0 +1,19 @@
+{
+  "taskId":"4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId":"d167bddc-e829-4e88-b2e3-03d167497a89",
+  "releaseId":"workflow-20261123T031908Z",
+  "status":"failed",
+  "startedAt":"2026-11-23T03:21:54.683Z",
+  "endedAt":"2026-11-23T03:29:28.957Z",
+  "durationSeconds":454.274,
+  "startPostsObserved":1,
+  "activeRunIdAfter":null,
+  "selection":{"modelId":"deepseek-v4.1-flash:1017","thinkingLevel":"auto","configuredMaxTokens":38400,"protocol":"openai-responses"},
+  "error":{"code":"workflowOutputInvalid","message":"本轮无效提交已达8次，已停止并保留草稿；未生成正式报告。（analysis.qa_assignments：这部分需要一组记录。）"},
+  "modelReceipt":{"modelSteps":49,"assistantResponses":50,"omittedResponses":18,"retainedResponses":32,"firstResponseUsageAvailable":false,"note":"The deployed receipt retained only the tail32, so the first18 are unavailable. Final local repair now preserves first8 plus tail24 with explicit responseIndex; no old metrics fabricated."},
+  "timing":{"firstModelRequestAt":"2026-11-23T03:21:54.886Z","secondModelRequestAt":"2026-11-23T03:22:20.881Z","firstAcceptedChapterAt":"2026-11-23T03:22:53.727Z"},
+  "artifacts":[{"id":"d633e1d3-b6ce-4fb6-ad39-5dda7ec71281","name":"prepared.json","bytes":148000,"status":"ready"},{"id":"c22e9ec8-1df2-41cc-a6c2-7db3752a343b","name":"review.md","bytes":137966,"status":"ready"},{"id":"83cae141-5b75-4d5b-a2f8-17fe22da9007","name":"analysis-draft.json","bytes":89224,"status":"invalid"}],
+  "draft":{"sourceRecords":54,"recordReviews":54,"qaAssignments":25,"issueReviews":13,"qaTopics":20,"issueTopics":15,"conclusions":5,"chapters":["scenarios","comparison"],"emojiCount":3,"emojiPaths":["analysis.sections[1].rows[0].evidence[1].quote","analysis.sections[1].rows[5].evidence[0].quote","analysis.conclusions[2].evidence[2].quote"]},
+  "confirmedIssues":["qa_assignments submissions were rejected six times for requiring an object array; guidance did not name data shape and remaining-source coverage precisely enough.","nextWork advanced once an audit field existed even though not all54 sources were received.","Partial sections replace discarded previously accepted chapters, leaving only two in the saved draft.","Three exact source quotes contain report-prohibited emoji. The final deployed early gate now identifies their exact paths; original strict validation of this preserved draft independently rejects them."],
+  "boundary":"No new report was generated. No outputLimit terminal. The prior completed report57ba5cbc remains available; old failure states and raw input bytes unchanged. No additional paid root run after this consumed authorization."
+}

@@ -1,0 +1,10 @@
+Final ASIN handler: one bounded real read, local reader path
+
+Command (PowerShell, project root; after offline build):
+& '.\private\tools\dotnet\dotnet.exe' "$env:PI_SCRATCH_DIR\asin-timeout-fix\handler\bin\HandlerProbe.dll" --handler-readonly (Get-Location).Path
+
+Refuse unless loopback:15433 / yfn_data / yfn_reader. Force default_transaction_read_only=on, 18s statement, 2s lock, 85s overall deadline. No retry; CreateNew receipt.
+Refuse if the loaded API SQL is not the already equivalence-verified candidate.
+Choose one actual published ASIN of the single site49 shop for 2026-11-18, without printing identity; invoke the newly compiled AsinDetail once with endDate 2026-11-18, original currency. Exact identity checked in memory. This is not claimed to be the original failed request.
+Save response in session scratch for the production frontend parser; permanent receipt has no business rows, credentials, raw exception or connection details.
+No application hosting, HTTP requests, server shell, data/schema writes, collection, provider calls, restart or release. Measures handler plus JSON serialization only, not HTTP/browser latency.

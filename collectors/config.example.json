@@ -1,0 +1,18 @@
+{
+  "enabled": false,
+  "source_account": "jijia-main",
+  "market_ids": [],
+  "erp": {
+    "base_url": "https://open.gerpgo.com/api/open",
+    "app_id": "",
+    "app_key": ""
+  },
+  "postgres": {
+    "host": "",
+    "port": 5432,
+    "dbname": "yfn_data",
+    "user": "yfn_collector",
+    "password": "",
+    "connect_timeout": 15
+  }
+}

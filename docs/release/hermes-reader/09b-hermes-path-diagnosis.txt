@@ -1,0 +1,13 @@
+Hermes连接超时后：ERP服务器只读核对入口计数
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 09b-hermes-path-diagnosis
+背景：Hermes宿主/容器TCP25432均超时，容器实测出口152.53.21.58。只查现有专用规则是否存在/计数、网络规则服务、容器运行状态；不改防火墙/云安全组/账号，不执行业务SQL，不重启。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+$SUDO systemctl is-active hermes-pg-access.service
+$SUDO iptables -t nat -L PREROUTING -n -v -x --line-numbers | head -8
+$SUDO iptables -L HERMES-PG -n -v -x
+$SUDO iptables -S DOCKER-USER
+$SUDO docker inspect -f '{{.State.Running}} {{.State.StartedAt}} {{json .NetworkSettings.Ports}}' yfn-postgres
+printf '[done]\n'

@@ -1,0 +1,7 @@
+# One explicitly authorized source-recovery preflight, READ ONLY
+node .\tmp\workflow-uncapped-20261123\restore-inputs.cjs preflight
+Target saved strict-SSH identity for existing cloud host. Use existing reviewed transport and internal authentication in private memory, never in arguments or receipts.
+Scope only task 4bd626bf-7dce-4849-8615-ca87f00b1657 and valid snapshots 077ad4a3-aa4c-44a4-ab3b-c315e31d36d2 / f14b2f05-84bd-490e-9b05-af39fe3eac48.
+Check current release/hash, idle runtime, revision5/12historical roots, original expired metadata, 54valid exact records, host-bound10question plan and provenance, service/container identities, config digest, unrelated-private digest.
+Outputs only safe IDs/counts/enums/digests. No raw source text, secret, thought, provider error or original tool arguments.
+No writes to cloud, no model/business/collector call, no service restart, no release. Save preflight.json locally. Do not execute restore until this receipt is checked and the separate02TXT linked.

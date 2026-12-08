@@ -1,0 +1,58 @@
+性能目标模块 本地 API 激活步骤总览（脚本已准备，尚未执行）
+=========================================================
+本目录每个 TXT 只对应一次执行；按顺序逐步执行并读回执，前一步通过再做下一步。
+脚本不调用供应商/模型/翻译/采集，不改依赖，不推送代码，不改 Vite 与隧道；唯一写私有文件的动作是最后一步 09。
+
+工作目录（每一步都先执行）：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+
+脚本（durable，deploy/local/performance-goals/）：
+  prepare.ps1           准备/校验构建产物，记录在线身份，锁定 0029 哈希；不停止不启动、不连数据库、不发 HTTP
+  stop.ps1              仅停止 prepare 记录的 5080 API（前台一次）
+  start.ps1             在 PI 持久后台任务中前台启动候选 API（不停止任何进程）
+  start.ps1 -Rollback   仅失败时：用 prepare 记录的旧 DLL + 当前配置重启（不停止、不 kill）
+  verify.ps1            只读 HTTP 校验（直连 5080 + 经 Vite 5174 同源），保存脱敏响应
+  finalize.ps1          校验通过后仅更新 private/local-runtime.json 的 local-api pid/apiUpdatedAt
+  02-db-preflight.cjs   服务器只读预检（六张表是否存在、目标身份、0029 哈希、基线）
+  03-db-apply.cjs       只在“六张表都不存在”时执行 0029 一次
+  04-db-verify.cjs      只读结构/权限核验 + 回滚式角色探针 + 只读 reader SQL 探针
+  08-db-postcheck.cjs   只读复核：无探针残留、无无关对象/角色变化
+
+回执目录（两类，注意区分）：
+  本地步骤（01/05/06/06b/07/09）：$env:PI_SCRATCH_DIR\performance-goals-activation
+      -> 01-prepared.json、05-stopped.json、06-api-runtime.log / 06-api-old.log、07-verified.json、09-finalized.json
+  服务器步骤（02/03/04/08）：tmp/performance-goals-activation
+      -> 02-preflight.json、03-apply.json、04-verify.json、08-postcheck.json
+  运行时白名单候选目录（durable）：tmp/performance-goals-activation/api-<时间戳>
+
+顺序、作用范围与回执：
+  01-prepare-local.txt   本地  按 deps 白名单准备运行文件、校验 DLL 不早于源码、确认是 goals 构建、
+                              记录 5080/5174/15433/15701/15434 身份、锁定 0029 哈希 -> 01-prepared.json
+  02-db-preflight.txt    服务器 只读：目标身份/角色/schema_version/六表存在性/0029 哈希/基线与源样本
+                              -> 02-preflight.json
+  03-db-apply.txt        服务器 仅在 02 判定“六表都不存在”时执行 0029 一次 -> 03-apply.json
+  04-db-verify.txt       服务器 只读结构+权限、回滚角色探针、只追加负向探针、只读 reader 探针 -> 04-verify.json
+  05-stop-api.txt        本地  仅停止已记录的 5080 API（前台一次）-> 05-stopped.json
+  06-start-api.txt       本地  PI 持久后台任务中前台启动候选 API -> 06-api-runtime.log（无回执）
+  06b-start-rollback.txt 本地  仅失败时：旧 DLL + 当前配置重启 -> 06-api-old.log
+  07-verify-http.txt     本地  只读 HTTP 校验（含同源代理与前端源码是否被服务）-> 07-verified.json + http\<时间>\
+  08-db-postcheck.txt    服务器 只读复核无探针残留 -> 08-postcheck.json
+  09-finalize.txt        本地  仅 07 通过后更新本地运行回执 -> 09-finalized.json
+
+硬性顺序：
+  01 -> 02 -> 03（或 02 判定 already-present 时跳过 03）-> 04 -> 05 -> 06（后台常驻）-> 07 -> 08 -> 09。
+  停止与启动是两个独立调用，任何时候不要在同一次调用里 stop+start。
+  06 必须在 PI 持久后台任务中运行（runInBackground=true，无超时）；父级结束该后台任务，API 随之结束。
+  03 只允许执行一次；任何不确定结果都按“先读对象再决定”，不重试、不 DROP、不手工补列。
+
+禁止事项：
+  不调用模型/JEV/翻译/采集/供应商接口；只有 GET /api/health、GET /api/performance-goals/* 与前端源码/路由的只读 GET。
+  不停止 Vite(5174)、DB/青龙/Redis 隧道(15433/15701/15434)，不改其配置，不重启前端。
+  不改采集任务、青龙/定时任务、任何连接配置或凭据；数据库步骤只新增 0029 的六张 ops 表。
+  不回显 private 目录内容、Key 或连接串；脚本内部读取私有配置仅在内存中使用，绝不写入回执。
+  不通过 API 创建示例人员/目标来“验证”；空名单是合法的未配置状态。
+  本目录与脚本不代表“已激活/已迁移”；只有实际回执才是状态依据，状态与交接文档由后续独立步骤更新。
+
+待定输入（执行前必须由父级确认）：
+  - 已验收 Release 产物路径（01 的 -BuildPath；预期 $env:PI_SCRATCH_DIR\performance-goals-activation-build）。
+  - 当前 5080 API 是否仍是要替换的那个进程（01 会记录；身份不符即停止，不猜历史 PID）。

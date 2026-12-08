@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; connect-src 'none'; img-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>示例ASIN · 示例D · 未运行 · 销量经营分析</title>
+<style>
+:root{color-scheme:light;--ink:#203344;--muted:#637484;--line:#dce5ec;--accent:#236b65;--paper:#fff;--bg:#f3f6f8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}.report{width:min(1200px,100%);margin:auto;padding:30px 24px 48px}.masthead{border-bottom:2px solid var(--ink);padding-bottom:20px;display:flex;justify-content:space-between;gap:20px}.eyebrow{font-size:12px;letter-spacing:.12em;color:var(--accent);font-weight:700;margin:0 0 8px}h1{font-size:30px;line-height:1.3;margin:0}h2{font-size:20px;margin:0}h3{font-size:17px;margin:0 0 8px}p{margin:8px 0}.muted,.meta{font-size:13px;color:var(--muted)}.meta{text-align:right}.notice{padding:12px 16px;background:#eaf3f0;border:1px solid #c9ddd6;margin:18px 0;font-size:13px}.important{padding:10px 14px;border-left:3px solid #c0954c;background:#fcf7ed;font-size:13px}.important:empty,.material:empty{display:none}.nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.nav a{color:var(--muted);font-size:12px;text-decoration:none;border:1px solid var(--line);padding:5px 9px;border-radius:4px;background:white}a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.section{margin-top:20px;padding:24px;border:1px solid var(--line);border-radius:9px;background:white;min-width:0}.heading{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}.number{font:700 12px ui-monospace,monospace;color:var(--accent)}.fill{white-space:pre-wrap}.lead{font-size:23px;line-height:1.5;font-weight:650;margin:10px 0}.decision{margin-top:16px;padding:14px 16px;background:#eef5f3;border-radius:5px}.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.kpi{padding:16px;border:1px solid var(--line);border-radius:6px}.kpi-label{font-size:12px;color:var(--muted)}.kpi-value{font-size:28px;font-weight:700;line-height:1.3;margin:7px 0;font-variant-numeric:tabular-nums}.kpi-note{font-size:12px;color:var(--muted);white-space:pre-wrap}.table-wrap{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:6px}table{width:100%;min-width:750px;border-collapse:collapse;font-size:13px}caption{text-align:left;background:#f7f9fa;padding:10px 12px;font-size:12px;color:var(--muted)}th,td{text-align:left;vertical-align:top;padding:11px 12px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}thead th{background:#eef3f6;font-size:12px;font-weight:650}tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}td{font-variant-numeric:tabular-nums}.details-table{min-width:1120px}.details-table td:nth-child(2){min-width:190px}.details-table td:last-child{min-width:220px}.problem{margin:14px 0;padding:18px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:5px;break-inside:avoid}.problem .judgment{font-weight:600}.material{font-size:12px;color:#80612c;margin-top:10px}.problem-direction{margin-top:12px;color:var(--accent)}details{margin-top:14px}summary{cursor:pointer;font-weight:600;color:var(--muted);padding:6px 0}.appendix-body{margin-top:12px}.footer{margin-top:24px;font-size:12px;color:var(--muted)}.scope{margin-top:10px;font-size:12px;color:var(--muted)}
+@media(max-width:760px){.report{padding:18px 12px 30px}.masthead{display:block}.meta{text-align:left;margin-top:12px}h1{font-size:25px}.section{padding:18px 14px}.lead{font-size:20px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi-value{font-size:23px}}
+@media(max-width:390px){.kpis{grid-template-columns:1fr}}
+@media print{body{background:white;font-size:10pt}.report{width:100%;padding:0}.nav{display:none}.section{border-radius:0;padding:12px}.table-wrap{overflow:visible}table,.details-table{min-width:0;table-layout:fixed;font-size:8pt}th,td{padding:5px}.details-table td:nth-child(2),.details-table td:last-child{min-width:0}.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.kpi-value{font-size:18pt}.problem{break-inside:auto}.notice,.important{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main class="report" data-template="asin-yesterday-sales-report-v2">
+<header class="masthead"><div><p class="eyebrow">YFN · OPERATING REVIEW</p><h1>单 ASIN 昨日销量分析</h1><p class="muted">示例店铺（合成） · 示例单站点 · 示例ASIN</p></div><div class="meta"><strong>示例D · 未运行</strong><p>经营问题 · 优化方向 · 处理优先级</p></div></header>
+<p class="notice fill">本地合成报告样稿｜未运行Skill或模型｜非真实经营数据</p><p class="scope fill">本例只演示活动B的广告调查结果，不代表整个ASIN销量根因已查清；基准与昨日均为合成窗口，花费为同一原币。</p>
+<nav class="nav" aria-label="报告目录"><a href="#executive" target="_self">01 判断</a><a href="#trend" target="_self">02 趋势</a><a href="#contributors" target="_self">03 来源</a><a href="#problems" target="_self">04 拆解</a><a href="#opportunities" target="_self">05 机会</a><a href="#actions" target="_self">06 优先事项</a><a href="#appendix" target="_self">07 补充</a></nav>
+<section class="section" id="executive"><div class="heading"><span class="number">01</span><h2>整体经营判断</h2></div><p class="lead fill">点击多了，订单却少了：有效来源缩量与低产出扩展同时发生</p><p class="fill">活动B点击100→140，广告订单5→3，花费50→84。拆到搜索词后，2单净损失全部落在核心词A；新扩展词C增加60点击但尚未出单，不能把扩量当作成功。</p><div class="decision"><strong>先抓什么</strong><p class="fill">优先关注核心词A的获量恢复；对C所在泛投放控制继续无差别扩展；保留原有词B的订单来源，不对整个活动一刀切。</p></div><p class="important fill">全部为合成示例。没有实际销售总量或日序列，不能把本活动变化外推为全部ASIN销量变化。</p></section>
+<section class="section" id="trend"><div class="heading"><span class="number">02</span><h2>销量走势与关键指标</h2></div><div class="kpis"><div class="kpi"><div class="kpi-label">销售件数</div><div class="kpi-value">未提供</div><div class="kpi-note">本例没有销售件数</div></div><div class="kpi"><div class="kpi-label">总订单</div><div class="kpi-value">未提供</div><div class="kpi-note">不以广告订单替代总订单</div></div><div class="kpi"><div class="kpi-label">广告订单</div><div class="kpi-value">3 单</div><div class="kpi-note">基准5单 → 3单（-40%）</div></div><div class="kpi"><div class="kpi-label">广告花费</div><div class="kpi-value">84 原币</div><div class="kpi-note">基准50 → 84（+68%）</div></div></div><div class="table-wrap"><table><caption>按实际日期观察变化起点；没有日序列时说明，不用均值冒充每日。</caption><thead><tr><th>日期</th><th>销售件数</th><th>总订单</th><th>广告订单</th><th>广告花费</th><th>变化观察</th></tr></thead><tbody>
+<tr><td>日序列未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>本例只有两个合成比较窗口，不编日趋势或变化起点。</td></tr>
+</tbody></table></div></section>
+<section class="section" id="contributors"><div class="heading"><span class="number">03</span><h2>主要增减来源</h2></div><div class="table-wrap"><table><caption>正负项同时保留；活动、词与广告位不重复累计。</caption><thead><tr><th>活动 / 对象</th><th>比较基准</th><th>点击</th><th>订单</th><th>花费</th><th>经营判断</th></tr></thead><tbody>
+<tr><td>活动B（合成）</td><td>同口径合成主基准</td><td>100 → 140（+40）</td><td>5 → 3（-2）</td><td>50 → 84（+34）</td><td>核心有效来源缩量；新增点击尚未贡献订单。</td></tr>
+</tbody></table></div></section>
+<section class="section" id="problems"><div class="heading"><span class="number">04</span><h2>主要问题与已完成拆解</h2></div>
+<article class="problem"><h3>问题一｜核心词A丢失有效流量</h3><p class="judgment fill">A点击40→20、订单4→2，构成这组明细的全部订单净损失。</p><p class="fill">曝光1000→500，CTR保持4%，CVR保持10%。本例还假设全来源核对已完成且其他活动没有补回，属于有效来源净缩量，而非已确认的转化恶化。</p><p class="problem-direction fill">优先把A精准来源作为恢复获量的对象，保留其转化仍有效的部分。</p><p class="material fill">跨来源结论只是本例明确给定的合成条件，不是实际查询结果。</p></article>
+<article class="problem"><h3>问题二｜C的扩展推高点击和成本，尚未增单</h3><p class="judgment fill">C新增60点击、花费38、订单0，占昨日活动花费45.2%。</p><p class="fill">活动点击净增40由A减少20与C增加60抵消；不能因总点击变多继续整体加码。原有词B订单未变但花费多6，属于另一个成本关注项。</p><p class="problem-direction fill">单独管理C所在泛投放的继续追加投入；保留新来源有限观察，不做永久否定。</p><p class="material fill">首次有量一天，不声称稳定无效或保证收缩后恢复收益。</p></article>
+<div class="table-wrap"><table class="details-table"><caption>具体词 / 投放 / 适用位置的拆解结果在这里，不把调查作业留给读者。</caption><thead><tr><th>对应问题</th><th>具体对象与来源</th><th>曝光</th><th>点击</th><th>订单</th><th>花费</th><th>相关比率</th><th>已查明变化 / 处理方向</th></tr></thead><tbody>
+<tr><td>有效来源缩量</td><td>核心词A（合成）
+B / 组1 / 精准目标A</td><td>1000 → 500</td><td>40 → 20</td><td>4 → 2</td><td>20 → 10</td><td>CTR 4%→4%
+CVR 10%→10%</td><td>曝光和点击减半，CTR与CVR未变；优先恢复这一有效来源的获量能力。</td></tr>
+<tr><td>成本关注</td><td>原有词B（合成）
+B / 组2 / 目标B</td><td>2000 → 2000</td><td>60 → 60</td><td>1 → 1</td><td>30 → 36</td><td>CVR 1.67%→1.67%
+CPC 0.50→0.60</td><td>订单未减少，CPC从0.50升至0.60；保留来源，关注新增成本。</td></tr>
+<tr><td>低产出扩展</td><td>新扩展词C（合成）
+B / 组2 / 泛投放C</td><td>0 → 3000</td><td>0 → 60</td><td>0 → 0</td><td>0 → 38</td><td>CVR 基准无分母→0%
+CPC 基准无分母→0.63</td><td>首次有量60点击0单，花费占45.2%；控制无差别扩展，不凭一天零单永久否定。</td></tr>
+</tbody></table></div></section>
+<section class="section" id="opportunities"><div class="heading"><span class="number">05</span><h2>值得保留和优化的机会</h2></div><div class="table-wrap"><table><thead><tr><th>具体对象</th><th>为什么值得关注</th><th>优化方向</th><th>观察什么结果</th></tr></thead><tbody>
+<tr><td>核心词A精准来源（合成）</td><td>转化表现保持，主要变化是曝光/点击减少</td><td>优先恢复有效来源获量，而非把它当低转化对象收缩</td><td>曝光、点击、订单是否同步恢复；CVR若改变则重新判断</td></tr>
+<tr><td>原有词B（合成）</td><td>原有订单来源仍在，没有减少订单</td><td>保留有效部分，不随整个活动一刀切</td><td>CPC与订单成本是否继续上升</td></tr>
+</tbody></table></div></section>
+<section class="section" id="actions"><div class="heading"><span class="number">06</span><h2>优先处理事项</h2></div><div class="table-wrap"><table><caption>这里是经营建议，不是尚未完成的查询任务；不会自动执行业务操作。</caption><thead><tr><th>优先级</th><th>具体对象</th><th>建议方向</th><th>为什么先做</th><th>复查 / 重新判断条件</th></tr></thead><tbody>
+<tr><td>先处理</td><td>核心词A精准来源</td><td>优先恢复该有效来源的获量能力</td><td>这组明细全部2单净损失落在A，转化未变</td><td>看曝光/点击/订单；若流量恢复但转化下降，重新进入转化调查</td></tr>
+<tr><td>其次</td><td>新扩展词C所在泛投放</td><td>控制继续无差别扩量，限定新来源探索</td><td>新增花费38尚未带来订单，不能用总点击增长掩盖</td><td>看新增点击是否形成订单与成本；不凭一天零单永久否定</td></tr>
+<tr><td>保留并关注</td><td>原有词B</td><td>保留订单来源，避免与A/C统一处理</td><td>订单不变，新增6花费是成本问题而非丢单主因</td><td>CPC和订单成本是否恢复或继续恶化</td></tr>
+</tbody></table></div></section>
+<section class="section" id="appendix"><div class="heading"><span class="number">07</span><h2>补充数据与来源</h2></div><p class="muted fill">下面保留完整指标位置及技术来源。这里没有真实业务证据ID，也没有真实执行回执。</p><details><summary>完整四窗口指标</summary><div class="appendix-body table-wrap"><table class="metrics"><thead><tr><th>指标</th><th>单位</th><th>D</th><th>D-1</th><th>此前7日</th><th>此前14日</th><th>口径备注</th></tr></thead><tbody>
+<tr><td>销售件数</td><td>件</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>本例未提供，不能补0</td></tr>
+<tr><td>总订单</td><td>单</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>本例未提供，不能补0</td></tr>
+<tr><td>实际商品销售额</td><td>原币</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>本例未提供，不能补0</td></tr>
+<tr><td>成交件单价</td><td>原币/件</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>本例未提供，不能补0</td></tr>
+<tr><td>每单件数</td><td>件/单</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>本例未提供，不能补0</td></tr>
+<tr><td>广告曝光</td><td>次</td><td>5500</td><td>3000</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+<tr><td>广告点击</td><td>次</td><td>140</td><td>100</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+<tr><td>广告订单</td><td>单</td><td>3</td><td>5</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+<tr><td>广告售出件数</td><td>件</td><td>未提供</td><td>未提供</td><td>未提供</td><td>未提供</td><td>现有链无独立广告售出件数；不能以订单替代</td></tr>
+<tr><td>实际广告花费</td><td>原币</td><td>84</td><td>50</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+<tr><td>CTR</td><td>%</td><td>2.55</td><td>3.33</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+<tr><td>CVR</td><td>%</td><td>2.14</td><td>5.00</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+<tr><td>CPC</td><td>原币/次</td><td>0.60</td><td>0.50</td><td>未提供</td><td>未提供</td><td>仅活动B的合成可比集合</td></tr>
+</tbody></table></div></details><details><summary>查询来源与对象追溯</summary><div class="appendix-body table-wrap"><table><thead><tr><th>对象</th><th>来源 / 证据</th><th>精确身份</th><th>说明</th></tr></thead><tbody>
+<tr><td>活动B及A/B/C合成搜索词</td><td>references/output.md合成示例</td><td>无真实账号/活动/业务证据ID</td><td>人工构造的报告样稿；未发起经营查询或运行Skill。</td></tr>
+</tbody></table></div></details></section>
+<footer class="footer">仅使用现有报表和已存数据 · 不涉及后台操作 · 文字与HTML同源 · Template asin-yesterday-sales-report-v2</footer>
+</main>
+</body>
+</html>

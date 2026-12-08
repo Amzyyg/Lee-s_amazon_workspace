@@ -1,0 +1,11 @@
+# 失败工作流证据读取：本批次预检通过后、激活清理前，仅执行本步
+node "$env:PI_SCRATCH_DIR\workflow-evidence-read.cjs"
+
+目标：使用项目既有严格SSH主机身份连接 ubuntu@42.194.143.38:22。
+复用已审阅deploy/server-workbench/run.cjs传输及只读身份/基线检查。
+远程仅读取：既有Agent健康、workflows任务元数据、唯一失败report运行关联的输入和中间产物、部署的6个公开脚本资源摘要。
+文件正文经SSH返回，仅写入本机会话scratch/workflow-20261120T053234Z-diagnosis，不回显全文、不上传附件或私有配置。
+同时记录仅允许新增expiresAt/expiredAt及updatedAt的旧工作流元数据归一化验收基线；其余私有文件严格保持。
+若失败候选不唯一，只返回候选元数据，不猜测目标。
+远程应用写入0、模型/Embedding/采集/业务调用0、服务重启0；本步不发布。
+使用脚本：会话scratch中的workflow-evidence-read.cjs与workflow-evidence-read.py，当前公开辅助代码只定义函数，不调用历史发布main。

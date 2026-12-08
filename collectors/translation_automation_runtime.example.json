@@ -1,0 +1,10 @@
+{
+  "execution_enabled": false,
+  "config_path": "/ql/data/yfn-new-private/collector.json",
+  "tunnel_port": 16978,
+  "batch_size": 50,
+  "max_batch_chars": 10000,
+  "max_batches_per_run": 120,
+  "max_run_seconds": 480,
+  "notes": "Deployed next to the worker as translation_automation_runtime.json. execution_enabled stays false until the release step that activates the worker. The four limits are strict and bounded (batch_size 1-50, max_batch_chars 100-10000, max_batches_per_run 1-120, max_run_seconds 30-480); omitted keys keep these defaults and an out-of-range value refuses the pass before any database or provider access. For the bounded first verification deploy max_batches_per_run=3 and batch_size=5: three batches of five words, one per provider host, fifteen words total. The task-specific tunnel port 16978 must not collide with another collector's port."
+}

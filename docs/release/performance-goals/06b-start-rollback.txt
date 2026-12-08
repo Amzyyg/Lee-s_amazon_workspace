@@ -1,0 +1,38 @@
+STEP 06b 性能目标 —— 仅失败时：用旧 DLL + 当前配置回滚启动（本地）
+=================================================================
+
+一、目的（只有 06 或 07 失败时才做）
+用 01 记录的“旧 DLL + 其哈希”重新启动 5080 API，恢复激活前的服务内容。启动参数只有 --urls 与 --contentRoot，
+配置来自当前的 private/backend.local.json（与旧进程完全相同），**不恢复任何历史私有配置、不改任何凭据**。
+
+二、前置条件（脚本自行校验，不满足即拒绝）
+- 01-prepared.json 的 startOnly=false（01 时确实有一个旧 API）且 old.dll 存在、sha256 与 01 记录一致。
+- 5080 当前未被占用（脚本不做任何停止动作）。
+
+三、先做的一步：结束候选
+- 若 06 的持久后台任务仍在运行，由父级结束该后台任务（这就是候选 API 的正常结束方式；脚本不会 detach，所以结束后
+  5080 会释放）。
+- 若候选已不在后台任务里但仍然监听 5080（例如任务已被中断），必须先按 05 的同一套身份规则确认该 PID 确实是本包
+  01 记录的候选（DLL 路径/可执行文件/urls/contentRoot 与 01 候选一致）后，才允许单独一次 Stop-Process。
+  **禁止**对不熟悉的候选 PID 直接 kill，也禁止按端口批量结束进程。
+
+四、执行命令（PI 持久后台任务 runInBackground=true；单独一步）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\performance-goals\start.ps1 -ReceiptDir "$env:PI_SCRATCH_DIR\performance-goals-activation" -Rollback
+
+五、预期输出
+- PG_API_LAUNCH mode=start-old host=<dotnet> dll=<旧 DLL 路径> contentRoot=<backend> urls=http://127.0.0.1:5080
+  PG_API_LOG <ReceiptDir>\06-api-old.log，随后是 API 控制台输出。
+- 回滚成功的最低证据（父级单独只读确认即可，不属于本步自动动作）：
+  GET http://127.0.0.1:5080/api/health -> 200 {"status":"ok","mode":"local-preview"}。
+
+六、失败即停止
+- NO_PREVIOUS_API_TO_RESTART：01 时没有旧 API，本包没有可回滚的 DLL；此时只能由父级按既有方式重新拉起，不要伪造。
+- ROLLBACK_DLL_MISSING / ROLLBACK_DLL_CHANGED：旧 DLL 被移动或改动，停止并报告。
+- PORT_5080_IN_USE：先按第三节处理候选，不要直接重启。
+- DOTNET_EXECUTABLE_MISSING / PRIVATE_CONFIG_MISSING / CONTENT_ROOT_APPSETTINGS_MISSING：前提不满足。
+
+七、边界与回滚语义
+- 本步不停止任何进程、不 kill、不改配置、不动 Vite/隧道、不连数据库。
+- 数据库已经应用 0029 时，回滚 API **不回滚数据库**：六张 ops 表是纯增量，旧 API 不使用它们；本包不提供 DROP。
+- 回滚后 09-finalize 不应执行（07 已失败）；private/local-runtime.json 保持 01 时的 pid 记录，等待父级按现状处理。

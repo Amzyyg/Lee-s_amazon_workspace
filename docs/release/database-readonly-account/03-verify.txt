@@ -1,0 +1,9 @@
+步骤03：独立验收新只读账号（不重放创建）
+目标：42.194.143.38 / yfn_data / yfn_data_viewer。
+命令：node "$env:PI_SCRATCH_DIR\database-readonly-account\run.cjs" verify
+验证：服务器本机TCP+密码登录成功；错误密码必须明确认证失败；默认事务只读；mart业务查询成功；全部mart表/视图SELECT权限存在。
+在BEGIN READ WRITE事务中验证权限而非依赖只读开关：DELETE core.shop WHERE false、CREATE TABLE mart中专用探针名、CREATE TEMP TABLE、CREATE SCHEMA、SET ROLE yfn_admin、读取ops.provider_credential均必须返回权限拒绝；整个事务ROLLBACK，业务写入0。
+核对全库非系统对象无INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER/MAINTAIN权限、无序列USAGE/UPDATE、无schema CREATE、无数据库CREATE/TEMP、无业务SECURITY DEFINER执行权限、无角色成员关系或管理属性；yfn_admin未来mart表默认SELECT存在。
+核对PostgreSQL容器启动时间与预检一致。
+密码只经SSH加密stdin及容器stdin传递，不放命令参数，不输出。
+回执：tmp/database-readonly-account/03-verify.json（无秘密）。

@@ -1,0 +1,20 @@
+# Step 01 - read-only inspection. No service restart, configuration edit or database access.
+set -eu
+printf '\n[identity]\n'
+hostname
+id -un
+printf '\n[runtime]\n'
+if [ -x /opt/yfn-node/current/bin/node ]; then /opt/yfn-node/current/bin/node --version; readlink -f /opt/yfn-node/current/bin/node; else command -v node || true; node --version 2>/dev/null || true; fi
+printf '\n[isolation-target]\n'
+if [ -e /opt/mermaid-canvas ]; then ls -ld /opt/mermaid-canvas; else echo 'canvas_root_absent'; fi
+if [ -e /etc/systemd/system/mermaid-canvas.service ]; then systemctl show mermaid-canvas.service -p ActiveState -p MainPID; else echo 'canvas_unit_absent'; fi
+printf '\n[ports]\n'
+ss -ltn | grep -E ':(47831|47832|18080|5080|5091)[[:space:]]' || true
+printf '\n[resources]\n'
+free -m
+printf '\n[existing-services-baseline]\n'
+for unit in yfn-workbench-api.service yfn-workbench-web.service yfn-workbench-agent.service; do systemctl show "$unit" -p Id -p LoadState -p ActiveState -p MainPID; done
+printf '\n[firewall-state]\n'
+if command -v ufw >/dev/null 2>&1; then sudo -n ufw status; fi
+printf '\n[sudo]\n'
+sudo -n true && echo 'sudo_noninteractive_ok'

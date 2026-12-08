@@ -1,0 +1,21 @@
+# Step 07 - start only the repaired, already-enabled Mermaid service.
+set -eu
+test "$(readlink -f /opt/mermaid-canvas/current)" = '/opt/mermaid-canvas/releases/canvas-20261111T034857Z-entryfix'
+test "$(systemctl show mermaid-canvas.service -p ActiveState --value)" = 'inactive'
+test -z "$(ss -H -ltn 'sport = :47831')"
+sudo -n systemctl start mermaid-canvas.service
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    if curl --silent --fail --max-time 2 http://127.0.0.1:47831/api/health >/dev/null; then break; fi
+    sleep 1
+done
+curl --silent --show-error --fail --max-time 3 http://127.0.0.1:47831/api/health
+printf '\n[new-service]\n'
+systemctl show mermaid-canvas.service -p ActiveState -p SubState -p MainPID -p MemoryCurrent -p MemoryMax
+printf '\n[existing-services]\n'
+python3 - <<'MERMAID_BASELINE'
+import json, pathlib, subprocess
+baseline = json.loads(pathlib.Path('/opt/mermaid-canvas/install-receipt.json').read_text())['existingServicesBaseline']
+actual = {unit: subprocess.check_output(['systemctl', 'show', unit, '-p', 'ActiveState', '-p', 'MainPID'], text=True).strip() for unit in baseline}
+assert actual == baseline, 'EXISTING_SERVICE_IDENTITY_CHANGED'
+print(json.dumps({'existingServicesUnchanged': True, 'services': actual}))
+MERMAID_BASELINE

@@ -1,0 +1,39 @@
+# Step 06 - a single-file entrypoint fix in a NEW release. Data and credentials are untouched. Does not start services.
+set -eu
+sudo -n python3 -c '
+import hashlib, json, os, pathlib, shutil, subprocess, sys
+root = pathlib.Path("/opt/mermaid-canvas")
+base_id = "canvas-20261111T034857Z"
+new_id = base_id + "-entryfix"
+base = root / "releases" / base_id
+new = root / "releases" / new_id
+assert (root / "current").resolve() == base, "CURRENT_RELEASE_CHANGED"
+assert not new.exists(), "PATCH_RELEASE_ALREADY_EXISTS"
+assert subprocess.check_output(["systemctl", "show", "mermaid-canvas.service", "-p", "ActiveState", "--value"], text=True).strip() == "inactive", "SERVICE_STATE_CHANGED"
+content = sys.stdin.buffer.read(262145)
+assert len(content) <= 262144, "PATCH_TOO_LARGE"
+old_hash = "95dd34b207f3db3858abfd89a182e3ba5fbbd749b5aa3b760493462885c91df6"
+new_hash = "2d69728e7b8075cd2946d2f04ba4d9db0040ab7a709cdb28ce38abf437701202"
+assert hashlib.sha256((base / "server.mjs").read_bytes()).hexdigest() == old_hash, "BASE_SOURCE_CHANGED"
+assert hashlib.sha256(content).hexdigest() == new_hash, "PATCH_HASH_MISMATCH"
+shutil.copytree(base, new)
+(new / "server.mjs").write_bytes(content)
+os.chmod(new / "server.mjs", 0o644)
+subprocess.run(["/opt/yfn-node/node-v24.22.2-linux-x64/bin/node", "--check", str(new / "server.mjs")], check=True)
+manifest_path = new / "release-manifest.json"
+manifest = json.loads(manifest_path.read_text())
+manifest["releaseId"] = new_id
+manifest["previousRelease"] = base_id
+for item in manifest["files"]:
+    if item["path"] == "server.mjs":
+        item["bytes"] = len(content)
+        item["sha256"] = new_hash
+manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+next_link = root / "current-entryfix"
+assert not next_link.exists() and not next_link.is_symlink(), "NEXT_LINK_EXISTS"
+next_link.symlink_to(pathlib.Path("releases") / new_id)
+os.replace(next_link, root / "current")
+receipt = {"ok": True, "releaseId": new_id, "patchedFiles": ["server.mjs"], "dataUnchanged": True, "credentialsUnchanged": True, "started": False}
+(root / "entry-fix-receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+print(json.dumps(receipt))
+'

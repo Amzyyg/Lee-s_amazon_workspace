@@ -1,0 +1,6 @@
+# Local API/UI integration: one read-only options request through the existing internal service gate.
+# Anonymous empty PUT must return 401 before reaching the application write path.
+# No browser, collector dispatch or authenticated mutation.
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node 'C:\Users\Administrator\.pi-desktop\scratch\171e9a70-4a33-4ee1-b160-1ee2964e0451\amz-switch-activation\verify-ui.mjs' before
+# Receipt: tmp/amz-monitor/switches-ui-before.json

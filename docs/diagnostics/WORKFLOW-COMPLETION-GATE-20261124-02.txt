@@ -1,0 +1,12 @@
+目的：步骤01已于2026-11-24T09:21:26.360Z只读返回200，task revision6、activeRunId=null、三指定输入ready，原期限保持。
+本步骤仅下载这三份有效原件，不恢复/续期/改绑定，不执行云端报告，不读取凭据。
+
+1. 启动本会话scratch/workflow-completion-input-receiver.cjs。只监听127.0.0.1随机端口，校验原origin、随机nonce、task/revision/expiry/三id/字节/hash，15分钟超时；完整成功一次即退出。
+2. 在已有登录工作台同源GET以下三个路径，以arrayBuffer保留UTF8 BOM和原始字节：
+/api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657/files/08064eac-b491-4866-b409-9bb00866de9b/download
+/api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657/files/842483b2-a582-4fd8-b80f-6c90116536ca/download
+/api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657/files/093a274c-c320-4ef7-8675-e69e0e5c6f87/download
+3. 只把三文件base64及已知安全身份送127.0.0.1/receive（credentials=omit）；绝不发送Cookie、密钥、配置、历史正文或其他文件。收件落scratch/workflow-completion-full-20261124/inputs，manifest最后写入；输出仅201/文件数/字节数/校验结果。
+4. 预期market87035B SHA c1c90b5a1edd2434fec559d061dd05605271f5079ebd6c61396c9e2b9377051e；own51379B SHA68f34ee529d5afe8eaf407d8cc41e0bb33f60dca8626bddcc3cb19c28eb069b4；question-set6866B SHA8dde679936e9c48e9c9a1645f48b89da9bbb22848486fbf3b91244ffaef30d10；合计145280B。
+5. 原createdAt=2026-11-23T09:19:04.783Z，expiresAt=2026-11-26T09:19:04.783Z；本地复制不续期。题集draft10题，不伪造冻结。
+禁止服务器任何写请求、服务重启/发布、全局设置写入、新根自动重放。下载成功不得重复执行；未知结果先查本机manifest/接收器状态。

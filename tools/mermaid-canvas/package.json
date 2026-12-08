@@ -1,0 +1,14 @@
+{
+  "name": "local-mermaid-canvas",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Mermaid canvas with local editing or cloud read-only login and keyed AI API.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/server.test.mjs test/cloud.test.mjs test/entry.test.mjs",
+    "check": "node --check server.mjs && node --check auth.mjs && node --check public/app.js && node --check public/login.js"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "mermaid": "12.3.0" }
+}

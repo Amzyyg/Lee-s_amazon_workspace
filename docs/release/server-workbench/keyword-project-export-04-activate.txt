@@ -1,0 +1,10 @@
+所有站点单图＋快捷日期发布：步骤04，启用新版本
+前置：步骤03成功、current与受保护配置仍符合本次实时基线。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-project-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs activate
+
+原子切current，只重启API并验证健康；失败由现有流程回退旧版本并核查恢复健康。网关/数据库/青龙/Redis和本地服务不动；旧版本保留。
+回执：tmp/keyword-project-export-server-20261105/04-activated.json。

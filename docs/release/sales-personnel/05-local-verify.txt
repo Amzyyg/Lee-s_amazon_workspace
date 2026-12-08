@@ -1,0 +1,9 @@
+销售人员本地读取＋上传预览验证
+前提：03数据库验证与本地API进程/health验证通过。
+在本项目根目录执行：
+node .\deploy\local\sales-personnel\verify-local.cjs
+共7次本地5174代理请求：settings、months、2026-09 rows、POST imports/preview、再次settings、页面HTML与Vue源码模块。
+唯一POST仅预览参考XLSX，不调用/imports提交、不修改名单或业务数据。5份JSON用实际前端生产parser解析。
+预期参考2377行/目标492/过滤1885/15列/新运营37；预览前后设置revision保持1且名单空。
+回执 tmp/sales-personnel-activation/04-http-responses.json、05-http-verified.json。
+不调用浏览器，不代表点击、真实入库/修改/删除/导出下载或Excel视觉验收。

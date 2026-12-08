@@ -1,0 +1,109 @@
+STEP 01 翻译自动化 —— 只读预检（源文件已准备，尚未执行）
+============================================================
+
+一、目的
+本步骤只读取证，为后续实现提供事实依据：全量历史广告搜索词/投放词翻译、
+青龙每 10 分钟增量、多渠道并发接收不同批次、缓存复用、保留页面手动翻译，
+以及网页端翻译密钥（新增/编辑/删除/启停/排序）自动同步到青龙。
+本步骤不执行迁移、不写任何远端文件、不建/改/启停青龙任务、不调用供应商
+或模型、不翻译任何文本、不铸造青龙 token。
+
+二、本机执行命令（Windows PowerShell，必须在本工作区根目录）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\01-preflight.cjs
+
+三、只读范围
+1）目标身份与青龙版本
+  - 脚本运行时读取 private/new-server/ssh.local.json 的 host/port，与脚本内固定
+    期望值比较；不输出用户名、密码或任何凭据。SSH 仍走既有严格 helper
+    tmp/202-overview-remote.cjs：known_hosts + StrictHostKeyChecking=yes +
+    固定 askpass，不做任何放宽。
+  - 远端只读：hostname/uname；sudo -n docker inspect yfn-qinglong（运行状态、
+    镜像名/镜像 ID、镜像 version 标签）；容器内 id、node -v；私有目录
+    /ql/data/yfn-new-private 的 mode/owner（仅元数据）；venv Python 是否存在及
+    版本；/ql/data/scripts/yfn_new 与 /ql/data/config 的条目数量（只计数，不列
+    文件名）；候选同步文件 translation-keys.json / translation_credentials.json
+    是否存在。
+  - 青龙版本优先取安装源码 package.json 的 version；缺失时用镜像 version 标签
+    或镜像 tag。版本族不等于 2.21 只记 warning，不自动阻断，但会在回执中明示。
+
+2）已安装青龙源码的 API 契约证据（只输出名称）
+  - 在容器内用 node 只读扫描 /ql/backend、/ql/dist、/ql/build；仅当这些位置
+    找不到路由时才回退扫描 /ql/static。
+  - 跳过 node_modules、data/db/log/backup 等目录；只读 .js/.cjs/.mjs；不读
+    .env、auth.json、sqlite、密钥文件或任何现有配置文件。
+  - 只输出：/open 与 /api 路由字面量、候选路由段（envs/configs/scripts/...）、
+    路径字面量（例如 /ql/data/config）、字段名计数（name/value/remarks/status/
+    enabled/mask/content/filename）、scope 词元、证据文件路径。
+  - 绝不输出：文件内容、环境变量值、现有配置内容、token 或密钥。为免误读敏感
+    数据，预检不调用 /open/envs 或 /open/configs（env 列表接口会返回全量值）。
+
+3）数据库（mart，只读事务，60 秒超时）
+  - 连接沿用既有 helper：sudo -n docker exec -i yfn-postgres psql -U yfn_admin
+    -d yfn_data；只有 BEGIN READ ONLY / SET LOCAL statement_timeout / SELECT /
+    ROLLBACK。
+  - 文本范围：mart.reporting_ad_daily.search_term（report_kind in
+    search_keyword、search_target）与 keyword_text（report_kind in keyword、
+    search_keyword）；不按日期/账户/市场过滤。
+  - 输出计数：源行数；trim 后非空 distinct 文本数；ASIN-only 数
+    （^B0[0-9A-Za-z]{8}$，大小写不敏感）；长度 > 500 数；有效可翻译 unique 数；
+    缓存命中/缺失（ops.search_term_translation 中 source_text 精确相等且
+    target_language='zh-CN'）；缓存行数、长度 min/max、按字段/报表种类行数、
+    覆盖日期/scope/市场/账户数、时区。不输出任何词条文本。
+  - 身份规则：只做 trim（ASCII 空白 + 垂直制表 + NBSP/EN/EM/全角空格），保留大小写、词序、
+    标点；ASIN-only 与 >500 不计入可翻译；不按广告同词合并，不使用 expression
+    列（target 的 JSON 表达式不是自然语言）。
+
+4）角色与既有对象（只读）
+  - 输出当前库/角色/服务端版本；ops.search_term_translation 是否存在、owner、
+    列/约束/索引、行数；ops 基础表名清单；core.schema_version 最大值。
+  - 输出 yfn_ops_app / yfn_reader / yfn_collector 是否存在，以及对 translation
+    表的 SELECT/INSERT/UPDATE/DELETE、对 mart.reporting_ad_daily 的 SELECT、
+    ops schema USAGE、库 CONNECT。期望 ops_app SELECT+INSERT=true、
+    UPDATE/DELETE=false、reader INSERT=false；偏差会阻塞 ready。
+
+5）本机机制（只做存在性/监听检查）
+  - helper、askpass、known_hosts、backend.local.json、ai-models.json 是否存在；
+    5080/5174/15701 是否监听；backend/*.cs 中是否存在进程启动或 SSH 客户端代码
+    （仅文件计数）。不读取私有文件内容。
+
+四、零变更声明
+数据库只有 SELECT 和 READ ONLY 事务；远端只有 docker inspect/exec 的
+id/stat/test/find 计数与源码只读扫描；没有创建/写入/chmod/删除任何远端文件；
+没有迁移、没有测试行、没有任务或排程改动；没有调用供应商、模型或青龙业务 API；
+没有铸造 token。SSH 密码只由 askpass 在 helper 进程内使用，不进入参数/日志/回执。
+
+五、输出与回执（均为非密）
+  - tmp/translation-automation/01-preflight.json：唯一结构化回执。
+  - tmp/translation-automation/01-preflight-error.txt：仅致命错误时写入固定
+    code（不写 stderr、原始响应或异常文本）。
+  - 控制台只打印汇总：ready、blockedReasons、warnings、计数、青龙版本、契约
+    完整度、回执路径。
+  - 退出码：0 = 证据完整且 ready；3 = 已取证但被阻塞（以回执为准）；
+    1 = 回执写入或传输致命失败（安全 code）。
+预期回执形状（顶层）：identity、database{schema,counts,privileges}、qinglong
+{remote,sourceScan,contract,version,privateDir}、local、verdict
+{ready,blockedReasons,warnings,checks,effects}。
+
+六、预期结果（全部满足才 ready）
+  - identity：ssh host/port 与期望一致；容器 running；容器内 uid=0。
+  - database：yfn_data；mart.reporting_ad_daily 存在；
+    ops.search_term_translation 存在。
+  - privileges：ops_app SELECT/INSERT=true、UPDATE/DELETE=false；
+    reader INSERT=false。
+  - counts：distinctTrimmedNonempty = asinOnly + over500 + validTranslatable；
+    cacheHits + cacheMisses = validTranslatable；数值非负。
+  - version：能解析出非空青龙版本；2.21.x 之外只记 warning。
+  - privatePath：/ql/data/yfn-new-private 存在、owner 0:0、mode 无组/其他权限位
+    （如 700）、venv Python 存在。
+  - contract：安装源码中找到 /open 或候选 env/config 路由、路径字面量，以及
+    env 或 config 字段名（completeness=sufficient_for_design）。
+warnings 允许存在（版本族变化、源码扫描截断、回退静态扫描、同步文件已存在等），
+但 blockedReasons 必须为空。
+
+七、阻塞/中止条件
+出现以下任一即 blocked（退出码 3，仍保留已取得的回执）：SSH/容器/sudo 不可用；
+数据库查询失败或超时；translation 表缺失；权限偏差；计数恒等式不成立；版本无法
+解析；私有目录权限放宽或 venv 缺失；源码扫描找不到路由/路径/字段证据
+（CONTRACT_EVIDENCE_INCOMPLETE）。遇到 blocked 先按回执补证或调整方案，不继续实施。
+本步骤只准备源文件；执行与后续实现由父代理在用户查看本 TXT 后进行。

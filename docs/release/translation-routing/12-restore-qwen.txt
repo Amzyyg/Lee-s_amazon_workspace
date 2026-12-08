@@ -1,0 +1,5 @@
+# 用户要求恢复原硅基千问模型；本步骤在02-pause暂停任务125且无在途实例后单独执行。
+# 经现有API仅把mc_f9a7ad052ee6模型改回Qwen/Qwen3.5-4B；Secret=null保留Key，原基址/启停/排序/JEV均不变。
+# 核对全部设置仅这一字段变化、同步版本一致、远端快照模型确为千问、四主路由及源码/runtime哈希未变。
+# 不调用模型，不手动派发，不清除冷却；完成后另执行11-four-resume恢复原定时任务。
+node .\deploy\local\translation-routing\restore-qwen.cjs

@@ -1,0 +1,9 @@
+竞品监控独立数据库：步骤 01（服务器只读预检）
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+执行：node .\deploy\amz-monitor\manage.cjs preflight
+
+使用现有 SSH 私有配置及已保存主机密钥，严格检查机器指纹。
+只查询 yfn-postgres 容器运行身份、PostgreSQL 版本/时区/SSL、端口绑定、目标库及角色存在性、SSH 转发策略。
+不输出密码、连接串、容器环境变量。
+不建库、不修改权限、不操作现有业务数据、不重启任何服务。
+脱敏回执：tmp/amz-monitor/preflight.json

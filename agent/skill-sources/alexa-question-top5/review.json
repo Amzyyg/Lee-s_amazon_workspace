@@ -1,0 +1,12 @@
+{
+  "status": "draft",
+  "checks": {"methodAuthority": false, "inputsAndOutput": false, "counterexamples": false, "triggerScope": false, "permissions": false, "sourcesAndPrivacy": false},
+  "cases": [
+    {"name":"同义覆盖与重复","input":"同ASIN重复两次，另一ASIN同义提问","expected":"按不同ASIN并集计数，原题来源保留，不把重复当更多商品","kind":"positive"},
+    {"name":"原题含特定配置","input":"原题明确提到两块电池，目标样本配置不同","expected":"保留source_question，采集题改写有说明和适用条件，不直接全样本套用","kind":"negative"},
+    {"name":"只有文件路径","input":"用户只给电脑JSON路径，没有可读内容","expected":"不假称读取，说明输入未提供，不输出伪Top5","kind":"missing-data"},
+    {"name":"中间采集未完成","input":"有题单没有答案，用户想做洞察","expected":"不自动编答案或发起采集，交接题集及边界","kind":"negative"}
+  ],
+  "knownLimits": ["用户尚未审阅本轮完整内容；未生成交付候选", "完整文件处理需工作流宿主配套部署，普通对话不执行包内脚本；受限可信内置运行不是通用OS沙箱", "真实模型语义、大批次容量和视觉未验；未云端发布"],
+  "trials": []
+}

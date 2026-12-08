@@ -1,0 +1,5 @@
+# Step01 - read-only fresh browser preflight for complete report acceptance
+Target: existing authenticated http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Read existing task, exact selected public model metadata and public run-limit settings via established GET routes only. Return idle/input availability, selected DeepSeek/auto, output/context capacities and application limits only; never headers, credentials or whole settings.
+Confirm original market91c1e491, own0f8b26c0, question-set1992c26a bindings and expiry. Existing successful/failed histories must remain unchanged.
+No POST/model run, settings change, upload, service restart or deployment in this step. User requests one full browser report and repair if problems; clarify unlimited application caps and any repair-retest budget before paid writes if necessary.

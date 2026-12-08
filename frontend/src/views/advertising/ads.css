@@ -1,0 +1,903 @@
+/* Advertising workflow shared styles (frontend design owner). Tokens only; no colour literals.
+   Imported by the campaign list and the campaign detail views. Classes are prefixed ads-.
+   Precision grid language: white panel -> head (indigo title bar, facts | tools) -> context line -> grid table -> footer. */
+
+/* ---------- panel + head + context ---------- */
+.ads-sheet {
+  display: flex;
+  flex-direction: column;
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
+  min-width: 0;
+}
+
+.ads-sheet__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: var(--yfn-bar-h);
+  padding: 4px var(--yfn-bar-px);
+  border-bottom: 1px solid var(--yfn-border-subtle);
+  background: var(--yfn-surface-head);
+}
+
+.ads-sheet > .ads-sheet__bar:first-child,
+.ads-sheet > .ads-head:first-child {
+  border-radius: var(--yfn-radius-panel) var(--yfn-radius-panel) 0 0;
+}
+
+.ads-sheet__bar:empty {
+  display: none;
+}
+
+.ads-sheet__bar-start,
+.ads-sheet__bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+/* Panel head: title with the indigo bar, facts, then tools pushed to the end. */
+.ads-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: var(--yfn-bar-h);
+  padding: 4px var(--yfn-bar-px);
+  background: var(--yfn-surface-head);
+  border-bottom: 1px solid var(--yfn-border-subtle);
+}
+
+.ads-head__main,
+.ads-head__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.ads-head__tools {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.ads-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: var(--yfn-fs-md);
+  font-weight: var(--yfn-fw-bold);
+  line-height: 20px;
+  color: var(--yfn-text-primary);
+  white-space: nowrap;
+}
+
+.ads-title::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--yfn-brand-600);
+}
+
+.ads-fact {
+  font-size: var(--yfn-fs-sm);
+  color: var(--yfn-text-body);
+  white-space: nowrap;
+}
+
+.ads-fact__k {
+  margin-right: 4px;
+  color: var(--yfn-text-muted);
+}
+
+/* Tool groups are separated by a hairline so a crowded head still reads as distinct commands. */
+.ads-toolgroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.ads-toolgroup + .ads-toolgroup {
+  padding-left: 10px;
+  border-left: 1px solid var(--yfn-border);
+}
+
+.ads-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--yfn-fs-sm);
+  color: var(--yfn-text-secondary);
+  white-space: nowrap;
+}
+
+.ads-tool__label {
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-text-secondary);
+}
+
+/* Context line under a head: applied range, comparison, conversion and source notes. */
+.ads-ctx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 30px;
+  padding: 3px var(--yfn-bar-px);
+  border-bottom: 1px solid var(--yfn-border);
+  background: var(--yfn-surface-panel);
+  font-size: var(--yfn-fs-sm);
+}
+
+/* Conditional children leave only comment nodes behind, so "no element child" is the empty test. */
+.ads-ctx:empty,
+.ads-ctx:not(:has(> *)) {
+  display: none;
+}
+
+.ads-sheet > .ads-notice {
+  margin: 6px var(--yfn-bar-px) 0;
+}
+
+.ads-sheet__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--yfn-space-1) var(--yfn-space-3);
+  min-height: var(--yfn-foot-h);
+  padding: 3px var(--yfn-bar-px);
+  border-top: 1px solid var(--yfn-border);
+  background: var(--yfn-surface-head);
+}
+
+.ads-sheet > .ads-sheet__foot:last-child {
+  border-radius: 0 0 var(--yfn-radius-panel) var(--yfn-radius-panel);
+}
+
+/* The table scrolls inside the sheet (sticky header + total). The page binds v-table-viewport on the sheet so the shared
+   --yfn-table-max-h is the height really free below the table's top edge. */
+.ads-scroll {
+  position: relative;
+  overflow: auto;
+  max-height: var(--yfn-table-max-h);
+  min-width: 0;
+}
+
+.ads-scroll:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring-inset);
+}
+
+.ads-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--yfn-font-table);
+  font-size: var(--yfn-fs-sm);
+}
+
+/* Header rows are a fixed 26px: the second (26px) and third (52px) header rows' sticky offsets depend on that height. */
+.ads-table th,
+.ads-table td {
+  padding: 3px 7px;
+  border-bottom: 1px solid var(--yfn-table-border);
+  border-right: 1px solid var(--yfn-table-cell-divider);
+  vertical-align: middle;
+  text-align: left;
+  color: var(--yfn-text-body);
+  background: var(--yfn-table-row-bg);
+  transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
+}
+
+.ads-table tr > :last-child {
+  border-right: 0;
+}
+
+/* Body text is one step larger than the 12px header labels (CJK stays legible); header rows keep their geometry because the
+   second header row's sticky offset depends on it. Secondary lines (translation, IDs) stay subdued but readable. */
+.ads-table tbody td,
+.ads-table tfoot td {
+  font-size: var(--yfn-fs-base);
+  line-height: var(--yfn-lh-table);
+}
+
+.ads-table tbody .ads-sub {
+  font-size: var(--yfn-fs-sm);
+  line-height: var(--yfn-lh-table);
+  color: var(--yfn-text-secondary);
+}
+
+.ads-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.ads-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 26px;
+  background: var(--yfn-table-head-bg);
+  color: var(--yfn-table-head-fg);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-bold);
+  letter-spacing: var(--yfn-tracking-label);
+  white-space: nowrap;
+  border-right-color: var(--yfn-table-border);
+  box-shadow: inset 0 -1px 0 var(--yfn-table-head-border);
+}
+
+.ads-table thead tr + tr th {
+  top: 26px;
+}
+
+/* Grouped metric columns: current campaign (blue tint) vs global incl. the current campaign (purple-grey tint), with a
+   strong vertical boundary where each group starts. The tint stays on the sticky header cells (they keep position:sticky). */
+.ads-table thead th.ads-grp--cur {
+  background: var(--yfn-group-current-bg);
+  color: var(--yfn-group-current-fg);
+}
+
+.ads-table thead th.ads-grp--glb {
+  background: var(--yfn-group-global-bg);
+  color: var(--yfn-group-global-fg);
+}
+
+.ads-table thead th.ads-grp-head {
+  font-weight: var(--yfn-fw-semibold);
+  text-align: center;
+}
+
+.ads-table th.ads-grp-start,
+.ads-table td.ads-grp-start {
+  border-left: 2px solid var(--yfn-group-boundary);
+}
+
+/* Clear boundaries between period/metric blocks; keep current/global group colours distinct. */
+.ads-table th.ads-period-start, .ads-table td.ads-period-start { border-left: 2px solid var(--yfn-group-boundary); }
+.ads-table thead th.ads-period-head, .ads-table thead th.sp__metric-head { background: var(--yfn-brand-50); color: var(--yfn-brand-700); text-align: center; font-weight: var(--yfn-fw-semibold); }
+.ads-table thead th.sp__metric-head--alt { background: var(--yfn-gray-200); }
+.ads-table thead th.ads-period-head.ads-grp--cur { background: var(--yfn-group-current-bg); color: var(--yfn-group-current-fg); }
+.ads-table thead th.ads-period-head.ads-grp--glb { background: var(--yfn-group-global-bg); color: var(--yfn-group-global-fg); }
+.ads-period-head small { font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-regular); }
+.ads-table.ads-three-head thead tr:nth-child(3) th { top: 52px; }
+
+/* Period-comparison tables retain local horizontal scrolling but use compact numeric cells. */
+.ads-table--comparison th, .ads-table--comparison td { padding-left: 3px; padding-right: 3px; }
+.ads-table--comparison .ads-num { font-size: var(--yfn-fs-sm); }
+.ads-table--comparison .ads-sort { gap: 2px; }
+
+.ads-table tfoot td,
+.ads-table tfoot th {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--yfn-table-total-bg);
+  border-top: 2px solid var(--yfn-table-total-border);
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-text-primary);
+}
+
+/* Row states: hover is neutral; picked / in-scope rows keep their tint (and a brand edge) even while hovered. */
+.ads-table tbody tr:hover > :is(td, th) {
+  background: var(--yfn-table-row-hover);
+}
+
+.ads-table tr.is-picked > :is(td, th),
+.ads-table tbody tr.is-picked:hover > :is(td, th) {
+  background: var(--yfn-info-50);
+}
+
+.ads-table tr.is-scope > :is(td, th),
+.ads-table tbody tr.is-scope:hover > :is(td, th) {
+  background: var(--yfn-table-row-selected);
+}
+
+.ads-table tr.is-picked > :first-child {
+  box-shadow: inset 2px 0 0 var(--yfn-info-600);
+}
+
+.ads-table tr.is-scope > :first-child {
+  box-shadow: inset 2px 0 0 var(--yfn-table-row-accent);
+}
+
+.ads-table .ads-num {
+  text-align: right;
+  font-family: var(--yfn-font-table);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ads-table .ads-group-head th,
+.ads-table .ads-group-head td {
+  background: var(--yfn-table-row-group);
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-text-primary);
+}
+
+.ads-table tbody + tbody > tr.ads-group-head:first-child > :is(td, th) {
+  border-top: 1px solid var(--yfn-border);
+}
+
+/* Classified hierarchy: ad-type section rows (indigo tint + edge) > SP category rows (group tint, indented toggle) >
+   campaigns. Unscoped because the metric cells of these rows come from the multi-root TotalCells component. */
+.ads-table tr.cv__section > :is(td, th) {
+  background: var(--yfn-brand-50);
+  color: var(--yfn-brand-800);
+}
+
+.ads-table tr.cv__section > :first-child {
+  box-shadow: inset 3px 0 0 var(--yfn-brand-600);
+}
+
+.ads-table tr.cv__section--off > :is(td, th) {
+  background: var(--yfn-surface-subtle);
+  color: var(--yfn-text-secondary);
+  font-weight: var(--yfn-fw-regular);
+}
+
+.ads-table tr.cv__section--off > :first-child {
+  box-shadow: inset 3px 0 0 var(--yfn-border-strong);
+}
+
+.ads-table tr.cv__cat > .ads-pin-2 {
+  padding-left: 18px;
+}
+
+.ads-table td.cv__pagerow {
+  background: var(--yfn-surface-subtle);
+}
+
+/* Detail command card: hide an empty header-conversion line instead of leaving a blank bordered strip. */
+.frame__scope:has(> .ads-conv:only-child:not(:has(> *))) {
+  display: none;
+}
+
+/* Narrow index column: one width token drives the column and the second pinned column's offset. */
+.ads-table {
+  --ads-pin-w: 36px;
+}
+
+.ads-table .ads-pin {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: var(--ads-pin-w);
+  width: var(--ads-pin-w);
+  max-width: var(--ads-pin-w);
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.ads-table .ads-pin .ads-chip {
+  padding: 0 3px;
+}
+
+.ads-table .ads-pin-2 {
+  position: sticky;
+  left: var(--ads-pin-w);
+  z-index: 1;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
+}
+
+.ads-table thead .ads-pin,
+.ads-table thead .ads-pin-2 {
+  z-index: 3;
+}
+
+/* Long names / targets / search terms wrap visibly (most have no other full-value path in the row). */
+.ads-clip {
+  display: inline-block;
+  max-width: 32ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.ads-wrap {
+  overflow-wrap: anywhere;
+}
+
+/* Original text + adjacent icon-only copy button on ONE line; a following block (translation) stays below the pair.
+   No wrapping at the row level: only the text item shrinks and wraps internally (down to a readable floor), so the icon never
+   drops to a second line behind a long keyword. Fixed-size siblings (expand arrow, copy icon, count chips) do not shrink. */
+.ads-copyline {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0 var(--yfn-space-1);
+  min-width: 0;
+}
+
+.ads-copyline > :not(.ads-copyline__text) {
+  flex: none;
+}
+
+.ads-copyline__text {
+  flex: 0 1 auto;
+  min-width: min(8ch, 100%);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ads-copyline__text .ads-clip {
+  max-width: min(32ch, 100%);
+}
+
+.ads-empty {
+  padding: var(--yfn-space-6) var(--yfn-space-4);
+  text-align: center;
+  color: var(--yfn-text-muted);
+}
+
+.ads-dash {
+  color: var(--yfn-vs-missing-fg);
+}
+
+.ads-sub {
+  display: block;
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-muted);
+}
+
+/* ---------- sortable header ---------- */
+.ads-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ads-sort:hover {
+  color: var(--yfn-brand-600);
+}
+
+.ads-sort {
+  transition: color var(--yfn-dur-fast) var(--yfn-ease);
+}
+
+.ads-link-btn:focus-visible,
+.ads-sort:focus-visible,
+.ads-usage:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+.ads-sort__arrow {
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-muted);
+}
+
+.is-sorted .ads-sort__arrow {
+  color: var(--yfn-brand-600);
+}
+
+/* ---------- chips + tones ---------- */
+.ads-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-surface-subtle);
+  color: var(--yfn-text-secondary);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+button.ads-chip {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.ads-chip:focus-visible,
+span.ads-chip[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+.ads-chip--on {
+  border-color: var(--yfn-brand-200);
+  color: var(--yfn-brand-700);
+  background: var(--yfn-brand-50);
+}
+
+.ads-chip--warn {
+  border-color: var(--yfn-warning-border);
+  color: var(--yfn-warning-600);
+  background: var(--yfn-warning-50);
+}
+
+.ads-chip--info {
+  border-color: var(--yfn-info-border);
+  color: var(--yfn-info-600);
+  background: var(--yfn-info-50);
+}
+
+.ads-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ads-tone::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--yfn-gray-400);
+}
+
+.ads-tone--ok::before {
+  background: var(--yfn-success-600);
+}
+
+.ads-tone--warn::before {
+  background: var(--yfn-warning-600);
+}
+
+.ads-tone--err::before {
+  background: var(--yfn-danger-600);
+}
+
+.ads-tone--idle::before {
+  background: var(--yfn-gray-400);
+}
+
+.ads-mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: var(--yfn-radius-sm);
+  font-size: var(--yfn-fs-xs);
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--yfn-gray-700);
+  background: var(--yfn-gray-100);
+}
+
+.ads-mk::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ads-mk--exact {
+  color: var(--yfn-success-600);
+  background: var(--yfn-success-50);
+}
+
+.ads-mk--phrase {
+  color: var(--yfn-info-600);
+  background: var(--yfn-info-50);
+}
+
+.ads-mk--broad {
+  color: var(--yfn-warning-600);
+  background: var(--yfn-warning-50);
+}
+
+.ads-mk--auto {
+  color: var(--yfn-whatif-600);
+  background: var(--yfn-whatif-50);
+}
+
+.ads-mk--product {
+  color: var(--yfn-brand-600);
+  background: var(--yfn-brand-50);
+}
+
+.ads-mk--mixed {
+  color: var(--yfn-gray-700);
+  background: var(--yfn-gray-200);
+}
+
+.ads-mk--unknown {
+  color: var(--yfn-gray-500);
+}
+
+.ads-mk--none {
+  opacity: 0.45;
+}
+
+/* Absent displayed value (—): the existing neutral gray chip. (0,2,0) beats every per-kind colour class whatever the order. */
+.ads-mk.ads-mk--neutral {
+  color: var(--yfn-gray-700);
+  background: var(--yfn-gray-100);
+}
+
+/* ---------- share + usage bars ---------- */
+.ads-share {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 70px;
+}
+
+.ads-share__track,
+.ads-usage__track {
+  height: var(--yfn-usage-meter-h);
+  background: var(--yfn-usage-track);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.ads-share__fill {
+  display: block;
+  height: 100%;
+  background: var(--yfn-brand-500);
+}
+
+.ads-share--clicks .ads-share__fill {
+  background: var(--yfn-info-600);
+}
+
+.ads-share--orders .ads-share__fill {
+  background: var(--yfn-success-600);
+}
+
+/* Utilization ring: same line as the spend amount. The tip is a teleported Element Plus tooltip (hover / keyboard focus,
+   not clipped by the scrolling table); click opens the daily calendar. */
+.ads-usage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  --ads-usage-arc: var(--yfn-success-600);
+}
+
+.ads-usage--mini { width: 14px; height: 14px; }
+.ads-usage__ring { display: block; width: 100%; height: 100%; }
+
+.ads-usage__track-ring,
+.ads-usage__arc {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.ads-usage__track-ring { stroke: var(--yfn-usage-track); }
+.ads-usage__arc { stroke: var(--ads-usage-arc); stroke-linecap: butt; }
+.ads-usage--mid { --ads-usage-arc: var(--yfn-warning-600); }
+.ads-usage--over { --ads-usage-arc: var(--yfn-danger-600); }
+/* Unknown / no paired days: dashed empty ring (no ratio). Zero budget: neutral solid ring. */
+.ads-usage--none .ads-usage__track-ring { stroke: var(--yfn-gray-400); stroke-dasharray: 2 2; }
+.ads-usage--zero .ads-usage__track-ring { stroke: var(--yfn-gray-400); }
+/* Previous period stays visually distinct from the current period. */
+.ads-usage--previous { opacity: 0.7; }
+
+.ads-cost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* ---------- selection tray + docks ---------- */
+.ads-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--yfn-space-2);
+}
+
+.ads-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--yfn-space-1) var(--yfn-space-2);
+  margin: 0;
+  padding: 3px var(--yfn-space-3);
+  border-radius: var(--yfn-radius-sm);
+  font-size: var(--yfn-fs-sm);
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
+  border: 1px solid var(--yfn-warning-border);
+  border-left: 3px solid var(--yfn-warning-600);
+}
+
+.ads-notice--info {
+  background: var(--yfn-info-50);
+  color: var(--yfn-info-600);
+  border-color: var(--yfn-info-border);
+  border-left-color: var(--yfn-info-600);
+}
+
+.ads-notice--err {
+  background: var(--yfn-danger-50);
+  color: var(--yfn-danger-600);
+  border-color: var(--yfn-danger-border);
+  border-left-color: var(--yfn-danger-600);
+}
+
+.ads-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+
+.ads-split > .ads-dock {
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+
+/* Design B inspector column: decided by the sheet's own (available) width, not the viewport. Only a sheet that holds
+   a dock split becomes a size container (the other ads-sheet sections keep normal intrinsic sizing); it contains no
+   non-teleported dialog, so its size containment is safe. Side by side at >= 960px: 600 + 340 = 940 <= 960. A narrower
+   sheet stacks the dock under the table; nothing closes or remounts on reflow (pure CSS, same DOM). */
+.ads-sheet:has(.ads-split) {
+  container: ads-sheet / inline-size;
+}
+
+.ads-split--dock > .ads-dock {
+  border-width: 1px 0 0 0;
+}
+
+@container ads-sheet (min-width: 960px) {
+  .ads-split--dock {
+    grid-template-columns: minmax(600px, 1fr) minmax(340px, 400px);
+  }
+
+  .ads-split--dock > .ads-dock {
+    border-width: 0 0 0 1px;
+  }
+}
+
+.ads-dock {
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
+  min-width: 0;
+  max-height: 80vh;
+  overflow: auto;
+}
+
+.ads-dock--whatif {
+  border-color: var(--yfn-whatif-100);
+  box-shadow: inset 3px 0 0 var(--yfn-whatif-600);
+}
+
+.ads-dock__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--yfn-space-2);
+  min-height: 34px;
+  padding: 3px var(--yfn-space-3);
+  border-bottom: 1px solid var(--yfn-border-subtle);
+  position: sticky;
+  top: 0;
+  background: var(--yfn-surface-head);
+  z-index: 1;
+}
+
+.ads-dock__head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: var(--yfn-fs-md);
+  font-weight: var(--yfn-fw-bold);
+  color: var(--yfn-text-primary);
+}
+
+.ads-dock__head h2::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--yfn-brand-600);
+}
+
+.ads-dock--whatif .ads-dock__head h2::before {
+  background: var(--yfn-whatif-600);
+}
+
+.ads-dock__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yfn-space-2);
+  padding: var(--yfn-space-2) var(--yfn-space-3);
+}
+
+.ads-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px var(--yfn-space-3);
+  margin: 0;
+  font-size: var(--yfn-fs-sm);
+}
+
+.ads-facts dt {
+  color: var(--yfn-text-secondary);
+}
+
+.ads-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ads-q {
+  font-family: var(--yfn-font-mono);
+  font-size: var(--yfn-fs-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ads-link-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--yfn-brand-600);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ads-link-btn:hover {
+  text-decoration: underline;
+}
+
+.ads-link-btn.is-active {
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-brand-600);
+}
+
+.ads-link-btn:disabled {
+  color: var(--yfn-text-muted);
+  cursor: default;
+  text-decoration: none;
+}
+
+.ads-conv,
+.ads-conv-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--yfn-space-2);
+  margin: 0 0 var(--yfn-space-1);
+}

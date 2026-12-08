@@ -1,0 +1,10 @@
+Hermes宿主机 第2步：只读核对控制台提供的ED25519主机指纹
+目标唯一固定：152.53.21.58:22（Hermes），用户报告hostname=v2202504269446335614。
+可信预期指纹：SHA256:NcKpVx3fg8Od6sVMh9vbECxBnRMTFaH6SbHMiWoklhE
+操作：本机Windows OpenSSH ssh-keyscan仅获取ED25519公开主机密钥，再对解码后的SSH公钥blob做SHA256/base64指纹，与上述值精确比较。未经匹配的扫描值不受信任。
+等价只读网络命令：
+& 'C:\Windows\System32\OpenSSH\ssh-keyscan.exe' -T 10 -p 22 -t ed25519 152.53.21.58
+若Windows自带ssh-keyscan因本地KEX兼容错误无法运行，可使用已安装的 C:\Program Files\Git\usr\bin\ssh-keyscan.exe，以完全相同参数核对同一地址；不安装工具、不放宽指纹校验。
+由Node捕获输出，校验唯一地址、密钥类型与指纹；匹配后的公钥及检查回执保留在本会话scratch/hermes-host-readonly。该扫描不认证、不登录、不执行远端命令。
+禁止：不连接ERP服务器、不使用ERP的密码/私钥、不生成登录密钥、不修改任何服务器配置、不重启、不连接ERP数据库、不接受未知指纹、不改变用户默认known_hosts。
+当前登录认证仍待用户指定已有私钥文件路径，或由用户准备SSH Agent；不输出私钥/密码/Token。

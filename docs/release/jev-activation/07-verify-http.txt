@@ -1,0 +1,49 @@
+STEP 07 JEV —— 只读 HTTP 核验 + 仅更新 local-runtime 的 local-api pid/apiUpdatedAt（本地）
+=====================================================================
+
+一、目的（在 06 后台任务持续运行期间执行）
+1) 新进程身份：5080 唯一回环监听者 != old.pid，可执行文件为项目 dotnet，命令行含 stage DLL、
+   --contentRoot <root>\backend、--urls http://127.0.0.1:5080；stage 文件哈希/数量不变；
+   Vite 与三条隧道身份不变。
+2) 健康：GET http://127.0.0.1:5080/api/health 与经 Vite 的 http://127.0.0.1:5174/api/health
+   均 200 且 status=ok（health 不代表供应商连通）。
+3) GET /api/model-settings（直连 5080，带本地预览头）：只记录 jevStatus=implemented 与
+   jev/translation 数量；secretHint 与任何密钥都不写入回执。
+4) GET /api/ads/jev/options（经 5174）用 02 样本参数：校验 jevStatus、available、四个窗口
+   (selected,d7,d30,d60) 的日期锚点（rolling 结束=anchor-2）、来源账户/广告类型、ASIN 选择。
+5) 若存在已启用且受支持的 JEV 模型：GET /api/ads/jev/lookup（经 5174，带样本 terms 与
+   options 提供的 credentialId，不接触 Key）：校验写法逐字一致、四窗日期与 options 相同、
+   present 窗口币种/unknown/mixed、partial=false、persisted=notRequested、
+   semantic/data 状态仅为 missing/cached（judged 说明发生了供应商调用，视为失败）。
+   若无受支持模型：记录 JEV_MODEL_NOT_CONFIGURED（缺少凭证/Key），不创建假凭证、不调用。
+6) 变更的前端源模块经 Vite 返回 HTTP 200 且含标记（仅模块可达性，不是浏览器验收）。
+7) 仅当身份与两项 health 都通过时，才把 private/local-runtime.json 的 local-api pid 与
+   apiUpdatedAt 更新为新值，并读回确认其他字段未变；不输出文件内容。
+
+二、执行命令（前台，单独一次）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\jev-activation\07-verify-http.ps1
+
+三、预期回执
+- tmp/jev-activation/07-verified.json：ok=true、failures=[]；identity（oldPid/newPid/
+  createdAt/executable/commandLineSha256/stageDll/stageVerified/keptServicesUnchanged）；
+  health 两项 200；modelSettings 仅计数/状态；sampleScope；options（窗口/来源/ASIN/models）；
+  lookup（term、四窗日期/状态/币种/rowCount、partial、persisted、semantic/data 状态）；
+  viteModules 五个模块 200+markerFound=true；judgementRowsBefore；runtime.updated=true。
+- 屏幕输出：HTTP_VERIFIED ok=True code=None newPid=... failures=... receipt=...
+
+四、失败处理
+- 身份类（API_*/STAGE_*/KEPT_SERVICE_*）：ok=false，不更新 runtime；核对 01/05/06。
+- HEALTH_CHECK_FAILED：不更新 runtime；按 06 日志处理，不要在 07 内停止/重启。
+- OPTIONS_HTTP_* / LOOKUP_HTTP_* + 错误 code：这是真实接口失败，可能是源 SQL/结构缺陷
+  （见 04 sourceProbe.detail）；把 receipt 原样报告，不得称通过，不得改代码或建假数据。
+- LOOKUP_* 校验失败：说明返回与样本/契约不一致；保留回执，07 不通过。
+- JEV_MODEL_NOT_CONFIGURED：明确报告“缺少已启用且受支持的 JEV 模型凭证（Key）”，
+  不创建凭证、不做真实调用。
+- NO_SAMPLE_SCOPE：02 未取得样本，options/lookup 无法实测；07 以 ok=false 记录该限制。
+- RUNTIME_UPDATE_FAILED：进程身份/health 已通过但元数据未更新；不要手写 private 文件，
+  由父级复核 local-runtime 结构。
+
+五、边界
+不发送 POST /api/ads/jev/judge、不调用供应商、不新增/修改凭证、不写判断表、不停止进程、
+不改 Vite/隧道/源码；除 local-runtime 的两个字段外无任何本地写入。

@@ -1,0 +1,7 @@
+# 第10步：本机新版启用后只读回读
+# 只GET本机API/Agent/网页及新健康端点；健康端点读取已授权数据库/青龙任务实例。
+# JEV只GET options不推理；Emrank预算2次已用完，禁止判断或测试POST。
+# 核对原模型/Key、Agent配置和2会话保留，临时私有比较基线核对后删除。
+# 不重采，不改任务/排程，不发布服务器。
+# 回执：tmp/emrank-probe-20261109/10-local-postcheck.json及10-live-http-health.json
+node (Join-Path $env:PI_SCRATCH_DIR 'probe-local-postcheck.cjs')

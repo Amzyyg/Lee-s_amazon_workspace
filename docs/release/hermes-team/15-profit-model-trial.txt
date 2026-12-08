@@ -1,0 +1,19 @@
+Hermes模型试跑 第15步：一次利润岗真实模型＋只读工具试跑
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 15-profit-model-trial
+目标仅Hermes152.53.21.58固定SSH/hostname/容器守卫；使用现有amazon-profit的gpt-6-luna自定义服务（密钥不回传）。用户在获知模型调用可能计费后要求“下一步”。
+原生AIAgent，最多6轮/7次同步模型HTTP请求、每次输出≤2000token、12个只读工具调用上限；关闭重试/备用模型/记忆/后台审阅/压缩，只向当前配置HTTPS源请求。原生工具名单严格5个，逐个执行，禁止无关客户/自由文本读取。仅分析2026-10-30五站汇总、读取规则与覆盖，不改业务/采集/权限，不发飞书、不建定时、不重启。容器timeout300秒/5秒收尾，宿主330秒。回传脱敏回执；报告/证据/原生日志仅专用private/model-trials 700/600。可能产生原生框架缓存/会话记录，不改保护配置文件。失败不自动重试。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_TRIAL_ROLE=amazon-profit','-e','HERMES_TRIAL_MODE=live',name,'timeout','--kill-after=5s','300s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['trial'],capture_output=True,text=True,timeout=330)
+print(r.stdout)
+if r.returncode:print(json.dumps({'status':'TRIAL_EXITED_WITHOUT_ACCEPTANCE','exit_code':r.returncode,'details_withheld':True}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

@@ -1,0 +1,7 @@
+步骤6：从开发机向现有公网入口做一次无凭据GET，最长12秒。
+URL：http://42.194.143.38:18080/
+预期401表示公网已可达且要求身份认证；不发送密码，不调用浏览器，不修改防火墙。
+超时仅记录公网路径仍不可达，不自动重试或改变服务器。
+在项目根执行：
+node .\deploy\server-workbench\update.cjs public
+回执：tmp/overview-sales-deployment/06-public.json

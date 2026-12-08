@@ -1,0 +1,12 @@
+# Step 01 ONLY - JEV Emrank read-only preflight
+# Run from the current project root:
+node C:\Users\Administrator\.pi-desktop\scratch\f9297862-2b41-4f48-aeac-36bf26d79ac8\jev-preflight.cjs
+
+Use existing deploy/server-workbench/run.cjs strict saved SSH host identity (ubuntu@42.194.143.38:22).
+Verify machine fingerprint and current release. Read service/container identities, protected configuration digests, public artifact hashes.
+GET the server-local /api/model-settings (emit only JEV id/channel/baseUrl/model/enabled/priority; discard key hints).
+GET https://emrank.tech/v1/models exactly once with the configured Emrank credential in server memory, no redirects/proxies/retries; output only JEV model IDs and catalog count.
+Read up to 3000 journal records in the last 24h solely to recover the last JEV options scope. No raw messages/search terms returned.
+GET that exact server-local /api/ads/jev/options to capture the pre-fix result.
+No judge requests, no inference, no collection, no settings/DB writes, no restart or upload.
+Sanitized receipt: tmp/jev-emrank-20261126/01-preflight.json

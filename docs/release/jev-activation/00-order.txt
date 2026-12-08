@@ -1,0 +1,38 @@
+JEV 激活步骤总览（脚本已准备，尚未执行）
+==========================================
+本目录每个 TXT 只对应一次执行；按顺序逐步执行并读回执，前一步通过再做下一步。
+所有脚本只读/最小副作用，不调用供应商、不创建 Key、不改 core.schema_version、不删除任何对象。
+
+工作目录（每一步都先执行）：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+
+顺序、作用范围与回执：
+  01-prepare-api.txt       本地    准备/校验 API 产物，记录在线身份；不停止不启动
+                                   -> tmp/jev-activation/01-prepared.json
+  02-db-preflight.txt      服务器  只读预检 + 一条受限真实搜索词样本；无写入
+                                   -> tmp/jev-activation/02-preflight.json
+  03-db-apply.txt          服务器  仅执行一次 0028（表已存在则拒绝执行）
+                                   -> tmp/jev-activation/03-apply.json
+  04-db-verify.txt         服务器  只读核验结构/权限 + 回滚式角色探针 + 只读证据 SQL 探针
+                                   -> tmp/jev-activation/04-verify.json
+  05-stop-api.txt          本地    仅停止已记录的 5080 API 进程（前台执行）
+                                   -> tmp/jev-activation/05-stopped.json
+  06-start-api.txt         本地    在 PI 持久后台任务中前台启动候选 API（不停止任何进程）
+                                   -> tmp/jev-activation/06-api-runtime.log（无回执）
+  06b-start-rollback.txt   本地    仅失败时使用：用准备好的旧 DLL/参数启动（不停止、不 kill）
+  07-verify-http.txt       本地    只读 HTTP 核验 + 只更新 private/local-runtime.json 的 local-api pid/apiUpdatedAt
+                                   -> tmp/jev-activation/07-verified.json
+  08-db-postcheck.txt      服务器  只读复核：判断表行数无变化、无探针残留、权限/结构仍正确
+                                   -> tmp/jev-activation/08-postcheck.json
+
+硬性顺序：
+  01 -> 02 -> 03 -> 04 -> 05 -> 06（后台常驻）-> 07 -> 08。
+  06 必须在 PI 持久后台任务中运行（runInBackground=true，无超时），07 在它持续运行期间执行。
+  03 绝不能执行第二次；若 02/03 报告表已存在，直接进入 04 核验。
+  02/03/04/08 是四次独立的服务器调用，不要合并。
+
+禁止事项：
+  不调用 POST /api/ads/jev/judge，不发起真实模型调用，不新建/修改模型凭证。
+  不停止 Vite(5174)、DB/青龙/Redis 隧道（15433/15701/15434），不更改其配置。
+  不回显 private 目录内容、Key 或连接串；回执只含进程属性、文件哈希、对象元数据与业务样本字段。
+  本目录与脚本不代表“已激活”；只有实际回执才能作为状态依据，状态文档由后续独立步骤更新。

@@ -1,0 +1,9 @@
+所有站点单图＋快捷日期发布：步骤06，公网无凭据检查
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-project-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs public
+
+仅GET既有HTTP18080入口，不发送认证头/密码，预期401；不改防火墙或认证配置。不代表实际PNG下载或图片跨域检查。
+回执：tmp/keyword-project-export-server-20261105/06-public.json。

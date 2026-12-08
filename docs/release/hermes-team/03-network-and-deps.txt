@@ -1,0 +1,39 @@
+Hermes七岗配置 第3步：容器到ERP的TLS握手＋安装工具检查
+已获用户授权从Hermes连接ERP做只读验证；本步不发送数据库密码，只进行PostgreSQL SSLRequest与CA身份验证。
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 03-network-and-deps
+使用本地private/hermes-reader现有host/port/CA，以独立stdin传输；不回显IP配置或秘密，不修改远端文件/服务。只读查uv/pip及插件管理源码用于确定隔离配置。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+payload=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7'):raise RuntimeError('CONTAINER_MISMATCH')
+code=r'''
+import sys,json,socket,ssl,struct,shutil,importlib.util,pathlib,base64
+p=json.loads(sys.stdin.readline())
+try:
+ with socket.create_connection((p['host'],p['port']),timeout=10) as s:
+  s.sendall(struct.pack('!II',8,80877103))
+  if s.recv(1)!=b'S':raise RuntimeError('POSTGRES_TLS_NOT_ACCEPTED')
+  context=ssl.create_default_context(cadata=p['ca'])
+  with context.wrap_socket(s,server_hostname=p['host']) as tls:print(json.dumps({'section':'network','tls_verified':True,'protocol':tls.version(),'port':p['port']}))
+except Exception as e:print(json.dumps({'section':'network','tls_verified':False,'error_type':type(e).__name__,'reason':'timeout_or_tls_failure_details_withheld'}))
+print(json.dumps({'section':'installer','python':sys.version.split()[0],'uv':shutil.which('uv'),'pip_module':importlib.util.find_spec('pip') is not None}))
+r=pathlib.Path('/opt/hermes');paths=['hermes_cli/managed_scope.py','hermes_cli/runtime_provider.py','agent/skill_utils.py','plugins/__init__.py','hermes_cli/plugins.py','hermes_cli/plugin_manager.py','agent/initialization.py']
+out=[]
+for n in paths:
+ q=r/n
+ if q.is_file() and q.stat().st_size<1200000:out.append({'path':n,'base64':base64.b64encode(q.read_bytes()).decode()})
+print(json.dumps({'source_files':out}))
+print(json.dumps({'section':'plugin_source_candidates','paths':[str(x.relative_to(r)) for pat in ['hermes_cli/*plugin*','plugins/*manager*','agent/*init*'] for x in r.glob(pat) if x.is_file()][:40]}))
+'''
+# Source code is non-secret; data travels separately on stdin.
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(payload)+'\n',capture_output=True,text=True,timeout=45)
+if r.returncode:raise RuntimeError('NETWORK_PREFLIGHT_FAILED')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

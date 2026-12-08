@@ -1,0 +1,16 @@
+步骤05：为现有yfn_data_viewer补充amz_monitor只读授权（一次执行）
+前置：04-monitor-preflight.json已确认目标、20张public表均为amz_owner所有、无PUBLIC写权限/业务函数、角色无管理属性及成员关系。
+命令（项目根目录）：
+node "$env:PI_SCRATCH_DIR\monitor-reader-extension\run.cjs" grant
+单个数据库事务：
+BEGIN;
+GRANT CONNECT ON DATABASE amz_monitor TO yfn_data_viewer;
+GRANT USAGE ON SCHEMA public TO yfn_data_viewer;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO yfn_data_viewer;
+ALTER DEFAULT PRIVILEGES FOR ROLE amz_owner IN SCHEMA public GRANT SELECT ON TABLES TO yfn_data_viewer;
+ALTER ROLE yfn_data_viewer IN DATABASE amz_monitor SET search_path=public,pg_catalog;
+COMMIT;
+保留原账号、原密码、全局默认只读、原yfn_data权限；不添加角色成员关系，不授予序列写/采集写/配置写/管理权限。
+不改HBA、不重载或重启服务、不开放端口、不修改业务数据。
+一次性开始标记：tmp/database-readonly-account/05-monitor-grant.started.json；结果未知时仅先核查，不重放。
+回执：tmp/database-readonly-account/05-monitor-grant.json（无秘密）。

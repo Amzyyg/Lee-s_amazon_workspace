@@ -1,0 +1,31 @@
+步骤 01 — 预检（只读，不改任何配置/数据）
+=============================================
+目标：42.194.143.38（Ubuntu，青龙容器 yfn-qinglong，持久化 /opt/yfn-qinglong/data）
+目的：在把国内仓 147（工厂直发仓CNCAN-ZF82）加入采集范围之前，确认
+      实际文件路径、容器挂载、两个 runtime 的现状、api_107 已发布指针、147 现有数据。
+
+本步只读：不写文件、不改 JSON、不触发采集、不写数据库。
+本机执行（严格主机身份校验，密码不进命令行）：
+  node $env:PI_SCRATCH_DIR\wh147\remote.mjs 01-preflight $env:PI_SCRATCH_DIR\wh147\01-preflight.py 300000
+回执：tmp/collector-warehouse-147/01-preflight.json（只含路径/哈希/仓库 ID/行数，不含凭据）
+
+远端实际执行的核心命令（经 sudo -n python3 逐条调用）：
+  1. docker inspect yfn-qinglong                      -> 容器状态与 Mounts（确认 /opt/yfn-qinglong/data -> /ql/data）
+  2. 读取 /opt/yfn-qinglong/data/scripts/yfn_new/{daily_runtime.json,raw_runtime.json}
+       -> 字节数、sha256、权限、execution_enabled、scope_confirmed、allowlist 数量、
+          warehouse_ids、domestic_transit_warehouse_ids、是否已含 147
+  3. docker exec yfn-qinglong sha256sum /ql/data/scripts/yfn_new/{daily,raw}_runtime.json
+       -> 确认容器内看到的是同一份字节
+  4. docker exec yfn-postgres psql -U yfn_admin -d yfn_data（只读 SELECT）
+       - raw.current_batch + raw.collection_batch 中 dataset='api_107' 的指针/作用域/请求仓库ID
+       - mart.domestic_inventory_current 按 warehouse_id 的行数
+       - warehouse_id='147' 当前行数、api_107 批次数、最新发布时间、数据库当前时间
+
+判定标准（不满足即停止，不进入步骤 02）：
+  a. 两个 runtime 文件都存在，且 daily_runtime.json 的 allows_107 为真、scope_confirmed 为真、
+     execution_enabled 为真；
+  b. daily_runtime.json 的 domestic_transit_warehouse_ids 为 4 个已确认国内仓且不含 147；
+  c. api_107 有两条指针：fba（21/22/37/38）与 domestic_transit（42/82/130/235）；
+  d. 147 当前在 mart.domestic_inventory_current 中为 0 行（预期，未采集过）。
+
+回滚：本步无需回滚（只读）。

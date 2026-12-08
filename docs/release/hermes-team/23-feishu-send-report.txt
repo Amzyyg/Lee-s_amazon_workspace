@@ -1,0 +1,238 @@
+Hermes step 23: ONE manual delivery of the already-reviewed director report to the same verified Feishu DM (fail-closed, no retry)
+Run: node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 23-feishu-send-report
+Precondition (trust anchor): /opt/data/yfn-readonly-team/private/feishu-test-1031/state.json must exist with status=sent, a non-empty message_id and uuid, and target fingerprints equal to the successful step-22 delivery (chat sha12 f4980353352a / last4 5766, user sha12 4914b18099c5 / last4 e4d4). User confirmed that delivery was received, so no fresh marker is demanded and no latest-DM selection is performed. Any other prior state aborts before network.
+Target: Hermes 152.53.21.58 only, fixed SSH fingerprint + hostname v2202504269446335614 + container 1Panel-hermes-agent-F8W7 (Id prefix 30ffb74023b7, running) guard. ERP is not contacted.
+Target resolution: READ ONLY sqlite file:/opt/data/state.db?mode=ro (live WAL) with query_only, busy_timeout and a bounded progress deadline; exactly one query "select distinct chat_id,user_id from sessions where lower(source)='feishu' and lower(chat_type)='dm' and coalesce(chat_id,'')<>'' and coalesce(user_id,'')<>'' limit 101" fetches at most 101 distinct non-empty Feishu dm (chat_id,user_id) rows; more than 100 fetched rows aborts as TARGET_AMBIGUOUS without sending. Each row is filtered independently: chat_id and user_id are stripped, both sha12 and last4 are computed for each with the existing sha12()/last4() helpers, and only pairs whose complete fingerprint dict exactly equals the expected fingerprints (EXP) are kept, so unrelated historical DMs cannot cause an abort. Zero surviving matches aborts as TARGET_MISSING when no dm row exists or TARGET_MISMATCH when rows exist but none match; more than one surviving distinct pair aborts as TARGET_AMBIGUOUS; exactly one match is READY. No fallback target, no latest/recent-DM inference, no message content scan; chat/user IDs are never printed.
+Send path: FEISHU_DOMAIN feishu or lark only (https://open.feishu.cn or https://open.larksuite.com), credentials parsed in memory with python-dotenv dotenv_values only (no fallback parser, no raw env or log output). Content is the reviewed director report embedded as UTF-8 base64 in this non-secret script (business report for the authorized user, no credentials). urllib stdlib, default TLS verification, proxies disabled, redirects refused, one attempt each, 10s timeout per request.
+Requests: POST /open-apis/auth/v3/tenant_access_token/internal (require code=0 and non-empty token); GET /open-apis/im/v1/chats/{verified chat_id} (require code=0, chat_mode=p2p, no conflicting returned chat_id, else abort without send); POST /open-apis/im/v1/messages?receive_id_type=chat_id with receive_id=verified chat_id, msg_type=text, uuid b7d4f9a2-3c68-5e01-9f2a-1031c0de23b7 (stable, different from step 22).
+Receipt/state: new independent directory /opt/data/yfn-readonly-team/private/feishu-report-1031, mode 700, files 600, exclusive mkdir plus run.lock. Any pre-existing path aborts the run, so a sent, unknown or failed result is never retried; the step-22 state directory is never touched. Order: prepared (before any network) -> sending (immediately before the message POST) -> sent | sent_unverified | failed | unknown. Token or chat-check failure records failed and sends nothing; any HTTP/timeout/parse failure of the message POST records unknown and is never retried.
+Success validation: API code=0, non-empty message_id, returned chat_id exactly equal to the verified target, returned msg_type=text, and returned body content text equal to the embedded report when present; otherwise recorded as sent_unverified and never retried. Content title is 七岗总管报告｜已审核试跑 and the text states the analysis was produced on 2026-10-31 from sales/advertising data of 2026-10-30 (not new realtime data), preserves original currencies/units, the DE49-vs-27 non-equivalence, RECALL meaning a source reason code rather than an actual recall, partial coverage, no executed actions, and states 本条为人工触发的一次性报告投递，定时尚未启用 instead of the obsolete no-scheduling sentence.
+Prints one JSON line: status (SENT | SENT_UNVERIFIED | TARGET_MISSING | TARGET_AMBIGUOUS | TARGET_MISMATCH | ABORT_PRIOR_STATE_UNTRUSTED | ABORT_STATE_EXISTS | FAIL_PREFLIGHT | FAIL_TOKEN | FAIL_CHAT_CHECK | SEND_FAILED | SEND_UNKNOWN | DB_ERROR | ABORTED), api_code, message_id, content_sha256, char count, target fingerprints (sha12+last4 only), plus flags, error_class or HTTP status on failure. No raw response body, token, report echo, chat content or config/cron/gateway change. Host wrapper capped at 70s (timeout -k 3s 70s), container subprocess timeout 60s.
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import base64,hashlib,json,os,sqlite3,ssl,time,urllib.error,urllib.parse,urllib.request
+from datetime import datetime,timezone
+B64=(
+    "5LiD5bKX5oC7566h5oql5ZGK772c5bey5a6h5qC46K+V6LeRCgror7TmmI7vvJrliIbmnpDnlJ/miJDkuo4yMDI2LTEwLTMx"
+    "77yM5Li76KaB5pWw5o2u5Li66ZSA5ZSuL+W5v+WRijIwMjYtMTAtMzDvvIjpg6jliIbnqpflj6PkuLrliY3kuIDml6XjgIHo"
+    "v5E35aSp5oiW5b2T5YmN5b+r54Wn77yJ77yb5LiN5piv5paw55qE5a6e5pe25pWw5o2u44CCCgrjgJDmiafooYzmkZjopoHj"
+    "gJEK5pys5qyh5Li65LiA5qyh5pyJ55WM6K+V6LeR77yM6LSm5oi3IGppamlhLW1haW7vvJvlha3lspfmiqXlkYrlnYfkuLog"
+    "cGFydGlhbO+8jOS4jeiDveinhuS4uuWFqOebmOajgOafpeOAgumUgOWUri/liKnmtqbkuI7llYblk4Hov5DokKXkvb/nlKgy"
+    "MDI2LTEwLTMw5Y+K6YOo5YiG5YmN5LiA5pel5pWw5o2u77yb5bm/5ZGK5Li6MjAyNi0xMC0zMO+8m+S9k+mqjOS4uui/kTfl"
+    "pKnvvJvlupPlrZjkuLrlvZPliY3lv6vnhafvvJvluILlnLrkuLrmnInpmZDmoLfmnKzjgILkuIrov7Dnqpflj6PkuI3lj6/n"
+    "m7TmjqXkupLmr5TjgILmjInlt7Lop4Hor4Hmja7vvIzkvJjlhYjkurrlt6XmoLjmn6XotKjph4/mupDorrDlvZXkuI7otJ/l"
+    "iKnmtqbllYblk4Hlj6PlvoTvvJvlupPlrZjlkozluILlnLror4Hmja7kuI3otrPku6XmlK/mjIHmuIXotKfmiJbooaXotKfl"
+    "iKTmlq3jgILku4Xlu7rorq7vvIzmnKrmiafooYzjgIIKCuOAkOS4iemhueS8mOWFiOaguOafpeOAkQoxLiBEReS9k+mqjOa6"
+    "kOiusOW9le+8mlJFQ0FMTOa6kOWOn+WboOeggTHku7bvvIzlj6bmnIlERUZFQ1RJVkUgOOS7tu+8iG1hcmtldCA0Oe+8ieOA"
+    "gVFVQUxJVFlfVU5BQ0NFUFRBQkxF5YWxOOS7tuOAguaMh+agh+aYr+mAgOi0p+WOn+WboOS7tuaVsO+8jOS4jeaYr+W3sueh"
+    "ruiupOWPrOWbnuaIlue8uumZt+eOh++8m+e8uuWVhuWTgeWFs+iBlOS4juWIhuavje+8jOaKpeWRiuS4unBhcnRpYWzjgILl"
+    "u7rorq7lhYjmoLjlrp7mupDorrDlvZXlj4rlr7nlupTkuqflk4HvvIzlho3liKTmlq3mmK/lkKbpnIDov5vkuIDmraXlpITn"
+    "kIbjgIIKMi4g6LSf5YeA5Yip5ram55qE5ZWG5ZOB57qn5Y+j5b6E5LiO6KaG55uW77yaMTAtMzAgREUgbWFya2V0IDI35YeA"
+    "5Yip5ram4oiS4oKsMjgzLjE044CBRlIgMjjkuLriiJLigqwxMDIuMTHjgIFVSyA0OOS4uuKIksKjNjkuNTTvvIxJVCAzMOS4"
+    "uuKIkuKCrDEuOTbvvJtJVCA1MueUseWJjeS4gOaXpeKCrDQ3NS43Mui9rOS4uuKIkuKCrDM1Ljg144CC5Lik5pel6KaG55uW"
+    "5pyq5a6M5YWo6K+B5a6e77yM5LiN6IO96K6k5a6a6LaL5Yq/5oiW5b2S5Zug44CC6K+35qC45a+5QVNJTue6p+WHgOWIqeOA"
+    "gei0ueeUqOWPo+W+hOWPiuermeeCueimhueblu+8m+S4jem7mOiupOS6j+aNn+a4heS7k+OAggozLiDlub/lkYrkuI7liKnm"
+    "tqbnmoTlr7nlupTojIPlm7TvvJoxMC0zMCBEReW5v+WRiue7hO+8iG1hcmtldCA0Oe+8ieiKsei0ueKCrDQ3NC4xOOOAgeW5"
+    "v+WRiumUgOWUruKCrDEsNjU4LjA177ybVUsgbWFya2V0IDQ46Iqx6LS5wqM5My43NOOAgeW5v+WRiumUgOWUrsKjMTY3LjQw"
+    "44CC5b2T5pel5b2S5Zug5pyq5oiQ54af5LiU5LuFU1DvvJtFUlDlh4DliKnnmoTotLnnlKjlj6PlvoTlj4rnu5PnrpfmnKrm"
+    "oLjlrp7vvIzkuI3og73ku4Xmja7lub/lkYrooajnjrDliKTmlq3nm4jliKnmiJbosIPmlbTmipXmlL7jgILkurrlt6XmoLjm"
+    "n6XmtLvliqjlr7nlupTllYblk4HliKnmtqbjgIHlupPlrZjkuI7lm57ooaXmg4XlhrXjgILms6jmhI9EReW5v+WRijQ55LiO"
+    "6LSf5Yip5ramMjfkuI3mmK/lkIzkuIDlupfpk7rvvIzkuI3og73nm7TmjqXmi7zmjqXjgIIKCuOAkOaVsOaNrumZkOWItuOA"
+    "kQrlupPlrZgxMC0zMOW/q+eFp++8mlVL5LuTMzfvvIhwY3PvvInlj6/llK40MzQx44CB5Zyo6YCUNDEz44CB6aKE55WZMTAz"
+    "Ne+8m0VV5LuTMzjvvIhwY3PvvInlj6/llK4xODU144CB5Zyo6YCUMjI544CB6aKE55WZMzEx44CC5YWx5Lqr5LuT5rGg44CB"
+    "5re35ZCI5Y2V5L2N5ZKM6KaG55uW6ZmQ5Yi25L2/6L+Z5Lqb5pWw5YC85LiN6IO95ouG5Li65LqU56uZ5bqT5a2Y5oiW55So"
+    "5LqO5ZWG5ZOB6KaG55uW5aSp5pWw44CC5biC5Zy65ZGo6LaL5Yq/5LuF6KeBREXvvJvlhbPplK7or4016KGM5LiU5pyq6K+7"
+    "5a6M77yM56ue5ZOB5Lu35qC8NOihjOS4lOi6q+S7veS4jei2s+OAgumUgOWUrmNvdmVyYWdl55qEbWFya2V0X2lk5Li656m6"
+    "77yM5a2Y5ZyoUk9XU19PVVRTSURFX1NFTEVDVEVEX01BUktFVFNfU0tJUFBFROitpuWRiu+8jOacquWIl+WAvOS4jeetieS6"
+    "juaXoOaVsOaNruOAguacrOadoeS4uuS6uuW3peinpuWPkeeahOS4gOasoeaAp+aKpeWRiuaKlemAku+8jOWumuaXtuWwmuac"
+    "quWQr+eUqOOAggoK44CQ5LiL5LiA5q2l5bu66K6u44CRCuWFiOaguOWunkRF5L2T6aqM5rqQ6K6w5b2V77yM5YaN5qC45a+5"
+    "6LSf5Yip5ram5ZWG5ZOB5piO57uG5Y+K6KaG55uW77yM5pyA5ZCO5oyJ5ZCM5LiA5ZWG5ZOBL+W6l+mTui/luIHnp43moLjl"
+    "r7nlub/lkYrjgIHliKnmtqbjgIHlupPlrZjlkozmiJDnhp/lvZLlm6DjgILnoa7orqTliY3kuI3mja5wYXJ0aWFs5pWw5o2u"
+    "5omn6KGM5riF6LSn44CB6KGl6LSn5oiW5bm/5ZGK6LCD5pW044CCCgrku6XkuIrkuLrlu7rorq7kuI7lvoXmoLjlrp7kuovp"
+    "obnvvIzmnKrmiafooYzku7vkvZXkuJrliqHliqjkvZzvvIzkuZ/mnKrmlLnliqjns7vnu5/ku7vkvZXphY3nva7miJblrprm"
+    "l7bku7vliqHjgIIK"
+)
+TEXT=base64.b64decode(B64).decode('utf-8')
+TSHA=hashlib.sha256(TEXT.encode('utf-8')).hexdigest()
+UUID='b7d4f9a2-3c68-5e01-9f2a-1031c0de23b7'
+ENV='/opt/data/.env'
+DB='/opt/data/state.db'
+PREV='/opt/data/yfn-readonly-team/private/feishu-test-1031/state.json'
+BASE='/opt/data/yfn-readonly-team/private/feishu-report-1031'
+EXP={'chat_sha12':'f4980353352a','chat_last4':'5766','user_sha12':'4914b18099c5','user_last4':'e4d4'}
+DOM={'feishu':'https://open.feishu.cn','lark':'https://open.larksuite.com'}
+rep={'step':23,'status':'','api_code':None,'message_id':None,'content_sha256':TSHA,'chars':len(TEXT),'target':None,'sent':False}
+PREV_INFO={}
+def sha12(v):return hashlib.sha256(v.encode('utf-8')).hexdigest()[:12]
+def last4(v):return v[-4:] if len(v)>4 else v
+PRN=('step','status','api_code','message_id','content_sha256','chars','target','flags','error_class','http_status','chat_mode','dm_rows','prior_status','previous_state')
+def dump():
+    print(json.dumps({k:rep[k] for k in PRN if k in rep},ensure_ascii=False))
+def emit(code):
+    dump();raise SystemExit(code)
+def write(name,obj):
+    p=os.path.join(BASE,name);t=p+'.tmp'
+    fd=os.open(t,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+    with os.fdopen(fd,'w',encoding='utf-8') as f:
+        json.dump(obj,f,ensure_ascii=False);f.flush();os.fsync(f.fileno())
+    os.replace(t,p);os.chmod(p,0o600)
+def mark(status,**kw):
+    o={'status':status,'uuid':UUID,'at':datetime.now(timezone.utc).isoformat(timespec='seconds'),'content_sha256':TSHA,'chars':len(TEXT),'previous_test':PREV_INFO.get('message_id'),'previous_uuid':PREV_INFO.get('uuid'),'previous_status':PREV_INFO.get('status')}
+    o.update(kw);write('state.json',o)
+def load_prev():
+    try:
+        with open(PREV,encoding='utf-8') as f:o=json.load(f)
+    except (OSError,ValueError) as ex:return {'status':'PREV_UNREADABLE','error_class':type(ex).__name__}
+    if not isinstance(o,dict):return {'status':'PREV_UNTRUSTED'}
+    if o.get('status')!='sent' or not isinstance(o.get('message_id'),str) or not o.get('message_id') or not isinstance(o.get('uuid'),str) or not o.get('uuid'):return {'status':'PREV_UNTRUSTED'}
+    t=o.get('target')
+    if not isinstance(t,dict):return {'status':'PREV_UNTRUSTED'}
+    fp={k:t.get(k) for k in EXP}
+    if fp!=EXP:return {'status':'PREV_TARGET_MISMATCH'}
+    return {'status':'READY','message_id':o['message_id'],'uuid':o['uuid']}
+def resolve():
+    try:con=sqlite3.connect('file:'+DB+'?mode=ro',uri=True,timeout=1.5,isolation_level=None)
+    except sqlite3.Error as ex:return {'status':'DB_ERROR','error_class':type(ex).__name__}
+    try:
+        con.execute('pragma query_only=1')
+        con.execute('pragma busy_timeout=1500')
+        dl=time.monotonic()+7.0
+        con.set_progress_handler(lambda:1 if time.monotonic()>dl else 0,20000)
+        rows=con.execute("select distinct chat_id,user_id from sessions where lower(source)='feishu' and lower(chat_type)='dm' and coalesce(chat_id,'')<>'' and coalesce(user_id,'')<>'' limit 101").fetchall()
+        r={'dm_rows':len(rows)}
+        if len(rows)>100:r['status']='TARGET_AMBIGUOUS';return r
+        if not rows:r['status']='TARGET_MISSING';return r
+        matches=[];seen=set()
+        for row in rows:
+            cid=(row[0] or '').strip();uid=(row[1] or '').strip()
+            if not cid or not uid:continue
+            if (cid,uid) in seen:continue
+            seen.add((cid,uid))
+            fp={'chat_sha12':sha12(cid),'chat_last4':last4(cid),'user_sha12':sha12(uid),'user_last4':last4(uid)}
+            if fp==EXP:matches.append((cid,uid))
+        r['match_count']=len(matches)
+        if not matches:r['status']='TARGET_MISMATCH';return r
+        if len(matches)>1:r['status']='TARGET_AMBIGUOUS';return r
+        cid,uid=matches[0]
+        r.update(status='READY',chat_id=cid,user_id=uid)
+        return r
+    except sqlite3.Error as ex:return {'status':'DB_ERROR','error_class':type(ex).__name__}
+    finally:con.close()
+def load_env():
+    try:
+        from dotenv import dotenv_values
+    except ImportError:return None,'ENV_PARSER_MISSING'
+    try:e=dict(dotenv_values(ENV) or {})
+    except Exception as ex:return None,type(ex).__name__
+    return {k:(e.get(k) or '').strip() for k in ('FEISHU_APP_ID','FEISHU_APP_SECRET','FEISHU_DOMAIN')},'dotenv'
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*a,**k):return None
+OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+def call(method,path,body=None,token=None):
+    data=None if body is None else json.dumps(body,ensure_ascii=False).encode('utf-8')
+    req=urllib.request.Request(rep['baseurl']+path,data=data,method=method,headers={'Content-Type':'application/json; charset=utf-8'})
+    if token:req.add_header('Authorization','Bearer '+token)
+    with OPENER.open(req,timeout=10) as r:raw=r.read(65536)
+    return json.loads(raw.decode('utf-8'))
+def main():
+    p=load_prev()
+    if p['status']!='READY':
+        rep.update(status='ABORT_PRIOR_STATE_UNTRUSTED',prior_status=p['status'],error_class=p.get('error_class'));emit(4)
+    PREV_INFO.update({'message_id':p['message_id'],'uuid':p['uuid'],'status':'sent'})
+    t=resolve()
+    if t['status']!='READY':
+        rep.update(status=t['status'],dm_rows=t.get('dm_rows'),error_class=t.get('error_class'));emit(10)
+    fp={'chat_sha12':sha12(t['chat_id']),'chat_last4':last4(t['chat_id']),'user_sha12':sha12(t['user_id']),'user_last4':last4(t['user_id'])}
+    rep['target']=fp
+    if fp!=EXP:
+        rep.update(status='TARGET_MISMATCH');emit(10)
+    if os.path.exists(BASE):
+        prev='unknown'
+        try:
+            with open(os.path.join(BASE,'state.json'),encoding='utf-8') as f:prev=str(json.load(f).get('status'))
+        except (OSError,ValueError):prev='unknown'
+        rep.update(status='ABORT_STATE_EXISTS',previous_state=prev);emit(4)
+    env,src=load_env()
+    if env is None:
+        rep.update(status='FAIL_PREFLIGHT',error_class=src);emit(6)
+    dom=(env.get('FEISHU_DOMAIN') or 'feishu').lower();aid=env.get('FEISHU_APP_ID') or '';sec=env.get('FEISHU_APP_SECRET') or ''
+    if dom not in DOM or not aid or not sec:
+        rep.update(status='FAIL_PREFLIGHT',error_class='CREDENTIALS_OR_DOMAIN_INVALID');emit(6)
+    rep['baseurl']=DOM[dom]
+    os.makedirs(os.path.dirname(BASE),mode=0o700,exist_ok=True)
+    try:os.mkdir(BASE,0o700)
+    except FileExistsError:
+        rep.update(status='ABORT_STATE_EXISTS',previous_state='unknown');emit(4)
+    os.chmod(BASE,0o700)
+    try:
+        fd=os.open(os.path.join(BASE,'run.lock'),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.write(fd,str(os.getpid()).encode());os.close(fd)
+    except FileExistsError:
+        rep.update(status='ABORT_STATE_EXISTS',previous_state='lock');emit(4)
+    mark('prepared',stage='prepared',target=fp,domain=dom)
+    try:tok=call('POST','/open-apis/auth/v3/tenant_access_token/internal',{'app_id':aid,'app_secret':sec})
+    except urllib.error.HTTPError as ex:
+        mark('failed',stage='token',error_class='HTTPError',http_status=ex.code);rep.update(status='FAIL_TOKEN',error_class='HTTPError',http_status=ex.code);emit(5)
+    except Exception as ex:
+        mark('failed',stage='token',error_class=type(ex).__name__);rep.update(status='FAIL_TOKEN',error_class=type(ex).__name__);emit(5)
+    if tok.get('code')!=0 or not isinstance(tok.get('tenant_access_token'),str) or not tok.get('tenant_access_token'):
+        mark('failed',stage='token',api_code=tok.get('code'));rep.update(status='FAIL_TOKEN',api_code=tok.get('code'));emit(5)
+    token=tok['tenant_access_token']
+    chat=t['chat_id']
+    try:ch=call('GET','/open-apis/im/v1/chats/'+urllib.parse.quote(chat,safe=''),None,token)
+    except urllib.error.HTTPError as ex:
+        mark('failed',stage='chat_check',error_class='HTTPError',http_status=ex.code);rep.update(status='FAIL_CHAT_CHECK',error_class='HTTPError',http_status=ex.code);emit(6)
+    except Exception as ex:
+        mark('failed',stage='chat_check',error_class=type(ex).__name__);rep.update(status='FAIL_CHAT_CHECK',error_class=type(ex).__name__);emit(6)
+    cd=ch.get('data') or {}
+    if ch.get('code')!=0 or cd.get('chat_mode')!='p2p' or (cd.get('chat_id') and cd.get('chat_id')!=chat):
+        mark('failed',stage='chat_check',api_code=ch.get('code'),chat_mode=cd.get('chat_mode'))
+        rep.update(status='FAIL_CHAT_CHECK',api_code=ch.get('code'),chat_mode=cd.get('chat_mode'));emit(6)
+    body={'receive_id':chat,'msg_type':'text','content':json.dumps({'text':TEXT},ensure_ascii=False),'uuid':UUID}
+    mark('sending',stage='sending',target=fp,domain=dom)
+    try:sr=call('POST','/open-apis/im/v1/messages?receive_id_type=chat_id',body,token)
+    except urllib.error.HTTPError as ex:
+        mark('unknown',stage='send',error_class='HTTPError',http_status=ex.code);rep.update(status='SEND_UNKNOWN',error_class='HTTPError',http_status=ex.code);emit(7)
+    except Exception as ex:
+        mark('unknown',stage='send',error_class=type(ex).__name__);rep.update(status='SEND_UNKNOWN',error_class=type(ex).__name__);emit(7)
+    code=sr.get('code')
+    if code!=0:
+        mark('failed',stage='send',api_code=code);rep.update(status='SEND_FAILED',api_code=code);emit(8)
+    d=sr.get('data') or {}
+    mid=d.get('message_id');rcid=d.get('chat_id');mt=d.get('msg_type');bd=d.get('body');raw=bd.get('content') if isinstance(bd,dict) else None
+    flags=[]
+    if not isinstance(mid,str) or not mid:flags.append('no_message_id')
+    if not isinstance(rcid,str) or rcid!=chat:flags.append('chat_missing_or_mismatch')
+    if mt!='text':flags.append('type_mismatch' if mt else 'type_missing')
+    if isinstance(raw,str) and raw:
+        try:txt=(json.loads(raw) or {}).get('text')
+        except ValueError:txt=None
+        if txt!=TEXT:flags.append('content_mismatch')
+    st='sent' if not flags else 'sent_unverified'
+    mark(st,stage='done',api_code=code,message_id=mid,flags=flags,target=fp)
+    rep.update(status='SENT' if not flags else 'SENT_UNVERIFIED',sent=True,api_code=code,message_id=mid,flags=flags);emit(0)
+try:main()
+except SystemExit:raise
+except Exception as ex:
+    rep.update(status='ABORTED',error_class=type(ex).__name__)
+    try:mark('aborted',stage='internal',error_class=type(ex).__name__)
+    except Exception:pass
+    dump();raise SystemExit(9)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=60)
+print(r.stdout)
+if r.returncode:
+    tail=(r.stderr or '').strip().splitlines()
+    tag=tail[-1].split(':')[0][:40] if tail else 'REMOTE_FAILED'
+    print(json.dumps({'remote_exit':r.returncode,'error_class':tag}))
+    raise SystemExit(r.returncode)
+HOST_PY
+)
+timeout -k 3s 70s python3 -B -c "$CODE"
+printf '[done]\n'

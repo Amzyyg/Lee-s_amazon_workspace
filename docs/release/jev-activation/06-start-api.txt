@@ -1,0 +1,37 @@
+STEP 06 JEV —— 启动候选 API（本地，PI 持久后台任务，前台子进程；不停止任何进程）
+=====================================================================
+
+一、目的
+在 05 已确认端口释放后，用 01 准备的 stage DLL 启动候选 API。dotnet 是本任务的前台子进程
+（脚本不使用 Start-Process、不 detach），因此 PI 后台任务持续存在时 API 才持续运行。
+本步不停止、不 kill 任何进程；Vite 与三条隧道保持原样。
+
+二、执行命令（必须作为 PI 持久后台任务：runInBackground=true，no timeout）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\jev-activation\06-start-api.ps1
+
+三、前置条件（不满足即拒绝）
+- tmp/jev-activation/01-prepared.json 存在，stage 文件哈希/数量仍一致；
+- tmp/jev-activation/05-stopped.json 存在且 ok=true、port5080Free=true；
+- 5080 当前无监听；01 记录的旧 API pid 已不存在；
+- backend/appsettings.json 存在；private/tools/dotnet/dotnet.exe 存在。
+
+四、预期状态与输出（无回执文件）
+- 任务输出：JEV_API_LAUNCH mode=candidate dll=...api-<时间>\Yfn.Workbench.Api.dll
+  contentRoot=...\backend urls=http://127.0.0.1:5080；JEV_API_LOG ...06-api-runtime.log；
+  随后 ASP.NET Core 启动日志（Now listening on: http://127.0.0.1:5080 / Application started）；
+  任务保持运行（不返回）。
+- 控制台输出同时写入 tmp/jev-activation/06-api-runtime.log（不含任何脚本写入的密钥）。
+- 进程环境仅本次进程有效：ASPNETCORE_ENVIRONMENT=Development、DOTNET_CLI_TELEMETRY_OPTOUT=1；
+  contentRoot/urls 与旧进程一致。
+
+五、失败处理
+- PORT_5080_IN_USE / STOP_RECEIPT_MISSING / STOP_NOT_CONFIRMED / OLD_API_STILL_RUNNING /
+  STAGE_* / *_MISSING：直接拒绝，不启动；先核对 05 回执与当前端口。
+- JEV_API_EXITED exitCode!=0 或任务结束（Now listening 未出现）：不要反复重试、不要在
+  本步内停止任何进程；按 07 无法连通处理，并仅在需要恢复时使用 06b-start-rollback.txt。
+- 不手工改 port、contentRoot、环境或配置来“修好”启动。
+
+六、边界
+仅启动一个 API 子进程；不改 private/local-runtime.json（07 负责）；不调用供应商、不建任务、
+不改 Vite 配置或依赖、不重启 Vite/隧道。父级若终止该后台任务，API 子进程会随之结束。

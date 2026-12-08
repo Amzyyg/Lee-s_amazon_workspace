@@ -1,0 +1,7 @@
+# Step 4: verify the new API through the existing Vite proxy and update the API runtime PID.
+$ErrorActionPreference = 'Stop'
+& '.\deploy\local\ads-global-fix\runtime.ps1' -Step verify -ReceiptName 'global-diagnostics-restart' -BuildName 'global-diagnostics-fix/api'
+$prepared = [IO.File]::ReadAllText((Join-Path $env:PI_SCRATCH_DIR 'global-diagnostics-restart/prepared.json')) | ConvertFrom-Json
+$prepared.kept | Where-Object { $_.port -eq 5174 } | Select-Object pid,created,executable,command | ConvertTo-Json -Compress
+$runtime = [IO.File]::ReadAllText((Join-Path (Get-Location) 'private/local-runtime.json')) | ConvertFrom-Json
+$runtime.processes | Select-Object name,pid | ConvertTo-Json -Compress

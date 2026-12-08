@@ -1,0 +1,42 @@
+STEP 01 业务诊断 —— 准备 API 产物并记录在线身份（本地，不停止、不启动、无网络）
+=====================================================================
+
+一、目的
+从父级已验收的 Release 产物按白名单复制 API 运行文件到唯一的
+tmp/business-diagnostics-activation/api-<时间戳>/，逐文件 SHA256 双算校验；
+校验 DLL 不早于 backend 下任何 .cs/.csproj（排除 bin/obj）；只读记录 5080 API、
+5174 Vite、15433 DB 隧道、15701 青龙隧道、15434 Redis 隧道的真实身份。
+不存在的可选监听记为 present=false，不编造。本步骤不停止/启动任何进程，不发 HTTP。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\prepare.ps1 `
+      -BuildPath "<父级已验收 Release 产物目录>" `
+      -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation"
+
+仅在构建缺失或过旧（BUILD_IS_STALE）时，先由父级做一次离线 Release 构建到 scratch，
+再重跑本步；不要为了“跑通”而跳过新鲜度检查。
+
+三、前置条件（不满足即拒绝）
+- BuildPath 下存在 Yfn.Workbench.Api.dll / .deps.json / .runtimeconfig.json / appsettings.json；
+- appsettings.json 为公开配置（含 password/secret/apikey 等模式即拒绝 BUILD_APPSETTINGS_NOT_PUBLIC）；
+- deps.json 中列出的运行时程序集都在；不含 PDB/测试程序集/private/tmp 条目；
+- 5080 当前命令可解析出 DLL、--urls http://127.0.0.1:5080、--contentRoot=<项目 backend>；
+  否则拒绝（API_DLL_UNRECOGNISED / API_URLS_UNKNOWN / API_CONTENT_ROOT_UNKNOWN / *_UNEXPECTED）。
+- 已存在 01-prepared.json 时拒绝覆盖。
+
+四、预期回执与输出
+- $env:PI_SCRATCH_DIR\diagnostics-activation\01-prepared.json：
+  stage/dll/files/hashes、dotnet{path,source}、startOnly、old{pid,createdAt,executable,掩码命令行,命令行哈希,dll,dllSha256,urls,contentRoot}、
+  candidate{arguments}、rollback{dll,arguments}（按当前 backend 内容根推导，不恢复历史配置）、services（5 个端口）、
+  runtime{localApiEntryCount,localApiPidMatches}、ok=true。
+- 屏幕输出：PREPARED stage=... files=... startOnly=... apiPid=... webPresent=... dotnet=... receipt=...
+
+五、失败处理
+任何 *_MISSING / *_UNEXPECTED / BUILD_IS_STALE / STAGE_* / DOTNET_NOT_FOUND 都是真实阻塞：
+不停止旧 API、不启动新 API；核实后用父级决定是否人工移出 01-prepared.json 再重跑。
+5080 无监听时 startOnly=true 属于正常记录（后续 02 只确认端口仍空）。
+
+六、边界
+不停止/启动进程；不写 private/local-runtime.json；不改源码、Vite 配置或依赖；
+不输出任何 Key、连接串或 private 文件内容。

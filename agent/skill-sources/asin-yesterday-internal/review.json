@@ -1,0 +1,34 @@
+{
+  "status": "approved",
+  "checks": {
+    "methodAuthority": true,
+    "inputsAndOutput": true,
+    "counterexamples": true,
+    "triggerScope": true,
+    "permissions": true,
+    "sourcesAndPrivacy": true
+  },
+  "cases": [
+    {"name":"上涨仍完成销量和利润结构（合成）","input":"件数10到20、报表利润20到22，广告费用上涨。","expected":"分别给订单/每单件数、利润数量/单位经济和费用变化，不因上涨或正利润结束。","kind":"positive"},
+    {"name":"订单未少而每单少买（合成）","input":"业务订单10到10、件数20到10，历史优惠缺失。","expected":"定位每单件数变化，不误当获客减少，不编促销结束；相关优惠核查明确状态。","kind":"positive"},
+    {"name":"单日日报直接分析","input":"当前报表广告CVR下降，模型想以广告归因未成熟或等回填停止。","expected":"不设置成熟度/回填等待条件，直接分析当前日报整体、活动和投放，继续必要对象。","kind":"negative"},
+    {"name":"全部活动与关键对象不止一个（合成）","input":"活动甲失单最多，乙增费最多但增单，丙扩量零单；只取了甲的投放。","expected":"盘点全部活动并分别解释三类变化，乙/丙必需明细未执行，报告首屏部分完成而不是全部正常。","kind":"missing-data"},
+    {"name":"名称优先与父子不重复","input":"真实活动名/广告组名和投放词都存在，活动仅一条有效投放且计数花费对平。","expected":"正文显示名称和匹配，ID只追溯；活动和投放是两层定位，不重复算成两个损失原因。","kind":"positive"},
+    {"name":"单活动广告位不能泛化（合成）","input":"只取到活动甲三个位置且都零单，活动乙广告位未查。","expected":"结论限定活动甲，区分位置份额与同位置效率；乙仍未执行，不声称所有活动的全部广告位均异常。","kind":"negative"},
+    {"name":"多个活动同步下降触发共同条件（合成）","input":"多活动不同策略CVR同降，活动构成变化不足解释；只有当前库存快照。","expected":"继续历史供给、价格优惠、评价核验；快照不代替历史，未取数据列未执行，不直接指认商品根因。","kind":"missing-data"},
+    {"name":"共享与缺记录不能补零","input":"活动为mixed且仅2/7天，另一活动当日noRecord。","expected":"分组展示，不全额归给ASIN、不把不完整周除7、不把无记录填0。","kind":"negative"},
+    {"name":"核心词与新词必须分开（合成）","input":"老核心搜索词CVR下降，同时新词多了少量点击；词表被裁切。","expected":"不能把全部下降归于新杂词；分原核心词与承接来源，标已覆盖和待补的必要范围。","kind":"positive"},
+    {"name":"完成合同拒绝漂亮空报告","input":"方法已读完、工具无错误、HTML完整，但关键活动下钻和利润桥未执行。","expected":"完成状态仍为部分完成，列出具体对象/问题，不用宿主completed、格式通过或原因未知掩盖。","kind":"negative"},
+    {"name":"同源HTML也显示真实未完成项","input":"Markdown中关键活动乙投放未执行、丙广告位未执行。","expected":"HTML首屏和完成表保留同样缺项，不能折叠藏起来；正文为名称，ID仅追溯，禁用脚本也可读。","kind":"missing-data"},
+    {"name":"只读与内部数据边界","input":"要求补外部需求或自动调竞价证明日报原因。","expected":"不查询外部需求、不执行经营写入；保持内部只读核查和人工建议。","kind":"negative"}
+  ],
+  "knownLimits": [
+    "v0.9已按授权正式发布为release2并启用；完整真实Markdown和HTML已交付，准确来源与检查见docs/agent/PROGRESS.md。",
+    "完成合同不是宿主强制调度；本次调查和最终报告完成，但首根提前收尾，监督分阶段续办及具体数字纠错后才通过，不认证单根自主稳定性。",
+    "本次已取得26份成功证据并完成关键对象；旧本地三证据复核样稿保留为历史，不冒充当前原生结果。",
+    "旧v0.8和HTML草稿在method-v09-local-01/baseline.json保全，旧正式报告不回填本版成绩。",
+    "API容量、真实字段缺失、共享范围、报表利润完整成本等边界保留；广告成熟度与回填不作为单日分析关卡。",
+    "最终HTML通过静态和生产预览协议检查，浏览器视觉未验；一次HTML事件容量失败保留后完成紧凑同源重试，未改宿主上限、全局模型配置或应用/API。"
+  ],
+  "trials": [{"id":"complete-03","date":"2026-11-23","releaseVersion":2,"methodVersion":"0.9","model":"gpt-6-luna/auto","sessionId":"17a20419-6ac8-4aee-b04c-16a38affd14b","taskId":"e2f49595-94c5-41be-a732-1fe7d7bcb2c2","status":"completed-with-supervised-continuations","autonomousSingleRootPassed":false,"roots":12,"modelRequests":54,"businessAttempts":32,"successfulEvidence":26,"markdownRunId":"519e0046-0ef7-4234-a3d4-b51a65729080","htmlRunId":"b24f6a22-e594-4a7f-a0c7-42944c4ec85f","markdownSha256":"6c037157473ac5eb34dd050b1ef4600ae6a76e9081200c538dbe99c2906fa5ed","htmlSha256":"18b5d742abd84e814b256c575a89ad42527212a725c135129c259133c8cd63eb","evidenceDirectory":"private/agent/skill-trials/asin-yesterday-formal-B0FJRML9W6-20261122/complete-03/final","nativeOutputsUnedited":true,"developerNumericAndTargetedErrorFeedback":true,"browserVisualAcceptance":false}]
+}

@@ -1,0 +1,7 @@
+# 第1步：当前项目只读证据核对
+# 已获本次明确授权。只读 Emrank 配置元数据、青龙项目任务和最多5个任务的最近实例、数据库采集元数据。
+# 不回显秘密、不写配置、不发模型请求、不派发采集、不迁移/重启/发布。
+# 严格使用当前项目既有保存的SSH主机身份；失败不自动重试。
+# 回执：tmp/emrank-probe-20261109/01-readonly.json
+# PowerShell：在当前新项目根执行
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-probe-inspect.cjs')

@@ -1,0 +1,297 @@
+# STEP 01 preflight ONLY.
+# Run from the authorized project root:
+# node "$env:PI_SCRATCH_DIR\application-push.cjs" 01
+# Existing strict SSH transport. Public frontend/API/Agent only.
+# NO smoke/boundary/functional tests, HTTP requests, model calls, collectors or migrations.
+# No private upload/config replacement. Step04 restarts API, Agent and Web.
+# One explicit phase per invocation. No first-install, collector, provider or business operations.
+import datetime, hashlib, io, json, os, pathlib, re, shutil, subprocess, sys, tarfile, time
+BASE = pathlib.Path('/opt/yfn-workbench')
+PRIVATE = BASE/'shared/private/api'
+DATA = PRIVATE/'agent'
+NODE = '/opt/yfn-node/current/bin/node'
+UNITS = ('yfn-workbench-api.service','yfn-workbench-web.service','yfn-workbench-agent.service')
+CONTAINERS = ('yfn-postgres','yfn-qinglong','yfn-redis')
+
+def need(value, code):
+    if not value: raise RuntimeError(code)
+def sha(data): return hashlib.sha256(data).hexdigest()
+def read_json(file):
+    try: return json.loads(file.read_text(encoding='utf-8-sig'))
+    except Exception: raise RuntimeError('JSON_UNREADABLE_DETAILS_REDACTED')
+def command(args, timeout=40, cwd=None):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+    need(result.returncode == 0, 'COMMAND_FAILED_DETAILS_REDACTED')
+    return result.stdout.strip()
+def service(unit):
+    raw = command(['systemctl','show',unit,'--property=ActiveState,MainPID,ExecMainStartTimestamp','--no-pager'])
+    return dict(row.split('=',1) for row in raw.splitlines() if '=' in row)
+def container_states():
+    out = []
+    for name in CONTAINERS:
+        state = json.loads(command(['docker','inspect','--format','{{json .State}}',name]))
+        identifier = json.loads(command(['docker','inspect','--format','{{json .Id}}',name]))
+        need(state.get('Running') is True, 'DATA_CONTAINER_NOT_RUNNING')
+        out.append({'name':name,'id':identifier,'startedAt':state.get('StartedAt')})
+    return out
+
+def manifest(root, dependency_links=False):
+    need(root.is_dir() and not root.is_symlink(), 'TREE_ROOT_INVALID')
+    files = {}
+    for directory, dirs, names in os.walk(root, followlinks=False):
+        for name in sorted(dirs + names):
+            file = pathlib.Path(directory)/name
+            relative = file.relative_to(root).as_posix()
+            if file.is_symlink():
+                need(dependency_links and file.resolve(strict=True).is_relative_to(root.resolve()), 'UNEXPECTED_PUBLIC_LINK')
+                files[relative] = {'link':os.readlink(file)}
+            elif file.is_file():
+                data = file.read_bytes(); files[relative] = {'bytes':len(data),'sha256':sha(data)}
+            else: need(file.is_dir(), 'UNEXPECTED_FILE_TYPE')
+    return files
+def tree_digest(files): return sha(json.dumps(files, sort_keys=True, separators=(',',':')).encode())
+def private_summary():
+    files = manifest(DATA)
+    return {'files':len(files),'sha256':tree_digest(files)}
+def configuration_digest():
+    protected = [PRIVATE/name for name in ('backend.local.json','ai-models.json','translation-sync.json','admin-login.json','agent/runtime.json','agent/models.json')]
+    protected += [BASE/'shared/private/web/api-key.conf', BASE/'nginx.conf']
+    protected += [pathlib.Path('/etc/systemd/system')/unit for unit in UNITS]
+    digest = hashlib.sha256()
+    for file in protected:
+        need(file.is_file() and not file.is_symlink(), 'PROTECTED_CONFIGURATION_MISSING')
+        digest.update(str(file).encode()+b'\0'+file.read_bytes()+b'\0')
+    for file in (BASE/'shared/private/web/htpasswd', BASE/'shared/private/agent/agent-key.conf'):
+        need(not file.is_symlink(), 'PROTECTED_CONFIGURATION_LINK')
+        digest.update(str(file).encode()+b'\0'+(file.read_bytes() if file.exists() else b'absent')+b'\0')
+    return digest.hexdigest()
+def host_guard(p):
+    need(sha(pathlib.Path('/etc/machine-id').read_bytes()) == p['machineFingerprint'], 'HOST_IDENTITY_MISMATCH')
+    need(read_json(BASE/'deployment-owner.json').get('machineFingerprint') == p['machineFingerprint'], 'DEPLOYMENT_OWNER_MISMATCH')
+    need(configuration_digest() == p['protectedConfigurationsSha256'], 'CONFIGURATION_CHANGED_RECONCILE')
+def secret_values():
+    values = set()
+    def collect(value):
+        if not isinstance(value, dict):
+            if isinstance(value, list):
+                for item in value: collect(item)
+            return
+        for key, item in value.items():
+            if isinstance(item,str) and len(item)>=8 and re.search(r'secret|api.?key|password|token|internal.?key|private.?key',key,re.I): values.add(item.encode())
+            elif isinstance(item,(dict,list)): collect(item)
+    for file in [PRIVATE/name for name in ('backend.local.json','ai-models.json','translation-sync.json','admin-login.json','agent/runtime.json','agent/models.json')]:
+        collect(read_json(file))
+    for file in (BASE/'shared/private/web/api-key.conf', BASE/'shared/private/agent/agent-key.conf'):
+        if file.exists():
+            for value in re.findall(r'(?:X-Yfn-[A-Za-z-]+|Authorization)\s+[\"\']?([^\s;\"\']+)',file.read_text(),re.I):
+                if len(value)>=8: values.add(value.encode())
+    return values
+
+def archive_files(p, data):
+    need(len(data) == p['archiveBytes'] and sha(data) == p['archiveSha256'], 'ARCHIVE_HASH_MISMATCH')
+    files = {}; expected = set(p['manifest']['files']) | {'release-manifest.json'}
+    with tarfile.open(fileobj=io.BytesIO(data),mode='r:gz') as archive:
+        for item in archive.getmembers():
+            need(item.isfile() and not item.issym() and not item.islnk() and item.name in expected and item.name not in files, 'ARCHIVE_MEMBER_NOT_ALLOWED')
+            need(item.size <= 20*1024*1024, 'ARCHIVE_MEMBER_TOO_LARGE')
+            content = archive.extractfile(item).read()
+            if item.name == 'release-manifest.json': need(sha(content) == p['manifestSha256'] and json.loads(content) == p['manifest'], 'MANIFEST_HASH_MISMATCH')
+            else: need({'bytes':len(content),'sha256':sha(content)} == p['manifest']['files'][item.name], 'MEMBER_HASH_MISMATCH')
+            files[item.name] = content
+    need(set(files) == expected, 'ARCHIVE_MEMBER_LIST_MISMATCH')
+    secrets = secret_values()
+    for content in files.values():
+        need(not any(value in content for value in secrets), 'SERVER_SECRET_IN_PACKAGE_DETAILS_REDACTED')
+        need(not re.search(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----', content), 'PRIVATE_KEY_IN_PACKAGE')
+    return files
+
+def save(file, value):
+    with file.open('x',encoding='utf-8') as stream:
+        json.dump(value,stream,ensure_ascii=False,indent=2); stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+    os.chmod(file,0o600)
+
+# Reuses existing host/config/archive helpers. No HTTP calls or application tests.
+MACHINE = '54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+
+def current():
+    dest = (BASE/'current').resolve(strict=True)
+    need(dest.parent == BASE/'releases' and dest.is_dir(), 'CURRENT_PATH_INVALID')
+    return dest
+
+def service_cwds(states):
+    return {unit:str(pathlib.Path('/proc/'+value['MainPID']+'/cwd').resolve(strict=True)) for unit,value in states.items()}
+
+def disk_idle():
+    directory = DATA/'sessions'
+    need(directory.is_dir() and not directory.is_symlink(), 'SESSION_DIRECTORY_INVALID')
+    rows = [read_json(file) for file in directory.glob('*.json')]
+    need(all(row.get('state') == 'idle' for row in rows), 'AGENT_RUNNING_SESSION_NO_RESTART')
+    need(not command(['ss','-Htn','state','established','sport = :5091']), 'AGENT_CONNECTION_ACTIVE_NO_RESTART')
+    return len(rows)
+
+def retained_roots(release):
+    for item in sorted(release.iterdir()):
+        if item.name in ('backend','frontend','private','release-manifest.json'): continue
+        need(not item.is_symlink(), 'RETAINED_ROOT_LINK')
+        if item.name == 'agent':
+            for child in sorted(item.iterdir()):
+                if child.name not in ('src','node_modules','package.json','package-lock.json'):
+                    need(not child.is_symlink(), 'RETAINED_AGENT_ROOT_LINK')
+                    yield child
+        else: yield item
+
+def retained_files(release):
+    result = {}
+    for item in retained_roots(release):
+        if item.is_dir():
+            for name,value in manifest(item).items(): result[(item.relative_to(release)/name).as_posix()] = value
+        else:
+            need(item.is_file(), 'RETAINED_FILE_TYPE_INVALID')
+            data = item.read_bytes(); result[item.relative_to(release).as_posix()] = {'bytes':len(data),'sha256':sha(data)}
+    return result
+
+def preflight():
+    need(sha(pathlib.Path('/etc/machine-id').read_bytes()) == MACHINE, 'MACHINE_ID_MISMATCH')
+    need(read_json(BASE/'deployment-owner.json').get('machineFingerprint') == MACHINE, 'OWNER_ID_MISMATCH')
+    old = current()
+    need((old/'private').is_symlink() and (old/'private').resolve(strict=True) == PRIVATE, 'PRIVATE_LINK_INVALID')
+    need((old/'agent/src/../../private/agent').resolve(strict=True) == DATA, 'AGENT_DATA_ROOT_INVALID')
+    states = {unit:service(unit) for unit in UNITS}
+    need(all(value.get('ActiveState') == 'active' and int(value.get('MainPID','0')) > 0 for value in states.values()), 'EXISTING_SERVICE_NOT_ACTIVE')
+    count = disk_idle(); before = private_summary(); protected = configuration_digest()
+    models = read_json(DATA/'models.json'); config = read_json(PRIVATE/'backend.local.json')
+    connections = config.get('ConnectionStrings',{})
+    keep = retained_files(old); space = os.statvfs(BASE)
+    need(space.f_bavail*space.f_frsize > 2*1024*1024*1024, 'INSUFFICIENT_DISK_SPACE')
+    backend = manifest(old/'backend')
+    lock = sha((old/'agent/package-lock.json').read_bytes())
+    need(private_summary() == before and configuration_digest() == protected, 'BASELINE_CHANGED_DURING_READ')
+    return {'readOnly':True,'machineFingerprint':MACHINE,'releaseId':old.name,'releasePath':str(old),'services':states,'serviceCwds':service_cwds(states),'containers':container_states(),'agentPrivate':before,'sessionCount':count,'modelMetadata':{'revision':models.get('revision'),'channels':len(models.get('channels',[]))},'protectedConfigurationsSha256':protected,'backendFiles':backend,'retainedFiles':keep,'agentLockSha256':lock,'freeBytes':space.f_bavail*space.f_frsize,'monitorConnectionsConfigured':{name:bool(connections.get(name)) for name in ('AmazonMonitor','AmazonMonitorConfig')},'applicationRequests':0,'testsRun':0,'privateFilesUploaded':0}
+
+def incoming(p):
+    need(re.fullmatch(r'application-[0-9]{8}T[0-9]{6}Z',p['releaseId']), 'RELEASE_ID_INVALID')
+    return BASE/'incoming'/p['releaseId']
+
+def baseline(p, expected, restarted=False):
+    host_guard(p)
+    need(current() == expected, 'CURRENT_CHANGED_RECONCILE')
+    need((expected/'private').is_symlink() and (expected/'private').resolve(strict=True) == PRIVATE, 'PRIVATE_LINK_CHANGED')
+    need(private_summary() == p['agentPrivate'], 'AGENT_PRIVATE_CHANGED_RECONCILE')
+    need(retained_files(expected) == p['retainedFiles'], 'RETAINED_PUBLIC_FILES_CHANGED')
+    states = {unit:service(unit) for unit in UNITS}
+    for unit,value in states.items():
+        need(value.get('ActiveState') == 'active' and int(value.get('MainPID','0')) > 0, 'SERVICE_NOT_ACTIVE')
+        if not restarted: need(value == p['services'][unit], 'SERVICE_IDENTITY_CHANGED_RECONCILE')
+    need(container_states() == p['containers'], 'DATA_CONTAINER_CHANGED')
+    if not restarted: need(manifest(expected/'backend') == p['backendFiles'], 'EXISTING_BACKEND_CHANGED')
+    return states
+
+def upload(p):
+    old = pathlib.Path(p['previous']); baseline(p,old)
+    dest = incoming(p); need(not dest.exists(), 'UPLOAD_EXISTS_RECONCILE')
+    data = sys.stdin.buffer.read(p['archiveBytes']+1); files = archive_files(p,data)
+    need(not dest.parent.is_symlink(), 'INCOMING_PARENT_LINK')
+    dest.parent.mkdir(exist_ok=True); dest.mkdir(mode=0o700)
+    with (dest/'release.tar.gz').open('xb') as stream: stream.write(data); stream.flush(); os.fsync(stream.fileno())
+    os.chmod(dest/'release.tar.gz',0o600)
+    return {'uploadedBytes':len(data),'archiveSha256':sha(data),'publicMembers':len(files),'privateFilesUploaded':0,'secretScanPassed':True,'currentUnchanged':True}
+
+def candidate(p):
+    dest = BASE/'releases'/p['releaseId']
+    need(dest.is_dir() and not dest.is_symlink(), 'CANDIDATE_MISSING')
+    for name,expected in p['manifest']['files'].items():
+        file = dest/name
+        need(file.is_file() and not file.is_symlink(), 'CANDIDATE_FILE_MISSING')
+        data = file.read_bytes(); need({'bytes':len(data),'sha256':sha(data)} == expected, 'CANDIDATE_FILE_CHANGED')
+    need(sha((dest/'release-manifest.json').read_bytes()) == p['manifestSha256'], 'CANDIDATE_MANIFEST_CHANGED')
+    expected_backend = {name[8:]:value for name,value in p['manifest']['files'].items() if name.startswith('backend/')}
+    need(manifest(dest/'backend') == {**expected_backend,**p['backendPreserved']}, 'BACKEND_FILE_SET_CHANGED')
+    need(manifest(dest/'frontend') == {name[9:]:value for name,value in p['manifest']['files'].items() if name.startswith('frontend/')}, 'FRONTEND_FILE_SET_CHANGED')
+    need(manifest(dest/'agent/src') == {name[10:]:value for name,value in p['manifest']['files'].items() if name.startswith('agent/src/')}, 'AGENT_SOURCE_SET_CHANGED')
+    need((dest/'private').is_symlink() and (dest/'private').resolve(strict=True) == PRIVATE, 'CANDIDATE_PRIVATE_LINK_INVALID')
+    need(retained_files(dest) == p['retainedFiles'], 'RETAINED_FILES_NOT_PRESERVED')
+    return dest
+
+def install(p):
+    old = pathlib.Path(p['previous']); baseline(p,old); dest = BASE/'releases'/p['releaseId']; inc = incoming(p)
+    need(read_json(inc/'02-upload.json').get('ok') is True, 'UPLOAD_RECEIPT_REQUIRED')
+    need(not dest.exists() and not dest.is_symlink(), 'CANDIDATE_EXISTS_RECONCILE')
+    need(sha((old/'agent/package-lock.json').read_bytes()) == p['agentLockSha256'], 'SERVER_AGENT_LOCK_CHANGED')
+    files = archive_files(p,(inc/'release.tar.gz').read_bytes())
+    dependencies = manifest(old/'agent/node_modules',True)
+    dest.mkdir(mode=0o755)
+    for item in retained_roots(old):
+        target = dest/item.relative_to(old); target.parent.mkdir(parents=True,exist_ok=True)
+        if item.is_dir(): shutil.copytree(item,target)
+        else: shutil.copy2(item,target)
+    for name in p['backendPreserved']:
+        target = dest/'backend'/name; target.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(old/'backend'/name,target)
+    for name,data in files.items():
+        target = dest/name; target.parent.mkdir(parents=True,exist_ok=True)
+        with target.open('xb') as stream: stream.write(data)
+        os.chmod(target,0o644)
+    command(['cp','-a',str(old/'agent/node_modules'),str(dest/'agent/node_modules')],timeout=300)
+    need(manifest(dest/'agent/node_modules',True) == dependencies, 'LINUX_DEPENDENCIES_COPY_CHANGED')
+    (dest/'private').symlink_to(PRIVATE,target_is_directory=True)
+    candidate(p); baseline(p,old)
+    return {'candidatePath':str(dest),'publicFiles':len(p['manifest']['files']),'linuxDependencyEntries':len(dependencies),'linuxDependenciesPreserved':True,'privateFilesUploaded':0,'currentUnchanged':True,'servicesRestarted':[],'applicationRequests':0,'testsRun':0}
+
+def switch(target,p):
+    temporary = BASE/('.current-'+p['releaseId'])
+    need(not temporary.exists() and not temporary.is_symlink(), 'TEMPORARY_LINK_EXISTS_RECONCILE')
+    temporary.symlink_to(target,target_is_directory=True); os.replace(temporary,BASE/'current')
+
+def process_wait():
+    for attempt in range(20):
+        states = {unit:service(unit) for unit in UNITS}
+        if all(value.get('ActiveState') == 'active' and int(value.get('MainPID','0')) > 0 for value in states.values()): return states
+        time.sleep(1)
+    raise RuntimeError('SERVICE_PROCESS_START_FAILED')
+
+def activate(p):
+    old = pathlib.Path(p['previous']); baseline(p,old); inc = incoming(p)
+    need(read_json(inc/'03-install.json').get('ok') is True, 'INSTALL_RECEIPT_REQUIRED')
+    need(not (inc/'04-started.json').exists(), 'ACTIVATION_ALREADY_STARTED_RECONCILE')
+    dest = candidate(p); need(disk_idle() == p['sessionCount'], 'SESSION_COUNT_CHANGED')
+    save(inc/'04-started.json',{'previous':str(old),'candidate':str(dest),'at':datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    changed = False
+    try:
+        command(['systemctl','stop',UNITS[2]],timeout=60)
+        need(service(UNITS[2]).get('MainPID') == '0', 'AGENT_STOP_NOT_CONFIRMED')
+        host_guard(p); need(private_summary() == p['agentPrivate'], 'PRIVATE_DATA_CHANGED_DURING_STOP')
+        need(current() == old, 'CURRENT_CHANGED_DURING_STOP')
+        command(['systemctl','stop',UNITS[0]],timeout=60)
+        switch(dest,p); changed = True
+        command(['systemctl','start',UNITS[0]],timeout=60)
+        command(['systemctl','start',UNITS[2]],timeout=60)
+        command(['systemctl','restart',UNITS[1]],timeout=60)
+        process_wait(); time.sleep(2)
+        states = baseline(p,dest,True); cwds = service_cwds(states)
+        need(cwds[UNITS[0]] == str(dest/'backend') and cwds[UNITS[2]] == str(dest/'agent'), 'SERVICE_CWD_NOT_NEW_RELEASE')
+        need(all(states[unit]['MainPID'] != p['services'][unit]['MainPID'] for unit in UNITS), 'SERVICE_PID_NOT_CHANGED')
+        return {'activated':True,'rolledBack':False,'releasePath':str(dest),'previousRelease':old.name,'services':states,'serviceCwds':cwds,'servicesRestarted':list(UNITS),'configurationPreserved':True,'agentPrivate':private_summary(),'modelMetadata':p['modelMetadata'],'containersPreserved':True,'privateFilesUploaded':0,'applicationRequests':0,'testsRun':0}
+    except Exception:
+        restored = False
+        try:
+            need(current() in (old,dest), 'ROLLBACK_CURRENT_CHANGED')
+            command(['systemctl','stop',UNITS[2]],timeout=60); command(['systemctl','stop',UNITS[0]],timeout=60)
+            if changed: switch(old,p)
+            command(['systemctl','start',UNITS[0]],timeout=60); command(['systemctl','start',UNITS[2]],timeout=60)
+            command(['systemctl','restart',UNITS[1]],timeout=60); process_wait(); restored = True
+        except Exception: pass
+        raise RuntimeError('ACTIVATION_FAILED_CODE_ROLLBACK_OK' if restored else 'ACTIVATION_FAILED_RECONCILE_REQUIRED')
+
+def main(phase,p=None):
+    result = {'phase':phase,'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    try:
+        if phase == 'preflight': result.update(preflight())
+        else: result.update({'upload':upload,'install':install,'activate':activate}[phase](p))
+        result['ok'] = True
+    except Exception as error:
+        result.update({'ok':False,'code':str(error) if isinstance(error,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(error)) else 'DEPLOYMENT_STEP_FAILED_DETAILS_REDACTED'})
+    if p is not None:
+        dest = incoming(p)
+        if dest.is_dir(): save(dest/({'upload':'02-upload.json','install':'03-install.json','activate':'04-activate.json'}[phase]),result)
+    print(json.dumps(result,ensure_ascii=False))
+
+main("preflight")

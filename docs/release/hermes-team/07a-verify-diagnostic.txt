@@ -1,0 +1,32 @@
+Hermes七岗配置 第7a步：只读脱敏加载失败诊断
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 07a-verify-diagnostic
+只读本次新建verify-amazon-director.log尾部，先在远端以配置秘密值/URL/Token模式脱敏再输出。不读.env或业务内容，不运行模型/数据库，不修改配置。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+code=r'''
+import pathlib,yaml,json,re
+root=pathlib.Path('/opt/data/yfn-readonly-team');t=(root/'verify-amazon-director.log').read_text()[-9000:]
+secrets=[]
+def collect(d):
+ if isinstance(d,dict):
+  for k,v in d.items():
+   if any(s in str(k).lower() for s in ['key','token','password','secret']) and isinstance(v,str) and len(v)>3:secrets.append(v)
+   else:collect(v)
+ elif isinstance(d,list):
+  for x in d:collect(x)
+for f in [pathlib.Path('/opt/data/config.yaml'),pathlib.Path('/opt/data/profiles/amazon-director/config.yaml'),root/'private/database.json']:
+ collect(yaml.safe_load(f.read_text()))
+for s in sorted(secrets,key=len,reverse=True):t=t.replace(s,'[secret-withheld]')
+t=re.sub(r'https?://[^\s\)\]\"\']+','[url-withheld]',t)
+print(json.dumps({'diagnostic':t}))
+'''
+r=subprocess.run(['docker','exec','-i','1Panel-hermes-agent-F8W7','/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=20)
+if r.returncode:raise RuntimeError('DIAGNOSTIC_FAILED')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

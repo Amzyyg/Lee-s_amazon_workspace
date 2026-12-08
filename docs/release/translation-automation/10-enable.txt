@@ -1,0 +1,42 @@
+STEP 10 翻译自动化 —— 启用 */10 排程并启动一次全量回填（需显式批准）
+========================================================================
+
+一、目的
+仅在 09 回执 usableForEnable=true 且人工复核后，恢复默认 runtime
+（execution_enabled=true、max_batches_per_run=120、batch_size=50、max_run_seconds=480），
+启用固定任务（command=yfn_new/yfn_translation.py、schedule=*/10 * * * *、
+allow_multiple_instances=0），核验 isDisabled=0，若无活动实例则只手动派发一次全量；
+之后由青龙每 10 分钟独立运行，不依赖本机。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\10-enable.cjs --approve
+
+不带 --approve 会拒绝执行（APPROVAL_REQUIRED）。
+
+三、前置
+- 09-read-result.json usableForEnable=true（首次运行 completed/partial 且 translated>0，
+  runningRuns=0）。
+- 07 同步仍为 synced、desired=applied；任务存在且当前禁用；无未完成实例。
+- 若 09 为 failed 或 translated=0：禁止执行本步骤。
+
+四、预期状态与回执
+- tmp/translation-automation/10-enable.json：ok=true、state="enabled"、
+  task.isDisabled=0、task.schedule="*/10 * * * *"、task.allowMultiple=0、
+  runtime 为 120/50/480、runtimeHashMatches=true、mode 600 root:root。
+- manualDispatch 为 submitted / skipped-active / unknown 之一；unknown 不重试，只记录
+  MANUAL_DISPATCH_UNKNOWN 警告。
+- automationState 记录启用后的 enabled/sync/counts/schedule/lastRun。
+- 回执 note 明示：accepted 不等于完成；全量回填继续按 */10 在青龙运行，本机关机不影响。
+- 状态迁移：禁用+默认 runtime -> 已启用并已派发/跳过（排程生效）。
+
+五、失败处理
+- ENABLE_FAILED / TASK_STILL_DISABLED：runtime 可能已恢复默认但任务未启用；schedule 仍
+  禁用，不会自动运行。按固定错误码检查任务后，重新执行本步骤（仍需 --approve）。
+- MANUAL_DISPATCH_UNKNOWN / INSTANCE_READ_FAILED：不要重复 PUT run；用 09 只读确认是否
+  已有实例。
+- 其他前置失败：不改变排程；修正后重新执行。
+
+六、边界
+不改 key、不改 revision、不改其他任务、不删除缓存；仅恢复 runtime、启用本任务、最多一次
+手动全量派发。

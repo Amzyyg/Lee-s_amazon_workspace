@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "local-methodology:single-asin-diagnosis-complete",
+  "methodVersion": "v0.3",
+  "sourcePath": "docs/agent/methods/单ASIN诊断SOP-讨论整合版.mmd",
+  "sourceSha256": "615006dda9b7577667281383d2fb1bf3fb190eebb8dfdfbba74b2f56feb4662e",
+  "originalCharacters": 43294,
+  "originalBytes": 88986,
+  "contentCharacters": 43626,
+  "contentBytes": 89858,
+  "contentLimit": 60000,
+  "contentSha256": "b0442b1b76b5a6d7030a6cfd419e2b7c42fbcf147be552495479726028b12367",
+  "preservedNonblankLines": 739,
+  "nodes": 334,
+  "edges": 423,
+  "stages": 25,
+  "transformation": "None inside the Mermaid block: preserve complete source text, blank lines, indentation, comments, nodes, conditions, formulas, edges and styles. Snapshot is byte-for-byte identical."
+}

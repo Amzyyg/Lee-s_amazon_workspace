@@ -1,0 +1,9 @@
+第 1 步：只读确认当前数据库服务器和部署前置条件。
+目标：项目已保存的 42.194.143.38:22；严格校验已有 ED25519 known_hosts。
+不安装、不修改服务、不上传配置、不执行采集或模型调用。
+执行位置：本项目根目录。
+
+node .\deploy\server-workbench\run.cjs preflight
+
+脱敏回执：tmp/server-workbench/01-preflight.json
+SSH 凭据由 private/new-server/ssh.local.json 内存读取，不回显、不放进命令参数。

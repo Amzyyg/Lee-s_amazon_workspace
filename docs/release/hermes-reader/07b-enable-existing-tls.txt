@@ -1,0 +1,62 @@
+Hermes远程直连 第7b步：复用已生成证书，分阶段启用TLS与HBA
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 07b-enable-existing-tls
+前置07a证明回滚完成，postgresql.conf哈希c575520a...ae577、HBA31291557...4e903f。复用07产生证书不重复生成；先include TLS并reload到ssl=on，再修改精确HBA并校验reload。本步无端口/网络/权限/口令变更，失败恢复两份配置。只返回CA公证书。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import json,subprocess,pathlib,os,tempfile,time,hashlib,base64
+base=pathlib.Path('/opt/yfn-data/postgresql');conf=base/'postgresql.conf';hba=base/'pg_hba.conf';ca=pathlib.Path('/opt/yfn-data/private/hermes-reader/tls/ca.crt')
+def sql(q):
+ r=subprocess.run(['docker','exec','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data','-c',q],text=True,capture_output=True,timeout=20)
+ if r.returncode:raise RuntimeError('SQL_FAILED')
+ return r.stdout.strip()
+def atomic(p,b,st):
+ fd,tmp=tempfile.mkstemp(prefix='.hermes-tls-',dir=str(p.parent))
+ try:
+  with os.fdopen(fd,'wb') as f:os.fchown(f.fileno(),st.st_uid,st.st_gid);os.fchmod(f.fileno(),st.st_mode&0o777);f.write(b);f.flush();os.fsync(f.fileno())
+  os.replace(tmp,p)
+ finally:
+  if os.path.exists(tmp):os.unlink(tmp)
+a=conf.read_bytes();b=hba.read_bytes();cs=conf.stat();hs=hba.stat();start=sql('SELECT pg_postmaster_start_time();')
+if hashlib.sha256(a).hexdigest()!='c575520a1ac24c2d725e0e522f03ac9a3d9d276383ccd29194b3cb00b14ae577' or hashlib.sha256(b).hexdigest()!='312915574a954a13a335c785395c2aaca1209e200825febe4760e1aa8f4e903f':raise RuntimeError('BASELINE_MISMATCH')
+if sql('SHOW ssl;')!='off':raise RuntimeError('TLS_ALREADY_CHANGED')
+r=subprocess.run(['openssl','verify','-CAfile',str(ca),str(base/'hermes-tls/server.crt')],capture_output=True)
+if r.returncode:raise RuntimeError('CERTIFICATE_CHAIN_INVALID')
+newa=a+b"\n# BEGIN HERMES_NATIVE_TLS\ninclude = 'hermes-tls/tls.conf'\n# END HERMES_NATIVE_TLS\n"
+end=b.index(b'# END HERMES_READER_GUARD\n')+len(b'# END HERMES_READER_GUARD\n')
+block=b'''# BEGIN HERMES_READER_GUARD v2 - TLS-only approved remote source
+local yfn_data hermes_reader scram-sha-256
+local all hermes_reader reject
+hostssl yfn_data hermes_reader 152.53.21.58/32 scram-sha-256
+host all all 152.53.21.58/32 reject
+host yfn_data hermes_reader 127.0.0.1/32 scram-sha-256
+host yfn_data hermes_reader ::1/128 scram-sha-256
+host all hermes_reader 0.0.0.0/0 reject
+host all hermes_reader ::/0 reject
+# END HERMES_READER_GUARD
+'''
+newb=block+b[end:]
+try:
+ atomic(conf,newa,cs)
+ if sql("SELECT count(*) FROM pg_file_settings WHERE error IS NOT NULL AND name IS DISTINCT FROM 'max_connections';")!='0':raise RuntimeError('NEW_CONFIG_ERROR')
+ sql('SELECT pg_reload_conf();')
+ for _ in range(20):
+  if sql('SHOW ssl;')=='on':break
+  time.sleep(.25)
+ else:raise RuntimeError('TLS_NOT_ACTIVE')
+ atomic(hba,newb,hs)
+ if sql('SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL;')!='0':raise RuntimeError('HBA_INVALID')
+ sql('SELECT pg_reload_conf();');time.sleep(.4)
+ if sql('SELECT pg_postmaster_start_time();')!=start:raise RuntimeError('UNEXPECTED_RESTART')
+ if sql("SELECT count(*) FROM pg_hba_file_rules WHERE type='hostssl' AND database=ARRAY['yfn_data'] AND user_name=ARRAY['hermes_reader'] AND address='152.53.21.58' AND auth_method='scram-sha-256';")!='1':raise RuntimeError('HBA_ALLOW_NOT_EXACT')
+except Exception:
+ if conf.read_bytes()==newa:atomic(conf,a,cs)
+ if hba.read_bytes()==newb:atomic(hba,b,hs)
+ sql('SELECT pg_reload_conf();');raise
+print(json.dumps({'status':'PASS','ssl':sql('SHOW ssl;'),'min_protocol':sql('SHOW ssl_min_protocol_version;'),'no_restart':True,'hba_rules':8,'hba_old_tail_preserved':hba.read_bytes()[len(block):]==b[end:],'ca_pem_base64':base64.b64encode(ca.read_bytes()).decode(),'network_opened':False}))
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+printf '[done]\n'

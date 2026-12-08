@@ -1,0 +1,37 @@
+STEP 05 性能目标 —— 仅停止已记录的 5080 API（本地，前台一次）
+=============================================================
+
+一、目的
+只停止 01 记录的那一个 5080 API 进程；不动 Vite(5174)、不动三条隧道(15433/15701/15434)、不按端口或文档里的历史
+PID 盲杀。执行前脚本会重新验证全部记录，任何一项不符就拒绝停止。
+
+二、前置条件
+- 01-prepared.json 存在（ok=true，root 与当前工作区一致），候选目录内文件哈希仍与回执一致。
+- 04-db-verify.json 已 ok=true（本步不读取它，但顺序上必须在 04 之后；若 DB 尚未验证通过，先回到 03/04）。
+
+三、执行命令（单独一次本地调用；不要与 06 合并）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\performance-goals\stop.ps1 -ReceiptDir "$env:PI_SCRATCH_DIR\performance-goals-activation"
+
+四、预期输出与回执
+- 屏幕：STOPPED_OR_FAILED ok=True startOnly=<bool> pid=<pid|空> port5080Free=True keptUnchanged=True
+  receipt=<path>
+- 回执：$env:PI_SCRATCH_DIR\performance-goals-activation\05-stopped.json
+  ok=true；stopped=true（若 01 时 5080 本就没有则 startOnly=true 且进程已确认不存在）；
+  processGone=true；port5080Free=true；keptServicesUnchanged=true；keptServices 逐项 same=true。
+- 退出码 0 才能做 06。
+
+五、失败即停止
+- PREPARED_RECEIPT_MISSING / PREPARED_ROOT_MISMATCH：回执不在或来自别的工作区，重新 01。
+- STOP_RECEIPT_ALREADY_EXISTS：本目录已停过一次；先确认当前 5080 状态，不要重复执行本步。
+- PROCESS_GONE / PROCESS_EXECUTABLE_CHANGED / PROCESS_CREATION_CHANGED / PROCESS_COMMAND_CHANGED /
+  PROCESS_PORT_OWNER_CHANGED：当前 5080 已不是 01 记录的那个进程（例如被别处重启过）。**停止**，由父级确认新进程
+  归属；不要按旧 PID 杀进程，也不要改成“按端口杀”。
+- SERVICE_APPEARED / KEPT_SERVICE_CHANGED：某条本应缺席/不变的 Vite 或隧道状态变了；停止并报告，不重启它们。
+- PORT_5080_APPEARED_AFTER_PREPARE（startOnly 情形）：01 之后有人占用了 5080；停止。
+- API_STOP_FAILED / STOP_PROCESS_STILL_RUNNING / PORT_5080_STILL_BOUND：停止动作或等待失败；脚本不重试，交给人工。
+
+六、边界与回滚
+- 只调用一次 Stop-Process（目标为已核验身份的 PID），随后最多等待 10 秒让该进程退出与端口释放；不 kill 任何其它进程。
+- 不写 private 配置，不发 HTTP，不连数据库。
+- 回滚：本步的“回滚”就是 06b-start-rollback.txt（用 01 记录的旧 DLL 与当前配置重启）；本步本身不改变任何配置文件。

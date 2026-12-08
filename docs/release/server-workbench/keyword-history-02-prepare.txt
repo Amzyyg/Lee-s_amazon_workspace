@@ -1,0 +1,12 @@
+关键词历史合并服务器发布：步骤02，仅本地打包与私有值扫描
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+复用已通过的后端60项/前端28项构建：tmp/ads-global-fix-activation/api-20261104-230528、frontend/dist。
+不重新构建、不连接服务器。校验构建晚于当前源文件/相关配置；公开运行时按deps白名单，前端仅静态资源，排除private/PDB/EXE/node_modules。
+
+$env:YFN_DEPLOY_BATCH='keyword-history-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs prepare .\tmp\ads-global-fix-activation\api-20261104-230528
+node (Join-Path $env:PI_SCRATCH_DIR 'keyword-history-server-scan.cjs')
+
+当前私有值只在内存扫描公开文件，不回显。打包后源码指纹在上传前再次核对，不混入并发变更。
+回执：tmp/keyword-history-server-20261105/02-prepared.json、02-local-scan.json。

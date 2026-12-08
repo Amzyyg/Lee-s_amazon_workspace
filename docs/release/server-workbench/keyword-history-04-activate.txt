@@ -1,0 +1,12 @@
+关键词历史合并服务器发布：步骤04，原子切换版本，仅重启API
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+前提：03安装回执ok，当前仍fix-20261104T144632Z且服务器私有配置/服务定义保护指纹一致。
+
+$env:YFN_DEPLOY_BATCH='keyword-history-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs activate
+
+新版本fix-20261105T013328Z；仅原子切换current并systemctl restart yfn-workbench-api.service。
+网关无需重启，数据库/青龙/Redis与本地服务不动。旧版本保留。
+若新API健康失败，仅恢复原current并重启API，记录实际回退健康，不声称发布成功；不改配置或数据库。
+回执：tmp/keyword-history-server-20261105/04-activated.json。

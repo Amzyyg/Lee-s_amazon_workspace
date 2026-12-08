@@ -1,0 +1,6 @@
+# 前置：任务125暂停、无在途实例；当前源码哈希匹配离线通过回执；Key版本已同步。
+# 文件白名单：translation_routing.py、translation_automation.py、translation_automation_runtime.json。
+# 原文件保存在远端private备份目录；新文件语法/哈希/导入/运行参数验证失败则恢复本次文件。
+# 仅增量修改实际runtime：主渠道讯飞/老魔/腾讯lite，备用硅基V4；单批3词、最多3批、12次渠道尝试、120秒。
+# 不派发任务，不开cron，不写业务数据，不修改Key快照。
+node .\deploy\local\translation-routing\publish.cjs

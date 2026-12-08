@@ -1,0 +1,8 @@
+FBA库龄启用，第8步：启动本机库龄API
+前置：stop回执成功，5080无监听，保留服务身份不变。
+以PI后台任务执行以下前台命令，常驻本机，不是服务器部署：
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step start -ReceiptName inventory-aging-local -BuildName inventory-aging-api
+候选目录：tmp/ads-global-fix-activation/api-20261104-215025
+监听：127.0.0.1:5080，Development，contentRoot仍为本项目backend。
+沿用本项目现有private配置，不覆盖或上传配置。
+日志：$env:PI_SCRATCH_DIR\inventory-aging-local\api.log

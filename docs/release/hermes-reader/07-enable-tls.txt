@@ -1,0 +1,93 @@
+Hermes远程直连 第7步：原生TLS＋精确HBA（本步不开放网络）
+来源：152.53.21.58/32；服务器证书身份从本地私有连接资料serverHost取得，不在脚本文字硬编码。
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 07-enable-tls
+动作：本机stdin提供非秘密服务器IP。远端本地生成私有CA及服务器证书（RSA3072，CA10年、服务器397天，SAN含服务器IP；TLS>=1.2）；CA私钥永不离开数据库服务器。CA公证书返回并由本机保存给客户端verify-full使用。证书文件放PGDATA/hermes-tls，私钥600/PG属主；备份实际postgresql.conf/HBA，追加独立include，不改auto.conf/启动参数。
+HBA：保留原Hermes本机规则与原有尾部；增加hostssl yfn_data hermes_reader 152.53.21.58/32 SCRAM，紧随host all all该来源reject。其他来源仍不能使用hermes_reader。
+先验证配置错误集合未增加（既有max_connections未应用记录保留）、HBA无错误，再reload；等待新连接SHOW ssl=on并核对postmaster启动时间不变、TLS参数实际生效。失败按基线恢复配置/HBA并reload，不盲重启。
+不改变账号口令/权限、业务数据、容器端口、防火墙或其他服务。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import sys,json,subprocess,pathlib,os,tempfile,datetime,hashlib,time,ipaddress,base64
+p=json.load(sys.stdin);server=str(ipaddress.IPv4Address(p['server_host']));allowed='152.53.21.58'
+base=pathlib.Path('/opt/yfn-data/postgresql');conf=base/'postgresql.conf';hba=base/'pg_hba.conf';tls=base/'hermes-tls'
+private=pathlib.Path('/opt/yfn-data/private/hermes-reader');ca=private/'tls'
+
+def run(args):
+ r=subprocess.run(args,text=True,capture_output=True,timeout=35)
+ if r.returncode:raise RuntimeError('COMMAND_FAILED_'+args[0])
+ return r.stdout.strip()
+def sql(q):return run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data','-c',q])
+def errors():return json.loads(sql("SELECT coalesce(json_agg(t),'[]') FROM (SELECT sourcefile,sourceline,name,error FROM pg_file_settings WHERE error IS NOT NULL ORDER BY sourcefile,sourceline)t;"))
+def atomic(target,data,st):
+ fd,name=tempfile.mkstemp(prefix='.hermes-tls-',dir=str(target.parent))
+ try:
+  with os.fdopen(fd,'wb') as f:
+   os.fchown(f.fileno(),st.st_uid,st.st_gid);os.fchmod(f.fileno(),st.st_mode&0o777);f.write(data);f.flush();os.fsync(f.fileno())
+  os.replace(name,target)
+ finally:
+  if os.path.exists(name):os.unlink(name)
+oldconf=conf.read_bytes();oldhba=hba.read_bytes();cs=conf.stat();hs=hba.stat();before_start=sql('SELECT pg_postmaster_start_time();');before_errors=errors()
+if sql('SHOW ssl;')!='off' or tls.exists() or ca.exists() or b'HERMES_NATIVE_TLS' in oldconf:raise RuntimeError('TLS_BASELINE_CONFLICT')
+oldblock=b'''# BEGIN HERMES_READER_GUARD v1 - remote access not enabled
+local yfn_data hermes_reader scram-sha-256
+local all hermes_reader reject
+host yfn_data hermes_reader 127.0.0.1/32 scram-sha-256
+host yfn_data hermes_reader ::1/128 scram-sha-256
+host all hermes_reader 0.0.0.0/0 reject
+host all hermes_reader ::/0 reject
+# END HERMES_READER_GUARD
+'''
+if not oldhba.startswith(oldblock):raise RuntimeError('HBA_BASELINE_CONFLICT')
+private.mkdir(parents=True,exist_ok=True);os.chmod(private,0o700);ca.mkdir(mode=0o700);tls.mkdir(mode=0o700);os.chown(tls,cs.st_uid,cs.st_gid)
+backup=private/('tls-before-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ'));backup.mkdir(mode=0o700)
+for name,data in [('postgresql.conf',oldconf),('pg_hba.conf',oldhba)]:
+ fd=os.open(str(backup/name),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+ with os.fdopen(fd,'wb') as f:f.write(data)
+os.umask(0o077)
+run(['openssl','req','-x509','-newkey','rsa:3072','-sha256','-nodes','-days','3650','-subj','/CN=YFN Hermes Database CA','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-keyout',str(ca/'ca.key'),'-out',str(ca/'ca.crt')])
+run(['openssl','req','-new','-newkey','rsa:3072','-sha256','-nodes','-subj','/CN='+server,'-keyout',str(tls/'server.key'),'-out',str(ca/'server.csr')])
+ext=ca/'server.ext';ext.write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:'+server+'\n',encoding='ascii')
+run(['openssl','x509','-req','-in',str(ca/'server.csr'),'-CA',str(ca/'ca.crt'),'-CAkey',str(ca/'ca.key'),'-set_serial','0x'+os.urandom(16).hex(),'-days','397','-sha256','-extfile',str(ext),'-out',str(tls/'server.crt')])
+run(['openssl','verify','-CAfile',str(ca/'ca.crt'),'-verify_ip',server,str(tls/'server.crt')])
+for name in ['server.key','server.crt']:
+ os.chmod(tls/name,0o600);os.chown(tls/name,cs.st_uid,cs.st_gid)
+(tls/'tls.conf').write_text("ssl = on\nssl_cert_file = 'hermes-tls/server.crt'\nssl_key_file = 'hermes-tls/server.key'\nssl_min_protocol_version = 'TLSv1.2'\n",encoding='ascii');os.chmod(tls/'tls.conf',0o600);os.chown(tls/'tls.conf',cs.st_uid,cs.st_gid)
+newconf=oldconf+b"\n# BEGIN HERMES_NATIVE_TLS\ninclude = 'hermes-tls/tls.conf'\n# END HERMES_NATIVE_TLS\n"
+newblock=('''# BEGIN HERMES_READER_GUARD v2 - TLS-only approved remote source
+local yfn_data hermes_reader scram-sha-256
+local all hermes_reader reject
+hostssl yfn_data hermes_reader '''+allowed+'''/32 scram-sha-256
+host all all '''+allowed+'''/32 reject
+host yfn_data hermes_reader 127.0.0.1/32 scram-sha-256
+host yfn_data hermes_reader ::1/128 scram-sha-256
+host all hermes_reader 0.0.0.0/0 reject
+host all hermes_reader ::/0 reject
+# END HERMES_READER_GUARD
+''').encode('ascii')
+newhba=newblock+oldhba[len(oldblock):]
+if conf.read_bytes()!=oldconf or hba.read_bytes()!=oldhba:raise RuntimeError('CONFIG_CHANGED_BEFORE_APPLY')
+try:
+ atomic(conf,newconf,cs);atomic(hba,newhba,hs)
+ if errors()!=before_errors:raise RuntimeError('NEW_CONFIG_ERROR')
+ if sql('SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL;')!='0':raise RuntimeError('HBA_ERROR')
+ if sql('SELECT pg_reload_conf();')!='t':raise RuntimeError('RELOAD_FAILED')
+ for _ in range(20):
+  if sql('SHOW ssl;')=='on':break
+  time.sleep(0.25)
+ else:raise RuntimeError('TLS_NOT_ACTIVATED')
+ if sql('SELECT pg_postmaster_start_time();')!=before_start:raise RuntimeError('UNEXPECTED_RESTART')
+ if sql('SHOW ssl_cert_file;')!='hermes-tls/server.crt' or sql('SHOW ssl_min_protocol_version;')!='TLSv1.2':raise RuntimeError('TLS_SETTINGS_MISMATCH')
+except Exception:
+ if conf.read_bytes()==newconf:atomic(conf,oldconf,cs)
+ if hba.read_bytes()==newhba:atomic(hba,oldhba,hs)
+ sql('SELECT pg_reload_conf();')
+ raise
+certmeta=run(['openssl','x509','-in',str(tls/'server.crt'),'-noout','-dates','-fingerprint','-sha256'])
+print(json.dumps({'status':'PASS','ssl':'on','minimum_tls':'TLSv1.2','allowed_source':allowed,'hba_rules':8,'old_hba_tail_preserved':hba.read_bytes()[len(newblock):]==oldhba[len(oldblock):],'postmaster_start_unchanged':True,'existing_config_errors_unchanged':errors()==before_errors,'backup':str(backup),'ca_pem_base64':base64.b64encode((ca/'ca.crt').read_bytes()).decode(),'certificate':certmeta,'network_opened':False}))
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+printf '[done]\n'

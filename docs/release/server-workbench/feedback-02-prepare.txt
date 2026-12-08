@@ -1,0 +1,6 @@
+# 第2步：本地准备公开发布包，不访问服务器
+# 复用已通过且不早于源码的本机API运行产物、最终frontend/dist和Agent源码/锁。
+# API仅deps运行文件；禁止private、PDB、EXE、map、tests、Windows node_modules和采集脚本。
+# 核对实际tar成员、秘密值排除、打包期间源码稳定；云端Linux依赖锁必须不变。
+# 回执：tmp/feedback-cloud-20261109/02-prepared.json；服务器仍未写入。
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') prepare

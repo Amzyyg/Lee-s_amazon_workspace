@@ -1,0 +1,6 @@
+目的：02-stop报告OLD_API_STILL_ALIVE后，仅核对是否真正退出；不重复Stop-Process。
+$state = [IO.File]::ReadAllText((Join-Path $env:PI_SCRATCH_DIR 'ads-fix-activation/prepared.json')) | ConvertFrom-Json
+Get-CimInstance Win32_Process -Filter "ProcessId=$($state.old.pid)" | Select-Object ProcessId,CreationDate,ExecutablePath
+Get-NetTCPConnection -State Listen -LocalPort 5080 -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess
+Get-Process -Id $state.old.pid -ErrorAction SilentlyContinue | Select-Object Id,HasExited
+只有CIM无旧进程且5080无监听时才补停止回执，然后执行独立03-start。

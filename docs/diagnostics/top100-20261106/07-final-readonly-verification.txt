@@ -1,0 +1,47 @@
+# Final verification only: one snapshot-list GET and one read-only database summary. No dispatch.
+set -eu
+sudo -n python3 - <<'TOP100_FINAL'
+import json,pathlib,subprocess,urllib.parse,urllib.request
+EXPECTED={'DE':('ts_12a6cae6cc60d3528e381f8ca0bb6215',208),
+ 'ES':('ts_8ad9d3de3e90fbd4fa6a1177b1cbeb15',179),
+ 'FR':('ts_b2bf5e5b7bf030ae70a9854233a5efbe',207),
+ 'IT':('ts_a6d249948169c8f07ad469dd59cb0d31',186),
+ 'UK':('ts_dd7b6f5b6f9486a53e9ba469a240134b',181)}
+try:
+    cfg=json.loads(pathlib.Path('/opt/yfn-workbench/shared/private/api/backend.local.json').read_text(encoding='utf-8-sig'))
+    query=urllib.parse.urlencode({'projectId':'prj_4d133d71d84547eabc85e62d3f25aa97','date':'2026-11-06','limit':20})
+    req=urllib.request.Request('http://127.0.0.1:5080/api/operations/top100/snapshots?'+query,headers={'X-Yfn-Local-Key':cfg['LocalPreview']['Key']})
+    with urllib.request.urlopen(req,timeout=20) as response:
+        status=response.status
+        body=json.load(response)
+    if body['queryEcho']['date']!='2026-11-06' or body['hasMore'] or len(body['snapshots'])!=5: raise RuntimeError('SNAPSHOT_LIST_UNEXPECTED')
+    snapshots=[]
+    for s in body['snapshots']:
+        site=s['siteCode']
+        if site not in EXPECTED or (s['snapshotId'],int(s['productCount']))!=EXPECTED[site] or s['businessDate']!='2026-11-06' or s['completeness']!='complete': raise RuntimeError('SNAPSHOT_IDENTITY_MISMATCH')
+        snapshots.append({k:s.get(k) for k in ('siteCode','snapshotId','businessDate','completeness','productCount','publishedAt')})
+    sql="""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='10s';
+SELECT json_build_object('readOnly',current_setting('transaction_read_only'),
+ 'openTop100Count',(SELECT count(*) FROM ops.refresh_request WHERE module_key='top100' AND state IN ('pending','processing')),
+ 'manualRunCount',(SELECT count(*) FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id)
+   WHERE t.project_id='prj_4d133d71d84547eabc85e62d3f25aa97' AND t.business_date=DATE '2026-11-06' AND r.channel='manual'),
+ 'morningFailedCount',(SELECT count(*) FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id)
+   WHERE t.project_id='prj_4d133d71d84547eabc85e62d3f25aa97' AND t.business_date=DATE '2026-11-06' AND r.channel='schedule' AND r.state='failed'),
+ 'yesterdaySnapshotCount',(SELECT count(*) FROM core.top100_snapshot WHERE project_id='prj_4d133d71d84547eabc85e62d3f25aa97' AND business_date=DATE '2026-11-05'),
+ 'manualLedger',(SELECT json_build_object('calls',count(*),'quantity',sum(l.quantity),'allSucceeded',bool_and(l.outcome='succeeded'),
+     'allEstimated',bool_and(l.charge_state='estimated'),'allRequestUnits',bool_and(l.unit='request'))
+   FROM ops.usage_ledger l JOIN ops.top100_run t USING(request_id) JOIN ops.refresh_request r USING(request_id)
+   WHERE t.project_id='prj_4d133d71d84547eabc85e62d3f25aa97' AND t.business_date=DATE '2026-11-06' AND r.channel='manual'))::text;
+ROLLBACK;
+"""
+    p=subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],input=sql,text=True,capture_output=True,timeout=15)
+    if p.returncode!=0: raise RuntimeError('FINAL_SQL_FAILED')
+    state=json.loads(p.stdout.strip())
+    if state['readOnly']!='on' or state['openTop100Count']!=0 or state['manualRunCount']!=5 or state['yesterdaySnapshotCount']!=5 or state['morningFailedCount']!=5: raise RuntimeError('FINAL_COUNTS_UNEXPECTED')
+    print(json.dumps({'ok':True,'httpStatus':status,'apiBusinessDate':body['businessDate'],'asOf':body['asOf'],
+      'snapshots':sorted(snapshots,key=lambda x:x['siteCode']),'database':state},ensure_ascii=True))
+except Exception as exc:
+    print(json.dumps({'ok':False,'safeCode':str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__,'dispatchPerformed':False}))
+TOP100_FINAL

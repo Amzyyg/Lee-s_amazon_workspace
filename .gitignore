@@ -1,0 +1,65 @@
+# Project-local credentials and runtime data
+/private/
+.env
+.env.*
+!.env.example
+*.local.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.ini
+*.sqlite*
+*.db
+*.dump
+*.bak
+/tmp/
+/logs/
+/artifacts/
+/backend/tmp/
+/backend.tests/tmp/
+/scratch/
+*.log
+
+# Real business data exports and archives
+/exports/
+*.zip
+*.7z
+*.rar
+*.tar.gz
+*.xlsx
+*.xls
+
+# Reference material and old-system copies (local only)
+/参考/
+/旧项目要求/
+/softime/
+
+# Local agent / workflow runtime state
+/.pi/
+/.workflow/
+
+# Stray root files (root holds only the 4 rule files)
+/agentNext.css
+/step2.mjs
+/workflowText.ts
+
+# Generated dependencies and build output
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+bin/
+obj/
+dist/
+coverage/
+*.tsbuildinfo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Versioned database SQL is source code; do not blanket-ignore *.sql.

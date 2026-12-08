@@ -1,0 +1,186 @@
+Hermes step 20: read-only locate of the installed Feishu send path and private-session metadata (no message sent, no Feishu API call, no token fetch)
+Run: node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 20-feishu-inspect
+Target: Hermes 152.53.21.58 only, fixed SSH fingerprint + hostname v2202504269446335614 + container 1Panel-hermes-agent-F8W7 (Id prefix 30ffb74023b7) guard. ERP 42.194.143.38 is not contacted.
+Reads (inside the container, by /opt/hermes/.venv/bin/python3):
+- /opt/data/config.yaml through yaml.safe_load; only FEISHU/LARK-keyed subtrees are reported, and every value is reduced to type/count/len/last4/sha8 (credential-looking names get no last4). Allowlist/enabled/home-chat-like routing keys inside those subtrees are listed the same way. No config text is printed or transferred.
+- /opt/data/.env and /opt/hermes/.env parsed internally; only FEISHU_*/LARK_* variable NAMES plus non-empty booleans are printed, never values.
+- Narrow python sources: gateway/config.py, gateway/session.py, plus *.py whose name contains feishu/lark/send_message, found by a depth<=3 walk of /opt/hermes that skips .venv/__pycache__/dot dirs. Per-file size/sha8 plus referenced FEISHU_*/LARK_* env names and feishu/lark/send symbol lines are reported; file bodies are returned only via the source_files JSON line (path prefix feishu/, charset-validated, no .., per-file <=400KB, total <=950KB) and the existing runner stores them under scratch/hermes-team/source.
+- Names/types/sizes only: the /opt/data top-level entry list (<=40 entries), the entries of /opt/data/{gateway,feishu,lark,sessions,state}, and /opt/data/{state,sessions,history,chats,gateway}.db when present; for SQLite files (magic header check) only sqlite_master table/view names and pragma table_info columns via mode=ro&immutable=1 (no row reads).
+Does NOT: read SQLite rows, message text, chat content, customer or business data; print config/env values, tokens or secrets; fetch a tenant/user token; call any Feishu/Lark API; send any message; call a model; write config; create schedules; restart or start anything. One bounded step: host wrapper capped at 30s (timeout -k 3s 30s), container subprocess timeout 25s.
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import base64,hashlib,importlib.metadata,json,os,re,sqlite3
+from pathlib import Path
+def sha8(b):return hashlib.sha256(b).hexdigest()[:8]
+SENS=('secret','token','key','passwd','password','encrypt','private','cert','sign')
+def sens(k):return any(s in str(k).lower() for s in SENS)
+def summ(v,k):
+    if isinstance(v,bool):return {'t':'bool','v':v}
+    if v is None:return {'t':'null'}
+    if isinstance(v,(int,float)):
+        s=str(v);return {'t':'num','digits':len(s),'last4':s[-4:]}
+    if isinstance(v,str):
+        if not v:return {'t':'str','empty':True}
+        o={'t':'str','len':len(v),'sha8':sha8(v.encode())}
+        if not sens(k):o['last4']=v[-4:]
+        return o
+    if isinstance(v,list):
+        return {'t':'list','count':len(v),'items':[summ(x,k) for x in v[:6]],'truncated':len(v)>6}
+    if isinstance(v,dict):
+        return {'t':'dict','key_count':len(v),'keys':sorted(str(x) for x in v)[:25]}
+    return {'t':type(v).__name__}
+def tree(v,d):
+    if isinstance(v,dict):
+        o={}
+        for k,x in list(v.items())[:30]:
+            o[str(k)]=tree(x,d-1) if (d>0 and isinstance(x,(dict,list))) else summ(x,k)
+        return o
+    if isinstance(v,list):
+        if d>0:return {'t':'list','count':len(v),'items':[tree(x,d-1) for x in v[:6]],'truncated':len(v)>6}
+        return {'t':'list','count':len(v),'items':[summ(x,'') for x in v[:6]],'truncated':len(v)>6}
+    return summ(v,'')
+def routing(v,base):
+    out=[]
+    def w(n,p,d):
+        if d>6 or len(out)>=25:return
+        if isinstance(n,dict):
+            for k,x in n.items():
+                kl=str(k).lower();pp=p+'/'+str(k)
+                if kl=='enabled' or any(a in kl for a in ('allow','whitelist','admin','home','chat','receive','dest','target','p2p','dm','open_id','user_id','email','mobile')):
+                    out.append({'key':pp,'value':summ(x,k)})
+                w(x,pp,d+1)
+        elif isinstance(n,list):
+            for x in n[:10]:w(x,p+'[]',d+1)
+    w(v,base,0)
+    return out
+rep={'read_only':True,'feishu_api_calls':0,'token_fetch':False,'message_send':0,'rows_read':0}
+try:rep['hermes_version']=importlib.metadata.version('hermes-agent')
+except Exception as e:rep['hermes_version']=type(e).__name__
+try:rep['lark_feishu_packages']=sorted({str(d.metadata['Name']) for d in importlib.metadata.distributions() if re.search('(?i)lark|feishu',str(d.metadata['Name'] or ''))})
+except Exception as e:rep['lark_feishu_packages']=type(e).__name__
+cfg=Path('/opt/data/config.yaml');c={'path':str(cfg),'exists':cfg.is_file()};found=[]
+def scan(node,path,depth):
+    if depth>6 or len(found)>=6:return
+    if isinstance(node,dict):
+        for k,v in node.items():
+            p=path+[str(k)];kl=str(k).lower()
+            if 'feishu' in kl or 'lark' in kl:
+                found.append({'path':'/'.join(p),'summary':summ(v,k),'value':tree(v,3),'routing':routing(v,'')})
+            scan(v,p,depth+1)
+    elif isinstance(node,list):
+        for x in node[:20]:scan(x,path+['*'],depth+1)
+if c['exists']:
+    try:
+        import yaml
+        raw=cfg.read_text(encoding='utf-8',errors='replace')
+        data=yaml.safe_load(raw);c['bytes']=len(raw)
+        c['top_keys']=sorted(str(k) for k in data)[:40] if isinstance(data,dict) else type(data).__name__
+        scan(data,[],0)
+    except Exception as e:c['parse_error']=type(e).__name__
+c['feishu_key_paths']=[f['path'] for f in found];c['feishu_sections']=found
+rep['config']=c
+envs=[]
+for p in ('/opt/data/.env','/opt/hermes/.env'):
+    q=Path(p);e={'path':p,'exists':q.is_file()}
+    if e['exists']:
+        names={};total=0
+        try:body=q.read_text(encoding='utf-8',errors='replace')
+        except OSError as ex:e['read_error']=type(ex).__name__;body=''
+        for ln in body.splitlines():
+            s=ln.strip()
+            if not s or s.startswith('#') or '=' not in s:continue
+            k=s.split('=',1)[0].strip()
+            if k.startswith('export '):k=k[7:].strip()
+            total+=1
+            if re.match('(?i)^(feishu|lark)[a-z0-9_]*$',k):names[k]=bool(s.split('=',1)[1].strip().strip('"').strip("'"))
+        e['total_keys']=total;e['feishu_lark_names']=dict(sorted(names.items()))
+    envs.append(e)
+rep['env_files']=envs
+root=Path('/opt/hermes');skip={'.venv','__pycache__','.git','node_modules','site-packages','.mypy_cache','.pytest_cache'}
+cands=[]
+for dp,dns,fns in os.walk(root):
+    rel=os.path.relpath(dp,str(root));depth=0 if rel=='.' else rel.count(os.sep)+1
+    dns[:]=[d for d in sorted(dns) if d not in skip and not d.startswith('.')]
+    if depth>=3:dns[:]=[]
+    for fn in sorted(fns):
+        low=fn.lower()
+        if fn.endswith('.py') and ('feishu' in low or 'lark' in low or 'send_message' in low):
+            cands.append(fn if rel=='.' else rel.replace(os.sep,'/')+'/'+fn)
+cands=sorted(set(cands+['gateway/config.py','gateway/session.py']))
+rep['source_candidates']=cands
+files=[];notes=[];meta=[];budget=950000
+for relp in cands:
+    p=root/relp
+    if not p.is_file():notes.append(relp+':missing');continue
+    if not re.fullmatch('[A-Za-z0-9_./-]+',relp) or '..' in relp:notes.append(relp+':path_rejected');continue
+    try:b=p.read_bytes()
+    except OSError as ex:notes.append(relp+':read_error');continue
+    sz=len(b);t=b.decode('utf-8','replace')
+    meta.append({'path':relp,'bytes':sz,'sha8':sha8(b),'env_names':sorted(set(re.findall('(?:FEISHU|LARK)_[A-Z0-9_]+',t)))[:12],'route_keys':sorted(set(re.findall('(receive_id_type|receive_id|open_id|chat_id|user_id|union_id)',t)))[:8],'symbols':[s.strip()[:60] for s in t.splitlines() if re.match('\\s*(class|def|async def)\\s',s) and re.search('(?i)feishu|lark|send',s)][:6]})
+    if sz>400000:notes.append(relp+':too_large');continue
+    if sz>budget:notes.append(relp+':budget');continue
+    budget-=sz;files.append({'path':'feishu/'+relp,'base64':base64.b64encode(b).decode()})
+rep['source_meta']=meta;rep['source_notes']=notes;rep['source_transfer_bytes']=950000-budget
+def dbentry(p):
+    e={'path':str(p)}
+    try:
+        e['bytes']=p.stat().st_size
+        with p.open('rb') as fh:head=fh.read(16)
+    except OSError as ex:e['error']=type(ex).__name__;return e
+    e['sqlite']=head==b'SQLite format 3\x00'
+    if e['sqlite']:
+        try:
+            con=sqlite3.connect('file:'+str(p)+'?mode=ro&immutable=1',uri=True,timeout=2)
+            try:
+                sch=[]
+                for n,ty in con.execute("select name,type from sqlite_master where type in ('table','view') order by name limit 30").fetchall():
+                    cols=[row[1] for row in con.execute('pragma table_info("'+str(n).replace('"','""')+'")').fetchall()]
+                    sch.append({'name':n,'type':ty,'columns':cols[:25]})
+                e['schema']=sch
+            finally:con.close()
+        except Exception as ex:e['schema_error']=type(ex).__name__
+    return e
+data=Path('/opt/data');ents=[]
+for nm in ('gateway','feishu','lark','sessions','state'):
+    p=data/nm
+    if not p.exists():continue
+    if p.is_dir():
+        sub=[]
+        try:kids=sorted(p.iterdir())[:40]
+        except OSError as ex:ents.append({'name':nm,'type':'dir','read_error':type(ex).__name__});continue
+        for q in kids:
+            it={'name':q.name,'type':'dir' if q.is_dir() else 'file'}
+            if q.is_file():
+                try:it['bytes']=q.stat().st_size
+                except OSError as ex:it['stat_error']=type(ex).__name__
+                if q.suffix.lower() in ('.db','.sqlite','.sqlite3'):it['db']=dbentry(q)
+            sub.append(it)
+        ents.append({'name':nm,'type':'dir','entries':sub})
+    else:ents.append({'name':nm,'type':'file','db':dbentry(p)})
+for nm in ('state.db','sessions.db','history.db','chats.db','gateway.db'):
+    p=data/nm
+    if p.is_file():ents.append({'name':nm,'type':'file','db':dbentry(p)})
+rep['data_metadata']=ents
+try:rep['data_top_level']=[dict({'name':q.name,'type':'dir' if q.is_dir() else 'file'},**({'bytes':q.stat().st_size} if q.is_file() else {})) for q in sorted(data.iterdir())[:40]]
+except OSError as ex:rep['data_top_level']={'error':type(ex).__name__}
+print(json.dumps(rep,ensure_ascii=False))
+print(json.dumps({'source_files':files}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=25)
+print(r.stdout)
+if r.returncode:
+    tail=(r.stderr or '').strip().splitlines()
+    tag=tail[-1].split(':')[0][:40] if tail else 'REMOTE_FAILED'
+    print(json.dumps({'remote_exit':r.returncode,'error_class':tag}))
+    raise SystemExit(r.returncode)
+HOST_PY
+)
+timeout -k 3s 30s python3 -B -c "$CODE"
+printf '[done]\n'

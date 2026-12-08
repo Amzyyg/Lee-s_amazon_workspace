@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-19",
+  "scope": "three analysis pages and sales comparison presentation only",
+  "preview": { "origin": "http://127.0.0.1:5186", "data": "synthetic only", "components": "production Vue and CSS", "widthMethod": "same-origin iframe", "productionBusinessRequests": 0 },
+  "checks": {
+    "productionTypes": { "exit": 0 },
+    "testTypes": { "exit": 0 },
+    "inventoryAging": { "pass": 14, "fail": 0 },
+    "sales": { "pass": 37, "fail": 0 },
+    "feedbackFrontend": { "pass": 27, "fail": 5, "changedAgingAssertionsPassed": true, "remainingFailures": "four existing Agent layout assertions and one existing campaign layout assertion" },
+    "assetBuild": { "exit": 0, "seconds": 6.05, "warning": "existing chunks larger than 500 kB" }
+  },
+  "geometry": [
+    { "page": "aging", "width": 1440, "documentWidth": 1440, "titleAndFiltersY": 55.5, "tables": 2, "rings": 0, "subtitle": false },
+    { "page": "aging", "width": 900, "documentWidth": 900 },
+    { "page": "aging", "width": 390, "documentWidth": 380, "bucketScrollerClient": 337, "bucketScrollerScroll": 624 },
+    { "page": "aging-partial", "width": 390, "documentWidth": 380, "categoryShareBars": 0, "valueShareBars": 0 },
+    { "page": "aging-empty", "width": 390, "documentWidth": 390, "bucketRows": 0, "emptyNotice": true },
+    { "page": "transit", "width": 1440, "documentWidth": 1430, "summaryRows": 6, "summaryTables": 1, "windowSelectors": 1 },
+    { "page": "transit", "width": 900, "documentWidth": 890, "summaryScrollerClient": 623, "summaryScrollerScroll": 792 },
+    { "page": "transit", "width": 390, "documentWidth": 380, "summaryScrollerClient": 337, "summaryScrollerScroll": 792 },
+    { "page": "reviews", "width": 1440, "documentWidth": 1430, "ledgerWidth": 320, "ledgerScrollWidth": 320, "canvasWidth": 850 },
+    { "page": "reviews", "width": 900, "documentWidth": 890, "ledgerWidth": 650, "ledgerScrollWidth": 650 },
+    { "page": "reviews", "width": 390, "documentWidth": 380, "ledgerWidth": 364, "ledgerScrollWidth": 364 },
+    { "page": "sales", "width": 1440, "documentWidth": 1440, "previousValueInline": false },
+    { "page": "sales", "width": 390, "documentWidth": 390, "tableScrollerClient": 365, "tableScrollerScroll": 2449 }
+  ],
+  "interactions": {
+    "transitWindow": { "requestsBeforeDraft": 1, "requestsAfterDraft": 1, "requestsAfterWindow": 2, "appliedWindow": 60, "requestMode": "all", "truckDraftPreserved": true, "dirtyStillVisible": true },
+    "reviewsResize": { "selectionVisibleWide": true, "selectorHiddenNarrow": true, "selectorVisibleAfterRestore": true, "sameRowNode": true, "extraRequestsFromResize": 0 },
+    "salesComparison": { "currentAndOneChange": true, "zeroBaselineDistinct": true, "missingBaselineDistinct": true, "notProvidedDistinct": true, "unavailableDistinct": true, "fullPopover": true, "hoverOpenClose": true, "outsideClose": true, "escapeClosed": true, "escapeFocusReturned": true }
+  },
+  "servedLocally": [
+    { "module": "inventoryAging/InventoryAgingView.vue", "httpStatus": 200, "newMarkup": true },
+    { "module": "fbaTransit/FbaTransitView.vue", "httpStatus": 200, "newMarkup": true },
+    { "module": "reviews/OverviewPanel.vue", "httpStatus": 200, "newMarkup": true },
+    { "module": "sales/SalesMetricCell.vue", "httpStatus": 200, "newMarkup": true }
+  ],
+  "boundaries": { "serverReleased": false, "fullRealBusinessAcceptance": false, "userVisualApproval": false, "screenshotsViewed": ["aging", "transit", "reviews", "salesPopover"] }
+}

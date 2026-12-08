@@ -1,0 +1,21 @@
+{
+  "name": "@yfn/operations-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "YFN operating-analysis agent: local M1 model settings and Pi sessions.",
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "status": "node scripts/status.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "prepare:local": "node scripts/prepare-local.mjs",
+    "start": "node src/main.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.5.0",
+    "@earendil-works/pi-coding-agent": "1.5.0"
+  }
+}

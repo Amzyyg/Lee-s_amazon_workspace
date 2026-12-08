@@ -1,0 +1,26 @@
+# STEP 02: upload only. Archive bytes are piped over the existing strict known_hosts SSH transport.
+# No extraction, service restart, configuration write, model call, business query or Skill mutation.
+import sys,pathlib,hashlib,os,json,re
+try:
+    base=pathlib.Path('/opt/yfn-workbench')
+    expected_machine='54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+    expected_sha='f95d561da07e2adb90f72257325505a94073ae739466a7b566102333762049d8'
+    release='agent-skill-20261112T044837Z'
+    def need(ok,code):
+        if not ok: raise RuntimeError(code)
+    need(hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest()==expected_machine,'HOST_IDENTITY_CHANGED')
+    need(json.loads((base/'deployment-owner.json').read_text())['machineFingerprint']==expected_machine,'DEPLOYMENT_OWNER_CHANGED')
+    need((base/'current').resolve(strict=True)==base/'releases/agent-ads-20261110T053749Z','CURRENT_RELEASE_CHANGED')
+    need((base/'current/private').resolve(strict=True)==base/'shared/private/api','PRIVATE_LINK_CHANGED')
+    data=sys.stdin.buffer.read(8625325)
+    need(len(data)==8625324 and hashlib.sha256(data).hexdigest()==expected_sha,'UPLOAD_BYTES_MISMATCH')
+    target=base/'incoming'/f'{release}.tar.gz'
+    need(not target.exists() and not target.is_symlink(),'UPLOAD_ALREADY_EXISTS_RECONCILE_BEFORE_RETRY')
+    fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,'wb') as f:
+        f.write(data);f.flush();os.fsync(f.fileno())
+    need(hashlib.sha256(target.read_bytes()).hexdigest()==expected_sha,'UPLOAD_READBACK_MISMATCH')
+    print(json.dumps({'ok':True,'releaseId':release,'archiveBytes':len(data),'archiveSha256':expected_sha,'uploadedOnly':True,'servicesRestarted':False,'privateFilesUploaded':0,'realModelCalls':0,'businessQueries':0}))
+except Exception as e:
+    code=str(e) if re.fullmatch('[A-Z0-9_]+',str(e)) else 'UPLOAD_FAILED_RESULT_UNKNOWN_RECONCILE_BEFORE_RETRY'
+    print(json.dumps({'ok':False,'code':code}))

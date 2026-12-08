@@ -1,0 +1,10 @@
+FBA库龄启用，第5步：迁移后只读核对
+前置：已获得MIGRATION_0030_COMMITTED。
+BEGIN REPEATABLE READ READ ONLY：
+1. 列顺序为原36列＋7个新增字段；原字段值与原视图逻辑完全一致。
+2. 切换yfn_reader读取全部店铺和AZ01/UK两个范围，检查源行唯一性并生成金额/数量/SKU核对值。
+3. 确认数据库启动时间不变；ROLLBACK结束只读事务。
+命令（项目根）：
+node .\deploy\local\inventory-aging\db.cjs verify
+回执：tmp/inventory-aging-activation/03-db-verified.json
+本步骤无业务写入、无采集、无服务重启。

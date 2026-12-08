@@ -1,0 +1,120 @@
+STEP 05 — ADS CAMPAIGN LIST: OLD/NEW MULTISET EQUALITY, THEN ONE CANDIDATE PLAN
+================================================================================
+Read-only. No schema/index/collector/cache change. No activation, no restart, no Git, no private read.
+Candidate change exists in backend/Modules/AdvertisingQueries.cs only; nothing is activated by this step.
+
+Run one command at a time and inspect the receipt before the next one.
+
+================================================================================
+1. ROOT CAUSE, FROM THE MEASURED PLAN (execution 16865.802 ms)
+================================================================================
+Per-node attribution of the single default list statement (defaults: comparisonEnabled=false, so this is ONE
+execution of the pipeline — no 3x multiplier is assumed or used):
+
+  scoped_meta CTE            5292.0 ms   Subquery Scan / Unique over Gather Merge
+  metric_rows (facts)        1363.8 ms   Bitmap Heap Scan + hash of the pointer tables
+  keyword_counts             3026.4 ms   keyword_history CTE 2807.1 ms + sort/unique
+  target_counts              7147.6 ms   Aggregate -> Unique -> Sort -> Nested Loop -> Nested Loop 6763.6 ms
+  mart.shops LATERAL          ~4 ms
+
+The three heavy branches each scan mart.reporting_ad_daily separately, and inside that scan the published-pointer
+resolution discards most rows after fetching them:
+
+  campaign lane   Seq Scan 323k rows -> 30.5k kept (pointer join)
+  keyword lane    Seq Scan 726k rows -> 66.0k kept (pointer join)
+  target lane     Index Scan 203,723 rows -> 13,613 kept (Join Filter on the pointer)
+                  index cond: market_id, campaign_id, report_kind; filter: business_date<=@meta_end
+
+So the same wide mart is read three times and the current_batch/reporting_batch pointer join runs three times.
+That is the cost, not the final 620-row result and not the C# paging.
+
+================================================================================
+2. THE CHANGE (source diff: 19 lines added, 4 removed, one file)
+================================================================================
+  +  WITH layer AS MATERIALIZED ( ... 22-column projection ...
+  +       FROM mart.reporting_ad_daily
+  +       WHERE report_kind IN ('campaign','keyword','target') AND business_date<=@meta_end )
+  -  WITH facts AS (                                   +  ), facts AS (
+  -  SELECT f.* FROM mart.reporting_ad_daily f          +  SELECT f.* FROM layer f
+  -  FROM mart.reporting_ad_daily k                     +  FROM layer k
+  -  FROM mart.reporting_ad_daily x                     +  FROM layer x
+
+Why it is exactly equivalent:
+  - the prefilter (three kinds, business_date<=@meta_end) is the UNION of the three consumers' own predicates and
+    is therefore a strict superset; every consumer keeps its ORIGINAL predicate unchanged (report_kind, @type,
+    shops/sites/campaigns/keys, business_date, scope join, DISTINCT, GROUP BY);
+  - facts, product_matches and the owners EXISTS keep reading the mart directly and are untouched;
+  - latest_meta DISTINCT ON keys/ORDER BY, scoped_meta/scope/keyword_history MATERIALIZED fences, the target
+    DISTINCT key (group_id + coalesce(nullif(target_id,''),nullif(expression,''))) and the FILTER counts are
+    unchanged, so identity, historical latest-row rule, state/targeting filters, FX partition (rate_month) and
+    every count are preserved;
+  - the projection is exactly the 22 columns those lanes reference; an offline contract check proves no lane
+    references a column outside it (26/26 checks).
+
+================================================================================
+3. COMMAND 1 — ALREADY RUN LOCALLY (no network, no DB)
+================================================================================
+  node deploy/local/ui-performance/verify-ads-equality.cjs prepare
+
+Result recorded in tmp/ui-performance/05-ads-equality-prepare.json:
+  oldStatementSha256 7edb53aa…   newStatementSha256 53d1f36b…   parameters 15   identicalParameterSet true
+  networkCalls 0   databaseConnections 0
+The generated comparison statement is tmp/ui-performance/06-ads-equality.sql:
+  BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;  SET LOCAL statement_timeout='60s';
+  SET LOCAL ROLE yfn_reader;
+  WITH old_rows AS MATERIALIZED (<pre-change statement>), new_rows AS MATERIALIZED (<current statement>),
+       old_minus_new AS (SELECT * FROM old_rows EXCEPT ALL SELECT * FROM new_rows),
+       new_minus_old AS (SELECT * FROM new_rows EXCEPT ALL SELECT * FROM old_rows)
+  SELECT json_build_object(oldRowCount, newRowCount, oldMinusNew, newMinusOld);  ROLLBACK;
+Structural checks: timeout 60s x1, REPEATABLE READ READ ONLY x1, EXCEPT ALL x2, parentheses 282/282, quotes even,
+zero leftover @parameters, result is counts only.
+
+  EXCEPT ALL (not EXCEPT) because the endpoint returns the whole cohort and pages in C#: a duplicated row is a real
+  difference in the multiset, not a harmless set repetition.
+
+If you want to re-derive it yourself, re-running `prepare` is safe (local, overwrites only its own receipt).
+
+================================================================================
+4. COMMAND 2 — ONE REMOTE READ-ONLY STATEMENT (this is the gate)
+================================================================================
+  node deploy/local/ui-performance/verify-ads-equality.cjs equality
+
+One psql call, one transaction, one snapshot, 60s statement_timeout, NO retry. Refuses to overwrite its receipt.
+Receipt: tmp/ui-performance/07-ads-equality.json
+Pass criteria:  status = "equal",  oldMinusNew = 0,  newMinusOld = 0,  database = "yfn_data", role = "yfn_reader"
+Recorded for context: oldRowCount, newRowCount, elapsedIncludesTransportMs (includes SSH + psql start-up).
+If status = "different": stop and report oldMinusNew / newMinusOld. Do not change source on that evidence alone.
+If status = "timeout": reported, not retried. Equality stays unproven.
+An [A-Z0-9_] code instead of a receipt means the step did not run.
+
+================================================================================
+5. COMMAND 3 — ONE CANDIDATE PLAN (only after status = "equal")
+================================================================================
+  node deploy/local/ui-performance/verify-ads-equality.cjs plan
+
+Refuses unless the equality receipt is equal and the new statement sha still matches. One EXPLAIN (ANALYZE,
+BUFFERS, FORMAT JSON) of the candidate, 30s bound, one run, no retry.
+New receipts, the original plan is never touched:
+  tmp/ui-performance/08-ads-candidate-plan-summary.json   planning/execution ms, deltaMs vs old, node summary,
+                                                          martScanCount, cteScans
+  tmp/ui-performance/08-ads-candidate-plan.json           full candidate plan
+  tmp/ui-performance/08-ads-candidate-plan-raw.txt        sanitized EXPLAIN output
+Preserved unchanged: tmp/ui-performance/04-ads-plan.json, 05-ads-plan-summary.json, 03-ads-plan-raw.txt.
+
+How to read it:
+  - executionTimeMs vs oldExecutionTimeMs (16865.802) and deltaMs: directional only, one sample each and the
+    cache state differs between runs;
+  - martScanCount / martScanNodes: the candidate should show the three lanes served from one CTE Scan (layer) plus
+    the untouched facts path, instead of three separate reporting_ad_daily scans;
+  - if the candidate is not faster, report it and revert to tmp/ui-performance/before/AdvertisingQueries.cs.
+    That file is the exact pre-change source (sha256 3a828026…, 62771 bytes).
+
+================================================================================
+6. WHAT THIS STEP DOES NOT DO
+================================================================================
+  - No activation, no API restart, no service change: the running 5080 API keeps the old behaviour.
+  - No DDL/index/migration, no collector or cache change, no scope narrowing.
+  - No full test suite; the change was built, not deployed.
+Build evidence: private/tools/dotnet/dotnet.exe build backend/Yfn.Workbench.Api.csproj --no-restore -c Release
+  -p:OutDir=<scratch>/ads-build-out/  ->  0 warnings, 0 errors (separate from the FBA build output).
+  In-use assemblies untouched (backend/bin timestamps unchanged: 2026-11-03 / 2026-11-01).

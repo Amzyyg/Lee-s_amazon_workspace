@@ -1,0 +1,5 @@
+异常广告规则 — 第5步最终登记
+已完成209项后端/77项前端及构建；真实lowCvr77条、zeroOrderWatch33条规则边界与109产品图片地址关联通过；两份真实响应前端parser通过；代表性四表及390/1440布局、固定表头/数值无溢出，观察档31张图片实际加载。
+执行：
+& .\tmp\anomaly-ads-density\finalize.ps1
+复核新API与旧基线身份、前端/隧道不变，只更新private/local-runtime.json中local-api.pid/apiUpdatedAt，其他字段规范化比较保持，写前并发/写后回读守卫。保存activated.json，后台任务b1c4e28a-9f6e-4ab1-8912-f3e0660ebd98保持，非服务/无自启。无数据库迁移、业务写入、采集或凭据改动。

@@ -1,0 +1,20 @@
+Hermes业务验收 第11步：修复日账余额跨日聚合限制、七岗查询说明
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 11-fix-ledger-grain
+仅Hermes152.53.21.58固定SSH身份与容器守卫。stdin传apply_business_fix.py和3个无秘密源文件；不传密码。
+先核对旧MCP/测试/七岗查询技能哈希及原助手/七岗保护哈希。专用临时目录跑禁网络离线71项，通过后备份并原子替换erp_readonly.py、check_readonly.py和7份yfn-readonly-queries/SKILL.md。失败中止或恢复本步已改文件。配置/模型/其他技能/数据库凭据与权限不变，无服务重启/业务SQL/模型/消息/定时。现有长驻MCP如已加载旧代码不自动重启，下一步新建短时stdio验新版。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i',name,'timeout','--kill-after=5s','60s','/opt/hermes/.venv/bin/python3','-B','-c',p['installer']],input=json.dumps(p['files']),capture_output=True,text=True,timeout=75)
+print(r.stdout)
+if r.returncode:print(json.dumps({'status':'UPDATE_FAILED','details_withheld':True}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

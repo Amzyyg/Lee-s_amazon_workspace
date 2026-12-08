@@ -1,0 +1,9 @@
+# User approved: enable global automation, retaining every existing shop/ASIN/keyword target flag.
+# Before UPDATE: reconcile the exact two settings rows and all targets with the fresh private baseline.
+# One call to the production AmazonMonitorConfig.Save; only automation.enabled/revision/updated_at change.
+# Actual collector may begin its normal schedule when it reads enabled=true.
+# No manual collection dispatch, history import, target mutation, service restart or application publication.
+# A started marker blocks repeating this step; on error use read-only reconciliation, do not retry enable.
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+& .\private\tools\dotnet\dotnet.exe 'C:\Users\Administrator\.pi-desktop\scratch\171e9a70-4a33-4ee1-b160-1ee2964e0451\amz-switch-activation\bin\tool.dll' enable
+# Receipt: tmp/amz-monitor/switches-enabled.json

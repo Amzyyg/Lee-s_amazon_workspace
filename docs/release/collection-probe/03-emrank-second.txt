@@ -1,0 +1,6 @@
+# 第3步：Emrank第二次且最后一次授权请求
+# 第2步明确HTTP403/Cloudflare格式，非未知结果；不重放写入，不自动重试。
+# 本次只将User-Agent明确为YFN-Workbench/1.0，其他地址/配置/Choice问题不变。
+# 最长45秒，实际费用unknown。此后无论结果均停止供应商实测，不调用官方渠道。
+# 回执：tmp/emrank-probe-20261109/03-emrank-second.json
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-live-second.cjs')

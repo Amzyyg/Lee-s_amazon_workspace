@@ -1,0 +1,9 @@
+关键词选源启用：步骤02，临时冻结关键词执行
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+命令（Windows PowerShell）：
+node .\deploy\local\keyword-provider\activation.cjs freeze
+
+前提：步骤01通过；重新检查关键词无在途进程/实例/待处理请求，配置和历史未变。
+仅将现有 keyword_monitoring_runtime.json 的 execution_enabled 临时置false；原字节备份至青龙私有目录，700目录/600文件。
+不改其他配置、任务定时、启停定义或服务器网页/API，不触发采集。
+回执：tmp/keyword-provider-activation/freeze.json。核对 frozen=true 后才能执行0031。

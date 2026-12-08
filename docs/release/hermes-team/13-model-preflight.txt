@@ -1,0 +1,33 @@
+Hermes模型试跑 第13步：原生源码及配置结构只读预检（无模型调用）
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 13-model-preflight
+目标仅Hermes152.53.21.58独立SSH/固定指纹/hostname/容器守卫。不连接ERP，不调用模型，不启动网关/重启。只取/opt/hermes/run_agent.py程序源码、agent目录文件名及cli.py原生调用片段；配置仅内部解析，输出模型名/provider/api_mode及字段是否存在，不输出URL/密钥/.env内容。源码保存当前scratch。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+from pathlib import Path
+import json,base64,yaml,hashlib
+root=Path('/opt/hermes')
+files=[{'path':'run_agent.py','base64':base64.b64encode((root/'run_agent.py').read_bytes()).decode()}]
+lines=(root/'cli.py').read_text().splitlines();ranges=[]
+for i,line in enumerate(lines):
+ if 'AIAgent(' in line or 'run_conversation(' in line or 'def _init_agent' in line:
+  ranges.append('\n'.join(f'{j+1}:{lines[j]}' for j in range(max(0,i-20),min(len(lines),i+100))))
+files.append({'path':'excerpts/cli_model_entry.txt','base64':base64.b64encode('\n\n'.join(ranges).encode()).decode()})
+print(json.dumps({'source_files':files}))
+print(json.dumps({'agent_source_files':[p.name for p in (root/'agent').glob('*.py')]}))
+c=yaml.safe_load(Path('/opt/data/profiles/amazon-profit/config.yaml').read_text());v=c.get('model',{})
+print(json.dumps({'model_name':v.get('default'),'provider':v.get('provider'),'api_mode':v.get('api_mode'),'base_url_present':bool(v.get('base_url')),'api_key_present':bool(v.get('api_key')),'only_yfn_mcp':set(c.get('mcp_servers',{}))=={'yfn_readonly'},'profile_count':len(list(Path('/opt/data/profiles').glob('amazon-*/config.yaml'))),'model_calls':0}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=25)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

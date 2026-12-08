@@ -1,0 +1,7 @@
+联合发布步骤06：上传并安装候选，不切换服务
+前置02-prepared.json与02-local-scan.json均ok，版本fix-20261105T152135Z，151公开文件/后端19/private0。
+$env:YFN_DEPLOY_BATCH='joint-release-20261105'
+$env:YFN_DEPLOY_PROFILE='joint-release'
+node deploy/server-workbench/update.cjs upload
+上传前检查源码元数据及归档摘要；远端校验当前版本、轮换后保护配置、归档摘要与实际清单/秘密扫描。只解包新release，链接现有shared/private/api，复制原服务端同步脚本；不上传私有配置，不重启/迁移/采集。
+回执03-installed.json成功后才允许activate。若结果未知先核查incoming和release，不重传。

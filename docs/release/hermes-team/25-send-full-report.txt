@@ -1,0 +1,245 @@
+Hermes第25步：FULL01总管报告一次性投递到已核实飞书私聊（仅父代理人工审核后执行）
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 25-send-full-report
+最新结果：2026-10-31T11:22:44.509Z 实际SENT，api_code 0、message_id om_x100b6168b6f0bca0c3c955c14ca69c1、1562字符、content_sha256 4a79e8a9…2914；本批次仅一条消息，用户视觉接收尚未确认（仅API受理）。
+前置：先执行第24a步证据核对并得到RESULT=PASS，并已由父代理人工核对24a输出的断言、E16上限、六岗报告与7岗回执；24a为FAIL时不得跑本步。本步只读取第24步已保存的报告，不重新取数、不重新调用模型、不改任何报告。必须先由父代理人工审阅24的director.json；runner为该步注入 stage=send，缺失即FAIL_PREFLIGHT且不联网。信任锚仍为/opt/data/yfn-readonly-team/private/feishu-test-1031/state.json（status=sent、message_id与uuid非空、目标指纹等于已确认收到的第22步投递 chat sha12 f4980353352a/last4 5766、user sha12 4914b18099c5/last4 e4d4），不要求新的近期标记，不选择最新私聊。发送前必须通过完整性校验：/opt/data/yfn-readonly-team/private/full-runs/20261031-full01/director.json 的batch_id=20261031-full01、model_completions=7、specialist_completions=6、六岗状态全部MODEL_RUN_COMPLETED_PENDING_REVIEW、partial=false、report非空，否则中止且不联网。正文取该文件内的总管报告（不是第23步旧base64），并在前后加入批次/业务日/两段7天窗口/读取截止、partial与覆盖限制，末尾固定"仅分析建议，未执行业务操作；本次人工触发，未启用定时"。目标解析沿用第23步同一逻辑：只读sqlite mode=ro、query_only、busy_timeout、有界进度截止，一条上限101行的Feishu dm (chat_id,user_id)查询，逐行精确指纹匹配；0匹配、多匹配或超过100行均中止。目录/opt/data/yfn-readonly-team/private/full-runs/20261031-full01/delivery独占创建（700，文件600，run.lock），已存在即中止不重试；新稳定UUID 4c9f1d2e-8a37-5b64-9e21-2026103101f1。仅一次token请求、一次p2p会话校验、一次文本发送；任何HTTP/超时/解析异常记为unknown且绝不重试；回执校验message_id、chat_id、msg_type=text与content一致，否则sent_unverified。凭据仅在服务器内存用python-dotenv dotenv_values读取.env，不回显、不落盘、不改主配置。总时限≤70秒（主机timeout -k3s 70s，容器子进程60s），只输出不含秘密的一行摘要。无定时、无重启、无业务写、无第二收件人。本次只改措辞：标题改为“七岗真实数据分析｜本次新取数”，在正文新增RECALL仅为源退货原因码的澄清行，并把director.json的gaps（evidence_id/dataset/capped/rows_returned，当前为E16 fba_inventory_current 500行分页上限）格式化进来源读取上限段落；总管报告原文、信任锚、完整性校验、独占目录与UUID、一次性发送逻辑均未改动。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import hashlib,json,os,sqlite3,ssl,sys,time,urllib.error,urllib.parse,urllib.request
+from datetime import datetime,timezone
+UUID='4c9f1d2e-8a37-5b64-9e21-2026103101f1'
+ENV='/opt/data/.env'
+DB='/opt/data/state.db'
+PREV='/opt/data/yfn-readonly-team/private/feishu-test-1031/state.json'
+FULL='/opt/data/yfn-readonly-team/private/full-runs/20261031-full01'
+BASE=os.path.join(FULL,'delivery')
+EXP={'chat_sha12':'f4980353352a','chat_last4':'5766','user_sha12':'4914b18099c5','user_last4':'e4d4'}
+DOM={'feishu':'https://open.feishu.cn','lark':'https://open.larksuite.com'}
+rep={'step':25,'batch_id':'20261031-full01','status':'','api_code':None,'message_id':None,
+     'content_sha256':None,'chars':0,'target':None,'sent':False}
+PREV_INFO={};TEXT=''
+def sha12(v):return hashlib.sha256(v.encode('utf-8')).hexdigest()[:12]
+def last4(v):return v[-4:] if len(v)>4 else v
+def fp(chat,user):return {'chat_sha12':sha12(chat),'chat_last4':last4(chat),'user_sha12':sha12(user),'user_last4':last4(user)}
+PRN=('step','batch_id','status','api_code','message_id','content_sha256','chars','target','flags',
+     'error_class','http_status','chat_mode','dm_rows','prior_status','previous_state','model_completions')
+def dump():
+    print(json.dumps({k:rep[k] for k in PRN if k in rep},ensure_ascii=False))
+def emit(c):
+    dump();raise SystemExit(c)
+def write(n,o):
+    p=os.path.join(BASE,n);t=p+'.tmp'
+    fd=os.open(t,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+    with os.fdopen(fd,'w',encoding='utf-8') as f:
+        json.dump(o,f,ensure_ascii=False);f.flush();os.fsync(f.fileno())
+    os.replace(t,p);os.chmod(p,0o600)
+def mark(status,**kw):
+    o={'status':status,'uuid':UUID,'at':datetime.now(timezone.utc).isoformat(timespec='seconds'),
+       'batch_id':'20261031-full01','content_sha256':rep['content_sha256'],'chars':rep['chars'],
+       'previous_test':PREV_INFO.get('message_id'),'previous_uuid':PREV_INFO.get('uuid'),
+       'previous_status':PREV_INFO.get('status')}
+    o.update(kw);write('state.json',o)
+def load_prev():
+    try:
+        with open(PREV,encoding='utf-8') as f:o=json.load(f)
+    except (OSError,ValueError) as ex:return {'status':'PREV_UNREADABLE','error_class':type(ex).__name__}
+    if not isinstance(o,dict):return {'status':'PREV_UNTRUSTED'}
+    if o.get('status')!='sent' or not isinstance(o.get('message_id'),str) or not o.get('message_id') or not isinstance(o.get('uuid'),str) or not o.get('uuid'):
+        return {'status':'PREV_UNTRUSTED'}
+    t=o.get('target')
+    if not isinstance(t,dict):return {'status':'PREV_UNTRUSTED'}
+    if {k:t.get(k) for k in EXP}!=EXP:return {'status':'PREV_TARGET_MISMATCH'}
+    return {'status':'READY','message_id':o['message_id'],'uuid':o['uuid']}
+def load_full():
+    p=os.path.join(FULL,'director.json')
+    try:
+        with open(p,encoding='utf-8') as f:d=json.load(f)
+    except (OSError,ValueError) as ex:return {'status':'FULL_RUN_NOT_READY','error_class':type(ex).__name__}
+    if not isinstance(d,dict) or d.get('batch_id')!='20261031-full01':return {'status':'FULL_RUN_NOT_READY','detail':'batch'}
+    rep['model_completions']=d.get('model_completions')
+    if d.get('model_completions')!=7:return {'status':'FULL_RUN_INCOMPLETE','detail':'model_completions'}
+    if d.get('specialist_completions')!=6:return {'status':'FULL_RUN_INCOMPLETE','detail':'specialist_completions'}
+    sp=d.get('specialists') or []
+    if len(sp)!=6 or any(s.get('status')!='MODEL_RUN_COMPLETED_PENDING_REVIEW' for s in sp):
+        return {'status':'FULL_RUN_INCOMPLETE','detail':'specialists'}
+    if d.get('partial') is not False:return {'status':'FULL_RUN_INCOMPLETE','detail':'partial'}
+    r=d.get('report')
+    if not isinstance(r,str) or len(r.strip())<100 or len(r)>6000:return {'status':'FULL_RUN_NOT_READY','detail':'report'}
+    return {'status':'READY','director':d}
+def gap_lines(d):
+    g=[x for x in (d.get('gaps') or []) if isinstance(x,dict) and x.get('evidence_id')]
+    if not g:return '来源读取上限：本批未记录capped/errors；未记录不等于来源完整。'
+    parts=[]
+    for x in g[:5]:
+        errs=x.get('errors') or []
+        parts.append('%s %s capped=%s rows_returned=%s%s' % (x.get('evidence_id'),x.get('dataset'),
+                     'true' if x.get('capped') else 'false',x.get('rows_returned'),
+                     '' if not errs else ' errors=%d'%len(errs)))
+    return '来源读取上限（只列已记录缺口，未列不等于完整）：'+'；'.join(parts)
+def build_text(d):
+    w=d.get('windows') or {}
+    def win(k):
+        v=w.get(k) or ['?','?'];return '%s至%s'%(v[0],v[1])
+    head=('七岗真实数据分析｜本次新取数\n批次：%s\n业务日：%s（Asia/Shanghai前一日）\n近7天：%s；上一7天：%s；近14天：%s\n数据读取截止：%s\n\n'
+          %(d.get('batch_id'),d.get('business_date'),win('recent7'),win('prior7'),win('last14'),d.get('read_cutoff')))
+    tail=('\n\n【重要澄清】RECALL仅为源退货原因码，不代表已确认发生召回，须人工核实。\n'
+          '【校核更正】E20为89个聚合组，退货数量合计98件（DE31、UK29、IT18、FR14、ES6）；体验岗初稿将组数写成件数，以上述校核结果为准，数量不是退货率。\n'
+          'UK最新周数值未在本次模型证据摘要中展示，不能据此断言数据库缺失。\n'
+          '【数据限制与口径】本报告来自一次受控只读采集与原生模型单次分析：来源覆盖完整性未证明，近7天与上一7天比较为暂定，'
+          '缺失日不补零，金额保持原币不混币，FBA仓池不按店铺或国家重复累加；模型语义完整性未程序化认证。'
+          '未执行任何业务操作，未授权亏损清仓。\n'
+          +gap_lines(d)+'\n'
+          '仅分析建议，未执行业务操作；本次人工触发，未启用定时。')
+    return head+d['report'].strip()+tail
+def resolve():
+    try:con=sqlite3.connect('file:'+DB+'?mode=ro',uri=True,timeout=1.5,isolation_level=None)
+    except sqlite3.Error as ex:return {'status':'DB_ERROR','error_class':type(ex).__name__}
+    try:
+        con.execute('pragma query_only=1')
+        con.execute('pragma busy_timeout=1500')
+        dl=time.monotonic()+6.0
+        con.set_progress_handler(lambda:1 if time.monotonic()>dl else 0,20000)
+        rows=con.execute("select distinct chat_id,user_id from sessions where lower(source)='feishu' and lower(chat_type)='dm' and coalesce(chat_id,'')<>'' and coalesce(user_id,'')<>'' limit 101").fetchall()
+        r={'dm_rows':len(rows)}
+        if len(rows)>100:r['status']='TARGET_AMBIGUOUS';return r
+        if not rows:r['status']='TARGET_MISSING';return r
+        matches=[];seen=set()
+        for row in rows:
+            cid=(row[0] or '').strip();uid=(row[1] or '').strip()
+            if not cid or not uid or (cid,uid) in seen:continue
+            seen.add((cid,uid))
+            if fp(cid,uid)==EXP:matches.append((cid,uid))
+        r['match_count']=len(matches)
+        if not matches:r['status']='TARGET_MISMATCH';return r
+        if len(matches)>1:r['status']='TARGET_AMBIGUOUS';return r
+        cid,uid=matches[0]
+        r.update(status='READY',chat_id=cid,user_id=uid)
+        return r
+    except sqlite3.Error as ex:return {'status':'DB_ERROR','error_class':type(ex).__name__}
+    finally:con.close()
+def load_env():
+    try:
+        from dotenv import dotenv_values
+    except ImportError:return None,'ENV_PARSER_MISSING'
+    try:e=dict(dotenv_values(ENV) or {})
+    except Exception as ex:return None,type(ex).__name__
+    return {k:(e.get(k) or '').strip() for k in ('FEISHU_APP_ID','FEISHU_APP_SECRET','FEISHU_DOMAIN')},'dotenv'
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*a,**k):return None
+OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+def call(method,path,body=None,token=None):
+    data=None if body is None else json.dumps(body,ensure_ascii=False).encode('utf-8')
+    req=urllib.request.Request(rep['baseurl']+path,data=data,method=method,headers={'Content-Type':'application/json; charset=utf-8'})
+    if token:req.add_header('Authorization','Bearer '+token)
+    with OPENER.open(req,timeout=8) as r:raw=r.read(65536)
+    return json.loads(raw.decode('utf-8'))
+def main():
+    p=json.load(sys.stdin)
+    if not isinstance(p,dict) or p.get('stage')!='send':
+        rep.update(status='FAIL_PREFLIGHT',error_class='SEND_STAGE_REQUIRED');emit(6)
+    prev=load_prev()
+    if prev['status']!='READY':
+        rep.update(status='ABORT_PRIOR_STATE_UNTRUSTED',prior_status=prev['status'],error_class=prev.get('error_class'));emit(4)
+    PREV_INFO.update({'message_id':prev['message_id'],'uuid':prev['uuid'],'status':'sent'})
+    full=load_full()
+    if full['status']!='READY':
+        rep.update(status=full['status'],error_class=full.get('error_class'),detail=full.get('detail'));emit(10)
+    global TEXT
+    TEXT=build_text(full['director'])
+    rep['chars']=len(TEXT);rep['content_sha256']=hashlib.sha256(TEXT.encode('utf-8')).hexdigest()
+    t=resolve()
+    if t['status']!='READY':
+        rep.update(status=t['status'],dm_rows=t.get('dm_rows'),error_class=t.get('error_class'));emit(10)
+    f=fp(t['chat_id'],t['user_id']);rep['target']=f
+    if f!=EXP:
+        rep.update(status='TARGET_MISMATCH');emit(10)
+    if os.path.exists(BASE):
+        st='unknown'
+        try:
+            with open(os.path.join(BASE,'state.json'),encoding='utf-8') as fh:st=str(json.load(fh).get('status'))
+        except (OSError,ValueError):st='unknown'
+        rep.update(status='ABORT_STATE_EXISTS',previous_state=st);emit(4)
+    env,src=load_env()
+    if env is None:
+        rep.update(status='FAIL_PREFLIGHT',error_class=src);emit(6)
+    dom=(env.get('FEISHU_DOMAIN') or 'feishu').lower();aid=env.get('FEISHU_APP_ID') or '';sec=env.get('FEISHU_APP_SECRET') or ''
+    if dom not in DOM or not aid or not sec:
+        rep.update(status='FAIL_PREFLIGHT',error_class='CREDENTIALS_OR_DOMAIN_INVALID');emit(6)
+    rep['baseurl']=DOM[dom]
+    os.makedirs(os.path.dirname(BASE),mode=0o700,exist_ok=True)
+    try:os.mkdir(BASE,0o700)
+    except FileExistsError:
+        rep.update(status='ABORT_STATE_EXISTS',previous_state='unknown');emit(4)
+    os.chmod(BASE,0o700)
+    try:
+        fd=os.open(os.path.join(BASE,'run.lock'),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.write(fd,str(os.getpid()).encode());os.close(fd)
+    except FileExistsError:
+        rep.update(status='ABORT_STATE_EXISTS',previous_state='lock');emit(4)
+    mark('prepared',stage='prepared',target=f,domain=dom)
+    try:tok=call('POST','/open-apis/auth/v3/tenant_access_token/internal',{'app_id':aid,'app_secret':sec})
+    except urllib.error.HTTPError as ex:
+        mark('failed',stage='token',error_class='HTTPError',http_status=ex.code);rep.update(status='FAIL_TOKEN',error_class='HTTPError',http_status=ex.code);emit(5)
+    except Exception as ex:
+        mark('failed',stage='token',error_class=type(ex).__name__);rep.update(status='FAIL_TOKEN',error_class=type(ex).__name__);emit(5)
+    if tok.get('code')!=0 or not isinstance(tok.get('tenant_access_token'),str) or not tok.get('tenant_access_token'):
+        mark('failed',stage='token',api_code=tok.get('code'));rep.update(status='FAIL_TOKEN',api_code=tok.get('code'));emit(5)
+    token=tok['tenant_access_token'];chat=t['chat_id']
+    try:ch=call('GET','/open-apis/im/v1/chats/'+urllib.parse.quote(chat,safe=''),None,token)
+    except urllib.error.HTTPError as ex:
+        mark('failed',stage='chat_check',error_class='HTTPError',http_status=ex.code);rep.update(status='FAIL_CHAT_CHECK',error_class='HTTPError',http_status=ex.code);emit(6)
+    except Exception as ex:
+        mark('failed',stage='chat_check',error_class=type(ex).__name__);rep.update(status='FAIL_CHAT_CHECK',error_class=type(ex).__name__);emit(6)
+    cd=ch.get('data') or {}
+    if ch.get('code')!=0 or cd.get('chat_mode')!='p2p' or (cd.get('chat_id') and cd.get('chat_id')!=chat):
+        mark('failed',stage='chat_check',api_code=ch.get('code'),chat_mode=cd.get('chat_mode'))
+        rep.update(status='FAIL_CHAT_CHECK',api_code=ch.get('code'),chat_mode=cd.get('chat_mode'));emit(6)
+    body={'receive_id':chat,'msg_type':'text','content':json.dumps({'text':TEXT},ensure_ascii=False),'uuid':UUID}
+    mark('sending',stage='sending',target=f,domain=dom)
+    try:sr=call('POST','/open-apis/im/v1/messages?receive_id_type=chat_id',body,token)
+    except urllib.error.HTTPError as ex:
+        mark('unknown',stage='send',error_class='HTTPError',http_status=ex.code);rep.update(status='SEND_UNKNOWN',error_class='HTTPError',http_status=ex.code);emit(7)
+    except Exception as ex:
+        mark('unknown',stage='send',error_class=type(ex).__name__);rep.update(status='SEND_UNKNOWN',error_class=type(ex).__name__);emit(7)
+    c=sr.get('code')
+    if c!=0:
+        mark('failed',stage='send',api_code=c);rep.update(status='SEND_FAILED',api_code=c);emit(8)
+    d=sr.get('data') or {}
+    mid=d.get('message_id');rcid=d.get('chat_id');mt=d.get('msg_type');bd=d.get('body')
+    raw=bd.get('content') if isinstance(bd,dict) else None
+    flags=[]
+    if not isinstance(mid,str) or not mid:flags.append('no_message_id')
+    if not isinstance(rcid,str) or rcid!=chat:flags.append('chat_missing_or_mismatch')
+    if mt!='text':flags.append('type_mismatch' if mt else 'type_missing')
+    if isinstance(raw,str) and raw:
+        try:txt=(json.loads(raw) or {}).get('text')
+        except ValueError:txt=None
+        if txt!=TEXT:flags.append('content_mismatch')
+    st='sent' if not flags else 'sent_unverified'
+    mark(st,stage='done',api_code=c,message_id=mid,flags=flags,target=f)
+    rep.update(status='SENT' if not flags else 'SENT_UNVERIFIED',sent=True,api_code=c,message_id=mid,flags=flags);emit(0)
+try:main()
+except SystemExit:raise
+except Exception as ex:
+    rep.update(status='ABORTED',error_class=type(ex).__name__)
+    try:mark('aborted',stage='internal',error_class=type(ex).__name__)
+    except Exception:pass
+    dump();raise SystemExit(9)
+'''
+r=subprocess.run(['docker','exec','-i',name,'timeout','--kill-after=3s','60s','/opt/hermes/.venv/bin/python3','-B','-c',code],
+                 input=json.dumps(p),capture_output=True,text=True,timeout=62)
+print(r.stdout,flush=True)
+if r.returncode:
+    tail=(r.stderr or '').strip().splitlines()
+    tag=tail[-1].split(':')[0][:40] if tail else 'REMOTE_FAILED'
+    print(json.dumps({'remote_exit':r.returncode,'error_class':tag}))
+    raise SystemExit(r.returncode)
+HOST_PY
+)
+timeout -k 3s 70s python3 -B -c "$CODE"
+printf '[done]\n'

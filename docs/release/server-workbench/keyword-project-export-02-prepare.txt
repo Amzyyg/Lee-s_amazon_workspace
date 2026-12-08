@@ -1,0 +1,11 @@
+所有站点单图＋快捷日期发布：步骤02，仅本地打包与扫描
+前置：本轮预检通过。复用69项关键词检查及含类型检查build通过的frontend/dist、线上同版后端，不重新编译。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-project-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs prepare (Join-Path $env:PI_SCRATCH_DIR 'keyword-natural-supplement\backend')
+node (Join-Path $env:PI_SCRATCH_DIR 'keyword-project-export-public-scan.cjs')
+
+核对产物晚于源码、实际白名单和私有值扫描；API摘要及previousRelease须匹配最近单站点导出发布记录。仅公开文件，private为0；不连接服务器。
+回执：tmp/keyword-project-export-server-20261105/02-prepared.json、02-local-scan.json。

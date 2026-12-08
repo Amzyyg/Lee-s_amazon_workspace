@@ -1,0 +1,7 @@
+第 5 步：上传已扫描的应用版本包。
+发布内容仅前端静态产物、后端运行文件、固定同步脚本和发布清单，不含 private/ 或任何已保存 Key。
+严格 SSH、固定目标、机器指纹与 SHA-256 校验；文件已存在则拒绝覆盖。
+
+node .\deploy\server-workbench\execute.cjs release-upload
+
+回执：tmp/server-workbench/05-release-upload.json

@@ -1,0 +1,7 @@
+销售人员仅数据库迁移＋本地应用启用：第3步，只读核对
+仅在第2步提交状态明确后执行。
+在本项目根目录执行：
+node .\deploy\local\sales-personnel\database.cjs verify
+只读确认对象、列数、应用/reader/collector权限、默认运营组与空业务表；SET LOCAL ROLE 实际读取应用配置/raw/mart及reader视图。
+不执行模拟写入、不导入参考文件、不触发采集，不修改或重启服务器应用。
+回执 tmp/sales-personnel-activation/03-verified.json。通过后才进行本地API切换。

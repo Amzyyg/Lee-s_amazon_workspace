@@ -1,0 +1,7 @@
+# One explicitly authorized input restoration, after checked read-only preflight
+node .\tmp\workflow-uncapped-20261123\restore-inputs.cjs restore
+User explicitly selected: use existing complete valid copies to restore inputs and continue. Paid-call and root-count cap removed for THIS report task, not global defaults.
+Only task 4bd626bf-7dce-4849-8615-ca87f00b1657. Recheck exact preflight/task/source/service/config/private baseline and idle before commit. Abort on any change.
+Read only two still-valid snapshots on cloud. Restore40market+14own four-field source records and the10question host-bound plan into three new UUID files with provenance parentIds and new72h deadlines. Never mutate old artifact bytes/metadata, original deadlines, old runs/messages/requests, model choice or method hash.
+Commit task.json atomically only after parity/history guards; update only inputRefs.market/own, questionSetArtifactId, revision and related stale-status/input event. Preserve file ownership and permissions. Remove only this script's new files on pre-commit failure; never rollback other private data. Unknown receipt requires GET reconcile, not replay.
+No API/Web/Agent/container restart, no deployment/source/config update, no model/business/collector calls. Output only safe IDs/counts/digests, not source bodies.

@@ -1,0 +1,12 @@
+DE / akku laubbläser 日期核查：步骤01，仅只读（2026-11-05）
+授权目的：查明准确关键词为何只展示到11/02；不调用供应商、不补采、不改配置、不部署。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node --check (Join-Path $env:PI_SCRATCH_DIR 'keyword-position-date\readonly.cjs')
+node (Join-Path $env:PI_SCRATCH_DIR 'keyword-position-date\readonly.cjs')
+
+固定目标42.194.143.38:22，既有严格SSH和机器指纹校验；psql强制default_transaction_read_only与REPEATABLE READ READ ONLY，statement_timeout12秒。
+仅查询当前项目DE配置、该范围最近8次运行、准确关键词每ASIN每来源最新一份raw/对应usage/core摘要，以及该词core日期与30天mart；不读取认证头或密钥。
+随后只GET本地5174相同DE配置/该词自然和视频排名，对照显示日期，不发POST/PUT。
+原始响应仅保存在本会话scratch/keyword-position-date/database-evidence.json，HTTP在http-evidence.json，脱敏摘要summary.json。
+此命令读取服务器现有数据库，但不写数据库、不改服务/青龙，不调用供应商。

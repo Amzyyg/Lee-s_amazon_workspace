@@ -1,0 +1,6 @@
+# 本轮反馈云端增量发布 第1步：只读预检
+# 明确授权更新当前云端工作台/API/Agent；不包含采集脚本、迁移、模型调用或配置迁移。
+# 核对当前combined-20261109T084433Z、既有私有链接、服务身份、Agent空闲和Linux依赖锁。
+# 核对0034视图已存在及reader只读、Emrank固定模型；只读不重放。
+# 严格SSH已保存主机身份。回执：tmp/feedback-cloud-20261109/01-preflight.json
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') preflight

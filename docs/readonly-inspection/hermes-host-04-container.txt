@@ -1,0 +1,25 @@
+Hermes宿主机 第4步：只读定位唯一Hermes容器
+执行：node "$env:PI_SCRATCH_DIR\hermes-host-readonly\inspect.cjs" 04-container
+目标仍152.53.21.58；先核对hostname，精确容器名1Panel-hermes-agent-F8W7及ID前缀30ffb74023b7/镜像1panel/hermes-agent:2026.8.19，不匹配停止。
+只返回容器身份、状态、已选挂载元数据和HOME/HERMES_HOME两个路径值；不输出完整环境、启动命令、日志或任何凭据。容器内仅查Python路径、有限候选目录下一级文件名，不启动Hermes CLI（可能写状态），不连接ERP。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+python3 -B - <<'PY_END'
+import json,subprocess,re
+name='1Panel-hermes-agent-F8W7'
+r=subprocess.run(['docker','inspect',name],capture_output=True,text=True,timeout=15)
+if r.returncode:raise RuntimeError('HERMES_INSPECT_FAILED')
+m=json.loads(r.stdout)[0]
+if m['Name']!='/'+name or not m['Id'].startswith('30ffb74023b7') or m['Config']['Image']!='1panel/hermes-agent:2026.8.19':raise RuntimeError('HERMES_CONTAINER_IDENTITY_MISMATCH')
+paths={}
+for entry in m['Config'].get('Env',[]):
+ k,_,v=entry.partition('=')
+ if k in ('HOME','HERMES_HOME') and v.startswith('/') and len(v)<200 and re.fullmatch(r'/[A-Za-z0-9_./-]*',v):paths[k]=v
+print(json.dumps({'container':name,'id':m['Id'],'image':m['Config']['Image'],'running':m['State']['Running'],'started_at':m['State']['StartedAt'],'restart_count':m['RestartCount'],'working_dir':m['Config'].get('WorkingDir'),'home_paths_only':paths,'mounts':[{'type':x['Type'],'source':x['Source'],'destination':x['Destination'],'read_write':x['RW']} for x in m['Mounts']],'network_addresses':{k:v.get('IPAddress') for k,v in m['NetworkSettings']['Networks'].items()}}))
+cmd="command -v python3 || true; for d in /root/.hermes /home/hermes/.hermes /app /opt/hermes /opt/hermes-agent; do if [ -d \"$d\" ]; then printf 'DIRECTORY %s\\n' \"$d\"; find \"$d\" -mindepth 1 -maxdepth 1 -printf '%f\\n' | head -60; fi; done"
+r=subprocess.run(['docker','exec',name,'sh','-c',cmd],capture_output=True,text=True,timeout=20)
+print(r.stdout)
+if r.returncode:raise RuntimeError('CONTAINER_READ_FAILED')
+PY_END
+printf '[done]\n'

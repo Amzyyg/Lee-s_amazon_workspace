@@ -1,0 +1,13 @@
+{
+  "execution_enabled": false,
+  "daily_only": true,
+  "phase_id": null,
+  "timezone": "Asia/Shanghai",
+  "config_path": "/ql/data/yfn-new-private/collector.json",
+  "first_start": "2026-08-24",
+  "first_end": "2026-10-22",
+  "warehouse_ids": [],
+  "domestic_transit_warehouse_ids": [],
+  "scope_confirmed": false,
+  "overrides": {}
+}

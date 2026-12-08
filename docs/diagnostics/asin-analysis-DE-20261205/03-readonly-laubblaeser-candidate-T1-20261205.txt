@@ -1,0 +1,10 @@
+任务：按用户确认的德国商品标题词 Laubbläser，找出正确的昨天（T-1）下降子 ASIN。
+
+日期依据：复核 Asia/Shanghai 当前日期为 2026-12-06，故昨天是 2026-12-05；窗口为近7天 2026-11-29..2026-12-05、近14天 2026-11-22..2026-12-05。此文件 supersede 02-readonly-laubblaeser-candidate-query.txt 中 2026-12-04 的截止日；此前 2026-12-04 查询结果保留作过程记录，不作为本次候选或报告结论。
+
+范围：yfn_data.mart；DE 最新店铺/商品标题，只匹配 ILIKE '%Laubbläser%'；销售事实只读 mart.reporting_sales_daily（source_key='salesAnalysis'、dimension='asin'）2026-11-22 至 2026-12-05。按 source_account + market_id + ASIN + business_date + currency 分组；NULL 指标保留为 NULL，未完成指标不补 0。coverage 只读 072/asin 已投影记录。数据库事务 RepeatableRead + READ ONLY，statement_timeout 60 秒，执行后 COMMIT。
+
+连接：只使用已存在 SSH 隧道 127.0.0.1:15433；从 private/database-readonly-account/connection.json 读取本机只读账号；TLS sslmode=require。执行前重新核验隧道进程。禁止新建隧道、改服务器配置、写业务数据、触发采集或调用模型。
+
+从项目根目录执行；本地结果仅写入 tmp：
+& '.\private\tools\dotnet\dotnet.exe' run --no-restore --project '.\tmp\asin-analysis-DE-20261205\readonly-query\ReadonlyQuery.csproj' -- candidate '.\tmp\asin-analysis-DE-20261205\candidate-laubblaeser-T1-20261205.json'

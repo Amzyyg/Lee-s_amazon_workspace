@@ -1,0 +1,12 @@
+FBA库存分布＋每日复盘发布：步骤05，有界只读验收
+前置：04-activated.ok=true。无业务写入、模型调用、采集派发、浏览器或迁移。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='fba-review-server-20261105'
+$env:YFN_DEPLOY_PROFILE='fba-review'
+node .\deploy\server-workbench\update.cjs verify
+node .\deploy\server-workbench\verify-update-responses.cjs
+
+服务器侧核对当前API/网页文件、私有配置、原数据服务和网关身份；内网认证HTTP读取新三页面与JS资源、目标options、原FBA options。
+新FBA options/list/detail选一个EU仓/商品，核对国家数量与份额、详情余额/同日流水差额及较新流水隔离，检查过期版本409和跨仓key400。每日复盘只读options、一个DE筛查/ASIN/活动样本。
+第二条命令仅在本地离线将捕获响应交给生产前端parser，禁止网络，不重复服务器GET。回执05-verified.json、05-responses.json、07-parser-verified.json。

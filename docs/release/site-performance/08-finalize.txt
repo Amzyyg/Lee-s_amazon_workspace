@@ -1,0 +1,3 @@
+步骤08：关闭本轮临时5091并登记新版5080
+& "$env:PI_SCRATCH_DIR\site-performance\finalize.ps1"
+前提：http-after 5项逐字段一致。核验新5080 DLL/完整身份，Vite与隧道仍匹配prepared记录；核验candidate-process.json后只停止本轮5091。private/local-runtime.json仅local-api.pid及apiUpdatedAt更新，写前并发守卫和写后回读；不更改凭据或其他字段。tmp/site-performance/activated.json保存无秘密回执。

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "alexa-insight-report",
+  "title": "Alexa 回答洞察与自身优化",
+  "source": "development",
+  "methodAuthority": "包内SKILL.md、洞察SOP、矩阵/报告及structured-output为方法权威；handoff/runtime为选题包逐字副本。工作流内置程序在agent/resources/workflows/alexa-v1；普通聊天和包内脚本权限不变。",
+  "cloudBase": null
+}

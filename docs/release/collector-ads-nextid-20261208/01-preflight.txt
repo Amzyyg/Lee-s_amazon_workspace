@@ -1,0 +1,16 @@
+# collector-ads-nextid-20261208 step 01: preflight ONLY (READ-ONLY)
+# 目的：只读核实云服务器 42.194.143.38 上青龙脚本目录实际文件与 SHA256、daily_runtime.json / reporting_runtime.json 非敏感开关、数据库 mart.reporting_ad_daily 现行定义，以及 2026-11-19..今日 广告空批次与历史有效投影批次分布。
+# 本地执行命令：node .\tmp\collector-ads-nextid-20261208\run-step.cjs 01-preflight .\tmp\collector-ads-nextid-20261208\01-preflight.py 120000
+# 回执路径：tmp/collector-ads-nextid-20261208/01-preflight.stdout.txt
+# 约束：只读（default_transaction_read_only=on），不修改任何服务器文件、不执行 DDL/DML、不触发任何 ERP 采集、不上传 private/、不回显任何密码或密钥。
+
+## 远程只读检查内容（详见 tmp/collector-ads-nextid-20261208/01-preflight.py）
+1. 校验 `yfn-qinglong` 运行状态、`/ql/data/yfn-new-private/venv/bin/python` 可执行性。
+2. 读取 `/opt/yfn-qinglong/data/scripts/yfn_new/` 下 `raw_plan.py`、`raw_collect.py`、`yfn_raw.py`、`yfn_project.py`、`collect.py` 是否存在及字节数/SHA256。
+3. 读取 `daily_runtime.json`、`raw_runtime.json`、`reporting_runtime.json` 非敏感运行元数据（`execution_enabled`、`daily_only`、`allowed_ad_interfaces`、`batch_cap`，不含任何密钥或路径机密）。
+4. 通过 `yfn-postgres` 只读事务查询 `mart.reporting_ad_daily` 现行视图定义、`raw.collection_batch` 既有索引、`mart.reporting_sales_daily` / `mart.reporting_ad_daily` 最大日期、待投影积压数，以及 `2026-11-19..CURRENT_DATE` 逐日 `current_scopes / current_nonempty_scopes / recoverable_from_history_scopes`。
+
+## 判定标准
+1. `yfn-qinglong` 运行正常，`raw_plan.py` 与 `venv/bin/python` 存在。
+2. `mart.reporting_ad_daily` 与 `mart.reporting_ad_details` 现行视图定义正常读取，可核对 11-20..12-03 可从历史非空投影批次直接恢复的 scope 数量。
+3. 全程 0 写入、0 采集请求、0 凭据输出。

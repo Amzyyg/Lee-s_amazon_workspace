@@ -1,0 +1,10 @@
+步骤5：启用后定向只读验证，不调用浏览器，不跑全量测试。
+通过SSH在服务器回环HTTP验证：匿名入口401，认证首页对应新版本，健康接口，销售/总览/诊断三个已发布JS资源。
+仅一个真实站点（从sales/options选择49，如不存在则使用实际列出的首项），上海昨日截止近30天：
+- 广告overview查询：确认日花费不再全空；全部日金额已知时与同范围总额对平。
+- 销售salesAnalysis查询：pageSize=1，确认sourceAccount+marketId+ASIN均由服务端返回。
+POST均是现有只读查询接口，不派发采集或模型，不保存业务配置。
+核对current、私有配置/网关/unit内容与数据容器启动时间未变。认证秘密只经SSH进入进程内存，不回显。
+在项目根执行：
+node .\deploy\server-workbench\update.cjs verify
+回执：tmp/overview-sales-deployment/05-verified.json；有界业务响应05-responses.json。

@@ -1,0 +1,55 @@
+STEP 01 JEV 实测 —— 只读预检（本地，不调用供应商）
+====================================================
+
+一、目的
+在真实付费判断之前，用现有本地应用的同源接口做一次只读预检，确认：
+- GET /api/model-settings：jevStatus=implemented，且本次两个“有意使用”的配置仍是原样：
+  官方 mc_a0094104765c（https://api.typesafe.ai/v1，模型 jev-latest）与中转
+  mc_59cdf6da3f8b（https://emrank.tech/v1，模型 typesafe/jev-latest）各自 enabled=true、
+  基址与模型名未变；第二个官方配置 mc_d9ea1f45653c 只记录是否存在，不启用、不测试、不改动。
+  回执只投影 id/channel/baseUrl/model/enabled/priority，绝不包含 secretHint 或任何密钥。
+- GET /api/ads/jev/options：样本范围能解析出唯一来源 jijia-main + SP、选中 ASIN B0FWR3LSTR，
+  配置 ID 出现在受支持模型列表中，窗口数量为 4（selected + d7/d30/d60）。
+- GET /api/ads/jev/lookup（每个有意配置各一次，同一个精确搜索词）：
+  scope/ASIN/credentialId/词面回声一致；窗口 4 个且日期区间有效；
+  至少 1 条商品标题证据，且至少 1 个窗口 state=present 且有真实指标
+  （只有满足这两条，语义列与数据列才可能真正被调用）。同时记录两列当前缓存状态/resultId。
+
+样本（源自已存在的 tmp/jev-activation/02-preflight.json）：
+  marketId=27 campaignId=73198764879159 adGroupId=402452333283425
+  businessDate=2026-11-01 term=b0dnk1tn9n asin=B0FWR3LSTR 来源 jijia-main/SP
+  selectedStart=selectedEnd=2026-11-01（固定；后端其余窗口按今天-2 计算）
+该搜索词本身是 ASIN 形状，仍是一条真实观测到的搜索词；本步只验证连接与证据可用性，
+不认证判断质量。
+
+二、执行命令（只读，纯 GET）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-live-trial\trial.cjs preflight
+
+三、请求上限与副作用
+- 固定 4 个 GET：model-settings 1 次、options 1 次、lookup 2 次（每个有意配置 1 次），
+  每个超时 60s，不重试、不轮询；无 POST、不调用供应商、不写缓存、不改配置、不写广告端。
+- 若 Vite(5174) 未运行或 5080 API 未运行，本步只会失败，不会产生任何付费调用。
+
+四、回执与判定
+- tmp/jev-live-trial/preflight.json：ok=true 才允许进入 02/03；
+  failures=[]；settings（上述投影）、settings.targets、options（source/asin/windows/models/
+  unsupported）、lookups（model 回声、identityFailures、evidence.titles/site/coverage/windows
+  metrics 原生数值、initialColumns 两列缓存状态/ID）、targets.*.supported、at/finishedAt。
+- 退出码：0=ok（身份与证据门槛均通过）；1=PREFLIGHT_FAILED。
+- failures 常见码与处理：
+  SETTINGS_UNAVAILABLE / OPTIONS_UNAVAILABLE / LOOKUP_UNAVAILABLE_*：应用或 API 未就绪，
+  只读检查服务后再重跑一次（纯 GET，可重跑）；仍失败则停止。
+  OFFICIAL_*/RELAY_CONFIG_MISSING|DISABLED|BASE_CHANGED|MODEL_CHANGED：配置已被改动，
+  停止，不自行改回、不替换、不 fallback。
+  SOURCE_MISMATCH / ASIN_* / SCOPE_* / TERM_ECHO / WINDOW_*：范围解析与样本不一致，停止。
+  NO_TITLE_EVIDENCE 或 NO_USABLE_DATA_WINDOW：该配置缺少标题证据或可用数据窗口，
+  该列会被代码门槛拦截而不会调用供应商；此时停止并向父级说明，绝不为“凑”一次调用伪造证据。
+- 若某配置未出现在 options.models（而在 unsupported 中），回执记 warnings
+  TARGET_UNSUPPORTED_<mode> 且 targets.<mode>.supported=false：该模式不得执行付费 POST
+  （脚本会以 NOT_SENT 拒绝），不自动替换模型别名。
+- 若两列都已是 cached：说明缓存可复用，本次不会产生新推理；仍可进入 02/03 观察，
+  但“缓存命中”不等于“新 Key 已验证”。
+五、边界
+不改任何 Key/配置/模型别名，不读 private 目录，不经浏览器，不做 SSH/数据库操作；
+回执只含公开配置属性与业务证据（市场/活动/日期/词/ASIN/标题/窗口指标），不含密钥或原始错误文本。

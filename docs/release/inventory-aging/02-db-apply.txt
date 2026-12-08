@@ -1,0 +1,12 @@
+FBA库龄启用，第2步：仅安装0030数据库迁移
+前置：01-db-preflight已通过，yfn_data/yfn_admin，原FBA 977行36列，0030未安装。
+在同一事务内执行database/migrations/0030_fba_inventory_aging.sql：
+- 新建core.fba_inventory_age_fields只读视图。
+- 保留mart.fba_inventory_current原列顺序，追加2个成本字段与5个库龄数量字段。
+- 保留reader SELECT权限；不写业务库存、不更改采集任务、不执行0031。
+锁等待10秒，SQL执行45秒。失败不盲重试；先核对实际对象和提交回执。
+命令（项目根）：
+node .\deploy\local\inventory-aging\db.cjs apply
+回执：tmp/inventory-aging-activation/02-db-applied.json
+成功标志：MIGRATION_0030_COMMITTED
+不上传或部署服务器网页/API，不重启服务器服务，不传输私有配置。

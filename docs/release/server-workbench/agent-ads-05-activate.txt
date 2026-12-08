@@ -1,0 +1,14 @@
+Agent + 广告合并发布 — 第5步：激活候选（API/Agent短暂重启）
+
+前置：04-installed.ok=true、依赖import通过、私有上传0。
+目标：agent-ads-20261110T053749Z；旧版feedback-20261110T013454Z保留。
+先核对配置/网关/容器基线及01a正确Agent数据摘要未变，再确认Agent会话running=0。
+仅停止Agent→原子切换current→重启API并等待健康→启动Agent并等待健康。
+web/数据库/青龙/Redis及本机服务不重启；不更改私有配置、会话内容、采集排程、依赖或迁移。
+若激活失败，原流程先停止新Agent，再恢复旧链接、API和Agent；核对实际回执，不盲目重试。
+
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs activate
+
+回执：tmp/agent-ads-cloud-20261110/05-activated.json
+核对ok、apiHealthy/agentHealthy、agentPrivateUnchanged及web/data/protected保持后，单独做只读验收。

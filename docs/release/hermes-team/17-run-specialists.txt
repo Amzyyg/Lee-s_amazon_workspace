@@ -1,0 +1,20 @@
+Hermes第17步：其余五专业岗串行模型试跑
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 17-run-specialists
+仅Hermes152.53.21.58固定身份SSH/容器守卫，仍gpt-6-luna via custom。利润岗已完成；运营/广告/库存/体验/情报各一个原生AIAgent短时进程，按trial_tasks.json明确参数，每岗≤6轮/7模型HTTP/12工具、输出2000token、read180秒、容器600秒。串行，不模型委派、不放开工具权限。模型失败即停后续；工具缺口保留报告。业务只读，模型可能计费。无飞书/任务/采集/重启/业务写。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+trial='TRIAL_TASKS='+repr(p['tasks'])+'\n'+p['trial']
+for role in ['amazon-operations','amazon-advertising','amazon-inventory','amazon-experience','amazon-intelligence']:
+ r=subprocess.run(['docker','exec','-i','-e','HERMES_TRIAL_ROLE='+role,'-e','HERMES_TRIAL_MODE=live',name,'timeout','--kill-after=5s','600s','/opt/hermes/.venv/bin/python3','-B','-'],input=trial,capture_output=True,text=True,timeout=630)
+ print(r.stdout,flush=True)
+ if r.returncode:print(json.dumps({'status':'STOP_AFTER_FAILED_ROLE','role':role,'exit_code':r.returncode}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

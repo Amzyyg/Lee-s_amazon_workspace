@@ -1,0 +1,739 @@
+/* Sales performance layout (frontend design owner). Tokens only; every class is prefixed sl- / sf- / sfb-.
+   Precision grid language: white panel -> head (indigo title bar, facts, tools) -> context line -> grid table -> footer. */
+
+/* ---------- results panel ---------- */
+.sl-sheet {
+  display: flex;
+  flex-direction: column;
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
+  min-width: 0;
+}
+
+.sl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: var(--yfn-bar-h);
+  padding: 4px var(--yfn-bar-px);
+  background: var(--yfn-surface-head);
+  border-bottom: 1px solid var(--yfn-border-subtle);
+  border-radius: var(--yfn-radius-panel) var(--yfn-radius-panel) 0 0;
+}
+
+.sl-head__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.sl-head__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: var(--yfn-fs-md);
+  font-weight: var(--yfn-fw-bold);
+  line-height: 20px;
+  color: var(--yfn-text-primary);
+  white-space: nowrap;
+}
+
+.sl-head__title::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--yfn-brand-600);
+}
+
+.sl-head__fact {
+  font-size: var(--yfn-fs-sm);
+  color: var(--yfn-text-body);
+  white-space: nowrap;
+}
+
+.sl-head__fact + .sl-head__fact,
+.sl-head__main > .badge + .sl-head__fact {
+  padding-left: 10px;
+  border-left: 1px solid var(--yfn-border);
+}
+
+.sl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--yfn-foot-h);
+  padding: 3px var(--yfn-bar-px);
+  border-top: 1px solid var(--yfn-border);
+  background: var(--yfn-surface-head);
+  border-radius: 0 0 var(--yfn-radius-panel) var(--yfn-radius-panel);
+}
+
+/* ---------- scroll area + grid table ---------- */
+.sl-scroll {
+  /* Keep absolute screen-reader helpers within the table's existing scroll boundary. */
+  position: relative;
+  overflow: auto;
+  max-height: var(--yfn-table-max-h);
+  min-width: 0;
+}
+
+.sl-scroll:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring-inset);
+}
+
+.sl-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--yfn-fs-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-table th,
+.sl-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--yfn-table-border);
+  border-right: 1px solid var(--yfn-table-cell-divider);
+  background: var(--yfn-table-row-bg);
+  color: var(--yfn-text-body);
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+  transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
+}
+
+.sl-table tr > :last-child {
+  border-right: 0;
+}
+
+.sl-table thead th {
+  position: sticky;
+  z-index: 2;
+  background: var(--yfn-table-head-bg);
+  color: var(--yfn-table-head-fg);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-bold);
+  letter-spacing: var(--yfn-tracking-label);
+  border-right-color: var(--yfn-table-border);
+}
+
+/* Header heights (26px + 26px) drive the second header row's sticky offset. */
+.sl-table .sl-h1 th {
+  top: 0;
+  height: 26px;
+  box-sizing: border-box;
+}
+
+.sl-table .sl-h2 th {
+  top: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  box-shadow: inset 0 -1px 0 var(--yfn-table-head-border);
+}
+
+.sl-table .sl-h1 th[rowspan='2'] {
+  box-shadow: inset 0 -1px 0 var(--yfn-table-head-border);
+}
+
+.sl-table .sl-group {
+  text-align: center;
+  border-left: 1px solid var(--yfn-border-strong);
+  color: var(--yfn-brand-700);
+  background: var(--yfn-brand-50);
+}
+
+.sl-table .sl-gstart {
+  border-left: 1px solid var(--yfn-border-strong);
+}
+
+/* Every sales cell stays centered (approved sales-sheet decision); numbers use tabular figures. */
+.sl-table .sl-num {
+  min-width: 76px;
+  text-align: center;
+  font-family: var(--yfn-font-table);
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-table .sl-wide {
+  min-width: 92px;
+}
+
+/* Hover reaches the pinned ASIN cell too (it is painted per cell, so it must be listed). */
+.sl-table tbody tr:hover > :is(td, th) {
+  background: var(--yfn-table-row-hover);
+}
+
+/* pinned ASIN column */
+.sl-table .sl-pin {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 150px;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
+}
+
+.sl-table thead .sl-pin {
+  z-index: 3;
+}
+
+/* The WHOLE totals block is the sticky element (not each cell), so several currency lines stack in normal flow inside it
+   and can never overlay one another, whatever the height of their comparison cells. */
+.sl-table tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+
+.sl-table tfoot td,
+.sl-table tfoot th {
+  background: var(--yfn-table-total-bg);
+  border-top: 1px solid var(--yfn-table-border);
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-text-primary);
+}
+
+.sl-table tfoot tr:first-child td,
+.sl-table tfoot tr:first-child th {
+  border-top: 2px solid var(--yfn-table-total-border);
+}
+
+/* the pinned first cell keeps its horizontal pin inside the sticky block */
+.sl-table tfoot .sl-pin {
+  z-index: 1;
+}
+
+.sl-totmsg {
+  white-space: normal;
+  font-weight: var(--yfn-fw-regular);
+  color: var(--yfn-text-secondary);
+}
+
+/* ---------- cells ---------- */
+.sl-code {
+  font-family: var(--yfn-font-table-mono);
+  font-size: var(--yfn-fs-sm);
+}
+
+/* Shop / site is ONE compact line ("01:DE"). It is never wrapped and never cut; an unrecognised long name widens the column
+   and the full label is in the title. */
+.sl-store {
+  display: table-cell;
+  white-space: nowrap;
+}
+
+/* The sales sheet has no row inspector, so owner text wraps inside its column instead of being ellipsized. Header rows
+   stay single-line because their fixed heights drive the second header row's sticky offset. */
+.sl-clip {
+  display: inline-block;
+  max-width: 120px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.sl-clip--store {
+  max-width: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.sl-cur {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--yfn-brand-200);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-brand-50);
+  font-family: var(--yfn-font-mono);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 16px;
+  color: var(--yfn-brand-700);
+}
+
+.sl-tot-cur {
+  white-space: nowrap;
+}
+
+/* totals caption: label with its currency (there is no currency column) */
+.sl-totcap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- sort ---------- */
+.sl-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--yfn-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sl-sort:hover {
+  color: var(--yfn-brand-600);
+}
+
+.sl-sort:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+.sl-sort__a {
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-muted);
+}
+
+th[aria-sort='ascending'],
+th[aria-sort='descending'] {
+  color: var(--yfn-brand-700);
+}
+
+th[aria-sort='ascending'] .sl-sort__a,
+th[aria-sort='descending'] .sl-sort__a {
+  color: var(--yfn-brand-600);
+}
+
+/* ---------- context line ---------- */
+.sl-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: var(--yfn-bar-h);
+  padding: 3px var(--yfn-bar-px);
+  border-bottom: 1px solid var(--yfn-border);
+  background: var(--yfn-surface-panel);
+  font-size: var(--yfn-fs-sm);
+}
+
+.sl-info__k {
+  color: var(--yfn-text-muted);
+}
+
+.sl-info:not(:has(> *)) {
+  display: none;
+}
+
+.sl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-surface-subtle);
+  color: var(--yfn-text-secondary);
+  font: inherit;
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+button.sl-chip {
+  cursor: pointer;
+}
+
+button.sl-chip:hover {
+  border-color: var(--yfn-border-strong);
+  color: var(--yfn-text-primary);
+}
+
+button.sl-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+.sl-chip--wrap {
+  white-space: normal;
+}
+
+.sl-chip--on {
+  border-color: var(--yfn-brand-200);
+  background: var(--yfn-brand-50);
+  color: var(--yfn-brand-700);
+}
+
+.sl-chip--warn {
+  border-color: var(--yfn-warning-border);
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
+}
+
+.sl-chip--info {
+  border-color: var(--yfn-info-border);
+  background: var(--yfn-info-50);
+  color: var(--yfn-info-600);
+}
+
+.sl-info__tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-left: auto;
+}
+
+.sl-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yfn-space-2);
+}
+
+/* ---------- source coverage (inline disclosure) ---------- */
+.sl-cov {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--yfn-space-1) var(--yfn-space-4);
+  margin: 2px 0 0;
+  padding: 4px 0 2px;
+  border-top: 1px dashed var(--yfn-border);
+}
+
+.sl-cov h3 {
+  margin: 0 0 2px;
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-bold);
+  color: var(--yfn-text-secondary);
+}
+
+.sl-cov p,
+.sl-cov ul {
+  margin: 0;
+  font-size: var(--yfn-fs-sm);
+}
+
+.sl-cov ul {
+  padding-left: var(--yfn-space-4);
+}
+
+.sl-cov code {
+  font-family: var(--yfn-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- filter panel (label above control) ---------- */
+.sfb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yfn-space-1);
+  padding: var(--yfn-space-2) var(--yfn-space-3);
+  background: var(--yfn-surface-toolbar);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
+}
+
+.sfb__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+/* base.css gives .sfb .sfb__row .sf an inline label layout; the grid variant is more specific and stacks label over control. */
+div.sfb.sfb--grid > div.sfb__row {
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+div.sfb.sfb--grid > div.sfb__row > div.sf {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+}
+
+div.sfb.sfb--grid > div.sfb__row > div.sfb__actions {
+  flex: none;
+  align-self: flex-end;
+  margin-left: auto;
+}
+
+.sf__l {
+  flex: none;
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 16px;
+  color: var(--yfn-text-secondary);
+  white-space: nowrap;
+}
+
+.sfb .sf > .sf__l {
+  font-size: var(--yfn-fs-xs);
+}
+
+.sf__lrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 16px;
+}
+
+.sf__inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Switch fields keep the toggle on the control baseline. */
+.sf--switch .el-switch {
+  height: 26px;
+}
+
+.sfb .sf__sel {
+  width: 132px;
+}
+
+.sfb .sf__mode {
+  width: 72px;
+}
+
+.sfb .sf__term {
+  width: 160px;
+}
+
+.sfb .sf__cur {
+  width: 112px;
+}
+
+.sf__more {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-md);
+  background: var(--yfn-surface-panel);
+  color: var(--yfn-text-secondary);
+  font: inherit;
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sf__more:hover,
+.sf__more[aria-expanded='true'] {
+  border-color: var(--yfn-brand-600);
+  color: var(--yfn-brand-600);
+}
+
+.sf__more:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+.sf__pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yfn-space-2);
+}
+
+.sf__pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--yfn-space-2);
+}
+
+.sf__pop-hint {
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-muted);
+}
+
+.sfb__count {
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sfb__count.is-over {
+  color: var(--yfn-danger-600);
+  font-weight: var(--yfn-fw-semibold);
+}
+
+.sfb__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--yfn-space-1);
+  margin-left: auto;
+  padding-left: 12px;
+  border-left: 1px solid var(--yfn-border-subtle);
+}
+
+.sfb__dirty {
+  padding: 0 6px;
+  border: 1px solid var(--yfn-warning-border);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-warning-50);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 18px;
+  color: var(--yfn-warning-600);
+  white-space: nowrap;
+}
+
+.sfb__issues {
+  margin: 0;
+  padding: 0 0 0 var(--yfn-space-5);
+  color: var(--yfn-danger-600);
+  font-size: var(--yfn-fs-xs);
+}
+
+.sf__why {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--yfn-warning-600);
+  border-radius: 50%;
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
+  font-size: 10px;
+  font-weight: var(--yfn-fw-bold);
+  line-height: 1;
+  cursor: help;
+}
+
+.sf__why:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+/* Narrow screens simply wrap: fields grow to the row, the action block keeps its own line end. */
+@media (max-width: 759px) {
+  div.sfb.sfb--grid > div.sfb__row > div.sf {
+    flex: 1 1 200px;
+  }
+
+  .sfb .sf__sel {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .sfb__actions {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* ---------- ASIN link to business diagnostics ---------- */
+.sl-asin {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--yfn-space-1);
+  min-width: 0;
+}
+
+.sl-asin__link {
+  color: var(--yfn-brand-600);
+  font-weight: var(--yfn-fw-semibold);
+  text-decoration: none;
+  border-radius: var(--yfn-radius-sm);
+}
+
+.sl-asin__link:hover {
+  text-decoration: underline;
+}
+
+.sl-asin__link:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring);
+}
+
+/* ---------- opt-in anomaly highlight: one CELL, never the row. Two severities differ by tint AND edge style. ---------- */
+.sl-table tbody td.sl-flag--severe,
+.sl-table tbody tr:hover > td.sl-flag--severe {
+  background: var(--yfn-danger-50);
+  color: var(--yfn-danger-600);
+  font-weight: var(--yfn-fw-semibold);
+  box-shadow: inset 3px 0 0 var(--yfn-danger-600);
+}
+
+.sl-table tbody td.sl-flag--warn,
+.sl-table tbody tr:hover > td.sl-flag--warn {
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
+  box-shadow: inset 3px 0 0 var(--yfn-warning-600), inset 0 -2px 0 var(--yfn-warning-600);
+}
+
+.sl-hl-toggle {
+  height: auto;
+  margin-right: 0;
+  white-space: nowrap;
+}
+
+/* ---------- product thumbnail before the ASIN (server-supplied image only, ~20px, never enlarged) ---------- */
+.sl-idcell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.sl-thumb {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border: 1px solid var(--yfn-border-subtle);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-surface-panel);
+}
+
+/* ---------- category hierarchy (the select popper is teleported to <body>, so these rules are not scoped) ---------- */
+.sl-cat {
+  display: flex;
+  align-items: center;
+  gap: var(--yfn-space-1);
+  min-width: 0;
+}
+
+.sl-cat--parent > .sl-cat__text {
+  font-weight: var(--yfn-fw-semibold);
+}
+
+.sl-cat__branch {
+  flex: none;
+  color: var(--yfn-text-muted);
+}
+
+.sl-cat__lv {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0 4px;
+  border: 1px solid var(--yfn-border-strong);
+  border-radius: var(--yfn-radius-sm);
+  color: var(--yfn-text-muted);
+  font-size: var(--yfn-fs-xs);
+  line-height: 16px;
+}

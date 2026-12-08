@@ -1,0 +1,18 @@
+{
+  "description": "活动至实际搜索词的只读广告证据分析，支持独立任务和协作。",
+  "triggers": [
+    "广告",
+    "ACoS",
+    "搜索词",
+    "CPC"
+  ],
+  "access": "business",
+  "collaborators": [],
+  "guides": [
+    {
+      "kind": "method",
+      "id": "asin-ads",
+      "version": 1
+    }
+  ]
+}

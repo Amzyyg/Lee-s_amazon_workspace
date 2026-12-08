@@ -1,0 +1,11 @@
+关键词选源启用：步骤04，仅发布一个关键词采集文件
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+命令（Windows PowerShell）：
+node .\deploy\local\keyword-provider\activation.cjs publish
+
+前提：0031提交回执存在、关键词继续冻结且无在途、原配置/历史/任务/服务器应用身份未变。
+唯一上传白名单：collectors/keyword_monitoring.py → yfn-qinglong:/ql/data/scripts/yfn_new/keyword_monitoring.py。
+原文件备份至既有私有备份目录，先编译语法后原子替换，保持uid/gid/mode，核对本地与服务器文件摘要。
+仅python -B导入keyword_monitoring，不执行run/main，不触发供应商请求，不上传private或wrapper。
+不改任务定时、不发布或重启服务器网页/API。
+回执：tmp/keyword-provider-activation/publish.json。

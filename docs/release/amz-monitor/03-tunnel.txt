@@ -1,0 +1,9 @@
+竞品监控独立数据库：步骤03（专用受限SSH账号）
+执行：node .\deploy\amz-monitor\manage.cjs tunnel
+新建 amz_tunnel，随机密码，不向其交付任何管理员凭据。
+账号shell=/usr/sbin/nologin；MaxSessions=0；禁用TTY/代理/X11/远程转发/Unix socket转发。
+只允许local TCP forwarding，唯一目的地址127.0.0.1:5432。
+新增 /etc/ssh/sshd_config.d/70-amz-monitor.conf，仅Match User amz_tunnel生效。
+先运行sshd -t及指定用户sshd -T验证，再systemctl reload ssh平滑加载。
+不重启SSH/数据库/工作台，不修改已有管理员账号。
+脱敏回执：tmp/amz-monitor/tunnel.json

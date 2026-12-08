@@ -1,0 +1,13 @@
+# User-authorized one additional real browser report test
+User request: 在测试一下，是不是每次都可以了
+Scope: ONE additional paid report ROOT run on the existing cloud task. Prior two-root allowance is exhausted, but this fresh request authorizes this single repeat test only. Do not claim finite tests prove every future run works.
+Target: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Expected loaded version: workflow-20261123T050551Z (not redeployed in this test).
+
+1. Authenticated browser GET task and public settings. Check idle, original ready/unexpired market91c1e491-637a-4740-a700-dcb98b25c6f2, own0f8b26c0-61d9-48c3-a19f-ab07a98c3c23, question_set1992c26a-e5a4-4d3c-b102-8dffe102ae7b. If expired, stop and report blocker; no extending retention, copying old prepared text or automatic reupload.
+2. Keep Ollma/deepseek-v4.1-flash:1017/auto, configuredMaxTokens38400 and existing global limits unchanged (expected null/null/null). Do not PUT settings, edit code, deploy, restart services, change Skill version, switch model, rerun select or dispatch collection.
+3. Optional browser-memory observer: count only this task's Start POST and retain safe run/event metadata. Do not log headers, credentials, thinking, tool arguments or raw supplier errors. Do not alter/replay requests.
+4. Use actual report UI fee-confirmation checkbox and Start ONCE. Capture new run ID and follow ONLY it to terminal. Unknown result => GET; never blind POST replay. Same-root normal progressing calls/corrections and existing2s/5s typed-timeout recovery remain active; no second new root on failure.
+5. If completed, GET complete artifacts for this new run (not historical report): check13chapters, all54 source IDs, exact quotes, full MD/HTML/4TSVs, matrix arithmetic and input parity. Also inspect multi-issue tagging, specifically prior S11 noise, M28/M32 runtime omissions. Source-ID presence and completed are not semantic acceptance; test repeatability and content correctness separately. Inspect actual browser preview if useful.
+6. Retain only safe counters, IDs, times, checks, quality findings and a bounded screenshot, not permanent copies of expiring report/input bodies. Preserve immutable history and72h retention. Clean own observer/documents after completion. Update sole Agent progress with real result; no unrelated tests.
+No shell command sends a model request. Test start is normal browser UI interaction.

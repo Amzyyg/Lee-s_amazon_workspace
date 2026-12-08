@@ -1,0 +1,7 @@
+# 第4步：安装新的不可变版本目录，不切换服务
+# 校验当前版本/配置保护/服务容器基线及上传归档，核对实际文件白名单与云端秘密值排除。
+# 仅解包公开backend/frontend/agent，复用原Linux Agent node_modules（lock一致），离线import server模块不启动main。
+# 保留云端private符号链接及既有translation同步工具；不npm安装、不迁移、不改采集器。
+# 目标：/opt/yfn-workbench/releases/feedback-20261110T013454Z
+# 回执：tmp/feedback-cloud-20261109/04-installed.json
+node (Join-Path $env:PI_SCRATCH_DIR 'feedback-cloud.cjs') install

@@ -1,0 +1,4 @@
+# 前置：正常运行预算已发布并有promoted.json成功回执，任务125暂停且无在途实例。
+# 仅启用固定任务125原有*/10 cron，不手动派发全量回填、不影响其他任务。
+# 后续定时运行会按三主渠道分摊和有限兜底调用供应商，费用unknown。
+node .\deploy\local\translation-routing\control.cjs resume

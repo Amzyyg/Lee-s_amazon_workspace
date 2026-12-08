@@ -1,0 +1,32 @@
+Hermes数据库只读账号 第3步：创建专用账号与精确SELECT授权
+前置：01只读预检通过，02专用6条认证限制已部署；不开放公网，不连接Hermes服务器。
+执行（项目根PowerShell）：
+node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 03-create-reader
+账号：hermes_reader，非超级用户/建库/建角色/复制/BYPASSRLS，无任何角色成员关系，连接上限3。
+权限：仅yfn_data CONNECT、mart USAGE、database/access/hermes_reader.sql明确列出的30个对象SELECT。无raw/core/ops访问，无mart数据库浏览函数，不授未来对象默认权限。对象内可读现有所有站点数据；UK/FR/IT/ES/DE是分析优先级，不声称实施行级隔离。
+默认设置：只读事务，statement_timeout20s、lock_timeout2s、idle transaction15s、idle session120s、work_mem4MB、并行0。默认参数为保护性默认值，用户可更改部分会话设置；真正禁业务写来自对象权限，不依赖默认只读。
+秘密处理：本机生成32随机字节密码，写private/hermes-reader/connection.private.json（受限NTFS目录）；不回显。runner只把SCRAM verifier替换SQL占位后经固定指纹SSH stdin发送。SQL会话关闭语句/错误语句日志；错误只返回SQLSTATE，不回显SQL或秘密。
+事务：新建角色/授权/参数与权限断言一次提交。角色已存在或意外权限则中止，不重置密码/覆盖旧角色。传输结果未知不能盲重跑；先独立查询角色状态并用已保存密码验证。
+SQL详见项目database/access/hermes_reader.sql，此处只在内存传入。完成不代表远程可连。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import sys,json,subprocess,re
+payload=json.load(sys.stdin)
+sql=payload['sql']
+pre="SET log_statement='none'; SET log_min_error_statement='panic'; SET log_min_duration_statement=-1; SET log_duration=off; SET client_min_messages='warning';\n"
+r=subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate','-U','yfn_admin','-d','yfn_data'],input=pre+sql,text=True,capture_output=True,timeout=45)
+if r.returncode:
+    codes=re.findall(r'(?:ERROR|FATAL):\s+([A-Z0-9]{5})',r.stderr)
+    print(json.dumps({'status':'failed_or_commit_unknown','sqlstates':codes,'detailsWithheld':True}))
+    raise SystemExit(1)
+rows=[json.loads(x) for x in r.stdout.splitlines() if x.startswith('{')]
+if len(rows)!=1 or rows[0].get('role')!='hermes_reader' or rows[0].get('status')!='created':
+    print(json.dumps({'status':'commit_receipt_unknown','detailsWithheld':True}));raise SystemExit(1)
+print(json.dumps(rows[0]))
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+printf '[done]\n'

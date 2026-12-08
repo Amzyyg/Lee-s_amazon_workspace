@@ -1,0 +1,38 @@
+STEP 07 翻译自动化 —— 显式同步翻译密钥并核验快照/计数/排程
+============================================================
+
+一、目的
+通过本机 API POST /api/model-settings/sync 触发一次显式同步（不手工复制任何密钥），
+随后 GET /api/translations/automation 核验：sync= synced、desired=applied、
+计数恒等式、schedule 已配置但禁用、cron=*/10 * * * *；再以只读方式读取远端
+/ql/data/yfn-new-private/translation-keys.json，在内存中与 private/ai-models.json 比较
+id/顺序/model/channel/baseUrl/enabled/priority 以及 secret 是否逐项完全相等。
+回执只写布尔值与计数，绝不写密钥、URL、请求体或日志。
+
+二、前置
+- 03 迁移已 applied；04 任务已创建且禁用；05/06 新 API 已健康；
+  private/backend.local.json 已有 TranslationAutomation:Enabled=true 与 Capabilities 映射。
+
+三、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\07-sync.cjs
+
+四、预期状态与回执
+- tmp/translation-automation/07-sync.json：ok=true、failures=[]。
+- sync.state="synced"、desiredRevision=appliedRevision=rev_<数字>。
+- counts：cached+pending=total；failed<=pending；drift 为相对 01 预检的差值（只记录）。
+- schedule：configured=true、enabled=false、cron="*/10 * * * *"。
+- snapshot：revisionMatches/targetLanguageMatches/countMatches/orderMatches/
+  metadataMatches=true、secretMismatches=0、mode600=true。
+- 状态迁移：数据库 gate 由 notConfigured/pending -> synced；远端快照 revision 与门一致；
+  任务仍禁用，未运行 worker、未调用供应商。
+
+五、失败处理
+- POST 超时：不自动重跑；脚本已读取一次 GET 状态并写回执（code=SYNC_TIMEOUT 或
+  AUTOMATION_STATE_UNAVAILABLE）。人工查看 gate 后，才可显式再执行本步骤。
+- 若 AUTOMATION_NOT_ENABLED：说明 05/06 的配置/重启未生效，回到 05/06 处理。
+- 若 SCHEDULE_ENABLED_TOO_EARLY：先查 04 任务状态并禁用，再重跑本步骤。
+- secretMismatches>0 或 metadataMismatches：不要启用 worker；检查本地设置与同步传输。
+
+六、边界
+不调用供应商、不运行 worker、不启用任务、不改任何密钥值。

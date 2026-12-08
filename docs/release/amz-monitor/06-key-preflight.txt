@@ -1,0 +1,8 @@
+步骤06：专用SSH公钥认证变更前只读预检
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+执行：node .\deploy\amz-monitor\tunnel-key.cjs preflight
+严格使用原主机密钥与机器指纹；不读取数据库密码。
+只读核对amz_tunnel账号home/shell、当前密码认证策略、authorized_keys为空、管理员有效SSH策略摘要、数据库容器启动时间及端口、SSH主进程PID。
+计算用户提供公钥的SHA256指纹；不接收/生成采集端私钥。
+服务器写入0，不重启/重载任何服务，不导入配置或触发采集。
+脱敏回执：tmp/amz-monitor/key-preflight.json

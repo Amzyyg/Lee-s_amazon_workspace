@@ -1,0 +1,2 @@
+# Step 3: start the prepared API as a foreground child of a persistent PI background task.
+& '.\deploy\local\ads-global-fix\runtime.ps1' -Step start -ReceiptName 'global-diagnostics-restart' -BuildName 'global-diagnostics-fix/api'

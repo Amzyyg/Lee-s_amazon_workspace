@@ -1,0 +1,31 @@
+Hermes七岗配置 第7b步：专用MCP实际发现核查
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 07b-mcp-diagnosis
+仅总管profile的原生MCP发现，不调用模型或数据库；输出SDK可用布尔、工具名和错误类别，不输出配置/凭据。使用单独检查进程，结束关闭其MCP子进程，不重启原助手。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+code=r'''
+import sys,os,json,socket,pathlib,re,yaml
+os.environ['HERMES_HOME']='/opt/data/profiles/amazon-director';sys.path.insert(0,'/opt/hermes')
+from hermes_cli.config import load_config
+import tools.mcp_tool as m
+cfg=load_config()
+try:
+ sdk=m._ensure_mcp_sdk();names=m.discover_mcp_tools()
+ errors={k:type(v).__name__ for k,v in m._server_connect_errors.items()}
+ print(json.dumps({'sdk_available':sdk,'config_server_names':list(cfg.get('mcp_servers',{})),'loaded_server_names':list(m._load_mcp_config()),'discovered_names':names,'connect_error_types':errors,'safe_mode_env_present':bool(os.getenv('HERMES_SAFE_MODE')),'mcp_disable_env_present':bool(os.getenv('HERMES_DISABLE_MCP'))}))
+ try:
+  from mcp import ClientSession,StdioServerParameters
+  print(json.dumps({'native_client_import':True,'mcp_module_file':getattr(sys.modules.get('mcp'),'__file__',None)}))
+ except Exception as e:print(json.dumps({'native_client_import':False,'exception':type(e).__name__,'message':str(e)[:300]}))
+finally:m.shutdown_mcp_servers()
+'''
+r=subprocess.run(['docker','exec','-i','1Panel-hermes-agent-F8W7','/opt/hermes/.venv/bin/python3','-B','-'],input=code,text=True,capture_output=True,timeout=40)
+if r.returncode:raise RuntimeError('MCP_DIAG_FAILED')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

@@ -1,0 +1,20 @@
+Hermes业务验收 第10e步：修复后日账及五站代表查询
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 10e-verify-readiness
+仅Hermes152.53.21.58固定身份SSH、容器守卫。原只读连接ERP42.194.143.38:25432/verify-full。stdin组合verify_business.py＋verify_readiness.py，校验新版工具/七岗技能哈希。
+复测日账按日期分组与跨日余额拒绝；五站各1店铺072/asin销售利润及040/campaign SP活动，取昨日或最近已存在历史日，MCP聚合与独立SELECT比对并查覆盖；检查真实null聚合不补0，FBA107/177/180发布日期元数据。每SQL15秒，timeout480秒/5秒收尾。不输出金额/客户信息，只输出行数/币种/日期/缺失与断言。无模型/业务写/消息/定时/采集/重启。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_ACCEPTANCE_BATCH=readiness',name,'timeout','--kill-after=5s','480s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['verify'],capture_output=True,text=True,timeout=510)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

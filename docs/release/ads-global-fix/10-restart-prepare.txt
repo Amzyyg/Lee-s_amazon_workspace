@@ -1,0 +1,7 @@
+# Step 1: prepare the verified API build; do not stop any service.
+$ErrorActionPreference = 'Stop'
+$build = Join-Path $env:PI_SCRATCH_DIR 'global-diagnostics-fix/api'
+foreach ($file in @('backend/Modules/AdvertisingWorkflowQueries.cs','backend/Modules/BusinessDiagnosticsContracts.cs','backend/Modules/BusinessDiagnosticsQueries.cs')) {
+    if ((Get-Item (Join-Path $build 'Yfn.Workbench.Api.dll')).LastWriteTimeUtc -lt (Get-Item $file).LastWriteTimeUtc) { throw 'BUILD_STALE' }
+}
+& '.\deploy\local\ads-global-fix\runtime.ps1' -Step prepare -ReceiptName 'global-diagnostics-restart' -BuildName 'global-diagnostics-fix/api'

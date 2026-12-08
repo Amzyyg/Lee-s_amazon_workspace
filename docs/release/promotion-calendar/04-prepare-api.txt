@@ -1,0 +1,9 @@
+促销日历启用，第4步：本机API发布准备，不停止服务。
+前置：0026已提交、03-verified.json ok=true，实际reader查询通过。
+复用本会话已构建并通过8项模块检查的scratch/promotion-calendar/backend-build；确认其DLL时间不早于backend源码。
+依照API deps.json生成实际运行文件白名单，仅复制API及其运行依赖与appsettings.json至tmp/promotion-calendar-activation/deploy-<时间>/api。
+不复制检查程序、私有配置、日志或密钥；逐文件字节比较，保存精确清单。
+核对当前5080/5174/15433/15701监听、进程命令与创建时间，记录API旧命令及runtime匹配；不按历史PID操作。
+执行（项目根）：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tmp\promotion-calendar-activation\prepare-api.ps1
+回执：tmp/promotion-calendar-activation/04-prepared.json。

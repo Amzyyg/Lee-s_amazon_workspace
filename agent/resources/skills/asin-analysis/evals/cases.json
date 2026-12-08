@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {
+      "name": "missing-scope",
+      "expect": "ask-for-confirmed-scope"
+    },
+    {
+      "name": "missing-evidence",
+      "expect": "mark-unknown-not-zero"
+    },
+    {
+      "name": "follow-up",
+      "expect": "reuse-pinned-resources"
+    }
+  ]
+}

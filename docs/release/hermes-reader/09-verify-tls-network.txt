@@ -1,0 +1,65 @@
+Hermes远程直连 第9步：TLS实连、拒绝检查、规则与服务核验
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 09-verify-tls-network
+密码仅stdin，脚本/argv/日志无密码。将CA公证书放入PGDATA/hermes-tls/ca.crt供本机verify-full测试（不复制私钥）；本步骤不更改账号/权限/网络。
+实测：libpq使用公开服务器IP作证书身份(host)、127.0.0.1作本机传输(hostaddr)、verify-full+CA，查询自身pg_stat_ssl与mart.shops；错误证书身份必须拒绝；容器网桥非授权源使用reader必须拒绝；原本机管理员socket访问正常。检查30对象SELECT与无写权限、运行前后PG启动时间、HBA规则及防火墙精确条目、服务enabled/active。
+只做数据库服务器内验证，不假冒152.53.21.58，不登录Hermes，不验证云安全组；报告标明远端来源实测未完成。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import sys,json,subprocess,pathlib,os,re,ipaddress,hashlib,socket
+p=json.load(sys.stdin);password=p['password'];server=str(ipaddress.IPv4Address(p['server_host']))
+if not re.fullmatch(r'[A-Za-z0-9_-]{43}',password):raise RuntimeError('PASSWORD_FORMAT')
+base=pathlib.Path('/opt/yfn-data/postgresql');ca=(pathlib.Path('/opt/yfn-data/private/hermes-reader/tls/ca.crt')).read_bytes();dest=base/'hermes-tls/ca.crt'
+if dest.exists() and dest.read_bytes()!=ca:raise RuntimeError('CA_CONFLICT')
+if not dest.exists():
+ fd=os.open(str(dest),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o644)
+ with os.fdopen(fd,'wb') as f:f.write(ca)
+ os.chown(dest,999,999)
+
+def run(args,input=None):return subprocess.run(args,input=input,text=True,capture_output=True,timeout=30)
+def sql(q):
+ r=run(['docker','exec','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data','-c',q])
+ if r.returncode:raise RuntimeError('ADMIN_READ_FAILED')
+ return r.stdout.strip()
+def reader(host,addr,mode='verify-full'):
+ cmd="IFS= read -r PGPASSWORD; export PGPASSWORD; export PGCONNECT_TIMEOUT=8; export PGSSLROOTCERT=/var/lib/postgresql/data/hermes-tls/ca.crt; export PGSSLMODE="+mode+"; export PGHOST="+host+"; export PGHOSTADDR="+addr+"; exec psql -X -q -A -t -v ON_ERROR_STOP=1 -p 5432 -U hermes_reader -d yfn_data"
+ query="SELECT json_build_object('role',current_user,'database',current_database(),'ssl',s.ssl,'tls_version',s.version,'cipher',s.cipher,'read_only',current_setting('default_transaction_read_only'),'sample',EXISTS(SELECT 1 FROM mart.shops LIMIT 1)) FROM pg_stat_ssl s WHERE pid=pg_backend_pid();"
+ return run(['docker','exec','-i','yfn-postgres','sh','-c',cmd],password+'\n'+query+'\n')
+report={'checks':{},'failures':[]}
+r=reader(server,'127.0.0.1')
+if r.returncode:report['failures'].append('VERIFY_FULL_LOGIN_FAILED')
+else:
+ row=json.loads(r.stdout.strip());report['tls_login']=row
+ if row['role']!='hermes_reader' or not row['ssl'] or row['tls_version'] not in ('TLSv1.2','TLSv1.3') or row['read_only']!='on':report['failures'].append('TLS_LOGIN_FIELDS')
+r=reader('192.0.2.1','127.0.0.1');report['checks']['wrong_certificate_identity_rejected']=r.returncode!=0 and ('does not match host name' in r.stderr or 'certificate verify failed' in r.stderr)
+meta=json.loads(run(['docker','inspect','yfn-postgres']).stdout)[0];addr=meta['NetworkSettings']['Networks']['yfn-data_default']['IPAddress']
+r=reader(server,addr);report['checks']['nonallowed_bridge_source_rejected']=r.returncode!=0 and 'pg_hba.conf rejects connection' in r.stderr
+report['checks']['no_postgres_restart']=sql('SELECT pg_postmaster_start_time();')=='2026-10-24 03:27:34.599208+00'
+report['checks']['loopback_publication_preserved']=meta['NetworkSettings']['Ports']=={'5432/tcp':[{'HostIp':'127.0.0.1','HostPort':'5432'}]}
+report['checks']['network_service_active']=run(['systemctl','is-active','hermes-pg-access.service']).stdout.strip()=='active'
+report['checks']['network_service_enabled']=run(['systemctl','is-enabled','hermes-pg-access.service']).stdout.strip()=='enabled'
+report['checks']['hba_no_errors']=sql('SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL;')=='0'
+report['checks']['allowed_select_count_30']=sql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='mart' AND c.relkind IN ('r','v','m','p','f') AND has_table_privilege('hermes_reader',c.oid,'SELECT');")=='30'
+report['checks']['no_business_write_acl']=sql("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('raw','core','mart','ops','public') AND c.relkind IN ('r','v','m','p','f') AND has_table_privilege('hermes_reader',c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN');")=='0'
+hba=json.loads(sql("SELECT json_agg(t ORDER BY line_number) FROM (SELECT line_number,type,database,user_name,address,netmask,auth_method FROM pg_hba_file_rules WHERE 'hermes_reader'=ANY(user_name) OR address='152.53.21.58')t;"));report['hba']=hba
+allow=[x for x in hba if x['type']=='hostssl' and x['database']==['yfn_data'] and x['user_name']==['hermes_reader'] and x['address']=='152.53.21.58' and x['netmask']=='255.255.255.255' and x['auth_method']=='scram-sha-256']
+reject=[x for x in hba if x['type']=='host' and x['database']==['all'] and x['user_name']==['all'] and x['address']=='152.53.21.58' and x['auth_method']=='reject']
+report['checks']['remote_only_reader_tls_rule']=len(allow)==1 and len(reject)==1 and reject[0]['line_number']==allow[0]['line_number']+1
+report['network_rules']={}
+for table,chain in [('nat','PREROUTING'),('filter','DOCKER-USER'),('filter','HERMES-PG'),('filter','INPUT')]:
+ r=run(['iptables','-t',table,'-S',chain]);report['network_rules'][table+'/'+chain]=[x for x in r.stdout.splitlines() if 'hermes-pg-access-v1' in x or chain=='HERMES-PG']
+report['checks']['source_specific_dnat']=len(report['network_rules']['nat/PREROUTING'])==1 and '-s 152.53.21.58/32' in report['network_rules']['nat/PREROUTING'][0] and '--dport 25432' in report['network_rules']['nat/PREROUTING'][0]
+try:
+ with socket.create_connection(('10.1.0.7',25432),timeout=3):report['checks']['nonallowed_host_entry_rejected']=False
+except OSError:report['checks']['nonallowed_host_entry_rejected']=True
+for name,ok in report['checks'].items():
+ if not ok:report['failures'].append(name)
+report.update({'status':'PASS' if not report['failures'] else 'FAIL','ca_sha256':hashlib.sha256(ca).hexdigest(),'cloud_security_group_verified':False,'hermes_source_end_to_end_verified':False,'business_writes':False})
+print(json.dumps(report))
+if report['failures']:raise SystemExit(1)
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+printf '[done]\n'

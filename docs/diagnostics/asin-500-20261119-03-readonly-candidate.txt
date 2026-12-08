@@ -1,0 +1,9 @@
+ASIN diagnostic publication candidate: read-only execution and equivalence
+
+Command (PowerShell, project root; after offline probe build):
+& '.\private\tools\dotnet\dotnet.exe' "$env:PI_SCRATCH_DIR\asin-timeout-fix\probe\bin\AsinProbe.dll" --candidate-readonly (Get-Location).Path
+
+Safety: same exact loopback:15433 / yfn_data / yfn_reader guard; server default_transaction_read_only=on; 18s statement, 2s lock, 65s total. Receipt CreateNew; no retry.
+One RepeatableRead snapshot. Same bounded site49 and 30-day window as baseline (not confirmed failed request).
+Read baseline EXPLAIN only (no ANALYZE). Execute MATERIALIZED candidate EXPLAIN ANALYZE, then compare its complete output multiset to an independent split-read of the old join's inputs (unfiltered-by-ASIN actual rows and exact publication metadata).
+No credentials, actual business rows, raw plans or filters output. No server shell, HTTP, business writes, DDL, collection, provider calls, service activation or release.

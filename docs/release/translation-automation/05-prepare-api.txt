@@ -1,0 +1,35 @@
+STEP 05 翻译自动化 —— 准备 API 产物并记录在线身份（不停止、不启动）
+====================================================================
+
+一、目的
+从修复代理最终 Release 构建中按白名单复制 API 文件到
+tmp/translation-automation/api-stage-<时间>/，逐文件 SHA256 校验；同时只读记录
+5080 API、5174 Vite、15701 青龙 SSH 隧道的精确身份。本步骤不停止任何进程。
+
+白名单：Yfn.Workbench.Api.dll、*.deps.json、*.runtimeconfig.json、appsettings.json，
+加 deps.json 中 runtime 引用的全部程序集（扁平化文件名）。不复制子目录、PDB、checks、
+private、tmp 文件。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\05-prepare-api.ps1
+
+默认自动选择 backend/bin/Release 下最新的 Yfn.Workbench.Api.dll 所在目录；也可显式指定：
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\05-prepare-api.ps1 -BuildPath "<最终Release输出目录>"
+
+三、预期状态与回执
+- tmp/translation-automation/05-prepared.json：ok=true、stage、dll、files、hashes。
+- old：当前 5080 的 pid/createdAt/executable/commandLine/dll/arguments。
+- services：local-api(5080)、local-web(5174)、ql-tunnel(15701) 的 pid/createdAt/
+  executable/commandLine；只读进程属性，不含环境变量。
+- 校验：API 监听仅回环、owner 唯一、可执行文件为项目 dotnet、命令行含
+  Yfn.Workbench.Api.dll / --urls http://127.0.0.1:5080 / --contentRoot <root>/backend；
+  local-runtime.json 的 local-api pid 与实时监听 owner 一致；Vite/隧道未被改动。
+- 若构建早于相关翻译源码文件：BUILD_IS_STALE，先由修复代理给出最终 Release 构建。
+
+四、失败处理
+失败即停止，不停止旧 API。已生成的 05-prepared.json 存在时脚本拒绝覆盖；
+人工复核后可将其移出 tmp/translation-automation 再重跑。
+
+五、边界
+不停止/启动进程、不改 private/local-runtime.json、不改后端源码或配置。

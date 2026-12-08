@@ -1,0 +1,8 @@
+步骤3：核验0025表结构与权限，以 yfn_ops_app 执行一条合成缓存插入/读取并回滚。
+仅操作新翻译缓存表，测试记录回滚后必须为0。不接任何模型/供应商。
+
+项目根 Windows PowerShell：
+node .\tmp\model-translation-activation\database.cjs verify
+
+回执：tmp/model-translation-activation/03-verify.json。
+要求 appSelect/appInsert=true、appUpdate/appDelete/readerInsert=false、probeRolledBack=true。

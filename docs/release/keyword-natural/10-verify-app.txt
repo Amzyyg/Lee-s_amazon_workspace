@@ -1,0 +1,16 @@
+自然位补采整体启用：步骤10，服务器只读应用验收＋本地响应重放
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-natural-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs verify
+
+核对服务器当前版本/程序/首页与相关静态资源字节、健康、原配置和数据服务保留；读取4站点配置、自然/视频排名、旧来源409、FBA兼容样本，并与只读SQL历史择优结果比较。
+全部GET或只读SQL，不调用有效refresh POST，不保存配置，不插入伪造失败记录。
+核对服务器回执后，再执行纯本地：
+node .\deploy\server-workbench\verify-update-responses.cjs
+node .\deploy\server-workbench\verify-natural-policy.cjs
+
+重放8份响应经生产解析器；确认4站点collectionPolicy为naturalGapXiyouV1、naturalFailures字段存在且初始为空、已有无总排名记录按页码获得颜色。
+初始检查表0行是预期状态，不为填充失败格而付费补采。此检查不是浏览器视觉/真实补采验收。
+回执：05-verified/05-responses/07-parser-verified/08-policy-verified.json，位于tmp/keyword-natural-server-20261105/。

@@ -1,0 +1,2 @@
+# Step 2: stop only the freshly identified API; preserve Vite and tunnels.
+& '.\deploy\local\ads-global-fix\runtime.ps1' -Step stop -ReceiptName 'global-diagnostics-restart' -BuildName 'global-diagnostics-fix/api'

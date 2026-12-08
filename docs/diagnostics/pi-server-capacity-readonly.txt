@@ -1,0 +1,83 @@
+# Read-only capacity check for the current workbench host.
+# This file is sent to sh over the existing strict-host-key SSH transport.
+# __EXPECTED_MACHINE_SHA256__ is filled in memory from the existing local host receipt.
+# No package installation, uploads, service changes, database queries, or model calls.
+set -eu
+python3 - <<'PI_CAPACITY_PY'
+import datetime
+import hashlib
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import time
+
+try:
+    expected = '__EXPECTED_MACHINE_SHA256__'
+    actual = hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest()
+    if actual != expected:
+        raise RuntimeError('TARGET_MACHINE_MISMATCH')
+
+    def cpu_ticks():
+        fields = pathlib.Path('/proc/stat').read_text().splitlines()[0].split()[1:]
+        values = [int(x) for x in fields[:8]]
+        return sum(values), values[3], values[4]
+
+    first = cpu_ticks()
+    started = time.monotonic()
+    time.sleep(3)
+    last = cpu_ticks()
+    elapsed = time.monotonic() - started
+    total_ticks = last[0] - first[0]
+    if total_ticks <= 0:
+        raise RuntimeError('CPU_SAMPLE_INVALID')
+    idle_ticks = last[1] - first[1]
+    wait_ticks = last[2] - first[2]
+
+    mem = {}
+    for line in pathlib.Path('/proc/meminfo').read_text().splitlines():
+        key, raw = line.split(':', 1)
+        mem[key] = int(raw.strip().split()[0]) * 1024
+    gib = lambda value: round(value / (1024 ** 3), 3)
+
+    os_name = None
+    for line in pathlib.Path('/etc/os-release').read_text().splitlines():
+        if line.startswith('PRETTY_NAME='):
+            os_name = line.split('=', 1)[1].strip('"')
+    cpu_model = None
+    for line in pathlib.Path('/proc/cpuinfo').read_text().splitlines():
+        if line.startswith('model name'):
+            cpu_model = line.split(':', 1)[1].strip()
+            break
+
+    disks = []
+    for mount in ('/', '/opt'):
+        space = shutil.disk_usage(mount)
+        disks.append({'path': mount, 'totalGiB': gib(space.total), 'usedGiB': gib(space.used), 'freeGiB': gib(space.free), 'usedPercent': round(100 * space.used / space.total, 1)})
+
+    node_version = None
+    node = shutil.which('node')
+    if node:
+        result = subprocess.run([node, '--version'], capture_output=True, text=True, timeout=5)
+        if result.returncode == 0:
+            node_version = result.stdout.strip()
+
+    output = {
+        'ok': True,
+        'observedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        'targetVerified': True,
+        'readOnly': True,
+        'os': os_name,
+        'cpu': {'logicalCpus': os.cpu_count(), 'processAllowedCpus': len(os.sched_getaffinity(0)), 'model': cpu_model, 'sampleSeconds': round(elapsed, 2), 'busyPercent': round(100 * (total_ticks - idle_ticks - wait_ticks) / total_ticks, 2), 'ioWaitPercent': round(100 * wait_ticks / total_ticks, 2), 'loadAverage1m5m15m': list(os.getloadavg())},
+        'memory': {'totalBytes': mem['MemTotal'], 'totalGiB': gib(mem['MemTotal']), 'availableGiB': gib(mem['MemAvailable']), 'unavailableGiB': gib(mem['MemTotal'] - mem['MemAvailable']), 'availablePercent': round(100 * mem['MemAvailable'] / mem['MemTotal'], 1), 'freeGiB': gib(mem['MemFree']), 'swapTotalGiB': gib(mem['SwapTotal']), 'swapUsedGiB': gib(mem['SwapTotal'] - mem['SwapFree'])},
+        'disks': disks,
+        'nodeVersionOnSshPath': node_version,
+        'limits': ['Single short observation, not peak-load capacity validation.', 'No model API or MCP connectivity tested.', 'No new application installed or started.']
+    }
+    print(json.dumps(output))
+except Exception:
+    print('READONLY_CAPACITY_CHECK_FAILED', file=sys.stderr)
+    sys.exit(1)
+PI_CAPACITY_PY

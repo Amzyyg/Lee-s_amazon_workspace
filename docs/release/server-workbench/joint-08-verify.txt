@@ -1,0 +1,8 @@
+联合发布步骤08：服务器有界只读验收与离线parser回放
+$env:YFN_DEPLOY_BATCH='joint-release-20261105'
+$env:YFN_DEPLOY_PROFILE='joint-release'
+node deploy/server-workbench/update.cjs verify
+检查认证、当前首页/三个页面和JS字节、API健康；销售人员设置/月/行及一次只读XLSX预览（非导入提交）；每日复盘market49单日筛查/一个ASIN/一条活动→投放→搜索词链；当年当前季度业绩看板。无设置保存、业务写、采集或模型调用。网站密码只在服务器loopback使用。
+回执05-verified.json与05-responses.json成功后本地离线执行：
+node deploy/server-workbench/verify-update-responses.cjs
+复用13份真实响应经当前生产前端parser，不重发网络请求；回执07-parser-verified.json。

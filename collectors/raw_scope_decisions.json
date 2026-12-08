@@ -1,0 +1,135 @@
+{
+  "source": "用户补充的积加接口说明；用于覆盖旧本地资料，未进行在线请求验证",
+  "query_only": true,
+  "exclusion_source": "docs/用户排除接口原文.txt；64项明确排除，并额外排除所有操作类接口（含013修改汇率设置）",
+  "excluded_interfaces": [
+    "013",
+    "025",
+    "026",
+    "031",
+    "032",
+    "036",
+    "055",
+    "056",
+    "060",
+    "062",
+    "067",
+    "069",
+    "076",
+    "077",
+    "078",
+    "079",
+    "080",
+    "081",
+    "082",
+    "083",
+    "084",
+    "085",
+    "086",
+    "088",
+    "089",
+    "090",
+    "091",
+    "092",
+    "095",
+    "096",
+    "100",
+    "103",
+    "104",
+    "105",
+    "108",
+    "109",
+    "110",
+    "111",
+    "112",
+    "113",
+    "114",
+    "117",
+    "118",
+    "123",
+    "124",
+    "125",
+    "126",
+    "127",
+    "128",
+    "130",
+    "131",
+    "132",
+    "133",
+    "134",
+    "135",
+    "136",
+    "139",
+    "140",
+    "141",
+    "144",
+    "150",
+    "154",
+    "155",
+    "161",
+    "019",
+    "021",
+    "022",
+    "061",
+    "147",
+    "148",
+    "168",
+    "058"
+  ],
+  "transport_overrides": {
+    "058": {
+      "encoding": "query",
+      "blocked": [
+        "GET_ARRAY_ENCODING_UNVERIFIED"
+      ],
+      "evidence": "Query JSON-string/repeated array rejected with 40004 marketIds type error; GET JSON body rejected with 40007 pagination missing. Stop retries until official query-array encoding is confirmed."
+    },
+    "061": {
+      "encoding": "query",
+      "blocked": [
+        "GET_ARRAY_ENCODING_UNVERIFIED"
+      ],
+      "evidence": "Same 40004 query-array rejection and 40007 GET body pagination rejection; no automatic transport guessing."
+    },
+    "063": {
+      "timeout_seconds": 180,
+      "evidence": "First two complete scopes succeeded, subsequent response timed out at 60 seconds; resume only complete-scope aware"
+    }
+  },
+  "confirmed_interfaces": {
+    "119": {
+      "endpoint": "/purchase/srm/plan/detail",
+      "method": "POST",
+      "encoding": "json",
+      "encoding_evidence": "旧接口契约parameter_location=json，旧青龙任务24实例3279成功15次请求；本轮仅只读核对",
+      "rate_limit_type": "token_bucket",
+      "window_seconds": 1,
+      "requests_per_window": 1,
+      "bucket_capacity": 1
+    },
+    "156": {
+      "endpoint": "/fulfillment/ship/staShipmentBoxInfo/query",
+      "method": "POST",
+      "rate_limit_type": "token_bucket",
+      "window_seconds": 1,
+      "requests_per_window": 1,
+      "bucket_capacity": 1
+    },
+    "012": {
+      "endpoint": "/middle/base/rate/page",
+      "method": "POST",
+      "rate_limit_type": "token_bucket",
+      "window_seconds": 1,
+      "requests_per_window": 2,
+      "bucket_capacity": 2
+    },
+    "082": {
+      "endpoint": "/purchase/goods/attribute/detail",
+      "method": "POST",
+      "rate_limit_type": "token_bucket",
+      "window_seconds": 1,
+      "requests_per_window": 3,
+      "bucket_capacity": 3
+    }
+  }
+}

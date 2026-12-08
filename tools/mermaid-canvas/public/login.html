@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light"><title>登录 · 画布</title>
+  <link rel="icon" href="data:,"><link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/login.js"></script>
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <h1>画布</h1><p>登录后只读查看。</p>
+    <form id="login-form">
+      <label for="username">账号</label><input id="username" name="username" autocomplete="username" maxlength="48" required autofocus>
+      <label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+      <p id="login-error" role="alert" hidden></p><button id="login-submit" type="submit" class="primary">登录</button>
+    </form>
+    <small id="http-warning" hidden>当前为 HTTP，传输未加密。</small>
+  </main>
+</body>
+</html>

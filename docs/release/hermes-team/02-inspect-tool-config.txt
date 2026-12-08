@@ -1,0 +1,35 @@
+Hermes七岗配置 第2步：只读取工具/配置源码及可用客户端
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 02-inspect-tool-config
+仅读当前容器源码，不启动模型或查询ERP。不输出配置秘密。取回MCP、配置默认值、工具设置源码及CLI/run_agent关键配置附近片段，确认原生能力。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7'):raise RuntimeError('CONTAINER_MISMATCH')
+code=r'''
+import pathlib,json,base64,re,shutil
+r=pathlib.Path('/opt/hermes');out=[]
+for n in ['tools/mcp_tool.py','hermes_cli/config_defaults.py','hermes_cli/tools_config.py','hermes_cli/mcp_config.py','hermes_cli/toolset_validation.py']:
+ p=r/n
+ if p.is_file() and p.stat().st_size<1500000:out.append({'path':n,'base64':base64.b64encode(p.read_bytes()).decode()})
+for n in ['cli.py','run_agent.py','gateway/run.py','hermes_cli/main.py']:
+ p=r/n
+ if not p.is_file():continue
+ lines=p.read_text().splitlines();indices=set()
+ for i,line in enumerate(lines):
+  if re.search(r'disabled_toolsets|platform_toolsets|enabled_toolsets|custom_toolsets|auto_load|discover_mcp_tools',line):indices.update(range(max(0,i-9),min(len(lines),i+16)))
+ data='\n'.join(str(i+1)+':'+lines[i] for i in sorted(indices))
+ out.append({'path':'excerpts/'+n.replace('/','_')+'.txt','base64':base64.b64encode(data.encode()).decode()})
+print(json.dumps({'source_files':out}))
+print(json.dumps({'section':'client_tools','psql_present':shutil.which('psql') is not None,'libpq_candidates':[str(x) for pat in ['/usr/lib/x86_64-linux-gnu/libpq.so*','/usr/lib/libpq.so*'] for x in pathlib.Path('/').glob(pat.lstrip('/'))],'pip_present':shutil.which('pip') is not None}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=40)
+if r.returncode:raise RuntimeError('SOURCE_READ_FAILED')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

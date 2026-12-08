@@ -1,0 +1,21 @@
+# workflow-20261124T115807Z / 09 one bounded read-only terminal evidence operation
+Target: existing verified host 42.194.143.38; strict SSH transport deploy/server-workbench/run.cjs.
+Task: 4bd626bf-7dce-4849-8615-ca87f00b1657
+Run: c896500f-dd57-4f2f-9aef-10191ed13d53
+Request: 05c5d50a-1ed8-4f03-92ab-633d11945331
+Observed terminal: failed / workflowReviewUnavailable at 2026-11-24T12:24:40.692Z.
+
+Local command (PowerShell; execute only once, no Start/Stop/release replay):
+node "$env:PI_SCRATCH_DIR\workflow-cloud-terminal-115807.cjs"
+
+The public Python source is sent through SSH stdin. It reads only the exact terminal task/run metadata, its three existing producer files and the three already authorized input files. Total six artifact bytes are bounded below 1 MiB. Read raw bytes; base64 is captured in local process memory and decoded to the session scratch directory, never printed to the console. Original input SHA256/identity/creation/expiry and current producer identities are checked before saving. No raw task history, bad tool arguments, internal thought or secrets are exported.
+
+Read-only preservation checks: current release, machine identity, protected configuration digest, existing API/Web/Agent service identities/cwds and PostgreSQL/Qinglong/Redis container identities. Compare with 01 and 05 receipts. Do not compare the entire workflow-private tree, which legitimately changed during this run. Do not restore private data or renew inputs.
+
+Save safe counters, enum statuses, timestamps, hashes, model receipts and tool lifecycle events into REAL-RUN-RESULT.json. No provider requests, business queries, collector calls, settings writes, service restart, code change or server file writes. The invalid reviewer row was not persisted by this runtime; do not claim its exact cause can be reconstructed.
+
+Local syntax-only check before execution:
+node --check "$env:PI_SCRATCH_DIR\workflow-cloud-terminal-115807.cjs"
+node "$env:PI_SCRATCH_DIR\workflow-cloud-terminal-115807.cjs" --syntax
+
+Reconciliation: the first read-only invocation stopped with JSON_UNREADABLE_DETAILS_REDACTED before exporting or saving anything. Source WorkflowService explicitly isolates run records under agent/workflow-identities/runs; the probe incorrectly used the ordinary-chat runs path. Correct that one path, recheck local syntax, then perform one corrected read-only invocation of the same command. This retries evidence retrieval only, never the report Start. No previous server writes or provider requests exist to replay.

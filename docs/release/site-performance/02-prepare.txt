@@ -1,0 +1,5 @@
+步骤02：准备候选（不停止服务）
+在新项目根执行：
+& "$env:PI_SCRATCH_DIR\site-performance\prepare.ps1"
+检查当前5080/5174/15433/15701监听的完整进程身份；5091必须空闲。核对已验证DLL不早于后端源码，仅按deps.json实际运行依赖白名单复制到本项目tmp/site-performance/独立部署目录，逐文件核验，不复制历史tmp、测试或秘密。
+输出prepared.json和文件数，不修改私有配置或业务数据。

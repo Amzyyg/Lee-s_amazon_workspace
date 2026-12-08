@@ -1,0 +1,11 @@
+关键词历史合并服务器发布：步骤06，公网无凭据探测
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+前提：服务器只读验收及8份生产前端parser响应重放通过。
+
+$env:YFN_DEPLOY_BATCH='keyword-history-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs public
+
+仅对既有http://42.194.143.38:18080/发送一次无凭据GET，不跟随重定向，期望401表示入口可达且需要认证。
+不发送公网密码，不改防火墙、安全组、认证或服务。
+回执：tmp/keyword-history-server-20261105/06-public.json。

@@ -1,0 +1,11 @@
+FBA库龄启用，第10步：本机真实数据验收
+仅使用现有5174代理，不读取或输出预览密钥：
+- GET /api/inventory/aging：全部店铺/全部区域、AZ01/UK各一次；与第5步数据库汇总逐项核对。
+- GET /api/inventory/fba/options：五段库龄列和排序选项。
+- POST /api/inventory/fba/current/query：只读查询25行，核对新字段及91–180天降序。
+- GET 当前Vite库龄模块源码，确认服务正在提供新页面模块（不等于浏览器视觉验收）。
+复用上一轮已构建的生产前端parser/model，解析两份真实响应、检查七KPI/W单位/百分比。
+命令：
+node .\deploy\local\inventory-aging\verify-local.cjs
+回执：tmp/inventory-aging-activation/10-local-verified.json
+无浏览器、无采集、无模型调用、无业务写入；不是全量回归测试。

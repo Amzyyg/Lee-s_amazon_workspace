@@ -1,0 +1,34 @@
+Hermes数据库只读账号 第1步：只读预检
+目标：private/new-server/ssh.local.json指定新服务器的yfn-postgres/yfn_data，不连接Hermes服务器。
+目的：核实数据库当前网络/TLS、角色与公共权限、可授权mart对象和函数。
+执行（项目根PowerShell）：
+node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 01-preflight
+凭据：只在进程内读取既有SSH配置；固定主机指纹；不显示任何密码、容器环境变量或数据库口令。
+范围：Docker端口绑定/挂载元数据，PostgreSQL版本/网络/TLS/权限目录和对象名。不读取业务明细，不查询pg_authid口令，不修改配置/账号/权限/数据，不重启、不开放网络。
+事务READ ONLY、20秒语句超时、2秒锁等待；结束回滚。回执存会话scratch/hermes-db。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+printf 'CONTAINER_PORTS\n'
+$SUDO docker inspect -f '{{json .NetworkSettings.Ports}}' yfn-postgres </dev/null
+printf 'CONTAINER_MOUNTS\n'
+$SUDO docker inspect -f '{{range .Mounts}}{{println .Type .Source .Destination .RW}}{{end}}' yfn-postgres </dev/null
+$SUDO docker exec -i yfn-postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data <<'SQL_END'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='20s';
+SET LOCAL lock_timeout='2s';
+SELECT json_build_object('section','identity','database',current_database(),'role',current_user,'version',current_setting('server_version'),'time',current_timestamp);
+SELECT json_build_object('section','settings','items',json_agg(t)) FROM (SELECT name,setting,pending_restart FROM pg_settings WHERE name IN ('listen_addresses','port','ssl','ssl_cert_file','ssl_key_file','ssl_ca_file','password_encryption','hba_file','config_file','data_directory','log_statement','log_min_error_statement','log_min_duration_statement','log_duration'))t;
+SELECT json_build_object('section','roles','items',json_agg(t)) FROM (SELECT rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls,rolconnlimit FROM pg_roles WHERE rolname IN ('hermes_reader','yfn_admin','yfn_reader','yfn_collector','yfn_ops_app'))t;
+SELECT json_build_object('section','memberships','items',json_agg(t)) FROM (SELECT r.rolname AS member,g.rolname AS granted_role,m.admin_option FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member JOIN pg_roles g ON g.oid=m.roleid WHERE r.rolname IN ('hermes_reader','yfn_reader'))t;
+SELECT json_build_object('section','schemas','items',json_agg(t)) FROM (SELECT nspname,nspacl::text FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema')t;
+SELECT json_build_object('section','databases','items',json_agg(t)) FROM (SELECT datname,datallowconn,datacl::text FROM pg_database)t;
+SELECT json_build_object('section','hba','items',json_agg(t)) FROM (SELECT line_number,type,database,user_name,address,netmask,auth_method,error FROM pg_hba_file_rules ORDER BY line_number)t;
+SELECT json_build_object('section','mart_objects','items',json_agg(t ORDER BY t.name)) FROM (SELECT c.relname AS name,c.relkind AS kind,pg_get_userbyid(c.relowner) AS owner,c.relacl::text AS acl,c.reloptions FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='mart' AND c.relkind IN ('r','v','m','p','f'))t;
+SELECT json_build_object('section','user_functions','items',json_agg(t)) FROM (SELECT n.nspname,p.proname,pg_get_function_identity_arguments(p.oid) AS args,p.prosecdef,p.provolatile,p.proacl::text,pg_get_userbyid(p.proowner) AS owner FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%')t;
+SELECT json_build_object('section','public_relation_grants','items',json_agg(t)) FROM (SELECT n.nspname,c.relname,x.privilege_type FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl)x WHERE x.grantee=0 AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%')t;
+SELECT json_build_object('section','extensions','items',json_agg(t)) FROM (SELECT extname,extversion FROM pg_extension)t;
+ROLLBACK;
+SQL_END
+printf '[done]\n'

@@ -1,0 +1,28 @@
+Hermes七岗配置 第5c步：补齐隔离MCP服务端SDK并重跑测试
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 05c-server-sdk
+当前Hermes环境mcp客户端存在但无mcp.server.fastmcp。只向/opt/data/yfn-readonly-team/deps安装mcp==1.26.0及必要依赖，官方PyPI HTTPS/二进制wheel，不升级Hermes venv；保持psycopg3.2.13固定。随后运行原离线安全测试，禁止网络连接。不配置七岗、不连接ERP、不调用模型/飞书。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+code=r'''
+import pathlib,os,subprocess,sys,json
+root=pathlib.Path('/opt/data/yfn-readonly-team');env={k:os.environ[k] for k in ['PATH','HOME','LANG'] if k in os.environ};env['UV_CACHE_DIR']=str(root/'build-cache');env['UV_NO_CONFIG']='1'
+r=subprocess.run(['/usr/local/bin/uv','pip','install','--python',sys.executable,'--target',str(root/'deps'),'--index-url','https://pypi.org/simple','--only-binary',':all:','mcp==1.26.0','psycopg[binary]==3.2.13'],env=env,capture_output=True,text=True,timeout=110)
+(root/'sdk-install.log').write_text(r.stdout+'\n'+r.stderr);(root/'sdk-install.log').chmod(0o600)
+if r.returncode:raise RuntimeError('SDK_INSTALL_FAILED_LOG_RETAINED')
+r=subprocess.run([sys.executable,'-B',str(root/'check_readonly.py')],text=True,capture_output=True,timeout=40,env={**os.environ,'HERMES_HOME':'/opt/data/profiles/amazon-director','PYTHONDONTWRITEBYTECODE':'1'})
+(root/'offline-check.sdk.log').write_text(r.stdout+'\n'+r.stderr);(root/'offline-check.sdk.log').chmod(0o600)
+print(r.stdout)
+if r.returncode:print(r.stderr[-2400:]);raise SystemExit(1)
+print(json.dumps({'server_sdk':'mcp==1.26.0','isolated':True,'hermes_venv_unchanged':True}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=155)
+print(r.stdout)
+if r.returncode:raise RuntimeError('SDK_CHECK_FAILED')
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

@@ -1,0 +1,5 @@
+# collector-ads-nextid-20261208 step 03: upload-plan ONLY
+# 目的：已通过只读 diff 确认云服务器 /opt/yfn-qinglong/data/scripts/yfn_new/raw_plan.py 除 page_request 外与本地逐字节一致（legacy collect.py 因本地含历史未发布的 schema_version v3 改动且不被 yfn_raw.py 分页调用，保持远端原文件不动）。本步备份并原子替换 raw_plan.py，随后在 yfn-qinglong 容器内做纯离线 18 个游标广告接口验证（0 网络、0 数据库）。
+# 本地执行命令：node .\tmp\collector-ads-nextid-20261208\exec-03.cjs
+# 回执路径：tmp/collector-ads-nextid-20261208/03-upload-plan.stdout.txt
+# 约束：只改 raw_plan.py 单文件；不修改 collect.py 及任何 runtime JSON 配置，不重启容器，不触发真实 ERP 采集，不输出凭据。

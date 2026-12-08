@@ -1,0 +1,13 @@
+目的：用户明确要求修复“未完成却通过”。本次已新增本地全来源只读内容复核关卡；只读取得仍有效原三输入用于独立本机真实验证。不部署、不重启、不改全局设置，不恢复/续期，不启动云端报告。
+
+服务器只读步骤01（执行后核回执，再进行下一步）：
+1. 浏览器导航现有工作台 http://42.194.143.38:18080/，使用用户已有登录，不读取/导出Cookie或凭据。
+2. 同源GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657，credentials=same-origin，cache=no-store。
+3. 只回报task.id/revision/activeRunId、三绑定ID及对应artifact.status/bytes/createdAt/expiresAt，不回显消息/原文或私有配置。
+4. 预期revision=6、activeRunId=null，以下三文件均ready且未过期：
+market 08064eac-b491-4866-b409-9bb00866de9b 87035B
+own 842483b2-a582-4fd8-b80f-6c90116536ca 51379B
+question_set 093a274c-c320-4ef7-8675-e69e0e5c6f87 6866B
+原createdAt=2026-11-23T09:19:04.783Z，expiresAt=2026-11-26T09:19:04.783Z。GET可触发现有到期清理，不改有效输入。
+本步骤不下载文件；成功核对后另提供02.txt，按原字节下载至本次新隔离目录。
+禁止服务器POST/PUT/PATCH/DELETE、发布/重启、设置写入、旧Start重放、跨渠道或过期恢复。

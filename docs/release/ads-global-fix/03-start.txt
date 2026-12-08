@@ -1,0 +1,5 @@
+前置：02-stop成功、5080空闲。仅启动本次prepared.json中的候选API，沿用本项目backend内容根及当前private配置。
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step start
+由PI持久后台任务运行（runInBackground=true，不设置timeout），dotnet保持前台子进程。
+日志：$env:PI_SCRATCH_DIR\ads-fix-activation\api.log
+不重启前端/隧道、不迁移、不发起模型调用。

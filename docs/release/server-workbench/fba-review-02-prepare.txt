@@ -1,0 +1,11 @@
+FBA库存分布＋每日复盘发布：步骤02，仅本地打包和秘密扫描
+前置：01只读预检通过，服务器现有配置为真值，不从本地上传配置。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='fba-review-server-20261105'
+$env:YFN_DEPLOY_PROFILE='fba-review'
+node .\deploy\server-workbench\update.cjs prepare (Join-Path $env:PI_SCRATCH_DIR 'fba-distribution-backend\bin')
+node (Join-Path $env:PI_SCRATCH_DIR 'fba-review-public-scan.cjs')
+
+复用已通过构建与本地真实验收的backend及frontend/dist，不重新编译。核对构建新鲜度、实际公开文件清单、当前私有值扫描及包摘要；源文件从打包至上传前保持一致。
+无服务器访问或服务操作。回执tmp/fba-review-server-20261105/02-prepared.json、02-local-scan.json；stage/release-manifest.json是实际上传清单。

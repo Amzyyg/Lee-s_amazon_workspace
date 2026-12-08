@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-11-24T12:33:56.080Z",
+  "scope": "Terminal preservation and draft structure only; not final report acceptance",
+  "taskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+  "durationMs": 1200578,
+  "checks": [
+    {
+      "name": "byte-and-hash:inputs/market.json",
+      "passed": true
+    },
+    {
+      "name": "byte-and-hash:inputs/own.json",
+      "passed": true
+    },
+    {
+      "name": "byte-and-hash:inputs/question-set.json",
+      "passed": true
+    },
+    {
+      "name": "byte-and-hash:outputs/prepared.json",
+      "passed": true
+    },
+    {
+      "name": "byte-and-hash:outputs/review.md",
+      "passed": true
+    },
+    {
+      "name": "byte-and-hash:outputs/analysis-draft.json",
+      "passed": true
+    },
+    {
+      "name": "54-prepared-unique-identities",
+      "passed": true
+    },
+    {
+      "name": "draft-source-identities:record_reviews",
+      "passed": true
+    },
+    {
+      "name": "draft-source-identities:qa_assignments",
+      "passed": true
+    },
+    {
+      "name": "draft-source-identities:issue_reviews",
+      "passed": true
+    },
+    {
+      "name": "draft-is-final-reviewed-hash",
+      "passed": true
+    },
+    {
+      "name": "single-authorized-request",
+      "passed": true
+    },
+    {
+      "name": "terminal-is-failed-not-success",
+      "passed": true
+    },
+    {
+      "name": "no-formal-producer-artifacts",
+      "passed": true
+    },
+    {
+      "name": "request-count-matches-model-events",
+      "passed": true
+    },
+    {
+      "name": "draft-13-section-identities",
+      "passed": true
+    },
+    {
+      "name": "original-question-set-remains-draft10",
+      "passed": true
+    }
+  ],
+  "passed": 17,
+  "model": {
+    "authorModelSteps": 26,
+    "reviewModelSteps": [
+      5,
+      2
+    ],
+    "totalModelSteps": 33,
+    "modelEvents": 33,
+    "assistantResponses": 35,
+    "reviewSessions": 2,
+    "retryEvents": 0,
+    "lengthResponses": 0,
+    "maxRecordedOutputTokens": 9620,
+    "configuredMaxTokens": 16384,
+    "usageCaveat": "Error/aborted synthetic terminal entries and missing usage are not proof of no billing; no provider failure inferred from terminal error entries."
+  },
+  "draft": {
+    "sha256": "23ca1b6c95947c38c3a10775f980ef04caf2a4eac71d59120e4799adaaa2faac",
+    "bytes": 98955,
+    "sections": 13,
+    "rows": 46,
+    "qaTopics": 14,
+    "issueTopics": 17,
+    "sourceArrays": {
+      "record_reviews": {
+        "rows": 54,
+        "uniqueSources": 54,
+        "sourceSetComplete": true
+      },
+      "qa_assignments": {
+        "rows": 54,
+        "uniqueSources": 54,
+        "sourceSetComplete": true
+      },
+      "issue_reviews": {
+        "rows": 54,
+        "uniqueSources": 54,
+        "sourceSetComplete": true
+      }
+    },
+    "findings": 68,
+    "sourcesWithFindings": 54,
+    "sourcesWithNoFindings": []
+  },
+  "toolLifecycles": {
+    "workflow_write:start:running": 15,
+    "workflow_write:end:completed": 13,
+    "workflow_write:end:failed": 2,
+    "workflow_run:start:running": 8,
+    "workflow_run:end:completed": 7,
+    "workflow_read:start:running": 2,
+    "workflow_read:end:completed": 2,
+    "workflow_review_submit:start:running": 5,
+    "workflow_review_submit:end:completed": 4,
+    "workflow_run:end:cancelled": 1
+  },
+  "contentReviewProgress": [
+    {
+      "sequence": 3314,
+      "phase": "content_review",
+      "completed": 0,
+      "total": 54,
+      "createdAt": "2026-11-24T12:13:56.666Z",
+      "category": "content-review-start"
+    },
+    {
+      "sequence": 3320,
+      "phase": "content_review",
+      "completed": 8,
+      "total": 54,
+      "createdAt": "2026-11-24T12:18:04.416Z",
+      "category": "content-rejected"
+    },
+    {
+      "sequence": 3364,
+      "phase": "content_review",
+      "completed": 0,
+      "total": 54,
+      "createdAt": "2026-11-24T12:21:16.870Z",
+      "category": "content-review-start"
+    }
+  ],
+  "invalidReviewExactFieldKnown": false,
+  "formalReportGenerated": false,
+  "completeReportAccepted": false,
+  "semanticReviewPerformed": false,
+  "visualReviewPerformed": false,
+  "providerCallsInThisCheck": 0
+}

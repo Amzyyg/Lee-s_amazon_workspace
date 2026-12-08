@@ -1,0 +1,21 @@
+Hermes远程直连 第6b步：只读核实配置错误及精确网络条件
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 06b-config-check
+只查配置错误的字段名/错误信息（不查秘密值）、TLS配置来源、PG文件元数据、精确网络规则；不写入或重启。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+$SUDO docker exec -i yfn-postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data <<'SQL_END'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='10s';
+SELECT json_build_object('section','config_errors','items',json_agg(t)) FROM (SELECT sourcefile,sourceline,name,applied,error FROM pg_file_settings WHERE error IS NOT NULL)t;
+SELECT json_build_object('section','tls_settings','items',json_agg(t)) FROM (SELECT name,setting,context,source,sourcefile,sourceline,pending_restart FROM pg_settings WHERE name IN ('ssl','ssl_cert_file','ssl_key_file','ssl_min_protocol_version'))t;
+SELECT json_build_object('section','identity','start',pg_postmaster_start_time(),'hba_errors',(SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL));
+ROLLBACK;
+SQL_END
+$SUDO stat -c '%n %u %g %a %s' /opt/yfn-data/postgresql/postgresql.conf /opt/yfn-data/postgresql/postgresql.auto.conf /opt/yfn-data/postgresql/pg_hba.conf
+$SUDO iptables -S DOCKER-USER
+$SUDO iptables -S INPUT
+$SUDO iptables -t nat -S PREROUTING
+$SUDO systemctl show docker -p FragmentPath -p ActiveState -p UnitFileState
+printf '[done]\n'

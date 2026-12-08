@@ -1,0 +1,197 @@
+{
+  "group": "inventory",
+  "routes": ["domestic", "fba", "aging", "transit", "promotions", "reviews"],
+  "sourceOfTruth": [
+    "frontend/src/api/domesticInventory.ts",
+    "frontend/src/api/inventory.ts",
+    "frontend/src/api/fbaDistribution.ts",
+    "frontend/src/api/inventoryAging.ts",
+    "frontend/src/api/fbaTransit.ts",
+    "frontend/src/api/promotionCalendar.ts",
+    "frontend/src/api/reviews.ts",
+    "frontend/src/api/endpoints.ts"
+  ],
+  "upstream": {
+    "origin": "http://127.0.0.1:5080",
+    "browserPrefix": "/api",
+    "auth": "the local preview proxy adds X-Yfn-Local-Key from private/backend.local.json; the browser never sees it",
+    "note": "Paths below are browser-side paths (already prefixed with /api). Upstream expects the same path without /api."
+  },
+  "transport": {
+    "readContract": "read(path, payloadOrNull, signal) issues GET when the payload is null and POST with a JSON body otherwise; every call here is read-only",
+    "queryStrings": "GET calls put exactly the listed query keys in the path; no extra key is ever appended",
+    "noPassthrough": "no catch-all /api/* forwarding is requested: every entry is an exact path or an anchored bounded regex",
+    "cancellation": "every request takes an AbortSignal; page stop() aborts the in-flight read and clears owned dialogs",
+    "noWrites": "this group contains no write, collection, model, paid or JEV endpoint"
+  },
+  "endpoints": [
+    {
+      "id": "domesticOptions",
+      "route": "domestic",
+      "method": "GET",
+      "path": "/api/inventory/domestic/options",
+      "query": [],
+      "body": null,
+      "response": "asOf, warehouses/owners option sets, category tree, columns, sortableFields, skuSortableFields, capabilities, paging"
+    },
+    {
+      "id": "domesticRows",
+      "route": "domestic",
+      "method": "POST",
+      "path": "/api/inventory/domestic/query",
+      "body": "exactIdentity(all null), sourceAccount(null), warehouseIds, categoryIds, ownerIds, text, stockPresence, sort, page, pageSize",
+      "response": "ListEnvelope + dataVersion, batchIds, columns; queryEcho must mirror the body"
+    },
+    {
+      "id": "domesticSkuGroups",
+      "route": "domestic",
+      "method": "POST",
+      "path": "/api/inventory/domestic/skus",
+      "body": "same shared body as domesticRows; the group page (not the row page) is paginated",
+      "response": "groupKey, totals per published balance (sum/reported/missing), unitConflict, warehouses[]"
+    },
+    {
+      "id": "fbaOptions",
+      "route": "fba",
+      "method": "GET",
+      "path": "/api/inventory/fba/options",
+      "query": [],
+      "response": "modes.current/daily/movements option sets, dateLimits, paging, asOf"
+    },
+    {
+      "id": "fbaQuery",
+      "route": "fba",
+      "method": "POST",
+      "pathPattern": "^/api/inventory/fba/(current|daily|movements)/query$",
+      "body": "one shared FbaQueryBody: exactIdentity, sourceAccount, regionIds, countryIds, warehouseIds, categoryIds, ownerIds, dispositionIds, text, stockPresence, startDate, endDate, preset, eventTypes, referenceIds, reconciliation, sort, page, pageSize",
+      "response": "ListEnvelope + dataVersion, batchIds, columns; queryEcho must mirror the body"
+    },
+    {
+      "id": "fbaRow",
+      "route": "fba",
+      "method": "GET",
+      "pathPattern": "^/api/inventory/fba/(current|daily|movements)/row$",
+      "query": ["rowKey", "dataVersion"],
+      "response": "ItemEnvelope + columns, dataVersion; item null means the row is no longer in that publication"
+    },
+    {
+      "id": "fbaDistributionOptions",
+      "route": "fba",
+      "method": "GET",
+      "path": "/api/inventory/fba/distribution/options",
+      "query": [],
+      "response": "scopes[] (sourceAccount + warehouseId pool, reportDate, snapshotVersion), generatedAt, warnings"
+    },
+    {
+      "id": "fbaDistributionList",
+      "route": "fba",
+      "method": "GET",
+      "path": "/api/inventory/fba/distribution/query",
+      "query": ["sourceAccount", "warehouseId", "text", "page", "pageSize"],
+      "response": "scope, queryEcho, rows[], totalRows, totals, state (complete|partial|empty|unavailable), warnings, generatedAt"
+    },
+    {
+      "id": "fbaDistributionDetail",
+      "route": "fba",
+      "method": "GET",
+      "path": "/api/inventory/fba/distribution/detail",
+      "query": ["sourceAccount", "warehouseId", "key", "snapshotVersion"],
+      "response": "identity, ledger[], movements[], reconciliation[], movementCoverage, totalMovementRows, movementsTruncated"
+    },
+    {
+      "id": "inventoryAging",
+      "route": "aging",
+      "method": "GET",
+      "path": "/api/inventory/aging",
+      "query": ["shop", "region"],
+      "response": "queryEcho(shop,region), currency(CNY), unit(yuan), asOf, completeness, rowCount, warnings, quality, summary, buckets[], categories[]"
+    },
+    {
+      "id": "fbaTransit",
+      "route": "transit",
+      "method": "GET",
+      "path": "/api/fba-transit",
+      "query": ["endDate", "region", "mode", "windowDays", "page", "pageSize"],
+      "response": "definition(fixed), queryEcho(mirrors request), summary[], rows[], total, quality, freshness, warnings"
+    },
+    {
+      "id": "promotionCalendar",
+      "route": "promotions",
+      "method": "GET",
+      "path": "/api/operations/promotion-calendar",
+      "query": ["month", "kind", "statuses", "sourceAccount", "marketId", "asin", "page", "pageSize"],
+      "response": "queryEcho, startDay, endDay, businessDate, rows[] (groups with events), totalGroups, activityCount, undatedActivityCount, sources[], shops[]"
+    },
+    {
+      "id": "reviewsOptions",
+      "route": "reviews",
+      "method": "GET",
+      "path": "/api/product-reviews/options",
+      "query": [],
+      "response": "asOf, processedAsOf, markets, returnReasons, healths, sources.reviews/returns/voc (sortableFields, columns, capabilities), paging"
+    },
+    {
+      "id": "reviewsQuery",
+      "route": "reviews",
+      "method": "POST",
+      "pathPattern": "^/api/product-reviews/(reviews|returns|voc)/query$",
+      "body": "terms, marketIds, productKeys[], startDate, endDate, stars, returnReasons, healths, sort, page, pageSize (one shared body; a source ignores keys it has no field for)",
+      "response": "ListEnvelope + columns; queryEcho must mirror the body; the same endpoint is also used for the per-tab count probe"
+    },
+    {
+      "id": "reviewsRow",
+      "route": "reviews",
+      "method": "GET",
+      "pathPattern": "^/api/product-reviews/(reviews|returns|voc)/row$",
+      "query": ["rowKey"],
+      "response": "ItemEnvelope + columns; item null means the row is no longer in the served publication"
+    },
+    {
+      "id": "reviewsVisualization",
+      "route": "reviews",
+      "method": "POST",
+      "path": "/api/product-reviews/visualization",
+      "body": "terms, marketIds, productKeys[], startDate, endDate, stars, returnReasons, healths, bucket(day|week|month)",
+      "response": "rows[] of one aggregate block per source (never summed), processedAsOf, bucket, dateRange, queryEcho"
+    },
+    {
+      "id": "reviewsProducts",
+      "route": "reviews",
+      "method": "POST",
+      "path": "/api/product-reviews/products",
+      "body": "terms, marketIds, productKeys[], startDate, endDate, stars, returnReasons, healths, page, pageSize",
+      "response": "rows[] with per-source counts (never summed), skus, returnQuantity, sources filter use, processedAsOf"
+    }
+  ],
+  "previewProxyWhitelist": {
+    "exact": [
+      ["GET", "/api/inventory/domestic/options"],
+      ["POST", "/api/inventory/domestic/query"],
+      ["POST", "/api/inventory/domestic/skus"],
+      ["GET", "/api/inventory/fba/options"],
+      ["GET", "/api/inventory/fba/distribution/options"],
+      ["GET", "/api/inventory/fba/distribution/query"],
+      ["GET", "/api/inventory/fba/distribution/detail"],
+      ["GET", "/api/inventory/aging"],
+      ["GET", "/api/fba-transit"],
+      ["GET", "/api/operations/promotion-calendar"],
+      ["GET", "/api/product-reviews/options"],
+      ["POST", "/api/product-reviews/visualization"],
+      ["POST", "/api/product-reviews/products"]
+    ],
+    "anchored": [
+      ["POST", "^/api/inventory/fba/(current|daily|movements)/query$"],
+      ["GET", "^/api/inventory/fba/(current|daily|movements)/row$"],
+      ["POST", "^/api/product-reviews/(reviews|returns|voc)/query$"],
+      ["GET", "^/api/product-reviews/(reviews|returns|voc)/row$"]
+    ],
+    "mustPreserveQuery": true,
+    "mustNotBeCatchAll": true
+  },
+  "integrationNeeds": [
+    "erp-next/app.js: import { createPages } from './modules/inventory/index.js' and route the existing nav ids domestic/fba/aging/transit/promotions/reviews to pages[id].enter() with stop() on leave; remove those ids from the is-pending list only after real acceptance",
+    "erp-next/server.mjs: extend the allowed map with the exact entries and anchored regexes above (GET keeps url.search; POST keeps the JSON body) — not edited by this group",
+    "erp-next/index.html or app.js: the group injects modules/inventory/inventory.css itself; linking it in index.html instead is equally fine",
+    "server must expose the endpoints on 5080 with the same paths; no route in this group writes, collects, calls a model or contacts a provider"
+  ]
+}

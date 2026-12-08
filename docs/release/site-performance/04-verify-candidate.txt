@@ -1,0 +1,5 @@
+步骤04：临时API只读验证
+在新项目根执行：
+Invoke-RestMethod http://127.0.0.1:5091/api/health
+node "$env:PI_SCRATCH_DIR\site-performance\http-parity.mjs" candidate
+先核对5091监听进程的exe/命令/DLL与prepared.json一致。5个固定查询逐字段对比http-before响应（含金额、分类、分页、覆盖、币种和前期对比）；任一差异停止，不切5080。仅查询POST；密钥仅进程内读取，不回显，不写业务数据。

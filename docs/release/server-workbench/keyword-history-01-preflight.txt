@@ -1,0 +1,11 @@
+关键词历史合并服务器发布：步骤01，只读预检（2026-11-05）
+本次授权：推送刚完成的关键词历史合并/来源标注简化。仅网页/API；无迁移、青龙变更、付费或采集派发。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-history-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs preflight
+
+严格SSH主机密钥与固定目标42.194.143.38:22；核对机器指纹、当前版本、API/网页及数据库/青龙/Redis身份。
+只读确认0030/0031已安装、关键词配置指纹，记录现有服务器私有配置/Key/密码/服务定义保护指纹；不回显秘密。
+回执：tmp/keyword-history-server-20261105/01-preflight.json；核对后才能打包，不覆盖旧批次。

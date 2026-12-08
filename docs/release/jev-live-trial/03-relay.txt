@@ -1,0 +1,48 @@
+STEP 03 JEV 实测 —— Emrank 中转一次付费判断（本地，独立一步）
+==============================================================
+
+一、前提（与 02 相互独立，不是 fallback）
+1. 01 预检 preflight.json ok=true，且 finishedAt 距现在不超过 30 分钟；
+2. 中转配置在预检中 supported=true；
+3. 本目录不存在 relay-started.json / relay-settled.json（存在即 DUPLICATE_NOT_SENT，退出 2）。
+本步是否执行不取决于 02 的成败：02 失败也不能把中转当作官方 Key 的替代/回退，
+02 成功也不会自动跳过本步；每一步都是一次独立授权、独立回执。
+
+二、执行命令（只执行一次）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-live-trial\trial.cjs relay
+
+三、请求上限（共 3 个请求，固定顺序）
+1. GET /api/model-settings：复核 jevStatus=implemented 且 mc_59cdf6da3f8b 仍 enabled、
+   基址 https://emrank.tech/v1、模型 typesafe/jev-latest 未变；不符则 NOT_SENT，不发 POST。
+   该中转模型别名尚未核实；若 options 显示它不受支持，预检会记 TARGET_UNSUPPORTED_relay，
+   脚本以 NOT_SENT 拒绝付费请求 —— 不得自行把别名改成 1.13.0 之类的其它名字来“跑通”，
+   也不得改用官方凭证顶替。
+2. POST /api/ads/jev/judge（仅 1 次，超时 125s，绝不重试），JSON：
+   {marketId:"27",campaignId:"73198764879159",startDate:"2026-11-01",endDate:"2026-11-01",
+    adGroupId:"402452333283425",targetFamily:null,targetId:null,asin:"B0FWR3LSTR",
+    credentialId:"mc_59cdf6da3f8b",terms:["b0dnk1tn9n"]}
+   后端最多 2 次付费列调用；第一列失败时第二列不再发送；费用未知，不记为 0。
+3. GET /api/ads/jev/lookup（同一凭证、同一词，1 次）：只读核对缓存状态/resultId，不重判、不轮询。
+
+正常副作用：仅通过现有应用写 JEV 结果缓存；不写广告端、不改 Key/配置/模型别名/
+优先级、不强制刷新缓存。
+
+四、回执与判定
+- relay-started.json：POST 前写入（budget=1 + 精确请求体），不可修改、不可删除。
+- relay-aborted.json：仅 NOT_SENT 时写入，未发送 POST。
+- relay-response.json：POST 后立即写（partial/失败也写），字段同 02 步。
+- relay-settled.json：outcome、providerProof{semantic,data}、responseResultIds、postLookup、conclusive。
+- 只有两列都是本次新产生 judged 结果且 partial=false、failedCodes=[]、persisted≠failed、
+  身份校验通过，才把该中转 Key 视为“真实调用成功”。
+五、退出码
+  0 proven；1 未证明（cacheReuseOnly/partial/unproven/failed/notPersisted/uncertain）；
+  2 NOT_SENT / DUPLICATE_NOT_SENT。
+六、失败处理
+- 失败不重试、不换 Key、不换模型别名、不改成官方凭证；保留全部回执。
+- HTTP 200 但存在 gated/failed/missing 列或 partial=true：不算成功。
+- uncertain：只做 1 次有界只读 GET 并记 conclusive=false，不轮询、不重发。
+- 若中转返回的 returnedModel 与请求模型不同，回执会保留实际 returnedModel：只记录事实，
+  不据此改名或切换配置。
+七、边界
+不直连 emrank、不读 private/Key、不做 SSH/数据库操作、不写广告端；回执不含密钥或原始错误文本。

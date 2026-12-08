@@ -1,0 +1,29 @@
+Hermes云放行后 第8a步：只读核对实际连接目的
+执行（项目根PowerShell）：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 08a-check-endpoint
+仅连接Hermes SSH，使用其独立凭据和固定指纹。执行器先在本地比较ERP专用SSH地址与数据库remoteEndpoint；只把预期地址通过独立stdin传入，不传ERP SSH密码或数据库密码。
+远端只比较已部署database.json中的host/port/user/dbname及CA和工具代码哈希；输出布尔值，不打印秘密文件。不发起数据库连接、不改配置、不重启、不调用模型。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import sys,json,pathlib,hashlib
+p=json.load(sys.stdin)
+r=pathlib.Path('/opt/data/yfn-readonly-team')
+c=json.loads((r/'private/database.json').read_text())
+checks={'host_matches_verified_erp_target':c.get('host')==p['expected_host'],'port_is_25432':c.get('port')==25432,'role_is_reader':c.get('user')=='hermes_reader','database_is_yfn_data':c.get('dbname')=='yfn_data','ca_matches_delivered':hashlib.sha256((r/'private/hermes-db-ca.crt').read_bytes()).hexdigest()=='22d5d01ce808413be3c1273bf944686b997b32912353aa2ba653c00cc829bd12','tool_code_unchanged':hashlib.sha256((r/'erp_readonly.py').read_bytes()).hexdigest()=='5d8b297da48ab205c2ec7abdec0fff456a3a4744cf93d61005e7c4406eae37f1'}
+print(json.dumps({'status':'PASS' if all(checks.values()) else 'FAIL','checks':checks}))
+raise SystemExit(0 if all(checks.values()) else 1)
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(p),capture_output=True,text=True,timeout=15)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

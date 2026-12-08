@@ -1,0 +1,16 @@
+销售人员本地API启用（数据库03-verified.json通过后）
+以下每条独立执行并核对回执，不合并成一次盲执行。只处理本机API5080；保留Vite5174及15433/15701/15434隧道，不操作服务器应用。
+
+1. 准备：从已通过且晚于全部后端源码的构建，按deps白名单复制运行文件；包含新增Excel依赖，不带测试/PDB/private。
+.\deploy\local\ads-global-fix\runtime.ps1 -Step prepare -ReceiptName sales-personnel-local -BuildName sales-personnel-backend/bin
+
+2. 停止：核对PID、创建时间、可执行文件及完整命令后，仅停止准备回执中的本地API。
+.\deploy\local\ads-global-fix\runtime.ps1 -Step stop -ReceiptName sales-personnel-local -BuildName sales-personnel-backend/bin
+
+3. 启动：使用PI持久后台任务运行这条前台命令，沿用原内容根与private配置。
+.\deploy\local\ads-global-fix\runtime.ps1 -Step start -ReceiptName sales-personnel-local -BuildName sales-personnel-backend/bin
+
+4. 核对：确认新进程/代理health及前端隧道身份，仅登记local-runtime中的API PID与时间。
+.\deploy\local\ads-global-fix\runtime.ps1 -Step verify -ReceiptName sales-personnel-local -BuildName sales-personnel-backend/bin
+
+本地回执：本会话scratch/sales-personnel-local/。不轮换凭据、不改变业务配置、不触发采集。

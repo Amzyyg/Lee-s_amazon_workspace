@@ -1,0 +1,5 @@
+# STEP 06 — public anonymous verification only.
+# From the current project root:
+node .\deploy\server-workbench\agent-foundation-public.cjs
+# Reads login/agent shells, anonymous authorization rejection, private path denial and exact public asset bytes.
+# No credentials/cookies, SSH writes, service restart, model calls, business requests, collectors or migration.

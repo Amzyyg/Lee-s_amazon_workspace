@@ -1,0 +1,9 @@
+# Step 02 - receive the verified public archive over SSH stdin. No credentials in this archive.
+set -eu
+umask 077
+ARCHIVE=/tmp/mermaid-canvas-20261111T034857Z.tar.gz
+test ! -e "$ARCHIVE"
+cat > "$ARCHIVE"
+printf '%s  %s\n' 'd13a08ee5d76dc200227e17addab4d3adbf0c45ebdd5a4954927f6aada91e460' "$ARCHIVE" | sha256sum --check --status
+printf 'upload_verified bytes='
+wc -c < "$ARCHIVE"

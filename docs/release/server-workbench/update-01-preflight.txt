@@ -1,0 +1,7 @@
+步骤1：只读核对现有服务器应用；不重放首次安装预检，不覆盖原回执。
+目标：既有严格SSH主机身份验证的42.194.143.38；/opt/yfn-workbench。
+只读取当前版本、两个应用服务状态、健康接口、三数据容器启动时间；计算一份既有配置保全指纹，不输出配置值。
+不写服务器、不重启、不执行数据库查询、采集或模型调用。
+在项目根执行：
+node .\deploy\server-workbench\update.cjs preflight
+回执：tmp/overview-sales-deployment/01-preflight.json

@@ -1,0 +1,42 @@
+STEP 02 JEV —— 0028 只读预检 + 一条受限真实搜索词样本（服务器，只读）
+=====================================================================
+
+一、目的
+经现有 tmp/202-overview-remote.cjs helper（require 前先本地校验 new-server host=42.194.143.38、
+port=22）在新服务器 yfn-postgres / yfn_data / yfn_admin 上执行只读语句：
+- 目标库、角色、server_version、core.schema_version、ops schema；
+- ops.jev_search_term_judgement 是否存在，若已存在则记录精确列/约束/索引/权限；
+- yfn_ops_app / yfn_reader 角色存在、yfn_admin 角色成员关系、ops schema USAGE；
+- 一条受限的真实搜索词样本：近 15 天（Asia/Shanghai 今天前推，锚点写入回执）、同一
+  来源账户+市场+广告类型+活动的一条搜索词，并用同一身份关联到一条商品 ASIN；
+  statement_timeout=25s、LIMIT 1、商品窗口 30 天，不读整表、不导出数据。
+
+二、执行命令（单独一次服务器调用）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-activation\02-db-preflight.cjs
+
+三、预期状态与回执
+- tmp/jev-activation/02-preflight.json：ok=true；failures=[]；target（database=yfn_data、
+  role=yfn_admin、schemaVersion 数字、roles、adminMembership.opsApp=true）；
+  judgement.tableExists=false（首次）或精确 shapeFailures=[]；
+  sample.found=true 且含 anchorDate/windowStart/windowEnd/scanned/sourceAccount/marketId/
+  adType/campaignId/groupId/businessDate/term/asin；warnings 为空或仅 NO_SAMPLE_AVAILABLE。
+- migration.sha256：本次预检时 0028 文件的 SHA-256（03 步会再次比对）。
+- 屏幕输出：ok/tableExists/sampleFound/receipt 路径。
+
+四、失败处理与判定
+- NEW_SERVER_IDENTITY_CHANGED / UNREADABLE：目标不是已确认服务器，立即停止，不执行 03。
+- TARGET_* / ROLE_* / SCHEMA_VERSION_MISSING / OPS_APP_SCHEMA_USAGE_MISSING /
+  ADMIN_ROLE_MEMBERSHIP_MISSING：真实阻塞，停止，不执行 03。
+- tableExists=true：不要执行 03；先执行 04 核验（shapeFailures 必须为空）。
+- SAMPLE_QUERY_FAILED（warnings 中，含 sampleError.detail 或 MISSING_COLUMN:xxx /
+  MISSING_RELATION:xxx）：说明新 JEV 读取 SQL 与线上 mart 结构存在具体不匹配；
+  ok 仍可为 true（0028 是对新表的安全增量），但必须把该具体字段报告给父级，由父级决定
+  是否继续；07 的 GET options 会再次暴露同一缺陷。
+- NO_SAMPLE_AVAILABLE：近 15 天没有可关联 ASIN 的搜索词行；记录“无样本”，不伪造样本。
+  仍然允许后续增量迁移；05 之后 07 将因缺少样本而无法做 options/lookup 实测。
+
+五、边界
+不写任何表、不 CREATE/ALTER/GRANT、不执行角色探针、不调用供应商、不读 private 文件内容；
+原始 psql 错误文本不写入回执，只保留识别出的对象标识符。样本为业务数据（市场/活动/
+日期/ASIN/一个搜索词），不含密钥。

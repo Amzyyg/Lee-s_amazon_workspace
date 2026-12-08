@@ -1,0 +1,39 @@
+STEP 03 性能目标 —— 只执行一次 0029 迁移（服务器）
+=================================================
+
+一、目的
+在 02 判定“六张表都不存在”之后，把 database/migrations/0029_performance_goals.sql 一次性执行。迁移文件自身是
+BEGIN … COMMIT 的单一事务，只新建 ops 六表 + 索引 + 注释 + 授权，不改 core.schema_version，不碰 raw/core/mart。
+脚本在发送前做四道拒绝性检查，任何一道不满足都不执行：
+1) 02 回执存在且 ok=true，且 migrationState === 'absent'（already-present 直接拒绝：只允许 04 核验）；
+2) 02 回执不超过 30 分钟（避免用过期结论去写库）；
+3) 迁移文件 sha256 与 02 记录一致；文件内容必须含 6 个 CREATE TABLE、4 个 CREATE INDEX、7 条 GRANT、结尾 COMMIT，
+   且不含 DROP/TRUNCATE/DELETE；
+4) 立即重新只读确认：目标仍是 yfn_data/yfn_admin、ops schema 存在、六张表仍然一个都不存在、没有孤立索引/序列。
+
+二、执行命令（单独一次服务器调用；只跑一次）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-goals\03-db-apply.cjs
+
+三、预期输出与回执
+- 屏幕：{"ok":true,"state":"applied","failures":[],"migrationSha256":"...","rowCounts":{六表全 0},"receipt":"tmp/performance-goals-activation/03-apply.json"}
+- 回执：tmp/performance-goals-activation/03-apply.json（state=applied、commitMarkerSeen=MIGRATION_0029_COMMITTED、
+  rowCounts 六表均为 0、schemaVersionBefore=After、preflightAt）
+- 另存 03-apply-output.txt（仅在看到提交标记后写）。
+- 退出码 0 才继续。
+
+四、失败即停止（严禁自动重试）
+- PREFLIGHT_RECEIPT_MISSING / PREFLIGHT_RECEIPT_INVALID / PREFLIGHT_STALE / PREFLIGHT_STATE_UNEXPECTED：
+  先重跑 02，不要跳过。
+- ALREADY_PRESENT_RUN_VERIFY：0029 的表已在，禁止再执行；改跑 04。
+- MIGRATION_CHANGED_SINCE_PREFLIGHT / MIGRATION_FILE_UNEXPECTED:*：仓库里的迁移文件与预检锁定的不一致，停止并报告。
+- TARGET_CHANGED / OPS_SCHEMA_MISSING / OBJECTS_ALREADY_PRESENT：目标或对象状态在此期间变化，停止；先查原因。
+- state=rolled-back：迁移被数据库回滚（未生效），本次已结束；不得立刻重试，先读回执 code 与服务器日志再决定。
+- state=unknown-commit-present / commit-marker-missing-table-present：结果不明确但对象疑似已在——禁止重试，直接转 04
+  核验；若 04 判定结构不符，则由人工处理，不 DROP、不手工补列。
+- state=applied-postcheck-failed：迁移已提交但后置检查失败（出现非 0 行或 schema_version 变化），停止并报告。
+
+五、边界与回滚
+- 不 DROP、不 TRUNCATE、不改既有表/角色/配置/任务、不写业务行、不改 core.schema_version。
+- 迁移是纯增量：回滚手段是“不删除对象”而恢复运行旧 API（旧 API 不使用这些表）。本包不提供 DROP 脚本。
+- 若 03 未执行成功，04 的前置条件不成立（除 02=already-present 的情形）。

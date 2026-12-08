@@ -1,0 +1,51 @@
+STEP 01b 市场流量定时任务 request_id UUID 修复 —— 补充只读空闲预检（执行前必读）
+
+一、目的
+补做 01-preflight 未能完成的取证：按已确认的真实表结构（RunningInstances，外键列 cron_id）确认任务
+id=118 此刻没有未结束实例，并复核目标文件与 8 个受保护文件仍与 01 回执一致。本步骤只读，不改任何文件、
+任务、排程、进程或数据库，不调用任何平台接口，也不读取日志内容。
+
+二、本机执行命令（PowerShell，必须在本工作区根目录）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node "$env:PI_SCRATCH_DIR\market-traffic-id-release\run-step.cjs" 01b-idle
+
+  - 必须从工作区根目录执行；runner 用 collectors/market_traffic.py 与 private/new-server/known_hosts
+    两个标记校验工作区，不匹配会直接拒绝（WORKSPACE_MARKER_MISSING），不会连接服务器。
+  - 凭据只在 runner 进程内部读取 private/new-server/ssh.local.json，复用现有 askpass，不复制、不打印。
+  - 主机指纹固定 SHA256:DusvWaW/9XAlm7h5qLsxjXFa0u+RnFqMPaUDe3scnUQ，并与 known_hosts 逐字符比对；
+    StrictHostKeyChecking=yes，不做任何放宽。
+  - 传输固定为框架模式：stdin 第一行是本步骤脚本 base64，远端用 `sh -c` 执行；本步骤无 payload。
+  - runner 会在连接前校验脚本内嵌的目标哈希等于当前基线归一化哈希，且 8 个受保护哈希与真实
+    01-preflight.json 回执逐一相同；任一过期即拒绝（TARGET_HASH_EMBED_STALE / PROTECTED_EMBED_STALE），
+    不会带着陈旧期望去比对。
+
+三、远端只读范围
+  sudo -n docker inspect -> docker exec test -x venv Python（前置检查，失败以 87/88/89 退出）
+  sudo -n docker exec -i yfn-qinglong /ql/data/yfn-new-private/venv/bin/python -B - <目标哈希> <受保护哈希JSON>
+  容器内 Python 仅：
+  - 读 /ql/data/scripts/yfn_new/market_traffic.py 的 sha256/size/mode/uid/gid/是否符号链接/末尾换行，
+    要求 sha256=02924669165f821a8c8cc47195a92651476c92d7367fc59bd3c521b33827dd5f、43512 字节、
+    uid1000/gid1001/mode0644、非符号链接；不返回文件内容。
+  - 读 8 个受保护文件哈希（内容不返回），要求与 01 回执完全一致。
+  - /ql/data/db/database.sqlite 以 mode=ro 连接：Crontabs 中 command 严格等于
+    yfn_new/yfn_market_traffic.py --capability marketTraffic 的行必须恰好 1 条，且 id=118、
+    schedule='0 9 * * 1'、allow_multiple_instances=0、isDisabled=0、status=1；
+    RunningInstances 按 cron_id=118 统计总数与未结束数（finished_at 为 NULL/空 或 exit_code 为 NULL/空
+    均计为未结束），要求未结束数=0。表/列结构不符则 schemaStatus=unknown 并失败关闭。
+
+四、零变更声明
+没有写文件、重命名、chmod、上传、覆盖、删除；没有改排程/启停任务；没有 kill 进程；唯一 SQL 是 Qinglong
+任务元数据且连接为 mode=ro；没有连接业务数据库执行查询；没有调用平台/供应商接口；未读取任何日志内容。
+
+五、预期结果与中止条件
+ready（退出码 0）需同时满足：目标 sha/大小/属主/权限/非链接全部匹配；任务精确 1 条且元数据全等；
+RunningInstances 结构已知、未结束数=0、总数与 01 回执一致（01 未给出总数时只需本步骤返回总数）；8 个受保护哈希全匹配；errors 为空。
+任一不满足则 blocked（退出码 3，仍输出取证）：目标被改动、任务缺失/重复/元数据变化、实例未结束、
+结构未知、受保护文件变化、读取报错。前置检查失败（容器未运行/ sudo -n 不可用 / venv Python 不存在）
+不产生回执，日志首行为 precondition_failed=...，runner 退出码 1。
+
+六、输出与退出码
+  - 日志：$env:PI_SCRATCH_DIR\market-traffic-id-release\01b-idle.log
+  - 回执：$env:PI_SCRATCH_DIR\market-traffic-id-release\01b-idle.json（含 verdict.ready / verdict.blocked）
+  - 退出码：0 = 取证完成且 ready；3 = 取证完成但 blocked；1 = 传输/回执解析失败或 ssh 非 0。
+  注意：退出码 0 仅代表空闲预检通过；下一步 02 必须在本回执 ready 之后准备。

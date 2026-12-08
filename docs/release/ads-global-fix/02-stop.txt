@@ -1,0 +1,4 @@
+目的：仅停止本次prepare记录且PID、创建时间、路径和命令仍一致的5080 API。前端及隧道保持不动。
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step stop
+核对回执：$env:PI_SCRATCH_DIR\ads-fix-activation\stopped.json，必须portFree=true、keptUnchanged=true。
+本步骤不启动服务、不连接数据库、不调用模型。

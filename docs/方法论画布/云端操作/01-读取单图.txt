@@ -1,0 +1,3 @@
+# 本地 PowerShell 执行；只读云端“昨日销量与利润”目录下的现有画布。
+# 密钥由脚本从 private 读取，不输出；快照存会话缓存，不改服务器代码或画布。
+node (Join-Path $env:PI_SCRATCH_DIR 'unified-canvas-update.mjs') read

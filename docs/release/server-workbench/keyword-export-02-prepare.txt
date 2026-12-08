@@ -1,0 +1,11 @@
+关键词重排PNG＋ASIN小图发布：步骤02，仅本地打包和实际文件扫描
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+复用已通过21项导出专项和最终类型检查/build的frontend/dist；后端为已发布自然位补采同版产物，不重编译。
+
+$env:YFN_DEPLOY_BATCH='keyword-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs prepare (Join-Path $env:PI_SCRATCH_DIR 'keyword-natural-supplement\backend')
+node (Join-Path $env:PI_SCRATCH_DIR 'keyword-export-public-scan.cjs')
+
+检查产物晚于相关源码，记录源码摘要；实际白名单仅前端和运行时后端，不含private/map/PDB/EXE。内存比对本地私有值不回显；API摘要须与上个线上版本相同。
+回执：tmp/keyword-export-server-20261105/02-prepared.json、02-local-scan.json。

@@ -1,0 +1,20 @@
+Hermes业务验收 第12步：最终覆盖口径针对性复核
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 12-verify-coverage
+仅Hermes152.53.21.58固定SSH/hostname/容器守卫，原只读MCP到ERP42.194.143.38:25432/verify-full。
+stdin组合verify_business.py＋verify_coverage.py。核验最终源码和7技能哈希；当前FBA107无日期发布query/aggregate对照；177无日期拒绝；日账跨日余额拒绝；072昨日覆盖最多100条仅输出维度/market空值形状，不输出店铺ID；重验8项输入拒绝与空结果。每SQL15秒，容器timeout150秒/5秒清理。无配置修改/模型/业务写/采集/重启/消息/任务。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_ACCEPTANCE_BATCH=coverage',name,'timeout','--kill-after=5s','150s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['verify'],capture_output=True,text=True,timeout=165)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

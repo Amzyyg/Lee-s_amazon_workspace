@@ -1,0 +1,10 @@
+自然位补采整体启用：步骤05，只执行0032迁移一次
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\keyword-supplement.cjs migrate
+
+要求关键词仍冻结、无在途，0032表/视图仍不存在，原配置/历史/任务未变。
+固定yfn-postgres/yfn_data/yfn_admin，ON_ERROR_STOP；直接传入0032_keyword_natural_supplement.sql，使用文件自身事务。
+只新增ops.keyword_natural_check及mart.keyword_natural_status和必要权限/注释；无历史回填，不改raw/core/旧mart，不重启数据库。
+先写本地migration-started.json；结果未知必须先查实际schema，不删除标记后盲重试。
+回执data-migrate.json应committed=true，对应MIGRATION_0032_COMMITTED。无采集/供应商调用。

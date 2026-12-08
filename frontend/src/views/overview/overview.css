@@ -1,0 +1,158 @@
+/* Chart builders resolve their named series colours on documentElement. All layout and
+   interactive colours below that contract are local to Overview. */
+:root {
+  --ov-c-units: var(--yfn-chart-2);
+  --ov-c-gmv: var(--yfn-chart-1);
+  --ov-c-profit: var(--yfn-success-600);
+  --ov-c-loss: var(--yfn-danger-600);
+  --ov-c-margin: var(--yfn-chart-3);
+  --ov-c-ad-spend: var(--yfn-chart-6);
+  --ov-c-ad-sales: var(--yfn-chart-4);
+  --ov-c-acos: var(--yfn-chart-3);
+  --ov-c-fba: var(--yfn-chart-2);
+  --ov-c-domestic: var(--yfn-chart-8);
+  --ov-c-synthetic: var(--yfn-gray-400);
+}
+.ov-frame {
+  --ov-ink: var(--yfn-ink-800);
+  --ov-focus: var(--yfn-brand-600);
+  --ov-pale: var(--yfn-brand-50);
+  --ov-edge: var(--yfn-border);
+  --ov-paper: var(--yfn-surface-panel);
+  --ov-chart-h-hero: clamp(228px, 36vh, 358px);
+  --ov-chart-h-panel: var(--ov-chart-h-hero);
+  --ov-scroll-max: 420px;
+  --el-color-primary: var(--ov-focus);
+}
+.ov-frame :is(h2, h3, h4) { margin: 0; color: var(--ov-ink); overflow-wrap: anywhere; }
+.ov-frame h2 { font-size: var(--yfn-fs-lg); line-height: 1.35; }
+.ov-frame h3 { font-size: var(--yfn-fs-md); line-height: 1.4; }
+.ov-frame h4 { font-size: var(--yfn-fs-sm); }
+.ov-frame :is(.ov-link, .ov-kpi, .ov-display button, .ov-desk-switch button, .ov-balance-pick, summary, [tabindex='0']):focus-visible {
+  outline: 2px solid var(--ov-focus); outline-offset: -2px;
+}
+.ov-link { color: var(--ov-focus); font-size: var(--yfn-fs-sm); font-weight: 600; text-decoration: none; padding: 3px 2px; }
+.ov-link:hover { text-decoration: underline; }
+.ov-desk-switch { display: flex; flex-wrap: wrap; align-items: stretch; gap: 2px; max-width: 100%; }
+.ov-desk-switch button {
+  min-height: 36px; padding: 5px 12px; border: 0; border-bottom: 3px solid transparent;
+  background: transparent; color: var(--yfn-text-secondary); font: inherit; font-weight: 600; cursor: pointer;
+}
+.ov-desk-switch button:hover, .ov-desk-switch button[aria-pressed='true'] { background: var(--ov-pale); color: var(--ov-focus); }
+.ov-desk-switch button[aria-pressed='true'] { border-bottom-color: currentColor; }
+.ov-field, .ov-segment { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-width: 0; max-width: 100%; }
+.ov-field__l, .ov-segment__label { color: var(--yfn-text-secondary); font-size: var(--yfn-fs-sm); }
+.ov-field__sel { width: 180px; max-width: 100%; }
+.ov-segment .el-radio-group { flex-wrap: wrap; row-gap: 2px; max-width: 100%; }
+.ov-segment .el-radio-button__inner { white-space: normal; }
+.ov-kicker { display: block; font-size: var(--yfn-fs-xs); line-height: 1.5; color: var(--yfn-text-secondary); font-weight: 550; }
+.ov-workspace { container: ov-desk / inline-size; min-width: 0; background: var(--ov-paper); border: 1px solid var(--ov-edge); border-radius: var(--yfn-radius-md); }
+.ov-desk-head, .ov-position-head, .ov-plot__head, .ov-sourcebar, .ov-stock__toolbar, .ov-line-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; min-width: 0;
+}
+.ov-desk-head, .ov-position-head, .ov-plot__head { justify-content: space-between; }
+.ov-desk-head { padding: 7px 12px; border-inline-start: 4px solid var(--ov-focus); background: var(--ov-ink); }
+.ov-desk-head h2 { color: var(--yfn-text-inverse); }
+.ov-desk-head :is(.ov-kicker, .ov-segment__label) { color: var(--yfn-dock-text); }
+.ov-sourcebar { padding: 7px 12px; background: var(--yfn-surface-subtle); border-bottom: 1px solid var(--ov-edge); color: var(--yfn-text-secondary); font-size: var(--yfn-fs-xs); }
+.ov-sourcebar strong { color: var(--ov-ink); }
+.ov-sourcebar > .ov-segment:last-child, .ov-sourcebar > .ov-currency, .ov-sourcebar > .ov-link { margin-inline-start: auto; }
+.ov-currency { color: var(--ov-focus); font-weight: 600; }
+.ov-line-note, .ov-stock__note, .ov-note { color: var(--yfn-text-secondary); margin: 0; font-size: var(--yfn-fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.ov-line-note, .ov-stock__note { padding: 5px 12px; }
+.ov-note--warn, .ov-warns summary { color: var(--yfn-warning-600); }
+.ov-warns, .ov-ads-meta { padding: 7px 12px; border-top: 1px solid var(--ov-edge); }
+.ov-warns { font-size: var(--yfn-fs-sm); }
+.ov-warns summary, .ov-stock__cat summary { cursor: pointer; }
+.ov-warns ul { margin: 5px 0 0; padding-inline-start: 1.4em; overflow-wrap: anywhere; }
+
+/* One working surface: period ledger selects the measure; the plot or dated values occupy the remainder. */
+.ov-salesgrid, .ov-adsgrid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; min-width: 0; }
+.ov-measures, .ov-ads-facts { min-width: 0; background: var(--yfn-surface-subtle); }
+.ov-measures__head, .ov-ads-facts > h3 { padding: 9px 12px 6px; }
+.ov-measures__head p { color: var(--yfn-text-secondary); margin: 2px 0 0; font-size: var(--yfn-fs-xs); }
+.ov-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ov-kpi {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; min-width: 0;
+  padding: 5px 10px; background: var(--ov-paper); border: 0; border-top: 1px solid var(--ov-edge); border-inline-start: 3px solid transparent;
+  color: var(--ov-ink); font: inherit; text-align: start; cursor: pointer;
+}
+.ov-kpi:hover { background: var(--yfn-table-row-hover); }
+.ov-kpi--on, .ov-kpi--on:hover { border-inline-start-color: var(--ov-focus); background: var(--ov-pale); }
+.ov-kpi__label, .ov-stat dt { font-size: var(--yfn-fs-sm); color: var(--yfn-text-secondary); }
+.ov-kpi__value, .ov-stat dd { font-size: var(--yfn-fs-xl); line-height: 1.25; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ov-kpi__value .yfn-num, .ov-stat dd .yfn-num { white-space: normal; overflow-wrap: anywhere; }
+.ov-kpi__unit, .ov-stat small, .ov-plot__head small { color: var(--yfn-text-secondary); font-size: var(--yfn-fs-xs); font-weight: 500; }
+.ov-order-context { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px; margin: 0; padding: 6px 12px; font-size: var(--yfn-fs-sm); border-top: 1px solid var(--ov-edge); }
+.ov-plot { min-width: 0; padding: 8px 12px; border-block-start: 1px solid var(--ov-edge); }
+.ov-plot__head { padding-bottom: 6px; }
+.ov-plot__head h3 { display: inline; }
+.ov-plot__head small { margin-inline-start: 4px; }
+.ov-display { display: inline-flex; align-items: stretch; flex-wrap: wrap; max-width: 100%; background: var(--yfn-surface-subtle); border: 1px solid var(--ov-edge); border-radius: 3px; }
+.ov-display button { border: 0; background: transparent; color: var(--yfn-text-secondary); padding: 3px 8px; font: inherit; font-size: var(--yfn-fs-sm); line-height: 1.4; cursor: pointer; }
+.ov-display button:hover { background: var(--ov-pale); }
+.ov-display button[aria-pressed='true'] { background: var(--ov-ink); color: var(--yfn-text-inverse); }
+.ov-daily-scroll, .ov-register-scroll, .ov-scroll { min-width: 0; max-width: 100%; overflow: auto; overscroll-behavior-x: contain; }
+.ov-daily-scroll { max-height: var(--ov-chart-h-hero); }
+.ov-register { width: 100%; border-spacing: 0; border-collapse: separate; font-variant-numeric: tabular-nums; font-size: var(--yfn-fs-sm); color: var(--ov-ink); }
+.ov-register :is(th, td) { padding: 4px 10px; border-bottom: 1px solid var(--yfn-table-border); line-height: 1.4; }
+.ov-register th { text-align: start; }
+.ov-register thead th { position: sticky; top: 0; z-index: 1; background: var(--yfn-table-head-bg); color: var(--yfn-text-secondary); font-weight: 600; }
+.ov-register thead th:last-child, .ov-register td { text-align: end; }
+.ov-register tbody th { font-weight: 450; }
+.ov-register tbody tr:hover { background: var(--yfn-table-row-hover); }
+.ov-register td { white-space: nowrap; }
+.ov-daily-scroll .ov-register { min-width: 215px; }
+
+/* Campaign enquiry: a chart with the campaign's own currency/accounting figures alongside it. */
+.ov-line-meta { color: var(--yfn-text-secondary); }
+.ov-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; margin: 0; padding: 0 12px; }
+.ov-stat { padding: 6px 0; border-block-start: 1px solid var(--ov-edge); }
+.ov-stat dd { margin: 2px 0 0; color: var(--ov-ink); }
+.ov-ads-facts > .ov-note { padding: 6px 12px; }
+.ov-ads-meta { display: grid; gap: 4px; min-width: 0; }
+.ov-retry { margin: 4px 12px 10px; }
+@container ov-desk (min-width: 660px) {
+  .ov-salesgrid { grid-template-columns: clamp(178px, 23%, 260px) minmax(0, 1fr); }
+  .ov-adsgrid { grid-template-columns: minmax(0, 1fr) clamp(175px, 24%, 280px); }
+  .ov-kpis, .ov-stats { grid-template-columns: minmax(0, 1fr); }
+  .ov-measures { border-inline-end: 1px solid var(--ov-edge); }
+  .ov-ads-facts { border-inline-start: 1px solid var(--ov-edge); }
+  .ov-plot { border-block-start: 0; }
+}
+
+/* The current-position book has no period query bar. Its two ledgers have their own
+   publication time, source, unit state, eight independent field rows and category drilldown. */
+.ov-positions, .ov-stockgrid { min-width: 0; }
+.ov-position-head { padding: 8px 12px; background: var(--ov-paper); border-block-start: 3px solid var(--ov-ink); border-bottom: 1px solid var(--ov-edge); }
+.ov-position-head p { margin: 2px 0 0; color: var(--yfn-text-secondary); font-size: var(--yfn-fs-sm); }
+.ov-scopebox { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; padding: 6px 12px; background: var(--ov-pale); color: var(--ov-ink); font-size: var(--yfn-fs-sm); }
+.ov-scopebox ul { display: flex; flex: 1 1 260px; flex-wrap: wrap; gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+.ov-stockgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 8px; margin-top: 8px; }
+.ov-stock { min-width: 0; border: 1px solid var(--ov-edge); border-top: 3px solid var(--ov-stock-color); border-radius: var(--yfn-radius-md); background: var(--ov-paper); }
+.ov-stock .ov-head { display: grid; gap: 5px; padding: 8px 12px; }
+.ov-head__hint { margin: 1px 0 0; color: var(--yfn-text-secondary); font-size: var(--yfn-fs-sm); }
+.ov-head__meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; color: var(--yfn-text-secondary); font-size: var(--yfn-fs-xs); }
+.ov-head__source { overflow-wrap: anywhere; font-family: var(--yfn-font-mono); }
+.ov-stock__toolbar { padding: 5px 10px; border-block: 1px solid var(--ov-edge); background: var(--yfn-surface-subtle); }
+.ov-stock__toolbar .ov-display { margin-inline-start: auto; }
+.ov-balances { min-width: 230px; }
+.ov-balances__selected { background: var(--ov-pale); }
+.ov-balances tbody th:has(button) { padding-block: 0; }
+.ov-balance-pick { display: inline-flex; align-items: baseline; gap: 6px; min-height: 24px; padding: 3px 1px; font: inherit; text-align: start; color: var(--ov-focus); background: transparent; border: 0; cursor: pointer; }
+.ov-balance-pick:hover { text-decoration: underline; }
+.ov-stock__note { font-size: var(--yfn-fs-xs); }
+.ov-stock__cat { border-block-start: 1px solid var(--ov-edge); }
+.ov-stock__cat > summary { padding: 6px 12px; background: var(--yfn-surface-subtle); color: var(--ov-ink); font-size: var(--yfn-fs-sm); font-weight: 600; }
+.ov-stock__detail { display: grid; gap: 6px; padding: 8px; }
+.ov-scroll { max-height: var(--ov-scroll-max); }
+.ov-scroll--on { border: 1px solid var(--ov-edge); }
+.ov-unknown { padding: 6px 12px; color: var(--yfn-warning-600); background: var(--yfn-warning-50); font-size: var(--yfn-fs-sm); }
+.ov-unknown__detail { margin: 2px 0 0; color: var(--yfn-text-secondary); }
+@media (max-width: 640px) {
+  .ov-desk-switch button { min-height: 30px; padding-inline: 7px; }
+  .ov-field__sel { width: min(180px, 100%); }
+  .ov-frame .qb__fields { max-width: 100%; }
+  .ov-sourcebar > .ov-segment:last-child, .ov-sourcebar > .ov-currency { margin-inline-start: 0; }
+  .ov-plot, .ov-desk-head, .ov-position-head { padding-inline: 8px; }
+}

@@ -1,0 +1,134 @@
+Hermes step 21: read-only locate of one verified Feishu DM target from the exact user marker (nothing sent, no network, no token, no config write)
+Run: node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 21-feishu-target
+Target: Hermes 152.53.21.58 only, fixed SSH fingerprint + hostname v2202504269446335614 + container 1Panel-hermes-agent-F8W7 (Id prefix 30ffb74023b7) guard. ERP 42.194.143.38 is not contacted.
+Reads (inside the container, by /opt/hermes/.venv/bin/python3): /opt/data/state.db only, via sqlite URI mode=ro (live WAL, NOT immutable) plus pragma query_only, busy_timeout 1500ms and a 12s progress deadline. Exactly two bounded reads: the newest 300 rows of messages with role=user (id, session_id, timestamp, content) and the sessions rows joined by session_id (id, source, chat_type, chat_id, user_id, origin_json). One additional aggregate count of Feishu dm sessions as diagnosis.
+Match rule: the marker must be a standalone stripped line of the user message, or a JSON "text"/"content" string value equal to it. Substring-only occurrences are counted as diagnosis and never become a target.
+Freshness rule: messages.timestamp must parse (epoch seconds/milliseconds/microseconds or ISO 8601) to a value inside the last 7200s; unparsable or out-of-window timestamps are never treated as fresh.
+Target rule: session must be unambiguously Feishu (source and origin_json.platform agree, no conflicting non-empty value), chat_type=dm, non-empty chat_id and user_id, and dedup on (chat_id,user_id) must leave exactly one pair.
+Prints one JSON line: status (READY | WAITING_FOR_USER_MARKER | TARGET_AMBIGUOUS | TARGET_REJECTED | DB_ERROR), marker_matches, unique_targets, ready, target fingerprints (sha256 sha12 + last4, never full IDs) with message timestamp and session source/chat_type, diagnostics (scanned user rows, stale, bad_timestamp, substring_only, rejected reasons, Feishu dm session count).
+Does NOT: write files, fetch a token, call any Feishu/ERP API, send a message, call a model, read config.yaml or .env, print message bodies or other history. Host wrapper capped at 30s (timeout -k 3s 30s), container subprocess timeout 25s.
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import hashlib,json,sqlite3,time
+from datetime import datetime,timezone
+MARKER=bytes.fromhex('e4b883e5b297e7a781e8818ae9aa8ce8af81').decode()+'-1031'
+DB='/opt/data/state.db'
+NOW=time.time()
+WIN=7200.0
+FUT=300.0
+def sha12(v):return hashlib.sha256(v.encode()).hexdigest()[:12]
+def last4(v):return v if len(v)<=4 else v[-4:]
+def epoch(v):
+    if v is None or isinstance(v,bool):return None
+    if isinstance(v,(int,float)):x=float(v)
+    elif isinstance(v,str):
+        s=v.strip()
+        if not s:return None
+        try:x=float(s)
+        except ValueError:
+            try:d=datetime.fromisoformat(s.replace('Z','+00:00'))
+            except ValueError:return None
+            if d.tzinfo is None:d=d.replace(tzinfo=timezone.utc)
+            x=d.timestamp()
+    else:return None
+    for _ in range(3):
+        if abs(x)>1e11:x=x/1000.0
+    return x if 1e9<x<4e9 else None
+def standalone(c):
+    if not isinstance(c,str):return False
+    t=c.strip()
+    if not t:return False
+    if t==MARKER:return True
+    for ln in t.splitlines():
+        if ln.strip()==MARKER:return True
+    try:o=json.loads(t)
+    except ValueError:return False
+    def w(n,d):
+        if d>6:return False
+        if isinstance(n,dict):
+            for k,v in n.items():
+                if isinstance(v,str) and str(k).lower() in ('text','content') and v.strip()==MARKER:return True
+                if w(v,d+1):return True
+            return False
+        if isinstance(n,list):return any(w(x,d+1) for x in n)
+        return False
+    return w(o,0)
+def platform_of(src,oj):
+    s=(src or '').strip().lower();p=''
+    if oj:
+        try:o=json.loads(oj)
+        except ValueError:o=None
+        if isinstance(o,dict):p=str(o.get('platform') or '').strip().lower()
+    if s and s!='feishu':return None
+    if p and p!='feishu':return None
+    return 'feishu' if s=='feishu' or p=='feishu' else None
+rep={'step':21,'host_guard':'ok','read_only':True,'db':DB,'db_mode':'ro','marker_matches':0,'unique_targets':0,'ready':False,'status':'','diagnostics':{}}
+con=None
+try:
+    con=sqlite3.connect('file:'+DB+'?mode=ro',uri=True,timeout=1.5,isolation_level=None)
+    con.execute('pragma query_only=1')
+    con.execute('pragma busy_timeout=1500')
+    dl=time.monotonic()+12.0
+    con.set_progress_handler(lambda:1 if time.monotonic()>dl else 0,20000)
+    rows=con.execute("select id,session_id,timestamp,content from messages where lower(role)='user' order by id desc limit 300").fetchall()
+    dg={'scanned_user_rows':len(rows),'stale':0,'bad_timestamp':0,'content_unusable':0,'substring_only':0,'rejected':{'session_missing':0,'platform':0,'chat_type':0,'missing_ids':0}}
+    hits=[]
+    for mid,sid,ts,c in rows:
+        e=epoch(ts)
+        if e is None:dg['bad_timestamp']+=1;continue
+        if e<NOW-WIN or e>NOW+FUT:dg['stale']+=1;continue
+        if not isinstance(c,str) or len(c)>20000:dg['content_unusable']+=1;continue
+        if standalone(c):hits.append((sid,e))
+        elif MARKER in c:dg['substring_only']+=1
+    rep['marker_matches']=len(hits)
+    rep['diagnostics']=dg
+    if hits:
+        ids=sorted({h[0] for h in hits})
+        srows=con.execute('select id,source,chat_type,chat_id,user_id,origin_json from sessions where id in ('+','.join('?'*len(ids))+')',ids).fetchall()
+        sm={r[0]:r for r in srows}
+        targets={}
+        for sid,e in hits:
+            r=sm.get(sid)
+            if not r:dg['rejected']['session_missing']+=1;continue
+            if platform_of(r[1],r[5])!='feishu':dg['rejected']['platform']+=1;continue
+            if (r[2] or '').strip().lower()!='dm':dg['rejected']['chat_type']+=1;continue
+            cid=(r[3] or '').strip();uid=(r[4] or '').strip()
+            if not cid or not uid:dg['rejected']['missing_ids']+=1;continue
+            targets.setdefault((cid,uid),[]).append((e,r[1],r[2]))
+        rep['unique_targets']=len(targets)
+        if len(targets)==1:
+            (cid,uid),ev=next(iter(targets.items()))
+            e,src,ct=ev[-1]
+            rep['target']={'chat_sha12':sha12(cid),'chat_last4':last4(cid),'user_sha12':sha12(uid),'user_last4':last4(uid),'message_ts_utc':datetime.fromtimestamp(e,timezone.utc).isoformat(timespec='seconds'),'session_source':src,'session_chat_type':ct,'matched_events':len(ev)}
+    try:rep['diagnostics']['feishu_dm_sessions']=con.execute("select count(*) from sessions where lower(source)='feishu' and lower(chat_type)='dm' and coalesce(chat_id,'')<>''").fetchone()[0]
+    except sqlite3.Error:rep['diagnostics']['feishu_dm_sessions']='unavailable'
+except sqlite3.Error as ex:
+    rep['status']='DB_ERROR';rep['error_class']=type(ex).__name__
+finally:
+    if con is not None:con.close()
+if not rep['status']:
+    if rep['marker_matches']==0:rep['status']='WAITING_FOR_USER_MARKER'
+    elif rep['unique_targets']==1:rep['status']='READY'
+    elif rep['unique_targets']>1:rep['status']='TARGET_AMBIGUOUS'
+    else:rep['status']='TARGET_REJECTED'
+rep['ready']=rep['status']=='READY'
+print(json.dumps(rep,ensure_ascii=False))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=25)
+print(r.stdout)
+if r.returncode:
+    tail=(r.stderr or '').strip().splitlines()
+    tag=tail[-1].split(':')[0][:40] if tail else 'REMOTE_FAILED'
+    print(json.dumps({'remote_exit':r.returncode,'error_class':tag}))
+    raise SystemExit(r.returncode)
+HOST_PY
+)
+timeout -k 3s 30s python3 -B -c "$CODE"
+printf '[done]\n'

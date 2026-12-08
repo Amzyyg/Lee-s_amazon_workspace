@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "workflowTaskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId": "e7eb0802-214c-44e5-ba75-e3ec94d54e7b",
+  "agentRunId": "5522c8b3-c39d-400b-8dae-6b2033fc04e7",
+  "agentTaskId": "228892a1-e244-425b-b703-bfb52e40dc2b",
+  "attempt": 14,
+  "status": "failed",
+  "startedAt": "2026-11-23T09:30:39.128Z",
+  "endedAt": "2026-11-23T10:21:52.424Z",
+  "durationSeconds": 3073.296,
+  "selection": {
+    "channelId": "8b9075a7-aa69-4cd2-acdd-c3b821fc3253",
+    "model": "gpt-6-luna",
+    "thinkingLevel": "auto",
+    "outputLimit": 16384,
+    "contextWindow": 272000
+  },
+  "authorization": {
+    "taskCallsAndSpendUncapped": true,
+    "currentAuthorizationStarts": 2,
+    "settingsPuts": 0,
+    "newSoftwarePublication": false
+  },
+  "observed": {
+    "modelRequests": 236,
+    "fullReportValidations": 13,
+    "timeoutRecoveryEvents": 0,
+    "analysisRegistrationEvents": 87,
+    "repairEvents": 37,
+    "activeRunIdAtTerminal": null
+  },
+  "error": {
+    "code": "workflowOutputInvalid",
+    "message": "报告修正没有进展：上次完整校验后内容未改变，已停止并保留草稿；未生成正式报告。（analysis.issue_reviews[0].topic_checks（M01）：逐主题mentioned判断须与findings一一对应：提及必须有同主题发现/直接证据，未提及不得有发现；不能只保留主主题或重复计票。）",
+    "precedingRepeatedFullCheckReason": "analysis.issue_reviews：冲突标签至少需要两段不同的本条原文。",
+    "notACallOrSpendLimit": true,
+    "providerOrSdkInternalCauseEstablished": false
+  },
+  "currentProducerArtifacts": [
+    { "id": "f5e2355c-94ba-49e4-acc3-3fc2162d4cd9", "name": "prepared.json", "bytes": 148000, "status": "ready" },
+    { "id": "a7d46d4f-e074-4796-a388-670bf0db1a02", "name": "review.md", "bytes": 137966, "status": "ready" },
+    { "id": "8abfe4db-a973-4c0d-8ab5-013f72eb968a", "name": "analysis-draft.json", "bytes": 281921, "status": "invalid", "sha256": "76243bcc42a2a42b65a6692e3567261ddeb3f2d8844ac0957a29a6b49f44703b" }
+  ],
+  "savedDraftShape": {
+    "sections": 13,
+    "bodyRows": 57,
+    "recordReviews": 54,
+    "qaAssignments": 54,
+    "issueReviews": 54,
+    "uniqueSourcesInEachReview": 54,
+    "qaCatalogRows": 1,
+    "issueCatalogRows": 9,
+    "findings": 270,
+    "topicChecks": 486,
+    "shapeCountsAreNotSemanticAcceptance": true
+  },
+  "acceptance": {
+    "preparedSourceParityExecuted": true,
+    "preparedSourceCount": 54,
+    "originalQuestionAnswerFields": 108,
+    "allOriginalSourcesIndependentlyRead": true,
+    "sourceReadingCompletedAt": "2026-11-23T09:51:39.519Z",
+    "formalReportAndFourTsvProduced": false,
+    "fullArtifactInspectorExecuted": false,
+    "fullDraftSemanticAcceptance": false,
+    "visualAcceptanceExecuted": false,
+    "overallAccepted": false
+  },
+  "nextAuthorizedAction": {
+    "kind": "isolated-local-luna-replay-and-direct-execution",
+    "delegationId": "ccb61a35-66d1-4122-bf98-2e9fb2795ace",
+    "inputsTransferredAt": "2026-11-23T10:31:05.206Z",
+    "inputFiles": 5,
+    "inputBytes": 575201,
+    "inputExpiresAt": "2026-11-26T09:19:04.783Z",
+    "secretsOrPrivateConfigurationCopied": false,
+    "sameProviderParityClaimed": false,
+    "furtherCloudRootStarted": false
+  },
+  "limitations": [
+    "The direct Luna subagent execution is a different orchestration/provider path, not a same-provider Pi SDK comparison.",
+    "No raw rejected tool arguments, provider errors or thinking retained.",
+    "The full formal artifact inspector has not run because this root failed and generated no formal report."
+  ]
+}

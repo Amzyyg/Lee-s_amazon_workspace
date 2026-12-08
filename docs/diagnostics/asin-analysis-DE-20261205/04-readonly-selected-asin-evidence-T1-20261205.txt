@@ -1,0 +1,10 @@
+任务：为唯一候选补齐单 ASIN 诊断所需的辅助证据。
+
+目标：market_id=49（德国站，来自 country_code='DE' 店铺映射），ASIN=B0DHN79DMW；标题：Yofidra Bürstenloses Laubbläser Akku, Turbo Gebläse 576 km/h, blau。窗口：2026-11-22..2026-12-05；T-1=2026-12-05。source_account 从已保存候选 JSON 中按 market_id + ASIN 唯一解析，不写入命令行，也不打印。
+
+只读范围：精确读取该 source_account 的该 ASIN 当前 listings、FBA current、FBA daily ledger、domestic current；只读 mart.fba_publications 与 mart.domestic_inventory_publications 的该账户快照时间；ad daily 只读取该账户、market_id=49、由该 ASIN 的 product 行关联出的广告活动及 2026-11-22..2026-12-05 的产品/活动/关键词/投放/搜索词/广告位行；coverage 只读该账户、market_id=49、同期 072/asin 及广告接口 042/039/051/048/043/037/052/050/053/041/049 的记录（包含未投影记录）。排除 rating/review、采购成本、头程成本及其他 ASIN/账户/站点。
+
+连接与执行：只使用现有 SSH 隧道 127.0.0.1:15433，执行前重新核验；读取 private/database-readonly-account/connection.json 中已验证的只读账号；TLS sslmode=require；Npgsql RepeatableRead + SET TRANSACTION READ ONLY + statement_timeout=60s，仅 SELECT 后 COMMIT。输出只写 tmp/asin-analysis-DE-20261205/evidence-B0DHN79DMW-T1-20261205.json。不得采集、写业务数据、改变服务或调用模型。
+
+从项目根目录执行（证据读取器仅接受命令 evidence 和上述候选JSON/输出路径）：
+& '.\private\tools\dotnet\dotnet.exe' run --no-restore --project '.\tmp\asin-analysis-DE-20261205\readonly-evidence\ReadonlyEvidence.csproj' -- evidence '.\tmp\asin-analysis-DE-20261205\candidate-laubblaeser-T1-20261205.json' '.\tmp\asin-analysis-DE-20261205\evidence-B0DHN79DMW-T1-20261205.json'

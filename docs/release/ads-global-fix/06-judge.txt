@@ -1,0 +1,6 @@
+用户已明确授权：当前默认JEV配置，一条真实搜索词，最多2次供应商列请求；可能付费，不重试、不换渠道/模型/Key。
+本次预检默认：mc_a0094104765c / TypeSafe / jev-latest / https://api.typesafe.ai/v1/systemone。
+样本已在05确认，semantic/data均missing。
+node .\deploy\local\ads-global-fix\diagnose.cjs judge
+先独占创建judge-started.json，再且仅一次POST /api/ads/jev/judge；已有started回执即拒绝重发。首列失败后端停止下一列。
+回执：$env:PI_SCRATCH_DIR\ads-fix-activation\judge-response.json（或judge-uncertain.json）。无论结果如何不得重跑本步骤。

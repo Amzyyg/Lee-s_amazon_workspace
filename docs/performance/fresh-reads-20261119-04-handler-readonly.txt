@@ -1,0 +1,11 @@
+# STEP04 — Actual candidate Sales Query handler + JSON serialization, using existing LOCAL reader tunnel only.
+# No HTTP host, session bypass endpoint, server deployment, SSH, schema/index/data writes, provider/model/collector calls.
+# Reader target loopback15433/yfn_data/reader; every connection forces default_transaction_read_only=on, statement_timeout20s, lock_timeout2s.
+# Existing handler opens RepeatableRead and commits READ ONLY transactions. No business/database writes.
+# Fixed source salesAnalysis/site49,2026-10-20..2026-11-18,comparison=true,CNY,page1,size50.
+# At most THREE sequential calls in one process; stop at the first reuse that is verified by the request's exact current database snapshot.
+# Record cold/verified-hit handler+serialization time, counts and full payload equality only. No payload bodies or credentials persisted.
+# Total deadline90s. Exclusive sanitized receipt: session scratch/fresh-performance-checks/live-sales-handler.json.
+# This is NOT browser/network latency or proof that every uncached query/module meets1second.
+# Execute ONCE from authorized project root:
+& .\private\tools\dotnet\dotnet.exe (Join-Path $env:PI_SCRATCH_DIR 'fresh-performance-checks\handler-probe-bin\HandlerProbe.dll') --execute-readonly-handler (Get-Location).Path

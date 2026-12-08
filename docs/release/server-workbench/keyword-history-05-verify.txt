@@ -1,0 +1,16 @@
+关键词历史合并服务器发布：步骤05，只读服务器验收及本地生产parser重放
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+前提：04激活成功，新API健康，保护指纹和数据服务不变。
+
+$env:YFN_DEPLOY_BATCH='keyword-history-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs verify
+
+核对当前版本/主程序/实际首页及相关JS字节、匿名401、健康、4范围配置、DE gebläse akku自然/视频及旧采集配置409。
+将已存两家历史按ASIN/源日期用只读SQL整行Sorftime优先，与API排名字段逐项比较；必须返回非空历史、保留非当前采集源数据、日期轴真实且无重复。
+保留FBA基本契约和来源差异提示；新库存快照不与旧快照强行相等。
+无业务写入、无迁移、无供应商调用，不运行采集。
+核对服务器回执后，再仅在本地运行：
+node .\deploy\server-workbench\verify-update-responses.cjs
+此命令将捕获响应经当前生产前端解析器重放，禁止新增网络请求，不等于浏览器视觉验收。
+回执：tmp/keyword-history-server-20261105/05-verified.json、05-responses.json、07-parser-verified.json。

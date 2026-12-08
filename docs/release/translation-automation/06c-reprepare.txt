@@ -1,0 +1,43 @@
+STEP 06c 翻译自动化 —— 归档旧回执并用最终修复构建重新准备 API 产物（不停止、不启动）
+================================================================================
+
+一、目的
+上一轮 05-prepared.json / 06-verified.json 指向的构建已被本轮修复替代（翻译同步 stdin 显式
+UTF-8、Node 固定错误码安全映射）。本步骤先把两份旧回执移动到
+tmp/translation-automation/history/<时间戳>/（只移动、不删除，内容仍为非密进程属性），
+再调用现有 05-prepare-api.ps1 -BuildPath 指向最终 Release 构建，重新生成
+tmp/translation-automation/05-prepared.json，供现有 06-start-api.ps1 与 06b-verify-api.ps1 使用。
+本步骤不停止、不启动任何进程。
+
+二、执行顺序（必须分三次、单独执行，前一步成功后再做下一步）
+1) 重新准备（不停止、不启动）：
+   cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06c-reprepare.ps1
+   默认构建目录 scratch/translation-sync-fix2/build-release；也可显式指定：
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06c-reprepare.ps1 -BuildPath "<最终Release输出目录>"
+   预期输出：REPREPARED build=... stage=... files=... archived=05-prepared.json,06-verified.json
+   history=... apiPid=... dllSha256=...
+
+2) 启动新构建（作为 PI 常驻后台任务执行，前台子进程；不要与其他步骤合并）：
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06-start-api.ps1
+   该步骤会停止旧 API 并以新 stage 的 Yfn.Workbench.Api.dll 启动；Vite 与青龙 SSH 隧道只校验身份。
+
+3) 校验新 API（必须单独执行，且在新 API 能应答 /api/health 之后）：
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\translation-automation\06b-verify-api.ps1
+   成功后写 tmp/translation-automation/06-verified.json，并仅更新 private/local-runtime.json 的
+   local-api pid 与 apiUpdatedAt。
+
+三、完成校验之后
+在界面重新执行一次翻译自动化同步，观察结果：成功时同步状态为已同步；
+失败时应给出具体安全错误码（如 syncInputInvalid / syncConfigUnreadable / syncSshUnavailable /
+syncRemoteFailed），不再是笼统的 syncTransportFailed。该错误码只来自白名单，不含任何密钥、
+URL、路径或原始 stderr。
+
+四、失败处理
+- 任何一步失败即停止，不继续后续步骤，也不自动回滚。
+- 06c 只在两份旧回执存在时归档；05-prepared.json 仍在时脚本会拒绝继续（PREPARED_RECEIPT_STILL_PRESENT）。
+- 需要回到旧构建时，使用 06-start-api.ps1 -Rollback（依据当时 05-prepared.json 中记录的旧进程与旧 DLL）。
+
+五、边界
+不删除历史回执、不改后端源码或配置、不读写密钥、不停止/启动进程（除 06-start 第 2 步明确执行外）、
+不改变 5174 Vite 与 15701 隧道。

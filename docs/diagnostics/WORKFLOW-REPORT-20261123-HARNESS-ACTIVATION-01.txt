@@ -1,0 +1,11 @@
+# New harness repair authorization — read-only task/input preflight
+# Authorized by explicit user card: minimal Agent cloud release + at most TWO NEW Luna root acceptances.
+# Second root only after a concrete failed-run defect is located and repaired. No model/global setting fallback.
+Open existing task UI only:
+http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Read authenticated existing task GET and settings GET; return only IDs, statuses, expiresAt, byte counts and nonsecret selected-model/limit metadata.
+Do not create run/session, upload files, change settings, extend retention or dispatch model/collector/business calls.
+GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657
+GET /api/agent/settings
+Confirm activeRunId is null and original market/own/question_set artifacts are ready and unexpired before any acceptance start.
+If logged out or expired, stop at that boundary; do not replay Start or renew/reupload original input automatically.

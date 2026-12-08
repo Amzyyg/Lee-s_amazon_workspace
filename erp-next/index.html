@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YFN ERP · 独立新前端</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="modules/analytics/analytics.css">
+  <link rel="stylesheet" href="modules/admin/admin.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail" id="rail" aria-label="业务导航">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">◇</span><div><strong>YFN 数据工作台</strong><small>独立新前端 · 分模块迁移</small></div></div>
+      <nav id="nav"></nav>
+      <div class="rail-foot">总览、广告与 22 个业务入口共用本外壳源码；各页真实读写、视觉与功能等价验收尚未完成，旧系统与线上入口未切换。</div>
+    </aside>
+    <div class="work">
+      <header class="topbar"><button class="menu" id="menu" aria-label="打开导航" aria-expanded="false">☰</button><div><h1 id="title">经营总览</h1><p>真实数据 · 逐模块迁移 · 不接演示数据</p></div><span class="phase">独立本地预览</span></header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+</body>
+</html>

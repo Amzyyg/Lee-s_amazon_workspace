@@ -1,0 +1,9 @@
+# workflow-20261120T072542Z / 06 public anonymous verification
+# Execute from the current project root in Windows PowerShell. Read-only; no SSH, credentials or login.
+node (Join-Path $env:PI_SCRATCH_DIR 'report-release-public.mjs') workflow-20261120T072542Z
+
+Target: http://42.194.143.38:18080
+Five anonymous GETs only: workflow SPA, manifest-selected main/workflow JS, protected workflow templates API, private/agent/models.json denial.
+Compare successful static response bytes/SHA256 against the exact preserved cloud manifest. Never log response bodies.
+No model/Embedding/business/collector calls, no task creation, no service restart or file mutations on the server.
+Exclusive local receipt: tmp/workflow-20261120T072542Z/06-public.json

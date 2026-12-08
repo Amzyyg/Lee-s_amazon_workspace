@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "importedAt": "2026-11-11T09:01:45.336Z",
+  "action": "created-or-activated",
+  "id": "30a02b59-e6c1-47bd-83cb-baf05e289cff",
+  "version": 2,
+  "status": "active",
+  "scope": null,
+  "title": "昨日销量与利润｜完整SOP",
+  "contentCharacters": 7827,
+  "contentSha256": "273a6be0381f5b02f4ceb7747a498cb0bd1d8bfe913140e96b38c08ae5bbb66a",
+  "sourceSha256": "8e010c220c32f2ac33bac7513ae956e87b0479a8c19ca390329973aad6baa7b0",
+  "nodes": 93,
+  "edges": 112,
+  "previousStoredVersions": 0,
+  "preservedPreviousVersions": true,
+  "localAgentWasStopped": true,
+  "serviceStarted": false,
+  "realModelCalls": 0,
+  "businessQueries": 0
+}

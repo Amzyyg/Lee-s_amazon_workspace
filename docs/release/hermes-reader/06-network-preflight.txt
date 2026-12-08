@@ -1,0 +1,36 @@
+Hermes远程直连 第6步：只读网络/TLS预检
+用户已明确Hermes公网IPv4出口152.53.21.58；仅该来源可连接新入口。
+执行（项目根PowerShell）：
+node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 06-network-preflight
+只读：服务器网络接口、端口25432是否空闲、Docker网络/Compose位置和镜像、TLS工具、systemd、防火墙链、数据库配置目录与角色。绝不读取容器环境变量/口令/私钥内容，不改变网络/数据库/权限。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import json,subprocess,pathlib
+
+def run(args):
+ r=subprocess.run(args,text=True,capture_output=True,timeout=20)
+ return {'exit':r.returncode,'out':r.stdout[:18000],'error':r.stderr[:500]}
+m=json.loads(subprocess.check_output(['docker','inspect','yfn-postgres'],text=True))[0]
+labels=m['Config'].get('Labels') or {}
+print(json.dumps({'section':'container','id':m['Id'],'image_id':m['Image'],'configured_image':m['Config']['Image'],'restart_policy':m['HostConfig']['RestartPolicy'],'ports':m['NetworkSettings']['Ports'],'networks':m['NetworkSettings']['Networks'],'mounts':m['Mounts'],'compose_labels':{k:v for k,v in labels.items() if k.startswith('com.docker.compose.')},'state':m['State']['Status'],'started_at':m['State']['StartedAt']}))
+checks={'ip_addr':['ip','-j','-4','addr'],'ip_route':['ip','-j','route'],'ports':['ss','-ltn'],'iptables':['iptables','--version'],'iptables_filter':['iptables','-S'],'iptables_nat':['iptables','-t','nat','-S'],'ip6tables_filter':['ip6tables','-S'],'forward':['sysctl','net.ipv4.ip_forward'],'systemd':['systemctl','is-system-running'],'openssl':['openssl','version'],'docker_compose':['docker','compose','version'],'firewall_units':['systemctl','is-active','ufw','firewalld','netfilter-persistent'],'ufw':['ufw','status','verbose']}
+for k,args in checks.items():
+ try:print(json.dumps({'section':k,**run(args)}))
+ except FileNotFoundError:print(json.dumps({'section':k,'available':False}))
+print(json.dumps({'section':'paths','items':{x:pathlib.Path(x).exists() for x in ['/opt/yfn-data/compose.yaml','/opt/yfn-data/postgresql/server.crt','/opt/yfn-data/postgresql/server.key','/etc/systemd/system/hermes-pg-access.service']}}))
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+$SUDO docker exec -i yfn-postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data <<'SQL_END'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout='10s';
+SELECT json_build_object('section','pg_settings','items',json_agg(t)) FROM (SELECT name,setting,context,pending_restart FROM pg_settings WHERE name IN ('ssl','ssl_cert_file','ssl_key_file','ssl_min_protocol_version','listen_addresses','port','config_file','hba_file','data_directory'))t;
+SELECT json_build_object('section','config_errors','count',count(*)) FROM pg_file_settings WHERE error IS NOT NULL;
+SELECT json_build_object('section','reader_settings','items',json_agg(t)) FROM (SELECT rolname,rolcanlogin,rolconnlimit,rolconfig FROM pg_roles WHERE rolname='hermes_reader')t;
+SELECT json_build_object('section','active','items',json_agg(t)) FROM (SELECT usename,application_name,client_addr::text,count(*) FROM pg_stat_activity WHERE datname='yfn_data' GROUP BY usename,application_name,client_addr)t;
+ROLLBACK;
+SQL_END
+printf '[done]\n'

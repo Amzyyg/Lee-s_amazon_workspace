@@ -1,0 +1,7 @@
+步骤05：从当前电脑验证专用隧道账号（不修改服务器）
+执行：node .\deploy\amz-monitor\tunnel-test.cjs
+使用已有known_hosts严格验证主机密钥，以专用amz_tunnel账号密码认证。
+临时本地监听127.0.0.1:15439，转发至服务器127.0.0.1:5432。
+发送PostgreSQL SSLRequest并完成TLS握手；另尝试id命令并确认SSH拒绝。
+不运行采集、不写数据库、不调用业务接口；结束后关闭临时SSH进程。
+回执：tmp/amz-monitor/tunnel-test.json

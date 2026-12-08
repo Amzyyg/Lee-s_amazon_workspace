@@ -1,0 +1,4 @@
+08原广泛分类选样为空，保存回执显示同范围有3个手动活动；保留原空样本证据，仅取消广泛分类，仍是DE/进行中/手动/2026-11-03/成本最高1条。
+Copy-Item -LiteralPath (Join-Path $env:PI_SCRATCH_DIR 'ads-fix-activation/global-campaign.json') -Destination (Join-Path $env:PI_SCRATCH_DIR 'ads-fix-activation/global-campaign-broad-empty.json')
+node .\deploy\local\ads-global-fix\diagnose.cjs global
+只读POST /api/ads/campaigns/query及有关键词时两次GET /global。不调用模型、不采集、不写业务数据。

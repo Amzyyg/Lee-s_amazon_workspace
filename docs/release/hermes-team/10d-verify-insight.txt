@@ -1,0 +1,19 @@
+Hermes业务只读验收 第10d步：体验/市场/促销12对象
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 10d-verify-insight
+仅Hermes152.53.21.58固定身份SSH；原只读工具连接ERP42.194.143.38:25432/verify-full。stdin运行verify_business.py insight批次，无远端文件安装。12对象schema/5行样本/分页/100组聚合，与独立SELECT核对。日期实际最新7天，Top100仅单快照，评论不取正文/客户信息，不合计价格/排名/比率。每SQL15秒，容器timeout480秒/5秒清理；只输出统计/日期/发布摘要。无模型/业务写/消息/调度/采集/重启。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_ACCEPTANCE_BATCH=insight',name,'timeout','--kill-after=5s','480s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['verify'],capture_output=True,text=True,timeout=510)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

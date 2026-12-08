@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "asin-yesterday-sales",
+  "title": "单站点单ASIN昨日销量分析",
+  "source": "development",
+  "methodAuthority": "package/sops/method.md为v0.2调查总调度，01至08模块为执行SOP，references/data-contract.md和data-source-map.md约束数据权限与口径，output/html-output规定经营报告；八份tree原画板分支冻结保留作细节资料，不与新模块各自独立修改规则。",
+  "cloudBase": null
+}

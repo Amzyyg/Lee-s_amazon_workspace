@@ -1,0 +1,162 @@
+STEP 04 — ONE BOUNDED ADVERTISING PLAN STEP (read-only, one statement)
+================================================================================
+Purpose: capture the real plan and counters of the DEFAULT advertising campaign LIST query, to attribute the
+measured 19928 ms between (a) work inside one execution of the cohort pipeline and (b) the pipeline being executed
+several times per request. This step does NOT change any advertising code.
+
+Prepared command (parent runs exactly one, once):
+
+  node deploy/local/ui-performance/verify-ads-plan.cjs prepare      (local only, no network, no DB)
+  node deploy/local/ui-performance/verify-ads-plan.cjs explain      (ONE remote read-only statement)
+
+`prepare` has ALREADY been run locally (no network, no DB) and passed. Confirmed values:
+  cteLines 313-439   argsLines 288-299   substitutedParameters 15 of 17 declared
+  statementSha256 540977f1065235579bdda5c4b6661ed32dfa80f266c59fd2cb8253be16574561
+  generated statement: tmp/ui-performance/03-ads-plan.sql   receipt: tmp/ui-performance/04-ads-prepare.json
+Structural checks on the generated statement: parentheses balanced 132/132, single quotes even (218), no `@parameter`
+left, no `{column}` left, all 13 CTEs present, and the three the source declares MATERIALIZED (scoped_meta, scope,
+keyword_history) are still MATERIALIZED. `start`/`end` are declared by Args but not referenced by CampaignCte, so
+they are correctly not substituted anywhere.
+`explain` is the single remote step: it refuses to overwrite a receipt and there is no retry flag anywhere.
+
+================================================================================
+1. SOURCE CONTRACT (authority = source, not inference)
+================================================================================
+Endpoint: POST /api/ads/campaigns/query
+  registered  backend/Modules/AdvertisingQueries.cs:17
+  handler     :653  Campaigns  ->  :655 CampaignResult(null, ...)
+Statement executed by the list request:
+  :440-441  Load(db, args, ct) = Rows(db, CampaignCte + " SELECT * FROM matched
+                                       ORDER BY source_account,market_id,campaign_id,ad_type,currency", args, ct)
+  :313-439  CampaignCte (WITH facts / metric_rows / meta_rows / latest_meta / product_matches / scoped_meta /
+            scope / keyword_history / keyword_latest / keyword_counts / target_counts / cohort / matched)
+
+Parameter builder (THE authority for parameter meaning): backend/Modules/AdvertisingQueries.cs:288-299
+  ["start"]        = <request start>          ["end"]   = <request end>
+  ["meta_end"]     = end                      ["metric_start"] = start      ["metric_end"] = end
+  ["keys"]         = Array.Empty<string>()   (always empty for the list; only the page snapshot fills it)
+  ["type"]         = q.AdType                 ["state"]      = q.CampaignState
+  ["targeting"]    = q.TargetingMode          ["shops"]      = q.ShopIds      ["sites"] = q.SiteIds
+  ["q"]            = q.CampaignText           ["campaigns"]  = q.CampaignIds  ["portfolios"] = q.PortfolioIds
+  ["owners"]       = q.OwnerIds               ["asin"]       = q.AsinText     ["sku"] = q.SkuText
+
+Request shape and defaults: backend/Modules/ReportingContracts.cs:9-31, accepted values :43-49
+  adType "all" | campaignState "enabled" | targetingMode "all" | displayCurrency "CNY"
+  shopIds/siteIds/campaignIds/portfolioIds/ownerIds [] | campaignText "" | asinText "" | skuText ""
+  sort {field "cost", direction "desc"} | page 1 | pageSize 50
+Date window: ReportingContracts.cs:36-42 — both ends inclusive, ISO yyyy-MM-dd, no +1 day, span <= 366.
+  For 2026-10-31..2026-11-06: start = metric_start = 2026-10-31, end = meta_end = metric_end = 2026-11-06.
+
+Filter semantics actually written into the CTE (so the plan is read correctly):
+  facts :314-322        report_kind='campaign' AND business_date BETWEEN @metric_start AND @metric_end
+                        (@type='all' OR ad_type=@type) and the four cardinality(...)=0 short-circuits
+  meta_rows :326-336    report_kind='campaign' AND business_date<=@meta_end (the latest-metadata anchor)
+  latest_meta :334-336  DISTINCT ON identity ORDER BY business_date DESC, published_at DESC, row_no DESC
+  scoped_meta :344-360  state mapped by CASE lower(state) 0->enabled 1->paused 2->archived; targeting CASE
+                        1/auto->automatic 0/manual->manual else unknown; @q ILIKE on campaign_name+campaign_id;
+                        portfolios ANY; owners via EXISTS(mart.listings); asin/sku via EXISTS(product_matches)
+  product_matches :337-343  only participates when @asin<>'' OR @sku<>''  (so it is NOT executed for this request)
+  keyword_history :364-377  report_kind='keyword' AND business_date<=@meta_end, restricted ONLY by request-wide
+                        @shops/@sites/@campaigns — i.e. the whole keyword history for an all-markets list
+  target_counts :394-402    report_kind='target' AND business_date<=@meta_end scoped by `scope`
+
+IMPORTANT, verified from source: page, pageSize and sort do NOT enter this SQL. CampaignResult applies
+  sort + Skip((q.Page-1)*q.PageSize).Take(q.PageSize) in C# AFTER the full cohort is loaded
+  (:683-700). So `page 1 / size 50` does not bound database work; the statement always returns the whole cohort.
+
+================================================================================
+2. PARAMETERS ENCODED AS TYPED SQL CONSTANTS FOR THIS EXACT REQUEST
+================================================================================
+  @metric_start   DATE '2026-10-31'        @type        'all'::text
+  @metric_end     DATE '2026-11-06'        @state       'enabled'::text
+  @meta_end       DATE '2026-11-06'        @targeting   'all'::text
+  @keys           ARRAY[]::text[]          @q           ''::text
+  @shops          ARRAY[]::text[]          @campaigns   ARRAY[]::text[]
+  @sites          ARRAY[]::text[]          @portfolios  ARRAY[]::text[]
+  @owners         ARRAY[]::text[]          @asin        ''::text
+  @sku            ''::text
+@start/@end are passed by Args but are not referenced by CampaignCte (Coverage uses them, :505-518); they are not
+substituted anywhere, and the script fails if any referenced @parameter is missing or any placeholder is left.
+Strings are single-quote escaped; arrays are emitted as ARRAY[...]::text[] typed constants. No credential and no
+business row value is ever placed in the statement.
+
+================================================================================
+3. WHAT IS EXECUTED, AND THE SAFETY BOUNDS
+================================================================================
+One statement inside:
+  BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+  SET LOCAL statement_timeout='30s';
+  SET LOCAL ROLE yfn_reader;
+  EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) <CampaignCte> SELECT * FROM matched ORDER BY ...;
+  ROLLBACK;
+Transport: the audited deploy/server-workbench/run.cjs ssh() -> `sudo -n docker exec -i yfn-postgres psql
+  -X -A -t -q -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data`, exactly one call, no retry. stderr stays on the
+  server; only a short classification marker comes back (statement_timeout / psql failure).
+Read-only is enforced by the server, not by convention: a READ ONLY transaction rejects any write.
+Receipts, plan/counters only, under tmp/ui-performance/:
+  03-ads-plan-raw.txt            EXPLAIN output with repo path literals replaced by <repo>
+  04-ads-plan.json               full plan document
+  05-ads-plan-summary.json       status, planning/execution ms, per-node type/rows/ms/buffers/sort method
+  04-ads-prepare.json            source line range, sha256 of the generated statement, parameter set
+No result rows are returned by EXPLAIN. Nodes are named by schema/table/column only (schema, not business data).
+
+================================================================================
+4. WHAT TO READ FROM THE RESULT (one execution, so this is per-execution cost)
+================================================================================
+  - top nodes by Actual Total Time: expect the keyword_history / keyword_latest path and the `facts` scan,
+    plus a Sort node for the final ORDER BY (the C# then re-sorts and pages, so the DB ORDER BY is only for
+    determinism in `Rows`).
+  - whether `scoped_meta`/`scope` are MATERIALIZED with a CTE Scan (fence honoured) or inlined.
+  - loops on correlated subplans (the owners EXISTS, product_matches EXISTS, mart.shops LATERAL).
+  - Execution Time vs the measured 19928 ms.
+Pipeline multiplicity, from source (not inferred):
+  list, comparisonEnabled=false  -> 1 execution of this statement  (:662 Cohort) + Coverage (:720) + usage (:713)
+  list, comparisonEnabled=true   -> 3 executions: current (:662), previous window (:672 CohortForMetrics),
+                                    page snapshot (:707 CohortSnapshot, keys-filled variant)
+  overview, comparisonEnabled=true -> 4 executions (cohort :803, daily :804, previous cohort :812, previous daily :814)
+  So if the 19928 ms request had comparison OFF, essentially all of it is ONE execution, and the fix space is inside
+  the statement (the unbounded keyword_history scan). If comparison was ON, part of it is the 3x re-execution.
+  The captured request body decides which; see section 5.
+
+================================================================================
+5. IF THE BROWSER BODY IS NOT CAPTURED — EXACT NECESSARY FIELDS
+================================================================================
+Only these fields decide the numbers above; everything else only echoes:
+  REQUIRED: startDate, endDate, adType, campaignState, targetingMode, displayCurrency, comparisonEnabled,
+            sort.field, sort.direction, page, pageSize
+  REQUIRED-EMPTY CHECK (must be present and confirm the "no filter" case): shopIds, siteIds, campaignIds,
+            portfolioIds, ownerIds, campaignText, asinText, skuText
+The single highest-value field is comparisonEnabled (it changes 1 execution vs 3). If the captured body differs from
+the defaults assumed here (e.g. campaignState not "enabled", or a non-empty shopIds), say so before running step 2:
+the parameter constants above would then be wrong for that request.
+
+================================================================================
+6. NOT DONE
+================================================================================
+- No advertising edits, no index, no migration, no collector change, no publish, no server action.
+- No full scan of other advertising endpoints; the campaign header (AdvertisingDetailQueries.cs:17) and the
+  search/terms list (AdvertisingTermQueries.cs:100) are NOT touched by this step.
+- No retry of any kind: a `timeout` or `psql_error` receipt is reported as the outcome.
+- Honest limit: EXPLAIN ANALYZE executes the statement once, so it does real work (read-only). It is bounded to 30s.
+
+================================================================================
+7. CANDIDATE CHANGES (NONE APPLIED — decided only after the plan is read)
+================================================================================
+Each is listed with what the plan must show first. None is proposed as an edit now.
+
+  A. keyword_history scan is the per-execution cost (expect the CTE Scan / Seq Scan under `keyword_history` to dominate).
+     Already fenced by MATERIALIZED so it is scanned once per execution, but for an all-markets list it still reads
+     the whole keyword history up to @meta_end. A narrower restriction (e.g. also bounding it by the cohort's own
+     campaign ids) reintroduces exactly the correlated rewrite the source comment at :364-377 says it removed, so it
+     is only viable as a set-based join with a measured plan, never as a subquery predicate.
+  B. Repeated pipeline at request level (only if comparisonEnabled is true). Precise option: reuse the single cohort
+     result already in memory for the previous-window and page-snapshot reads instead of re-running the full CTE
+     (C# change in CampaignResult), or run the two extra reads only when comparison is on AND the page is non-empty.
+     This is a code change and needs its own approval; the plan step only decides whether it matters.
+  C. Indexing mart.reporting_ad_daily for (report_kind, business_date, market_id, campaign_id). Out of scope here
+     (no index/migration in this task) and cannot be proposed before the plan shows which scan is unbounded.
+  D. Nothing at all if Execution Time is small: that would put the 19928 ms into request-level multiplicity, transport
+     or C# post-processing (currency book, usage, coverage), and the next step would be measurement, not SQL changes.
+
+Acceptance for this step: a `status: "planned"` receipt with planningTimeMs, executionTimeMs and the node summary.
+Anything else (timeout / psql_error / parse_error) is reported as the outcome and is not retried.

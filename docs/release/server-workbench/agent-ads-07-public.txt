@@ -1,0 +1,12 @@
+Agent + 广告合并发布 — 第7步：公网匿名连通与门禁检查
+
+前置：06-verified.ok=true（37项通过）。
+从本机匿名GET现有http://42.194.143.38:18080的/、/login、/api/auth/session、/api/sales/options、/api/agent/health。
+预期分别200/200/200/401/401；不发送用户密码、Cookie或内部密钥，不登录、不保存、不调用模型或查询受保护业务内容。
+HTTP无TLS的既有边界保持，不调整域名/证书/防火墙。
+
+Set-Location -LiteralPath 'D:\AI项目\YFN数据工作台\YFN数据工作台-新项目'
+node .\tmp\agent-ads-cloud-20261110\agent-ads-cloud.cjs public
+
+回执：tmp/agent-ads-cloud-20261110/07-public.json。
+失败仅报告真实网络/门禁结果，不重放上传/安装/切换。

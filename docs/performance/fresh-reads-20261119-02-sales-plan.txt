@@ -1,0 +1,9 @@
+# STEP02 — ONE bounded EXPLAIN ANALYZE of the exact new SalesQueries.MonthlySql.
+# Same existing LOCAL reader tunnel and fixed site49/current2026-10-20..2026-11-18/equal comparison scope as step01.
+# Read-only repeatable-read transaction; statement_timeout20s, lock_timeout2s, total35s, ROLLBACK.
+# EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) executes only the SELECT, never schema/index/data writes.
+# Report only node/relation/index names, timing, rows and buffer statistics; no business rows, filters or credentials.
+# No API startup, SSH, migration, model/provider/collector calls or new dependencies.
+# Reviewed temporary source: $env:PI_SCRATCH_DIR\fresh-performance-checks\plan-probe\Program.cs
+# Execute from authorized project root ONCE:
+& .\private\tools\dotnet\dotnet.exe (Join-Path $env:PI_SCRATCH_DIR 'fresh-performance-checks\plan-probe-bin\PlanProbe.dll') --execute-readonly-plan (Get-Location).Path

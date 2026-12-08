@@ -1,0 +1,11 @@
+FBA库存分布＋每日复盘发布：步骤04，激活已校验版本
+前置：03-installed.ok=true，141公开文件、服务器秘密扫描通过，active仍为fix-20261105T063041Z。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='fba-review-server-20261105'
+$env:YFN_DEPLOY_PROFILE='fba-review'
+node .\deploy\server-workbench\update.cjs activate
+
+再次检查机器身份、当前版本和配置指纹。原子切current到fix-20261105T092301Z，只重启yfn-workbench-api.service；网关、数据库、青龙、Redis不重启。
+若新API健康检查失败，恢复旧current并重启API，记录回退是否健康，不声称发布成功。保留旧版及当前shared/private，不恢复旧凭据。
+回执：tmp/fba-review-server-20261105/04-activated.json。

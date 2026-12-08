@@ -1,0 +1,25 @@
+后台翻译均分与有界兜底发布（2026-11-04）
+
+最新模型更正（12:44 +08）：硅基恢复原千问Qwen/Qwen3.5-4B，四主渠道不变。依次02暂停、12-restore-qwen恢复并核验远端、11-four-resume恢复；rev_6 synced，无额外模型调用。
+此前DeepSeek模型替换和测试是历史误解，不是千问修复证据；不得重放03-configure或four-primary的order/install旧步骤换回DeepSeek。
+
+最新更正（11:36 +08）：第一梯队为硅基、讯飞、老魔、腾讯四家；初版“三主一备”已被取代。
+本轮在01离线（113+69通过）、02暂停后，分别执行09-four-order、10-four-install、11-four-resume；rev_5 synced、四家各250纯分配通过，无新增模型请求。现行回执是four-primary-*.json；不要重放初版configure/publish/promote恢复旧角色。
+
+本轮实际完成；不是让后续会话重放整套命令。现行状态见 docs/translation-routing.md。
+每次服务器操作必须单独提供对应TXT、执行一次并核对回执；结果未知先查状态，不盲目重试。
+
+已执行顺序：
+0. 硅基新模型单次三词真实测试：HTTP200/1.438s，回执 tmp/translation-routing/siliconflow-v4-probe.json；禁止为重建回执重新计费。
+1. 01-offline.txt：原113+新61项离线检查通过，独立临时目录，零模型调用。
+2. 02-pause.txt：只暂停任务125，不杀实例。
+3. 03-configure.txt：通过现有API改硅基模型并排序，原Key保留、JEV不变、rev_4 synced。
+4. 04-publish-canary.txt：两源码+实际runtime增量更新，远端私有备份、哈希/语法/导入验证。
+5. 05-canary.txt：只派发一次，实例18065，最多9词/12次尝试/120秒；实际待译词均冷却，零模型请求。
+6. 06-status.txt：只读实例/账本；不能把本轮空跑当真实失败兜底验收。
+7. 07-promote.txt：恢复原50词/120批/480秒，保留新路由、全轮120次尝试预算。
+8. 08-resume.txt：恢复任务125 */10 cron，不手动全量派发。
+
+后续查进度只执行06-status.txt。后续新增Key不会自动加入这套显式主/备用清单。
+回退需重新核对当前实例、已部署哈希及备份；不得直接重放旧模板覆盖当前runtime或已轮换Key。
+不启动旧系统，不操作Git，不发布前端/API，不改变其他青龙任务或数据库结构。

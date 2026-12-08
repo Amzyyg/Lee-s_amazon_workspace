@@ -1,0 +1,48 @@
+STEP 04 业务诊断 —— 只读 HTTP 校验并保存真实业务响应（本地，经 Vite 5174）
+=====================================================================
+
+一、目的
+确认候选 API 进程身份、health、以及新增只读业务诊断路由经 Vite 代理的真实响应，
+并把每个响应的完整 JSON 存盘，供前端真实解析器核对。本步只发 GET，不启动/停止进程，
+不写 private/local-runtime.json（05 负责）。
+
+二、执行命令（query 与 drill 必须由父级按实际契约填写，脚本不猜测路由形状）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\verify.ps1 `
+      -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation" `
+      -OptionsQuery "sourceAccount=<账号>&marketId=<市场>&startDate=<yyyy-MM-dd>&endDate=<yyyy-MM-dd>" `
+      -ShopField "<options 中店铺数组的字段路径>" -ShopIdField "<店铺 id 字段名>" `
+      -EndDateField "<options 中结束日期的字段路径>"
+
+  之后逐个补 drill（每次调用只加一个响应，先读上一个响应再决定下一个 query）：
+      powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\verify.ps1 `
+          -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation" -OptionsQuery "<同上>" `
+          -DashboardPath "/api/business-diagnostics/<实际路由>" -DashboardQuery "<实际 query，可用 {shop}>"
+      ASIN 与 campaign 各自一次调用：-AsinPath/-AsinQuery（asin 取上一个响应真实返回的 ASIN）、
+      -CampaignPath/-CampaignQuery（campaignId 取上一个响应真实返回的 drill 标识）。
+  query 里可用 {shop} 占位符，脚本替换为本次 options 返回的第一个真实店铺 id。
+  完整字段要求：选项响应用 -OptionsRequiredFields "a.b,c"，各 drill 响应用 -RequiredFields "x.y,z"；不提供时只做
+  HTTP 与 JSON 形状校验，receipt 明确标注 completeness=http-and-shape-only（不把 200 当业务完成）。
+三、前置条件（不满足即拒绝）
+- 01-prepared.json 存在且 stage 哈希一致；5174 Vite 与三条隧道的身份与 01 记录一致；
+- 5080 监听者不是 01 记录的旧 pid，且其完整命令行包含候选 stage DLL、当前 backend 内容根、--urls 127.0.0.1:5080；
+- RequestPath 只允许 /api/health 与 /api/business-diagnostics/*；model/JEV/翻译/采集/供应商路径一律拒绝。
+
+四、预期回执与输出
+- 04-verified.json（每次尝试覆盖，只有最新一次有效）：ok、failures、identity（apiPid/创建时间/可执行/命令行哈希/
+  候选 DLL/内容根/Vite pid）、health（直连 5080 与经 5174）、options（path/query/状态/顶层字段名/响应文件）、
+  endDate（field/expected/actual/status）、shop、drills（responded/failed/notAttempted 与各自失败码）、payloadDir。
+- http\<时间>\options.json、dashboard.json、asin.json、campaign.json：Vite 返回的完整响应原文。
+- 屏幕输出：VERIFIED ok=... code=... apiPid=... options=<状态> failures=... payloads=...
+- endDate 期望值为本机“昨天”（yyyy-MM-dd）；若接口返回的结束日不同即为 OPTIONS_END_DATE 失败。
+
+五、失败处理
+- 任何 <label>_HTTP_<状态>_<code> / _JSON_UNREADABLE / _ERROR_ENVELOPE / _FIELD_MISSING / _FIELD_EMPTY /
+  OPTIONS_SHOP_LIST_EMPTY / HEALTH_CHECK_FAILED 都是真实失败：退出码 1，按 receipt 的 failures 处理。
+- notAttempted 的 drill 表示“未验证”，不是通过；补上该路由与 query 后单独再跑一次。
+- 脚本不重试、不轮询；一次调用一次读取。若 API 未监听，先回到 03/03b，不要在本步反复试探。
+
+六、边界
+只发 GET；不调用模型/JEV/翻译/采集/供应商接口；不改配置、不写私有文件、不启停任何进程。
+解析器集成校验（前端落地后）：会话 scratch 中的 check-frontend-parser.mjs 用前端自身 Vite SSR 加载
+frontend/src/api/businessDiagnostics.ts 并对上面保存的响应运行，导出名由 -ExportParser 指定，不重写解析逻辑。

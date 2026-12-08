@@ -1,0 +1,6 @@
+# workflow-20261124T115807Z / 08 bounded read-only observation (repeat GET only while this run is active)
+Task4bd626bf-7dce-4849-8615-ca87f00b1657; exact run c896500f-dd57-4f2f-9aef-10191ed13d53; request05c5d50a-1ed8-4f03-92ab-633d11945331.
+GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657 via existing same-origin authenticated browser.
+One bounded read per invocation after local wait120s; return only exact run status/phase/progress/times/error enum and safe counts/contentReview, current-producer artifact metadata. No assistant body, bad parameters, secrets, internal thought or vendor raw error.
+At terminal include existing modelReceipt/contentReviewReceipts (enumerated stop reasons, counts,usage only), output IDs/names/bytes/status/dates. Polling never submits Start, Stop, uploads, settings or business writes.
+Never replay POST after any timeout. Confirm only this run, preserve earlier failure history and original expiry. A completed state is not full semantic/visual acceptance; inspect actual artifacts separately before claiming a final report.

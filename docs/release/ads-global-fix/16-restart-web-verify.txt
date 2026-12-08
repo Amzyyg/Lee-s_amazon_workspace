@@ -1,0 +1,34 @@
+# Step 7: verify Vite, its API proxy and original-currency default; update only the frontend runtime PID.
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $env:PI_SCRATCH_DIR 'global-diagnostics-restart'
+$state = [IO.File]::ReadAllText((Join-Path $dir 'prepared.json')) | ConvertFrom-Json
+$apiReceipt = [IO.File]::ReadAllText((Join-Path $dir 'verified.json')) | ConvertFrom-Json
+function ProcessAt([int]$port) {
+    $owners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($owners.Count -ne 1) { throw "EXPECTED_ONE_LISTENER:$port" }
+    return Get-CimInstance Win32_Process -Filter "ProcessId=$($owners[0])"
+}
+$web = ProcessAt 5174
+$oldWeb = $state.kept | Where-Object { $_.port -eq 5174 }
+if (-not $web -or $web.ProcessId -eq $oldWeb.pid -or $web.ExecutablePath -ne $oldWeb.executable -or -not $web.CommandLine.Contains((Join-Path $state.root 'frontend\node_modules\vite\bin\vite.js'))) { throw 'NEW_FRONTEND_IDENTITY_MISMATCH' }
+$api = ProcessAt 5080
+if (-not $api -or $api.ProcessId -ne $apiReceipt.pid -or -not $api.CommandLine.Contains((Join-Path $state.stage 'Yfn.Workbench.Api.dll'))) { throw 'API_CHANGED' }
+foreach ($expected in @($state.kept | Where-Object { $_.port -ne 5174 })) {
+    $live = ProcessAt ([int]$expected.port)
+    if (-not $live -or $live.ProcessId -ne $expected.pid -or $live.CreationDate.ToUniversalTime().ToString('o') -ne $expected.created -or $live.ExecutablePath -ne $expected.executable -or $live.CommandLine -cne $expected.command) { throw "TUNNEL_CHANGED:$($expected.port)" }
+}
+$page = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5174/' -TimeoutSec 20
+if ($page.StatusCode -ne 200 -or $page.Content -notmatch '/@vite/client') { throw 'FRONTEND_PAGE_FAILED' }
+$response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5174/api/business-diagnostics/options' -TimeoutSec 30
+$options = $response.Content | ConvertFrom-Json
+if ($response.StatusCode -ne 200 -or $options.currencies.default -ne 'original') { throw 'DIAGNOSTICS_DEFAULT_NOT_ACTIVE' }
+$runtimePath = Join-Path $state.root 'private/local-runtime.json'
+$runtime = [IO.File]::ReadAllText($runtimePath) | ConvertFrom-Json
+$entries = @($runtime.processes | Where-Object { $_.name -eq 'local-web' })
+if ($entries.Count -ne 1) { throw 'RUNTIME_FRONTEND_ENTRY_AMBIGUOUS' }
+$entries[0].pid = [int]$web.ProcessId
+$runtime | Add-Member -NotePropertyName webUpdatedAt -NotePropertyValue ([DateTimeOffset]::Now.ToString('o')) -Force
+[IO.File]::WriteAllText($runtimePath, ($runtime | ConvertTo-Json -Depth 50), [Text.UTF8Encoding]::new($false))
+$receipt = @{at=[DateTimeOffset]::Now.ToString('o');apiPid=[int]$api.ProcessId;webPid=[int]$web.ProcessId;pageStatus=$page.StatusCode;apiProxyStatus=$response.StatusCode;defaultCurrency=$options.currencies.default;tunnelsUnchanged=$true;runtimePidUpdated=$true}
+[IO.File]::WriteAllText((Join-Path $dir 'web-verified.json'), ($receipt | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+Write-Output ('VERIFIED ' + ($receipt | ConvertTo-Json -Compress))

@@ -1,0 +1,14 @@
+{
+  "status": "draft",
+  "checks": {
+    "methodAuthority": false,
+    "inputsAndOutput": false,
+    "counterexamples": false,
+    "triggerScope": false,
+    "permissions": false,
+    "sourcesAndPrivacy": false
+  },
+  "cases": [],
+  "knownLimits": ["模板待填写；尚未进行当前内容的人工审阅与真实模型试用"],
+  "trials": []
+}

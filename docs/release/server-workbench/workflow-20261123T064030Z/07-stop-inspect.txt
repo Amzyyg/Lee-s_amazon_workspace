@@ -1,0 +1,9 @@
+Bounded stop and read-only draft inspection — 2026-11-23
+Task 4bd626bf-7dce-4849-8615-ca87f00b1657
+Active authorized final run 58f04e57-52f2-416e-b335-82f03e92620a (attempt10, budget2/2)
+Observed: more than54 accepted record_reviews chunks (71 at observation) for54 fixed original sources, still no catalog/mapping/full validation; repeated natural continuation and2 same-step timeout recoveries. Chunk counts do not prove source coverage.
+1. Reconcile latest GET/status before stopping; if already terminal, do not send stop.
+2. Actual UI Stop current run with explicit confirmation once. This aborts only this run and preserves accepted draft; do not restart Agent, restore a backup or change model/settings.
+3. GET task/events to terminal, verify preserved draft and input expiry unchanged. Read complete current prepared/draft to transient browser memory; output only field shapes, source coverage/duplicates/missing IDs, repeated signatures and safe error/counters.
+4. No third paid root or automatic model fallback. Any further work is bounded source-only diagnosis/regression for the actual saved defect, not a claim of completed real acceptance.
+5. Preserve cancelled/failed history, no report/body permanent copy or72h extension; clean owned transient observer at actual end.

@@ -1,0 +1,8 @@
+总览异常启用 — 第3步：实际API/数据库只读检查
+
+当前根目录执行：
+& .\tmp\overview-anomalies-activation\check-live.ps1
+
+先复核5080唯一回环监听的进程可执行路径、完整命令、新DLL及backend内容根；5174/15433/15701的PID、命令、创建时间保持。直连/代理health必须ok。
+通过现有Vite代理只读GET三个section：turnover/profit/advertising，各region=all,page=1,pageSize=50。现有代理附加密钥，不回显私有配置。每个请求最多120秒，失败即停、不重发；保存响应到会话scratch/anomaly-activation-live，摘要到tmp/overview-anomalies-activation/live-check.json。
+这一步实际读取已发布mart，不写业务库、不触发供应商或青龙、不运行浏览器；暂不更新运行登记，待结果/真实前端解析核对后再记录成功。

@@ -1,0 +1,4 @@
+目的：核对新API实际加载候选DLL，GET经5174代理的health，并确认前端和隧道身份未变。成功后仅更新private/local-runtime.json的local-api PID和apiUpdatedAt。
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step verify
+回执：$env:PI_SCRATCH_DIR\ads-fix-activation\verified.json
+本步骤不调用模型、不改数据库或业务配置。

@@ -1,0 +1,9 @@
+总览异常启用 — 第1步：只准备候选，不改运行服务
+授权：用户明确授权切换本机API；无数据库迁移、采集、前端重启或凭据变更。
+预检已发现5080无监听且无dotnet进程；因此后续为启动，不按历史PID停进程。
+
+在当前新项目根目录执行（Windows PowerShell）：
+& .\tmp\overview-anomalies-activation\prepare.ps1
+
+动作：核对候选DLL晚于当前后端源码；从API deps清单提取运行DLL及公开appsettings，复制到新的tmp/overview-anomalies-activation/deploy-时间/api；逐文件字节摘要校验，拒绝测试/秘密/子目录。记录原运行目录（保留可回退）、旧运行登记PID、前端/隧道真实进程身份。不读出任何凭据。
+预期：prepared.json含准确白名单、apiWasRunning=false、5174/15433/15701进程身份。遇到5080或dotnet进程新出现则中止，重新核对，不盲停。

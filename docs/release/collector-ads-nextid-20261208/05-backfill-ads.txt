@@ -1,0 +1,5 @@
+# collector-ads-nextid-20261208 step 05: backfill-ads & verify
+# 目的：在 040 单接口实跑并投影验证通过后，以 4 并发补采其余 17 个游标广告与促销接口（13 个报表广告接口 035/037/038/039/041/042/043/048/049/050/051/052/053 + 4 个促销接口 044/045/046/047，覆盖 2026-11-24..2026-12-07），确认今日（2026-12-08）fixed_window 最新采集完成，追平 yfn_project.py 待投影队列至 0，执行 ANALYZE 更新统计信息，并只读核验 2026-11-19..2026-12-08 逐日各广告维度（campaign/product/keyword/target/placement/search_keyword/search_target）数据恢复情况。
+# 本地执行命令：node .\tmp\collector-ads-nextid-20261208\exec-05.cjs
+# 回执路径：tmp/collector-ads-nextid-20261208/05-backfill-ads.stdout.txt
+# 约束：遇青龙定时任务锁（INTERFACE_OR_PARENT_BUSY / SAME_INTERFACE_RUNNING）礼貌等待退避不强杀在途任务；不改任何 runtime JSON 配置；不输出任何凭据。

@@ -1,0 +1,6 @@
+促销日历启用，第6a步：定位24个未排期活动数量差异（只读）。
+前置：API all返回409活动/24未排期，数据库原核对仅统计385个有日期的10月活动。
+使用新库yfn_reader，只读mart.promotion_calendar_event中日期为空/空字符串或结束早于开始的活动，按类型和原日期组合统计，不改写记录。
+命令（项目根）：
+node .\tmp\promotion-calendar-activation\database.cjs dates
+结果：tmp/promotion-calendar-activation/06-date-evidence.json。

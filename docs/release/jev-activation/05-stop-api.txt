@@ -1,0 +1,35 @@
+STEP 05 JEV —— 仅停止本机 5080 API（本地，前台执行一次）
+=====================================================================
+
+一、目的
+在 01 的精确身份、阶段文件哈希与 04 的 DB 核验都仍然成立时，只停止 01 记录的 5080 API
+进程，等待其退出并确认端口释放；Vite(5174)、DB(15433)/青龙(15701)/Redis(15434) 隧道
+只做身份复核，绝不停止。停止与启动被拆成两个独立步骤：本步不启动任何进程。
+
+二、执行命令（前台，不要放后台）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\jev-activation\05-stop-api.ps1
+
+三、前置条件（不满足即拒绝，不停止任何进程）
+- tmp/jev-activation/01-prepared.json 存在，stage 文件逐个 SHA256 与回执一致、文件数一致；
+- tmp/jev-activation/04-verify.json 存在且 ok=true；
+- 5080 唯一回环监听者 = old.pid，创建时间/可执行文件/命令行哈希与回执一致；
+- 5174、15433、15701、15434 的 pid/创建时间/可执行文件/命令行哈希与回执一致。
+
+四、预期状态与回执
+- tmp/jev-activation/05-stopped.json：ok=true、oldPid、stopped=true、processGone=true、
+  port5080Free=true、stageVerified=true、dbVerifyOk=true、keptServicesUnchanged=true、
+  keptServices（四个被保留进程的 pid 与 same=true）。
+- 屏幕输出：STOPPED_OR_FAILED ok=True pid=... port5080Free=True keptUnchanged=True。
+- 只影响 5080 一个进程；无其他副作用。
+
+五、失败处理
+- PREPARED_RECEIPT_MISSING / DB_VERIFY_* / *_CHANGED / *_LISTENER_MISSING：拒绝执行，
+  不改动任何进程；按代码核对 01/04 回执与当前进程。
+- API_STOP_FAILED / API_STOP_INCOMPLETE / PORT_STILL_BOUND：写入 ok=false 回执并退出 1；
+  不要手工 kill 其他进程，由父级复核（可能权限或进程被外部占用）。
+- STOP_RECEIPT_ALREADY_EXISTS：已停止过一次；不要删除回执反复重试。
+
+六、边界
+不启动新 API（那是 06）；不改 private/local-runtime.json；不改源码/配置/依赖；
+不停止 Vite、隧道或任何其他进程。

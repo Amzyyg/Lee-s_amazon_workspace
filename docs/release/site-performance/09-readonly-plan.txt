@@ -1,0 +1,8 @@
+步骤09：默认广告SQL执行计划（只读、本机reader通道）
+构建scratch诊断程序（仅引用已有API运行依赖，无新增包）；使用当前Workbench连接，READ ONLY事务，statement_timeout=20s、lock_timeout=2s。
+读取生产CampaignCte/DailySql实际属性，固定2026-10-24至10-30、enabled/all/CNY范围；各执行一次EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)，保存计划至会话scratch/site-performance/plans，不输出连接字符串。
+命令：
+& .\private\tools\dotnet\dotnet.exe restore "$env:PI_SCRATCH_DIR\site-performance\plan-probe\Probe.csproj" --source "$env:PI_SCRATCH_DIR\site-performance\plan-probe\empty-feed"
+& .\private\tools\dotnet\dotnet.exe build "$env:PI_SCRATCH_DIR\site-performance\plan-probe\Probe.csproj" --no-restore -o "$env:PI_SCRATCH_DIR\site-performance\plan-probe\out"
+& .\private\tools\dotnet\dotnet.exe "$env:PI_SCRATCH_DIR\site-performance\plan-probe\out\Probe.dll" (Get-Location).Path "$env:PI_SCRATCH_DIR\site-performance"
+只读、无迁移/采集/权限改动，失败停止，不自动重试。

@@ -1,0 +1,29 @@
+# Bounded read-only performance/data-quality check. Execute ONLY this step.
+# node .\deploy\local\ui-performance\closeout-readonly.cjs 06-source-evidence
+# Machine/current identity guard, local statement/lock timeout, read-only repeatable-read transaction, ROLLBACK.
+# No DDL/index/schema/maintenance/config/collector/business writes, no provider calls.
+import datetime,hashlib,json,pathlib,re,subprocess,time
+BASE=pathlib.Path('/opt/yfn-workbench')
+EXPECTED='54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b'
+def need(v,code):
+    if not v: raise RuntimeError(code)
+stage='identity'
+try:
+    need(hashlib.sha256(pathlib.Path('/etc/machine-id').read_bytes()).hexdigest()==EXPECTED,'MACHINE_ID_MISMATCH')
+    need((BASE/'current').resolve().name=='agent-ui-20261116T020333Z','CURRENT_CHANGED_RECONCILE')
+    sql=json.loads("\"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\\nSET LOCAL statement_timeout='20s'; SET LOCAL lock_timeout='2s'; SET LOCAL ROLE yfn_ops_app;\\nSELECT jsonb_build_object('kind','failedScopeSummary','items',coalesce(jsonb_agg(t),'[]'::jsonb)) FROM (\\nSELECT module_key,project_id,site_code,provider_id,error_code,count(*) AS failed_runs,max(requested_at) AS latest_failure\\nFROM ops.refresh_request WHERE requested_at>=TIMESTAMPTZ '2026-11-09 00:00:00+08' AND state='failed'\\nAND module_key IN ('keywordMonitoring','top100') GROUP BY module_key,project_id,site_code,provider_id,error_code ORDER BY module_key,site_code LIMIT 12) t;\\nRESET ROLE;\\nSELECT jsonb_build_object('kind','keywordFailureEnvelopeMetadata','items',coalesce(jsonb_agg(t),'[]'::jsonb)) FROM (\\nSELECT k.response_id,k.provider_id,k.site_code,k.http_status,k.error_code,length(k.response_text) AS text_chars,\\njsonb_typeof(k.payload) AS payload_type,k.payload->>'isError' AS outer_is_error,k.payload#>>'{result,isError}' AS result_is_error,\\nCASE WHEN lower(coalesce(k.response_text,'')) LIKE '%quota%' OR lower(coalesce(k.response_text,'')) LIKE '%credit%' THEN 'quotaMention'\\nWHEN lower(coalesce(k.response_text,'')) LIKE '%invalid%key%' THEN 'invalidKeyMention'\\nWHEN lower(coalesce(k.response_text,'')) LIKE '%not%found%' THEN 'notFoundMention'\\nWHEN lower(coalesce(k.response_text,'')) LIKE '%internal%' THEN 'internalErrorMention'\\nELSE 'notClassifiedWithoutBody' END AS text_hint\\nFROM raw.keyword_rank_response k JOIN (SELECT request_id FROM ops.refresh_request WHERE module_key='keywordMonitoring' AND state='failed' AND requested_at>=TIMESTAMPTZ '2026-11-09 00:00:00+08' ORDER BY requested_at DESC LIMIT 1) r USING(request_id)\\nORDER BY k.response_id LIMIT 4) t;\\nSELECT jsonb_build_object('kind','top100IncompleteMetadata','items',coalesce(jsonb_agg(t),'[]'::jsonb)) FROM (\\nSELECT p.response_id,p.provider_id,p.site_code,p.http_status,p.error_code,p.page_count,p.product_count,\\njsonb_typeof(p.payload) AS payload_type,(SELECT count(*) FROM raw.top100_category_product q WHERE q.response_id=p.response_id) AS saved_products\\nFROM raw.top100_category_response p JOIN (SELECT request_id FROM ops.refresh_request WHERE module_key='top100' AND state='failed' AND requested_at>=TIMESTAMPTZ '2026-11-09 00:00:00+08' ORDER BY requested_at DESC LIMIT 1) r USING(request_id)\\nORDER BY p.response_id LIMIT 4) t;\\nROLLBACK;\"")
+    before=time.monotonic()
+    stage='sql'
+    result=subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-A','-t','-q','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],input=sql,capture_output=True,text=True,timeout=150)
+    if result.returncode != 0:
+        code='STATEMENT_TIMEOUT' if 'statement timeout' in result.stderr else 'READONLY_SQL_FAILED_DETAILS_REDACTED'
+        print(json.dumps({'ok':False,'phase':"06-source-evidence",'readOnly':True,'code':code,'retry':False}))
+    else:
+        stage='parse'
+        decoder=json.JSONDecoder(); rest=result.stdout.strip(); rows=[]
+        while rest:
+            value,end=decoder.raw_decode(rest); rows.append(value); rest=rest[end:].strip()
+        print(json.dumps({'ok':True,'phase':"06-source-evidence",'readOnly':True,'observedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'wallMs':round((time.monotonic()-before)*1000,2),'rows':rows,'businessWrites':0,'providerCalls':0,'collectorOperations':0}))
+except Exception as e:
+    code=str(e) if isinstance(e,RuntimeError) and re.fullmatch('[A-Z0-9_]+',str(e)) else 'READONLY_CHECK_FAILED_DETAILS_REDACTED'
+    print(json.dumps({'ok':False,'phase':"06-source-evidence",'readOnly':True,'code':code,'stage':stage,'errorType':type(e).__name__,'retry':False}))

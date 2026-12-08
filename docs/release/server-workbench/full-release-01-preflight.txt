@@ -1,0 +1,8 @@
+整套工作台与Agent发布：步骤01，只读预检并生成基线回执
+目标：已有严格known_hosts校验的42.194.143.38:22 / ubuntu；/opt/yfn-workbench。
+动作：核对机器身份、current与private链接、现有API/web服务与PID、5091/5174未监听、数据容器StartedAt、Node/npm/.NET/Nginx/auth_request、unit文件元数据、既有私有配置聚合摘要（只输出摘要，不输出配置值）。
+禁止：不安装、不上传、不改配置、不重启、不写数据库/青龙/Redis、不输出私有配置或密钥。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs preflight
+回执：tmp/full-release-20261109/01-preflight.json
+若机器、current或私有链接与已知事实不符，命令失败且不生成基线，不要继续。

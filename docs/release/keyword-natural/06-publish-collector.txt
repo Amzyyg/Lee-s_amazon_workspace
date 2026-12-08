@@ -1,0 +1,10 @@
+自然位补采整体启用：步骤06，仅发布关键词采集单文件
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\keyword-supplement.cjs publish
+
+要求0032已提交、关键词冻结且无在途、配置/历史/任务不变。
+唯一上传文件collectors/keyword_monitoring.py → yfn-qinglong:/ql/data/scripts/yfn_new/keyword_monitoring.py。
+旧文件备份至本轮青龙私有700目录/600文件；先编译语法，再原子替换，保留uid/gid/mode，核对最终字节摘要。
+仅用venv python -B导入，确认naturalGapXiyouV1及相关函数存在；不执行run/main，不发任何供应商请求。
+wrapper/运行凭据/任务定义不动，执行开关仍冻结。回执：tmp/keyword-natural-server-20261105/data-publish.json。

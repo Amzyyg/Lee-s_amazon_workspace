@@ -1,0 +1,13 @@
+第 6 步：展开已校验运行时和应用包，受控迁移现有配置，配置服务（尚不启动）。
+固定目标 42.194.143.38，复核机器指纹、发布包哈希和实际文件白名单。
+私有文件仅：backend.local.json、ai-models.json、collection-accepted-runs.json、translation-sync.json。
+经 SSH 内存传输到 /opt/yfn-workbench/shared/private/api，0600，专用无登录服务账号持有。
+保留全部现有模型 Key/顺序/启停；只替换服务器连接端口和 Linux 路径；不上传管理员 SSH 凭据。
+网页密码在服务器仅保存哈希；本地明文只在 private/server-workbench/access.json。
+创建固定无参数翻译同步 sudo 命令，不授予 Docker 组或通用 shell 权限。
+配置独立 Nginx HTTP 18080 全站密码保护、同源检查，API 仅本机 5080；检查 Nginx 和 systemd 配置。
+不修改数据库、青龙排程、不调用模型或采集，不改防火墙。
+
+node .\deploy\server-workbench\execute.cjs configure
+
+回执：tmp/server-workbench/06-configured.json

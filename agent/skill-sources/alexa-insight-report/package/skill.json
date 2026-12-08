@@ -1,0 +1,8 @@
+{
+  "description": "根据已提供市场/自身Alexa或Rufus问答做产品认知、内容优化候选与类目研究，保留十三维、精确引用与全量矩阵。工作流内按结构化协议交宿主校验和导出；普通对话仅解释资料，无任意脚本或采集权限。无答案不编造，不将回答视为核实产品事实。",
+  "triggers": ["Alexa问答整体洞察", "自身ASIN问答优化", "Rufus类目研究", "竞品问答对照"],
+  "access": "none",
+  "collaborators": [],
+  "guides": [],
+  "requiresExecution": false
+}

@@ -1,0 +1,38 @@
+STEP 03 业务诊断 —— 启动候选 API（本地，PI 持久后台任务，前台子进程；不停止任何进程）
+=====================================================================
+
+一、目的
+在 02 已确认端口释放后，用 01 准备的 stage DLL 启动候选 API。dotnet 是本任务的前台子进程
+（脚本不使用 Start-Process、不 detach），因此 PI 后台任务持续存在时 API 才持续运行。
+本步骤不停止、不 kill 任何进程；Vite 与三条隧道保持原样；旧构建产物保留不删。
+
+二、执行命令（必须作为 PI 持久后台任务：runInBackground=true，无超时）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\start.ps1 `
+      -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation"
+
+三、前置条件（不满足即拒绝）
+- 01-prepared.json 存在且 root 一致，stage 文件哈希/数量仍一致；
+- 02-stopped.json 存在且 ok=true、port5080Free=true；
+- 5080 当前无监听；01 记录的旧 API pid 已不存在（startOnly 时不适用）；
+- dotnet 主机存在（01 回执 dotnet.path）、backend/appsettings.json 与 private/backend.local.json 存在。
+
+四、预期状态与输出（无回执文件）
+- 任务输出：BD_API_LAUNCH mode=candidate host=... dll=...api-<时间戳>\Yfn.Workbench.Api.dll
+  contentRoot=...\backend urls=http://127.0.0.1:5080；BD_API_LOG ...\03-api-runtime.log；
+  随后 ASP.NET Core 启动日志（Now listening on: http://127.0.0.1:5080 / Application started）；
+  任务保持运行（不返回）。
+- 子进程环境仅本次有效：ASPNETCORE_ENVIRONMENT=Development、DOTNET_CLI_TELEMETRY_OPTOUT=1；
+  contentRoot/urls 与当前项目一致；配置由 Program.cs 加载现有 backend/appsettings.json 与 private/backend.local.json。
+- 控制台输出同时写入 03-api-runtime.log（脚本不写入任何密钥）。
+
+五、失败处理
+- PORT_5080_IN_USE / STOP_RECEIPT_MISSING / STOP_NOT_CONFIRMED / OLD_API_STILL_RUNNING /
+  STAGE_* / *_MISSING / PRIVATE_CONFIG_MISSING：直接拒绝，不启动；先核对 02 回执与当前端口。
+- BD_API_EXITED exitCode!=0 或任务结束而 04 无法连通：不要反复重试、不要在本步内停止任何进程；
+  需要恢复时使用 03b-start-old.txt。
+- 不手工改端口、contentRoot、环境或配置来“修好”启动。
+
+六、边界
+仅启动一个 API 子进程；不改 private/local-runtime.json（05 负责）；不调用供应商、不建任务、
+不改 Vite 配置或依赖、不重启 Vite/隧道。

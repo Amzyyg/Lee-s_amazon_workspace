@@ -1,0 +1,7 @@
+FBA库龄启用，第9步：核对本机API启动
+核对5080当前完整命令属于本次候选；经5174代理GET /api/health。
+再次核对前端及三个隧道身份不变，仅更新private/local-runtime.json中的local-api PID与更新时间，不修改凭据。
+命令：
+& .\deploy\local\ads-global-fix\runtime.ps1 -Step verify -ReceiptName inventory-aging-local -BuildName inventory-aging-api
+回执：$env:PI_SCRATCH_DIR\inventory-aging-local\verified.json
+之后单独核对库龄GET与FBA现有只读POST查询，不触发采集或业务写入。

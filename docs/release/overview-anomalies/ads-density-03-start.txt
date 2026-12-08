@@ -1,0 +1,4 @@
+异常广告规则 — 第3步启动新版
+第2步核对旧API停止后，用PI持久后台（runInBackground=true）执行：
+& .\tmp\anomaly-ads-density\start.ps1
+脚本检查5080空闲与候选文件摘要，然后同一dotnet/Development/回环5080/backend内容根启动；应用读取当前配置，禁止旧凭据回滚。不重启Vite/隧道/数据库/青龙。下一步只读检查新规则、图片关联、页面，成功后更新PID登记。

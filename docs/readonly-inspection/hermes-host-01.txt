@@ -1,0 +1,9 @@
+Hermes宿主机 第1步：严格只读SSH连接与身份确认
+目标：152.53.21.58:22，用户root；不使用172.18.0.7从外部连接。
+授权：只读核实hostname、/etc/os-release和docker ps；不改配置、不重启、不创建任务、不连接ERP。
+本机检查：Windows OpenSSH存在；当前用户默认.ssh目录不存在，ssh-agent服务Stopped，SSH_AUTH_SOCK未设置，ssh-add无法连接agent。其他位置的自定义私钥尚未提供，不能据此认定电脑上完全没有私钥。
+连接策略：仅已有默认公钥身份/Agent；BatchMode=yes，密码与键盘交互关闭，StrictHostKeyChecking=yes，不自动接受或写入新主机密钥；不转发agent、不使用项目数据库服务器凭据，不修改本机SSH配置或启动agent。
+PowerShell等价命令（仅在项目根执行；本次由Node捕获结果，避免PowerShell误将stderr当执行异常）：
+& 'C:\Windows\System32\OpenSSH\ssh.exe' -F none -T -p 22 -l root -o BatchMode=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes -o PermitLocalCommand=no -o ConnectTimeout=10 -o ConnectionAttempts=1 152.53.21.58 'hostname; cat /etc/os-release; docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"'
+失败后停止，不扫描其他端口、不猜测密码、不关闭主机校验、不修改服务器。
+未信任主机时认证和远端命令均不会执行。需要后续由用户提供可信主机指纹与已有私钥路径（不要私钥正文），或在本机自行准备SSH Agent。

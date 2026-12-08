@@ -1,0 +1,3 @@
+# Public anonymous read-only checks for this release and task. Exact code and previous server receipts in this batch. No credentials; no model/collector or business call.
+node (Join-Path $env:PI_SCRATCH_DIR 'two-stage-public.mjs')
+GET workflow task shell, 4 manifest-selected main/workflow JS/CSS/unchanged word tool resources (hash parity), and unauthenticated assets/skills (expect 401). No login, POST or production mutations.

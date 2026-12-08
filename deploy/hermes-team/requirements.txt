@@ -1,0 +1,3 @@
+# Isolated --target install; do not upgrade Hermes' own environment.
+psycopg[binary]==3.2.13
+mcp==1.26.0

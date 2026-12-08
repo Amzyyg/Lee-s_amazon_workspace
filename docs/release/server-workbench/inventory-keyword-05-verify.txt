@@ -1,0 +1,14 @@
+本轮第5步：服务器应用更新定向只读验收。
+检查当前版本、网关密码保护、首页/库龄深层路由、新库龄/FBA/运营三JS资源及API健康。
+检查库龄CNY五段/FBA新增列选项，若与本地验收是同一快照则比较行数、金额与来源差异数。
+按预检4范围读取关键词配置，查询一个范围的自然/视频位与所选来源，旧来源请求必须409；不保存配置、不触发采集。
+核对服务器Key/配置/密码/网关/unit保护指纹、关键词数据库配置指纹、数据服务与网关启动身份未变。
+服务器内经SSH传递访问认证，不把密码发送到公网；无浏览器/模型/数据库迁移。
+
+$env:YFN_DEPLOY_BATCH='inventory-keyword-server-20261104'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs verify
+
+回执：tmp/inventory-keyword-server-20261104/05-verified.json，非秘密样本05-responses.json。
+随后只在本地重放这些响应到生产前端parser，不重发HTTP：
+node .\deploy\server-workbench\verify-update-responses.cjs

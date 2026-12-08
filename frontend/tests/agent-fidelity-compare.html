@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent real Vue preview / historical docs reference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e7eaf0;color:#273044;font:12px "Microsoft YaHei",system-ui,sans-serif}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px;background:#182131;color:#fff}.controls button,.controls select{height:28px;border:1px solid #8590a4;border-radius:4px;padding:0 8px;font:inherit}.controls button{cursor:pointer}.notice{padding:7px 12px;background:#fff4ce}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}.pane{min-width:0}.pane h2{margin:0 0 7px;font-size:13px}.canvas{overflow:hidden;background:white;box-shadow:0 1px 4px #0002}iframe{display:block;border:0;transform-origin:top left;background:#fff}.pair[data-focus="reference"],.pair[data-focus="production"]{grid-template-columns:1fr}.pair[data-focus="reference"] .production,.pair[data-focus="production"] .reference{display:none}.status{margin-left:auto;font-family:Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="controls">
+<strong>真实 Vue · 原稿风格纠正</strong>
+<select id="view" aria-label="对照页面"><option value="chat">对话</option><option value="skills">Skills</option><option value="kb">知识库</option><option value="roles">角色</option><option value="mcp">MCP</option><option value="models">模型设置</option></select>
+<button id="go" type="button">两侧切页</button>
+<select id="size" aria-label="CSS视口"><option value="1440,900">1440×900</option><option value="1080,760">1080×760</option><option value="768,844">768×844</option><option value="390,620">390×620</option></select>
+<select id="focus" aria-label="对照显示"><option value="both">并排</option><option value="reference">仅批准原型</option><option value="production">仅正式组件</option></select>
+<button id="reload" type="button">重新加载两侧</button><span id="status" class="status">加载中</span>
+</div>
+<div class="notice">本轮视觉基准：讨论组/agent界面/agent-web-console.html（用本地文件预览查看）。左侧为历史 docs 二次原型，已停用其视觉验收结论；右侧为真实 Vue＋隔离假数据，所有 API 拦截，不代表真实业务或付费验收。CSS iframe 视口。</div>
+<div class="pair" id="pair" data-focus="both">
+<section class="pane reference"><h2>历史 docs 二次原型 · 非本轮视觉基准</h2><div class="canvas"><iframe id="reference" title="历史二次原型，非本轮视觉基准" src="/tests/agent-prototype-reference.generated.html"></iframe></div></section>
+<section class="pane production"><h2>真实 Vue 组件 · 全拦截 API</h2><div class="canvas"><iframe id="production" title="真实组件隔离对照" src="/tests/agent-next-visual-preview.html?scenario=populated"></iframe></div></section>
+</div>
+<script type="module">
+const reference=document.querySelector('#reference'),production=document.querySelector('#production'),pair=document.querySelector('#pair');
+let width=1440,height=900;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function resize(){for(const frame of[reference,production]){const pane=frame.closest('.pane');frame.style.width=width+'px';frame.style.height=height+'px';if(pane.getClientRects().length){const scale=Math.min(1,pane.clientWidth/width);frame.style.transform='scale('+scale+')';frame.parentElement.style.height=(height*scale)+'px'}}document.querySelector('#status').textContent=width+'×'+height+' CSS px'}
+function setSize(w,h){if(!Number.isInteger(w)||!Number.isInteger(h)||w<320||w>1920||h<400||h>1400)throw Error('BOUNDED_VIEWPORT');width=w;height=h;resize()}
+function focus(mode){if(!['both','reference','production'].includes(mode))throw Error('FOCUS');pair.dataset.focus=mode;document.querySelector('#focus').value=mode;resize()}
+async function ready(){for(let i=0;i<120;i++){if(reference.contentDocument?.querySelector('[data-action="go"][data-view="skills"]')&&production.contentWindow?.__agentVisual?.fixture&&production.contentDocument?.querySelector('[data-agent="nav-skills"]')){resize();return true}await wait(50)}throw Error('COMPARISON_NOT_READY')}
+async function go(view){await ready();const map={chat:'nav-chat',skills:'nav-skills',kb:'nav-knowledge',roles:'nav-roles',mcp:'nav-mcp',models:'side-settings'};if(!map[view])throw Error('VIEW');reference.contentDocument.querySelector('[data-action="go"][data-view="'+view+'"]').click();production.contentDocument.querySelector('[data-agent="'+map[view]+'"]').click();await wait(120);return{view,reference:reference.contentDocument.querySelector('#view-'+view)?.innerText.slice(0,180),production:production.contentDocument.querySelector(view==='chat'?'#agent-main':'#agent-manage')?.innerText.slice(0,180)}}
+function reload(){reference.src='/tests/agent-prototype-reference.generated.html';production.src='/tests/agent-next-visual-preview.html?scenario=populated';void ready().catch(e=>document.querySelector('#status').textContent=e.message)}
+document.querySelector('#go').onclick=()=>void go(document.querySelector('#view').value).catch(e=>document.querySelector('#status').textContent=e.message);
+document.querySelector('#size').onchange=e=>setSize(...e.target.value.split(',').map(Number));document.querySelector('#focus').onchange=e=>focus(e.target.value);document.querySelector('#reload').onclick=reload;
+window.addEventListener('resize',resize);reference.addEventListener('load',resize);production.addEventListener('load',resize);
+window.__agentFidelity={reference,production,ready,go,setSize,focus,reload};
+resize();void ready().catch(e=>document.querySelector('#status').textContent=e.message);
+</script>
+</body>
+</html>

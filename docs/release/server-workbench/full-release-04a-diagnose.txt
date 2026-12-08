@@ -1,0 +1,5 @@
+步骤04a：候选Nginx失败只读诊断
+通过已验证SSH包装运行nginx -t -c /opt/yfn-workbench/nginx-full-candidate.conf。
+仅输出错误类别/文件路径/行号；对引号中的值脱敏，不输出配置正文。
+核对current链接与旧应用服务ActiveState，查询候选与新配置是否存在（不输出内容）。
+不写文件、不重启、不重复上传。

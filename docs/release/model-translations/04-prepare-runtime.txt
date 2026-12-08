@@ -1,0 +1,9 @@
+步骤4：本地准备运行目录与进程身份回执，不停止任何服务。
+从最终已验证构建中只复制 deps.json 所需运行库、API DLL/runtimeconfig/deps 和 appsettings.json。
+不复制测试程序、临时目录、私有配置；逐文件比对复制内容，确认无额外文件。
+核实当前 5080/5174 的 PID、启动时间、可执行路径、命令行与运行回执一致。
+
+项目根 Windows PowerShell：
+& .\tmp\model-translation-activation\prepare-runtime.ps1
+
+回执：tmp/model-translation-activation/04-prepared.json。

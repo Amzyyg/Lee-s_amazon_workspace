@@ -1,0 +1,12 @@
+自然位补采整体启用：步骤09，切换服务器应用，仅重启API
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$ready=Get-Content .\tmp\keyword-natural-server-20261105\data-verify.json -Raw -Encoding UTF8 | ConvertFrom-Json
+if(-not $ready.ok){throw 'DATA_COLLECTOR_NOT_READY'}
+$env:YFN_DEPLOY_BATCH='keyword-natural-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs activate
+
+0032及关键词文件须已验收。原子切换current到fix-20261105T033356Z，只重启yfn-workbench-api.service；网关/数据容器/本机服务不动。
+新API若健康失败，既有工具恢复原应用版本并重启API，保留真实回退回执；关键词仍保持冻结，不能在不匹配组件下恢复执行。
+回执：tmp/keyword-natural-server-20261105/04-activated.json。

@@ -1,0 +1,14 @@
+步骤07：开通采集电脑专用公钥（用户本轮明确批准）
+执行：node .\deploy\amz-monitor\tunnel-key.cjs apply
+仅接受步骤06一小时内且所有摘要未改变的基线。
+公钥指纹：SHA256:nAz6NKWT0TCiFB2FA0XO1gsT/6xyFCWPhhkAi4mQis0
+写入/home/amz_tunnel/.ssh/authorized_keys，目录700/文件600，所有者为amz_tunnel。
+公钥选项：restrict,port-forwarding,permitopen="127.0.0.1:5432"。
+仅该用户改为AuthenticationMethods publickey、PubkeyAuthentication yes、PasswordAuthentication no、KbdInteractiveAuthentication no。
+保留只允许local转发至127.0.0.1:5432、禁止TTY/会话/命令/远程转发/代理/X11/Unix socket转发。
+先备份旧配置到服务器private/amz-monitor/key-auth-before.json；执行sshd -t、指定用户sshd -T、管理员策略摘要不变验证，再reload ssh。
+失败恢复本次修改前内容并校验/加载；结果未知不得盲目重跑。
+核对SSH主PID及数据库容器启动时间/端口不变。
+不修改数据库账号/密码/权限，不导入配置，不回填历史，不启动采集，不发布工作台。
+采集端私钥不在本机，实际密钥登录需对方电脑完成；不宣称已端到端验证。
+回执：tmp/amz-monitor/key-apply.json

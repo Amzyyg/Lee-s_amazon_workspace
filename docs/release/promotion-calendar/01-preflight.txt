@@ -1,0 +1,8 @@
+促销日历启用，第1步：新项目数据库只读预检。
+授权：用户要求补齐未完成部分、迁移并启用；不授权重新采集或供应商调用。
+目标：private/new-server/ssh.local.json 指定的新服务器42.194.143.38，yfn-postgres / yfn_data。
+操作：BEGIN READ ONLY；查询044–047实体头计数、046/047历史响应非空计数及至多1条业务样本、0026对象存在状态；ROLLBACK。
+不修改数据、权限、排程、凭据或运行服务；私有连接信息只在进程中使用。
+本地执行（项目根）：
+node .\tmp\promotion-calendar-activation\database.cjs preflight
+结果：tmp/promotion-calendar-activation/01-preflight.json

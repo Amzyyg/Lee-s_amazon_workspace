@@ -1,0 +1,19 @@
+Hermes第16步：续跑利润岗（真实模型调用）
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 16-resume-profit
+仅Hermes152.53.21.58，独立SSH/固定指纹/hostname/容器守卫。原gpt-6-luna via custom，不改模型配置。复用上次7条成功消息，继续聚合/覆盖/最终报告；只读ERP仍为42.194.143.38:25432/verify-full。
+临时read180s、6轮/≤7HTTP/≤2000输出token/≤12工具调用、无重试/备用模型，容器timeout600s+5s。仅原5只读MCP，不写业务/采集/飞书/定时/重启。回传报告供本会话验收，证据留受限private/model-trials，可能计费。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_TRIAL_ROLE=amazon-profit','-e','HERMES_TRIAL_MODE=live','-e','HERMES_TRIAL_RESUME=profit-first',name,'timeout','--kill-after=5s','600s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['trial'],capture_output=True,text=True,timeout=630)
+print(r.stdout)
+if r.returncode:print(json.dumps({'status':'TRIAL_NOT_ACCEPTED','exit_code':r.returncode}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

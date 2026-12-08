@@ -1,0 +1,8 @@
+步骤01：当前云端数据库只读预检
+目标：42.194.143.38（严格使用private/new-server/known_hosts），数据库预期yfn_data。
+运行位置：本项目根目录。
+命令：node "$env:PI_SCRATCH_DIR\database-readonly-account\run.cjs" preflight
+脚本使用项目deploy/server-workbench/run.cjs现有SSH传输，只执行只读数据库目录查询、容器状态及端口映射检查。
+检查：数据库身份、schema/表所有者、现有reader权限、PUBLIC继承权限及可执行的安全定义函数、候选新角色是否存在。
+禁止：修改业务数据、创建/修改账号、配置变更、服务重启、开放公网端口、回显已有秘密。
+回执：tmp/database-readonly-account/01-preflight.json（无秘密）。

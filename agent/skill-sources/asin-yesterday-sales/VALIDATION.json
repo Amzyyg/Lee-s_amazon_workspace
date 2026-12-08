@@ -1,0 +1,56 @@
+{
+  "skillId": "asin-yesterday-sales",
+  "stage": "local-source-only",
+  "methodVersion": "0.2",
+  "filesHash": "b7b5f4f7327b0972c2034b38457453c8d8b5858386bcd77e7a67140b1cefcd32",
+  "files": 23,
+  "hostFormatValidation": {
+    "valid": true,
+    "command": "node .\\agent\\scripts\\skill-workflow.mjs validate --source .\\agent\\skill-sources\\asin-yesterday-sales",
+    "checks": ["host-save", "format", "references", "config", "publish", "export", "reimport"],
+    "storage": "Session scratch only, cleaned by validator; not formal publication",
+    "businessQuality": "not-evaluated"
+  },
+  "modularChecks": {
+    "receipt": "MODULAR-CHECKS.json",
+    "modules": 8,
+    "routingCombinations": 9,
+    "localLinks": 109,
+    "sourceTreesPreserved": 8,
+    "selectedOriginalNodes": 1136,
+    "sourceManifestPreserved": true,
+    "datasourceMapAndContractPreserved": true,
+    "permissionFieldsPreserved": true,
+    "existingFrontmatterPreserved": true,
+    "caseDefinitions": 22,
+    "caseDefinitionsExecuted": 0,
+    "reviewStatus": "draft",
+    "trials": 0,
+    "note": "Checks cover written structure, routing table, references, preservation and synthetic arithmetic. No real model performed the SOP."
+  },
+  "htmlChecks": {
+    "receipt": "MODULAR-CHECKS.json",
+    "templateVersion": "v2",
+    "preview": "HTML-TEMPLATE.html",
+    "kind": "explicit synthetic business-style example, not real report",
+    "chars": 12315,
+    "sha256": "e25342f755d3948f3cabd5e4347fa4963f897907454d744f60796fa9c29f77b0",
+    "fixedSections": 7,
+    "supplementaryMetricRows": 13,
+    "concreteObjectTableVisible": true,
+    "htmlCssSafetyAndProductionPreviewProtocol": "passed",
+    "browserVisualAcceptance": "not-performed",
+    "modelOutputTrial": "not-performed"
+  },
+  "priorSourceMappingEvidence": {
+    "receipt": "DATA-SOURCE-CHECKS.json",
+    "scope": "Unchanged datasource document and contract retain their previous offline evidence; old receipt hash refers to its own revision, not this package.",
+    "sourceFiles": 16,
+    "sourceAssertions": 22,
+    "requestRecipes": 14,
+    "databaseConnected": false
+  },
+  "baseline": "private/agent/skill-drafts/asin-yesterday-sales/pre-modular-01",
+  "actionsNotPerformed": ["Skill run", "model call", "business query", "database query", "Feishu call", "browser use", "formal import", "candidate bundle", "publish", "enable"],
+  "remainingLimits": ["New downside/flat investigation methods await content review and authorized model trial", "Live data availability/deployment parity untested", "Existing API projection and advertising-units gaps unchanged", "HTML visual/interaction and actual model adherence untested"]
+}

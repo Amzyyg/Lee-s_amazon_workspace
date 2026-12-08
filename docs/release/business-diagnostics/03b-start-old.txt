@@ -1,0 +1,33 @@
+STEP 03b 业务诊断 —— 仅失败时：用已知旧 DLL + 当前配置重启（本地，不停止、不 kill）
+=====================================================================
+
+一、使用条件（三项同时满足才执行）
+- 03 候选启动失败（BD_API_EXITED 非 0，或任务结束而 04 无法连通），且
+- 5080 当前无监听（候选进程已退出），且
+- 01-prepared.json 中的 old.dll 仍存在且 SHA256 与 old.dllSha256 一致。
+
+二、执行命令（同样作为 PI 持久后台任务：runInBackground=true，无超时）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\business-diagnostics\start.ps1 `
+      -ReceiptDir "$env:PI_SCRATCH_DIR\diagnostics-activation" -Rollback
+
+三、行为
+- 只做三件事：确认 5080 无监听；确认旧 DLL 未变；用该 DLL + 当前 --contentRoot backend +
+  --urls http://127.0.0.1:5080 在前台启动。
+- 不恢复任何历史配置或历史命令行参数（contentRoot/urls 始终取当前项目），不读取 stage 哈希，
+  不要求 02 回执，不停止/不 kill 任何进程，不改配置。
+- startOnly=true（01 时本来没有 API）时拒绝：没有可恢复的旧进程。
+
+四、预期输出
+  BD_API_LAUNCH mode=start-old host=... dll=<01 记录的旧 DLL> contentRoot=...\backend urls=http://127.0.0.1:5080
+  BD_API_LOG ...\03-api-old.log
+  随后 Now listening on: http://127.0.0.1:5080；任务保持运行。
+
+五、失败与回执
+- PORT_5080_IN_USE / ROLLBACK_DLL_MISSING / ROLLBACK_DLL_CHANGED / NO_PREVIOUS_API_TO_RESTART /
+  启动即退出：记录代码，停手；不要手工改端口或参数，也不再重复尝试。
+- 回滚后 private/local-runtime.json 仍是旧 pid 时，由 04/05 在确认真实进程身份与 health 后重新更新；
+  不要手写该文件。
+
+六、边界
+仅用于恢复旧 API 运行；不执行迁移、不停止隧道/Vite、不调用供应商、不修改任何项目文件。

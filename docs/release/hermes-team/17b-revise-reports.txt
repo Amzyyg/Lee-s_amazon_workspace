@@ -1,0 +1,33 @@
+Hermes第17b步：三份报告定向纠错，每岗1次模型请求/0工具
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 17b-revise-reports
+仅Hermes独立SSH/固定指纹/容器守卫，原gpt-6-luna via custom。读取已有利润/运营/体验工具证据，明确纠错，不重新取数。每岗硬上限1HTTP，无工具、无重试；输出≤2000token/read180秒/容器240秒。原报告保留，新报告另存private。无飞书/定时/业务写/采集/重启。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,sys,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+bootstrap=r'''
+from pathlib import Path
+import json,sys
+p=json.load(sys.stdin);root=Path('/opt/data/yfn-readonly-team/private/model-trials')
+items=[('amazon-profit','20261031T095151Z-amazon-profit-3d5f6f','不需要重跑覆盖查询。依据运营岗同账户072/asin同日coverage证据说明有发布记录、market_id为空、warnings包含ROWS_OUTSIDE_SELECTED_MARKETS_SKIPPED，但全覆盖未知；原报告filter_not_allowed是错误参数造成，不是ERP不可用。保留原币利润信号、不再扣广告费。'),('amazon-operations','20261031T095520Z-amazon-operations-32fd9f','原报告说IT/ES无返回是错误。10-30市场30/51/52分别有0/25/29销量；51销售1747.07净利240.39，52销售2259.11净利-35.85；10-29分别0/42/53销量，51销售2630.46净利451.36，52销售3514.84净利475.72。只有29未返回，不能推广为ES没数据。保留两日coverage警告，逐店原币暂定比较。'),('amazon-experience','20261031T095721Z-amazon-experience-030566','原报告开头IT/ES无数据错误，评论FR2星也错误。按工具证据重新按market映射汇总：UK26/48,DE27/49,FR28/50,ES29/51,IT30/52。DE QUALITY_UNACCEPTABLE总数8不是6（27=2,49=6）。2星评论来自27(DE)不是FR；ES51有1星1条及5星2条，IT52有5星1条，FR本窗口无评论行。退货都有对应IT/ES记录。RECALL1件只是源原因码，人工核实，不能断言真实召回。')]
+role=p['role'];item=next(x for x in items if x[0]==role);rid=item[1]
+e=json.loads((root/(rid+'.evidence.json')).read_text())
+evidence=[m for m in e['messages'] if m.get('role')=='tool']
+if role=='amazon-profit':
+ ops=json.loads((root/'20261031T095520Z-amazon-operations-32fd9f.evidence.json').read_text())
+ evidence.extend([m for m in ops['messages'] if m.get('role')=='tool'])
+task='只根据下方已取得证据修订你本次报告，不调用任何工具，不重新分析其他方向。修订要求：'+item[2]+'。输出一份完整可交总管的中文简报，700中文字内，注明本次数据日期/口径、partial/覆盖警告、仅建议未执行、不混币。未引用的站点不能说没有数据，数字不能猜。\n原报告：'+e['report']+'\n已验证工具证据：'+json.dumps(evidence,ensure_ascii=False)
+exec(compile(p['trial'],'<native-trial>','exec'),{'__name__':'__main__','REVIEW_TASK':task,'REVIEW_OF':rid})
+'''
+for role in ['amazon-profit','amazon-operations','amazon-experience']:
+ r=subprocess.run(['docker','exec','-i','-e','HERMES_TRIAL_ROLE='+role,'-e','HERMES_TRIAL_MODE=live',name,'timeout','--kill-after=5s','240s','/opt/hermes/.venv/bin/python3','-B','-c',bootstrap],input=json.dumps({'trial':p['trial'],'role':role}),capture_output=True,text=True,timeout=260)
+ print(r.stdout,flush=True)
+ if r.returncode:print(json.dumps({'status':'REVISION_FAILED','role':role}));raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

@@ -1,0 +1,5 @@
+# purchase-api-20261120T094202Z step 01: preflight ONLY
+node .\deploy\server-workbench\purchase-api-release.cjs run purchase-api-20261120T094202Z 01
+Strict existing SSH host identity. Preserve frontend, Agent, Web, private configuration and all data services.
+Read-only catalog/API and service verification.
+No credentials output/upload, no model/collector operations. Remote code SHA256 7c1c02227a7e013f5e3e4700cbb31dd89a81f3eba22d7c12ad5bb65d67cfbdb6

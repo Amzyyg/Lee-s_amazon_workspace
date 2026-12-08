@@ -1,0 +1,16 @@
+# Step 5: stop only the Vite process captured by this restart's preparation.
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $env:PI_SCRATCH_DIR 'global-diagnostics-restart'
+$state = [IO.File]::ReadAllText((Join-Path $dir 'prepared.json')) | ConvertFrom-Json
+$old = @($state.kept | Where-Object { $_.port -eq 5174 })
+if ($old.Count -ne 1) { throw 'EXPECTED_ONE_FRONTEND' }
+$old = $old[0]
+$owners = @(Get-NetTCPConnection -State Listen -LocalPort 5174 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+$live = Get-CimInstance Win32_Process -Filter "ProcessId=$($old.pid)"
+if ($owners.Count -ne 1 -or $owners[0] -ne $old.pid -or -not $live -or $live.CreationDate.ToUniversalTime().ToString('o') -ne $old.created -or $live.ExecutablePath -ne $old.executable -or $live.CommandLine -cne $old.command) { throw 'FRONTEND_IDENTITY_CHANGED' }
+if ($live.ExecutablePath -notlike '*node.exe' -or -not $live.CommandLine.Contains((Join-Path $state.root 'frontend\node_modules\vite\bin\vite.js'))) { throw 'UNEXPECTED_FRONTEND' }
+Stop-Process -Id ([int]$old.pid) -ErrorAction Stop
+Wait-Process -Id ([int]$old.pid) -Timeout 15 -ErrorAction SilentlyContinue
+if (Get-NetTCPConnection -State Listen -LocalPort 5174 -ErrorAction SilentlyContinue) { throw 'FRONTEND_PORT_STILL_IN_USE' }
+[IO.File]::WriteAllText((Join-Path $dir 'web-stopped.json'), (@{at=[DateTimeOffset]::Now.ToString('o');oldPid=$old.pid;portFree=$true} | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+Write-Output "STOPPED frontend PID $($old.pid); port 5174 free."

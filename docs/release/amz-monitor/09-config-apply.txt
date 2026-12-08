@@ -1,0 +1,11 @@
+步骤09：初始化已批准配置（保持全局采集关闭）
+执行：node .\deploy\amz-monitor\bootstrap.cjs apply
+仅针对amz_monitor；要求一小时内预检通过、候选摘要一致、所有20表仍为空。
+事务中SET LOCAL ROLE amz_config，锁定settings/monitor_targets并再次检查空表，插入2条settings和7条monitor_targets。
+settings新建revision=1、UTC初始化时间；targets原ID/revision/created_at/updated_at保留，deleted_at=null。
+唯一已批准设置调整：automation.enabled=false；timezone保留Asia/Singapore，目标6启用1停用标记保留。
+不导入meta_public/next_schedule，不导入历史/结果，不修改账号权限，不派发采集，不重启服务。
+提交后逐字段精确核对候选与实际记录；amz_runner只读核对2设置/7目标/global enabled=false。
+核对其他18表仍为空及数据库容器启动时间/端口不变。
+失败或结果未知先核对状态，不盲目重跑；事务异常自动回滚。
+回执：tmp/amz-monitor/config-apply.json

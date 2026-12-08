@@ -1,0 +1,16 @@
+联合发布步骤03：授权凭据轮换（一次执行，失败先核实，禁止盲重试）
+前置：credentials-01-preflight.json、credentials-01-ql-contract.json已核对。
+本地暂存（无远端操作，新值只写受限private/joint-release-20261105）：
+node deploy/server-workbench/rotate-joint.cjs stage
+
+远端单步（上一步成功后执行）：
+node deploy/server-workbench/rotate-joint.cjs rotate
+范围：仅yfn_reader/yfn_ops_app口令、现有Redis default用户口令和服务端内部预览Key；保留角色/ACL权限；更新服务端backend.local.json与api-key.conf；撤销这两个数据库角色和Redis旧认证会话；只重启API，重载网关。数据库/Redis/青龙容器不重启，业务数据、网站登录、模型配置、采集器不变。
+通过标准：新口令认证成功、旧口令失败，原角色权限和受保护无关配置保持，网关认证200，容器启动身份不变。
+青龙管理凭据未确认，停止该项；不猜管理接口权限，不直接改青龙数据库。
+回执：tmp/joint-release-20261105/credentials-03-rotated.json
+若失败或断线：先另行执行只读reconcile核对服务器阶段记录，不重放rotate。
+
+远端回执成功后本地同步（独立下一步）：
+node deploy/server-workbench/rotate-joint.cjs sync
+只替换四份已知私有载体中的受影响值，保留已轮换本地预览Key；后续按实际进程身份重启本地API。

@@ -1,0 +1,4 @@
+# 前置：四主渠道发布回执成功；任务125暂停且无在途实例。
+# 再次只读核对实际源码/runtime哈希及四家primary角色，然后只恢复任务125的原*/10调度。
+# 不手动派发、不新增模型探测；后续正常任务按用户授权的新四主路由运行。
+node .\deploy\local\translation-routing\four-primary.cjs resume

@@ -1,0 +1,8 @@
+总览异常启用 — 第4步：分页、筛选及真实前端解析核对
+
+在新项目根目录执行：
+& .\tmp\overview-anomalies-activation\check-results.ps1
+
+复用第3步已存首屏，只读取剩余利润/广告分页（当前利润2页、广告6页），检查总数/唯一键、UK/EU币种和实际返回规则对应指标。另读取EU动销及一个实际ASIN筛选，检查范围与库存/日均/可售天数不因过滤改变。所有请求均现有本地代理只读GET，最多20页保护，数据范围发生变化则中止。
+随后通过Node导入上轮已构建的真实前端adapter，逐个解析本次scratch/anomaly-activation-live响应，检查行数和metric字符串保持。无浏览器、无新网络（解析步骤）、无业务写入。结果存tmp/overview-anomalies-activation/results-verified.json及frontend-verified.json。
+不重新跑已通过离线套件，不把上述验证称为全部历史数据完整性或浏览器视觉验收。

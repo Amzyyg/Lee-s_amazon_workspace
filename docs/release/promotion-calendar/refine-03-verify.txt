@@ -1,0 +1,8 @@
+促销日历精简改版，第3步：真实读接口及前台源码核对。
+仅GET本机API/前台代理：默认滚动结果逐页读取，核对30天窗口、默认active/waiting/attention、排除closed和结束日期早于businessDate；核对各单项状态及显式月份。
+检查真实图片地址存在并随同账户/店铺/ASIN分组返回，不调用图片供应商接口或业务采集。
+确认前台新组件HTTP200、API新进程路径正确，5174及15433/15701身份不变。
+通过后仅更新private/local-runtime.json的local-api PID/apiUpdatedAt。
+执行：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tmp\promotion-calendar-refinement\verify.ps1
+回执：tmp/promotion-calendar-refinement/verified.json；真实响应临时文件在scratch/promotion-calendar-refine/live/。

@@ -1,0 +1,19 @@
+Hermes业务只读验收 第10c步：库存物流8对象
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 10c-verify-stock
+仅Hermes152.53.21.58固定SSH/hostname/容器守卫；原只读工具连接ERP42.194.143.38:25432/verify-full。stdin运行verify_business.py stock批次，不写远端文件。8对象schema/5行样本/1行分页/100组聚合，与独立SELECT比较；日期实际最新7天，当前库存按账户/区域/仓库/单位分开，不联结国家后累加。每SQL15秒；timeout480秒/5秒清理。仅输出统计/日期/覆盖摘要。无模型/业务写/消息/调度/采集/重启。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin)
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+r=subprocess.run(['docker','exec','-i','-e','HERMES_ACCEPTANCE_BATCH=stock',name,'timeout','--kill-after=5s','480s','/opt/hermes/.venv/bin/python3','-B','-'],input=p['verify'],capture_output=True,text=True,timeout=510)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

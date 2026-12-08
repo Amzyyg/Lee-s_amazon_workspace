@@ -1,0 +1,6 @@
+# Step 02b ONLY - JEV Emrank snapshot
+node .\deploy\server-workbench\jev-emrank-release.cjs run 02b
+Strict saved SSH identity ubuntu@42.194.143.38:22; verify host/current/configuration and service baseline.
+Read-only public frontend snapshot reconciliation after Agent data changed. Keep strict protected settings/service/container checks; do not lock, copy or restore Agent business files. Retain failed 02 receipt.
+No inference/judge/collection/configuration/database writes, no Agent/Web/data service restart, no private upload.
+Remote code SHA256: 01a70b07e23115d9a2ca6106e5dca4f65058debc9bdace5ced447c795353fb45

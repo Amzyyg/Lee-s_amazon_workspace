@@ -1,0 +1,5 @@
+异常精简 — 第6步：新版真实只读验证
+执行：
+& .\tmp\anomaly-refinement-activation\verify.ps1
+核对新5080唯一进程/新DLL/原可执行路径、5174和隧道不变，health正常。经Vite只读GET EU动销/净利润/广告和UK B0FQBLVFFN。检查EU结果恢复且不串区域、广告店铺站点名称非空、4日无销量proof complete且无旧日期缺口。保存真实响应到scratch/anomaly-refinement/live，摘要tmp/anomaly-refinement-activation/verified.json。任一失败立即停止验证并诊断，不重复采集、不写库。
+随后将保存响应经实际前端parser验证并用只读浏览器检查布局/名称/颜色/固定表头；本步不更新运行登记，待结果确认后记录。

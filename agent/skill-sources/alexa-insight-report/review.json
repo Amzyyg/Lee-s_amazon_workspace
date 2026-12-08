@@ -1,0 +1,14 @@
+{
+  "status": "draft",
+  "checks": {"methodAuthority": false, "inputsAndOutput": false, "counterexamples": false, "triggerScope": false, "permissions": false, "sourcesAndPrivacy": false},
+  "cases": [
+    {"name":"复合题部分回答","input":"问续航与充电，只答续航","expected":"两主题分别登记，充电不记已答","kind":"positive"},
+    {"name":"非固定文案错误","input":"德语报错或机器误报","expected":"保留原文，附理由纠正质量，计数分母使用最终可用状态","kind":"negative"},
+    {"name":"零有效证据","input":"空文件或全部错误答案","expected":"数据状态报告，无业务结论和伪造证据，已问QA可保留","kind":"missing-data"},
+    {"name":"追加题改变总量","input":"自身多四题，竞品只共同基础题","expected":"共同题对照不受追加题影响，全部问答矩阵只作探索","kind":"positive"},
+    {"name":"历史问答缺题集","input":"仅ASIN、问题、答案","expected":"仍分析现有证据，标可比性未知，不编题集身份","kind":"missing-data"},
+    {"name":"回答遗漏不等于页面缺失","input":"自身答案未提参数，竞品有参数","expected":"只报回答呈现差距及内容候选，不断言性能更差或页面未写","kind":"negative"}
+  ],
+  "knownLimits": ["用户尚未审阅本轮完整内容；未生成交付候选", "工作流文件处理需配套宿主与Python，普通对话无任意执行权限；受限可信内置运行不是通用OS沙箱", "真实模型质量、原业务样本与视觉未验；Python离线证据不替代云端效果验收，未发布"],
+  "trials": []
+}

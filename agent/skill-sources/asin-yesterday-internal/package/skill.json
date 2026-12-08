@@ -1,0 +1,8 @@
+{
+  "description": "单账户/店铺/子ASIN昨日经营完整分支诊断：销量结构、广告整体→全部活动→关键活动投放/搜索词/广告位、共同成交条件与报表利润；逐对象核验完成性，活动名优先，同源输出Markdown和HTML。仅内部只读，不执行经营更改。",
+  "triggers": ["单ASIN昨日经营诊断", "分析一个ASIN昨天销量广告利润", "销量上涨也查增长质量"],
+  "access": "business",
+  "collaborators": [],
+  "guides": [],
+  "requiresExecution": false
+}

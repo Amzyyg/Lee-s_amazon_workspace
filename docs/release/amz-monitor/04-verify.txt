@@ -1,0 +1,9 @@
+竞品监控独立数据库：步骤04（实际登录与权限验收）
+执行：node .\deploy\amz-monitor\manage.cjs verify
+三个数据库账号分别经TCP+TLS+密码登录amz_monitor，检查ssl=true。
+逐个验证连接yfn_data被拒、DDL被拒；验证runner写配置/web写结果/config写结果被拒。
+runner结果INSERT/UPDATE及config配置INSERT/UPDATE使用BEGIN/ROLLBACK，不留下模拟记录。
+核对20张表均为amz_owner所有且都有主键，逐表确认空库。
+核对容器启动时间、数据库启动时间与端口绑定保持。
+不发布前端/API，不重启服务，不导入快照。
+脱敏回执：tmp/amz-monitor/verify.json

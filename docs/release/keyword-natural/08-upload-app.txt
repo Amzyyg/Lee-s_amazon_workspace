@@ -1,0 +1,11 @@
+自然位补采整体启用：步骤08，上传/安装应用候选，不激活
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-natural-server-20261105'
+$env:YFN_DEPLOY_PROFILE='keyword-history'
+node .\deploy\server-workbench\update.cjs upload
+
+候选fix-20261105T033356Z，134公开文件、后端11、private0。先校验包及源文件与打包基线一致。
+服务器校验实际归档清单、关键程序字节及当前服务器秘密扫描，再安装到独立release；沿用原private链接和同步脚本。
+不复制本地私有配置，不切current、不重启；关键词保持冻结。结果未知先核查，不盲重传。
+回执：tmp/keyword-natural-server-20261105/03-installed.json。

@@ -1,0 +1,12 @@
+# Step 06 — exactly one user-authorized real report in the existing browser
+Target: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Required current Agent release: workflow-20261123T030042Z; 05-verify must already pass.
+Use the original market, own and question_set bindings. Do not rerun select or upload/replace inputs.
+Channel: Ollma / 5c586cd0-2e6d-42e6-a657-103d80b1faa0
+Model: deepseek-v4.1-flash:1017
+Thinking: auto
+Supplemental instruction: empty.
+Read fresh task state and require activeRunId=null. Check browser form's exact model/thinking, tick explicit fee confirmation, then click its single Start button exactly once.
+Observe only task/events GETs after acceptance. Save the accepted run ID; never resubmit POST on an uncertain response.
+A browser-memory-only observer may count the POST and retain task/terminal metadata; it must not alter requests or record credentials, and must be removed after observation.
+No model/channel/protocol/configuration changes, no hidden retries, no further root runs or task explanation chat. On terminal failure, inspect this run's safe modelReceipt before deciding any repair.

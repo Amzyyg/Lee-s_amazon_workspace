@@ -1,0 +1,4 @@
+联合发布步骤01a：只读定位预检结构差异
+第一次预检以安全码停止，未发生写入。只返回三个已知容器的挂载源/目标路径，不返回环境变量、命令行或配置内容。
+node deploy/server-workbench/joint-credentials.cjs mounts
+回执：tmp/joint-release-20261105/credentials-01-mounts.json

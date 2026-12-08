@@ -1,0 +1,9 @@
+# workflow-20261120T025845Z / 01 preflight — execute only this step from the project root.
+node .\deploy\server-workbench\workflow-release.cjs run workflow-20261120T025845Z 01
+
+Target: saved strict SSH identity ubuntu@42.194.143.38:22; /opt/yfn-workbench.
+Scope: current frontend including word-repeater, workflow Agent modules and pinned public resources.
+Preserve business API/Web/data containers, shared private configuration and all formal Skill data.
+Read-only process/file/runtime/necessary GET verification; no business or provider call.
+Remote source SHA256: 30d259a08233066c6c55fcaa92664a89ae7a1728b3049e86d487a31c0e4c41eb
+No model/Embedding/collector calls, no migration, no private upload.

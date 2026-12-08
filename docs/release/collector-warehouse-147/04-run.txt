@@ -1,0 +1,23 @@
+步骤 04 — 手动执行一次 api_107 采集（会真实调用 ERP 只读接口并写入 raw 原始页）
+=============================================================================
+目标：42.194.143.38 青龙容器 yfn-qinglong
+命令（与每日任务同一条入口，同一份 daily_runtime.json）：
+  docker exec -w /ql/scripts yfn-qinglong \
+    /ql/data/yfn-new-private/venv/bin/python /ql/data/scripts/yfn_new/yfn_raw.py \
+    --interface 107 --mode daily --profile daily
+
+本步性质：真实采集，只有一次运行。
+  - 调用 ERP 只读接口「查询产品库存」，两个作用域各一整套分页请求；
+  - 写入 raw.api_107_inventory_page 原始页与 raw.collection_batch 批次，并发布两条指针；
+  - 不改配置、不改迁移、不派发其他接口、不动 FBA 作用域的仓库列表。
+  - 与 01:50 的每日任务不冲突（当前不在该时点），并发由既有 advisory lock 保护。
+  - 不经青龙面板 API，因此这次运行不会出现在面板“日志”，证据以数据库指针与回执为准。
+
+本机执行：
+  node $env:PI_SCRATCH_DIR\wh147\remote.cjs 04-run $env:PI_SCRATCH_DIR\wh147\04-run.py 1500000
+回执：tmp/collector-warehouse-147/04-run.json（改前/改后指针、新批次、耗时、退出码）
+
+判定（全部为真才进入步骤 05）：
+  exitCode=0，且新增恰好一条 domestic_transit 指针，其 requested 为 [42,82,130,235,147]。
+注意：此时 domestic 指针会有两条（旧 4 仓 + 新 5 仓）。这是步骤 05 必须退场旧指针的原因，
+      在退场前不要用国内库存页面判断总量，否则会叠加两批数据。

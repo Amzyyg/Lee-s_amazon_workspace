@@ -1,0 +1,61 @@
+ERP 数据盘点 第二步：只读业务覆盖统计
+前置：第一步已成功连接新服务器 yfn_data，已读取实际表/字段目录。
+用途：仅支持亚马逊岗位讨论，不开展功能开发或系统对接。
+范围：raw 采集目录和当前已发布批次元数据；mart 主要业务视图的计数、日期、维度类别及字段非空数量。
+不读取客户、订单、供应商联系方式、凭据或原始响应正文；不输出销售金额、成本金额或利润金额。
+口径：raw source_rows_in_current_scopes 是当前各采集范围声明的行数之和，不等同去重实体数；历史更新型范围可能重叠。
+事务：REPEATABLE READ READ ONLY；SQL超时20秒，锁等待2秒；ROLLBACK收尾。无数据库/服务/配置/采集/供应商写操作。
+执行（工作区根目录 PowerShell）：
+node "$env:PI_SCRATCH_DIR\erp-inventory\run.cjs" 02
+证据：本会话 scratch/erp-inventory/02.log 与 02.json，仅聚合与元数据。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+$SUDO docker exec -i yfn-postgres psql -X -q -A -t -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data <<'SQL_END'
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout = '20s';
+SET LOCAL lock_timeout = '2s';
+SELECT json_build_object('section','identity','database',current_database(),'checked_at',current_timestamp,'read_only',current_setting('transaction_read_only'));
+SELECT json_build_object('section','raw_coverage','items',json_agg(t ORDER BY t.interface_code)) FROM (
+WITH current_summary AS (
+ SELECT cb.dataset,count(*) AS published_scopes,sum(b.row_count) AS source_rows_in_current_scopes,
+ count(*) FILTER(WHERE b.row_count>0) AS nonempty_scopes,min(b.business_date) AS min_business_date,max(b.business_date) AS max_business_date,max(cb.published_at) AS latest_publication
+ FROM raw.current_batch cb JOIN raw.collection_batch b ON b.batch_id=cb.batch_id GROUP BY cb.dataset
+)
+SELECT c.interface_code,c.interface_name,c.update_policy,c.raw_table_name,coalesce(a.published_scopes,0) AS published_scopes,
+coalesce(a.nonempty_scopes,0) AS nonempty_scopes,a.source_rows_in_current_scopes,a.min_business_date,a.max_business_date,a.latest_publication
+FROM raw.interface_catalog c LEFT JOIN current_summary a ON a.dataset=c.dataset
+) t;
+SELECT json_build_object('section','shops','rows',count(*),'countries',array_agg(DISTINCT country_code),'latest',max(published_at)) FROM mart.shops;
+SELECT json_build_object('section','listings','rows',count(*),'distinct_asins',count(DISTINCT asin),'markets',count(DISTINCT market_id),'latest',max(published_at)) FROM mart.listings;
+SELECT json_build_object('section','sales','items',json_agg(t)) FROM (
+SELECT interface_code,dimension,count(*) AS rows,min(business_date) AS date_from,max(business_date) AS date_to,count(DISTINCT business_date) AS dates,count(DISTINCT market_id) AS markets,
+count(net_profit) AS net_profit_present,count(sales) AS sales_present,count(ad_spend) AS ad_spend_present,count(refund_amount) AS refund_amount_present
+FROM mart.reporting_sales_daily GROUP BY interface_code,dimension ORDER BY interface_code,dimension
+) t;
+SELECT json_build_object('section','ads','items',json_agg(t)) FROM (
+SELECT interface_code,ad_type,report_kind,count(*) AS rows,min(business_date) AS date_from,max(business_date) AS date_to,count(DISTINCT business_date) AS dates,count(DISTINCT market_id) AS markets
+FROM mart.reporting_ad_daily GROUP BY interface_code,ad_type,report_kind ORDER BY interface_code
+) t;
+SELECT json_build_object('section','reporting_coverage','items',json_agg(t)) FROM (
+SELECT interface_code,dimension,count(*) AS scopes,min(business_date) AS date_from,max(business_date) AS date_to,
+count(*) FILTER(WHERE projected_at IS NULL) AS unprojected_scopes,count(*) FILTER(WHERE cardinality(warnings)>0) AS warning_scopes,max(published_at) AS latest_publication
+FROM mart.reporting_coverage GROUP BY interface_code,dimension ORDER BY interface_code,dimension
+) t;
+SELECT json_build_object('section','fba_current','rows',count(*),'warehouses',count(DISTINCT warehouse_id),'latest',max(published_at)) FROM mart.fba_inventory_current;
+SELECT json_build_object('section','domestic_current','rows',count(*),'warehouses',count(DISTINCT warehouse_id),'latest',max(published_at)) FROM mart.domestic_inventory_current;
+SELECT json_build_object('section','fba_ledger','rows',count(*),'date_from',min(report_date),'date_to',max(report_date),'dates',count(DISTINCT report_date),'latest',max(published_at)) FROM mart.fba_daily_ledger;
+SELECT json_build_object('section','fba_events','rows',count(*),'date_from',min(report_date),'date_to',max(report_date),'dates',count(DISTINCT report_date),'latest',max(published_at)) FROM mart.fba_movement_event;
+SELECT json_build_object('section','fba_transit','rows',count(*),'date_from',min(shipped_date),'date_to',max(shipped_date),'valid_transit',count(transit_days),'latest',max(processed_at)) FROM mart.fba_transit;
+SELECT json_build_object('section','reviews','rows',count(*),'date_from',min(review_day),'date_to',max(review_day)) FROM mart.product_reviews;
+SELECT json_build_object('section','returns','rows',count(*),'date_from',min(return_day),'date_to',max(return_day)) FROM mart.product_return_orders;
+SELECT json_build_object('section','voc','rows',count(*),'date_from',min(last_update_day),'date_to',max(last_update_day)) FROM mart.product_voice_of_customer;
+SELECT json_build_object('section','market_traffic','rows',count(*),'projects',count(DISTINCT project_id),'sites',array_agg(DISTINCT site_code),'keywords',count(DISTINCT keyword_text),'date_from',min(period_from),'date_to',max(period_to),'latest',max(collected_at)) FROM mart.market_traffic_week;
+SELECT json_build_object('section','keyword_rank','rows',count(*),'projects',count(DISTINCT project_id),'sites',array_agg(DISTINCT site_code),'keywords',count(DISTINCT keyword),'asins',count(DISTINCT asin),'position_types',array_agg(DISTINCT position_type),'date_from',min(source_date),'date_to',max(source_date),'latest',max(collected_at)) FROM mart.keyword_rank_daily;
+SELECT json_build_object('section','competitors','rows',count(*),'projects',count(DISTINCT project_id),'sites',array_agg(DISTINCT site_code),'asins',count(DISTINCT asin),'date_from',min(data_date),'date_to',max(data_date),'latest',max(collected_at)) FROM mart.competitor_snapshot_daily;
+SELECT json_build_object('section','top100_snapshots','rows',count(*),'projects',count(DISTINCT project_id),'sites',array_agg(DISTINCT site_code),'date_from',min(business_date),'date_to',max(business_date),'complete',count(*) FILTER(WHERE completeness='complete'),'latest',max(published_at)) FROM mart.top100_snapshot;
+SELECT json_build_object('section','top100_products','rows',count(*),'asins',count(DISTINCT asin),'parent_sales_present',count(parent_monthly_sales),'child_sales_present',count(child_sales_30d)) FROM mart.top100_product;
+ROLLBACK;
+SQL_END
+printf '[done]\n'

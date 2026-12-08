@@ -1,0 +1,9 @@
+广州云合并更新 第2步：本地准备（不连接服务器）
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs prepare .\tmp\combined-release-20261109\api
+
+复用另一会话已通过且未早于源码的API构建；网页使用本次已通过生产构建；Agent仅源模块/固定依赖清单。
+实际清单：backend运行文件、frontend/dist公开资产、agent/src与package/lock/.npmrc；不含private/、会话、配置、node_modules、测试、PDB或EXE。
+两个采集脚本候选单独暂存，仅接受已授权精确Accept差异，不上传其他采集器/运行配置。
+打包后核对02-prepared.json及实际tar成员；上传前再核对源码元数据，防止并行改动混包。

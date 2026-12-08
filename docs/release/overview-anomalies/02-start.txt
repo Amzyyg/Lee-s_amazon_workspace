@@ -1,0 +1,9 @@
+总览异常启用 — 第2步：启动已核验新版API
+依据：第1步prepared.json，5080当前无监听/无dotnet；旧登记PID27632仅历史，不操作该PID。
+
+由PI持久后台工具执行（runInBackground=true，保持宿主）：
+& .\tmp\overview-anomalies-activation\start-api.ps1
+
+脚本再次确认5080空闲、无dotnet、前端/隧道身份及候选12文件摘要未变。以本项目private/tools/dotnet/dotnet.exe执行prepared.json指定的新DLL；Development、127.0.0.1:5080、backend内容根不变，应用自行读取当前private/backend.local.json，不回显/覆盖配置。
+不改前端、不改数据库、青龙、汇率、凭据，无采集/供应商调用。
+下一步核对新进程身份、health及三个异常只读GET。启动失败先读日志/监听，不重复创建进程。旧构建仍保留在prepared.json.previousDll，不恢复任何旧配置。

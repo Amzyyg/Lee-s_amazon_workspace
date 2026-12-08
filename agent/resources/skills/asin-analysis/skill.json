@@ -1,0 +1,16 @@
+{
+  "description": "单ASIN经营概览与按证据分支的深度诊断，可独立或配合完整MMD。",
+  "triggers": [
+    "ASIN",
+    "分析",
+    "下降",
+    "销量",
+    "利润"
+  ],
+  "access": "business",
+  "collaborators": [
+    "advertising-analysis",
+    "inventory-check"
+  ],
+  "guides": []
+}

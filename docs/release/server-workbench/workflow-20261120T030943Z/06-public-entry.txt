@@ -1,0 +1,9 @@
+# workflow-20261120T030943Z / 06 public entry — execute only this step from project root.
+node "$env:PI_SCRATCH_DIR\verify-workflow-public.mjs"
+
+Only two anonymous GET requests:
+http://42.194.143.38:18080/agent/workflows
+http://42.194.143.38:18080/tools/word-repeater
+Compare returned SPA shell with this release's frontend/index.html manifest entry.
+No credentials, cookies, login, model, business query, task creation or server writes.
+Save a new local receipt: tmp/workflow-20261120T030943Z/06-public-entry.json

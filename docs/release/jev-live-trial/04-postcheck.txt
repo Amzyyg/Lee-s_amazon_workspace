@@ -1,0 +1,37 @@
+STEP 04 JEV 实测 —— 只读事后复核（本地，不新增付费调用）
+=========================================================
+
+一、目的
+在 02/03 之后（无论成功、部分成功或未发送），用两个 GET 复核缓存中保存的结果与证据，
+把“供应商返回的结果 ID”与“事后查到的缓存结果 ID”对齐，并保存第一手回执。本步不判断、
+不重发、不轮询、不修改任何配置或缓存。
+
+二、执行命令（只读，纯 GET）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-live-trial\trial.cjs postcheck
+
+三、请求上限与副作用
+- 固定 2 个 GET：/api/ads/jev/lookup 各 1 次（官方 mc_a0094104765c、中转 mc_59cdf6da3f8b），
+  范围与词与 01~03 完全相同；无 POST、无供应商调用、无缓存写入、无广告端写入。
+
+四、回执 tmp/jev-live-trial/postcheck.json
+providers.official / providers.relay 各自包含：
+- savedOutcome / savedProven：来自 official-settled.json / relay-settled.json 的判定；
+- savedResultIds 与 currentResultIds：POST 回执里的两列 resultId vs 事后缓存查到的两列 resultId；
+- resultIdsMatch：只比较回执里非空的两列 resultId 与事后缓存 resultId（一致=结果成功持久化到缓存；
+  不一致或缺失=缓存漂移，需人工核查）；两列回执 ID 都为空时记 null，不当作一致。
+- statusMatch / currentStatus / currentLabels：缓存中两列当前 status 与 label；刚 judged 的列
+  读回 cache 时应显示 cached，这种 judged→cached 视为一致，其它差异记 false。
+- evidenceFingerprintMatch：本次证据指纹（词、4 个窗口的 key/区间/状态/行数、标题数量、市场）
+  与此前 settled.postLookup 的证据指纹是否一致（证据变化会解释 resultId 变化）；
+- identityFailures：范围/ASIN/来源/词面/窗口数量等身份校验结果。
+若某模式从未执行（没有 settled 回执），saved* 为 null，只报告当前缓存状态，不视为失败。
+
+五、退出码
+  0：两个 lookup 都是 HTTP 200，且身份校验与 resultId 比对无失败（ok=true）；
+  1：lookup 不可用、身份不一致或出现 RESULT_ID_DRIFT_<mode>_<semantic|data>（ok=false，需人工阅读回执）。
+
+六、边界与后续
+本步不新增任何付费调用，不重判，不改 Key/配置/模型别名，不切换 fallback，
+不写广告端，不做 SSH/数据库操作；回执只含业务上下文、状态码与结果 ID。
+后续状态/发布文档由父级在拿到 01~04 实际回执后另行更新，本目录文档不代表“已验证”。

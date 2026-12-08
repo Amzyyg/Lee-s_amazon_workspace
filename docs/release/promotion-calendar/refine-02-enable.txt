@@ -1,0 +1,7 @@
+促销日历精简改版，第2步：仅切换本机API5080。
+依据用户本轮“一并启用”授权。执行前再次核对prepared.json中的PID、创建时间、完整命令及监听归属。
+只停止确认的旧API进程，使用同dotnet、Development、5080、backend内容根和现有私有配置启动新DLL。
+通过PI持久后台任务执行：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tmp\promotion-calendar-refinement\enable-api.ps1
+不重启Vite5174和隧道，不执行迁移，不改采集任务或凭据。
+日志：tmp/promotion-calendar-refinement/api-runtime.log。下一步只读核对通过后更新运行记录API PID/apiUpdatedAt。

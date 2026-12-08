@@ -1,0 +1,22 @@
+Hermes七岗配置 第6步：七岗独立配置与只读凭据
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 06-configure-profiles
+前置67项离线检查PASS。installer为本项目deploy/hermes-team/install_profiles.py；程序正文与秘密JSON分开走SSH stdin，不在argv/聊天/日志显示秘密。
+写范围：/opt/data/yfn-readonly-team/private/{database.json,hermes-db-ca.crt,query.lock}（目录700/文件600），7个/opt/data/profiles/amazon-*/config.yaml和各自新增skills/yfn-readonly-queries/SKILL.md，安装回执。不覆盖已有配置；SOUL、原技能、.env、全局config/auth/active_profile前后哈希必须一致。
+模型：只在服务器内复制全局主model的default/provider/base_url/api_key/api_mode/context_length，不带回本地、不复制全局MCP/频道/工具。所有内置工具集显式禁用，仅白名单专用yfn_readonly MCP五工具；各平台包括cli/feishu/cron使用同白名单。关闭自动记忆、自改技能、后台review和外部技能发现，禁用已发现插件；原助手不动。
+数据库仅hermes_reader/yfn_data/25432/verify-full；不是管理员连接。网络阻塞尚在，此步骤不连接DB/模型，不创建定时、不发送飞书、不启动/重启服务。后续以实际Hermes加载器和MCP验证；不能据配置写入宣称已启用。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import sys,json,subprocess
+p=json.load(sys.stdin);name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7'):raise RuntimeError('CONTAINER_MISMATCH')
+code=p.pop('installer')
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-c',code],input=json.dumps(p)+'\n',text=True,capture_output=True,timeout=40)
+if r.returncode:raise RuntimeError('CONFIGURE_FAILED_DETAILS_WITHHELD')
+print(r.stdout)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

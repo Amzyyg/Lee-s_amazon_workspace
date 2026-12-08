@@ -1,0 +1,11 @@
+# Sole authorized browser retest after observed same-step timeout
+Target: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+Prior new root ccbae633-1c10-4d7b-bdf3-8a8f7756c6a3 failed after658.810s at provider request12 with requestTimeout. It is preserved, not changed to success. New root allowance used1/2, exactly ONE retest remains.
+
+1. Browser authenticated GET task and public settings; verify idle, same original ready market/own/question_set attachments and unchanged Ollma/deepseek-v4.1-flash:1017/auto, maxTokens38400, all three global runLimits null. No settings or input edits.
+2. Keep existing browser-memory fetch observer. It has exactly1 Start POST so far. Use actual UI confirmation checkbox and Start ONCE. Capture new run ID; expected cumulative Start POSTs=2. Unknown result => GET, no POST replay.
+3. Observe this sole new root to terminal. Same-root content repairs/validations/clean natural-stop continuations have no fixed attempt count. Existing timeout retry layer now enabled for report only: first attempt plus at most2 retries of the SAME model step with2s/5s backoff, no completed tools replay, no fallback, no retries for cancellation/length/auth/business errors or exhausted actual quota/deadline. No application timer when configured null. Failed public suffix is rolled back.
+4. If completed, GET full artifacts for THIS run, not old#3. Check13chapters, all54 source audits/mappings, exact citations, all4TSVs, MD/HTML and quality/comparison limitations. Open new report preview and inspect actual browser rendering. Only save safe metrics/IDs/timings/screenshot; do not permanently duplicate expiring report/input bodies.
+5. If failed, preserve evidence and stop new paid roots at2/2. Report exact remaining issue, do not silently add a third run or switch model.
+6. Remove only this session's fetch observer and browser-memory documents at the end. Keep all history, settings, original input identities and72h retention unchanged.
+No shell model request; Start is actual browser report-form interaction, not raw API POST.

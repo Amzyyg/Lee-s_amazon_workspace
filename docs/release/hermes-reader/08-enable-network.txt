@@ -1,0 +1,43 @@
+Hermes远程直连 第8步：仅152.53.21.58的25432转发
+执行：node "$env:PI_SCRATCH_DIR\hermes-db\run.cjs" 08-enable-network
+前置07b TLS+HBA已启用；不改Docker Compose、不重启PostgreSQL，保留127.0.0.1:5432。
+部署本项目deploy/postgres/hermes-access.py和hermes-pg-access.service到服务器，文件必须不存在。Python内存编译、systemd-analyze verify通过后安装/enable/start该专用网络规则服务。
+规则：PREROUTING仅eth0/10.1.0.7/来源152.53.21.58/32/TCP25432 DNAT到已inspect确认的PostgreSQL容器5432；DOCKER-USER专用链只允许该来源/目标且其余DROP；INPUT拒绝未被转发的25432。无IPv6入口，不改现有SSH/青龙/Redis规则。
+先安装拒绝/允许过滤链，最后加唯一来源DNAT；失败只清理自己的规则，绝不flush系统规则。持久化为开机且Docker重启后重建；单独重建数据库容器/网段变更后需管理员重启此服务，未知网段中止而不扩大范围。
+此步骤不修改云安全组（无控制台授权/凭据），不声称已从Hermes连通。验证下一步进行。
+---REMOTE-SHELL---
+set -eu
+SUDO=''
+if [ "$(id -u)" != 0 ]; then sudo -n true; SUDO='sudo -n'; fi
+CODE=$(cat <<'PY_END'
+import sys,json,pathlib,subprocess,os,hashlib
+p=json.load(sys.stdin)
+script=pathlib.Path('/opt/yfn-data/hermes-access.py');unit=pathlib.Path('/etc/systemd/system/hermes-pg-access.service')
+if script.exists() or unit.exists():raise RuntimeError('TARGET_ALREADY_EXISTS')
+compile(p['script'],str(script),'exec')
+if '152.53.21.58/32' not in p['script'] or '25432' not in p['script']:raise RuntimeError('SCOPE_MISSING')
+for target,content,mode in [(script,p['script'],0o700),(unit,p['unit'],0o644)]:
+ fd=os.open(str(target),os.O_WRONLY|os.O_CREAT|os.O_EXCL,mode)
+ with os.fdopen(fd,'w',encoding='utf8') as f:f.write(content);f.flush();os.fsync(f.fileno())
+
+def run(args):
+ r=subprocess.run(args,text=True,capture_output=True,timeout=100)
+ if r.returncode:raise RuntimeError('COMMAND_FAILED_'+args[0]+'_'+str(r.returncode))
+ return r.stdout.strip()
+try:
+ run(['systemd-analyze','verify',str(unit)])
+ run(['systemctl','daemon-reload'])
+ run(['systemctl','enable','--now','hermes-pg-access.service'])
+ if run(['systemctl','is-active','hermes-pg-access.service'])!='active':raise RuntimeError('NOT_ACTIVE')
+except Exception:
+ subprocess.run(['systemctl','disable','--now','hermes-pg-access.service'],capture_output=True)
+ subprocess.run(['python3','-B',str(script),'remove'],capture_output=True)
+ raise
+print(json.dumps({'status':'PASS','service':'hermes-pg-access.service','enabled':run(['systemctl','is-enabled','hermes-pg-access.service']),'active':True,'source':'152.53.21.58/32','port':25432,'script_sha256':hashlib.sha256(script.read_bytes()).hexdigest(),'unit_sha256':hashlib.sha256(unit.read_bytes()).hexdigest(),'database_restarted':False,'cloud_firewall_verified':False,'hermes_origin_verified':False}))
+print(run(['iptables','-t','nat','-S','PREROUTING']))
+print(run(['iptables','-S','HERMES-PG']))
+print(run(['iptables','-S','DOCKER-USER']))
+PY_END
+)
+$SUDO python3 -B -c "$CODE"
+printf '[done]\n'

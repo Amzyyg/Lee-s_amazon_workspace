@@ -1,0 +1,12 @@
+# 人工审阅用配置片段，不是完整 config.yaml，也不提供只读安全隔离。
+# 合并前核对实际 Hermes 版本和所有入口的工具白名单；本包未启用。
+# 1.1.0经营内容见共用技能references/经营规则.md：UK/FR/IT/ES/DE、北京时间09:00/17:00、飞书；非调度配置。
+skills:
+  auto_load:
+    - amazon-readonly-foundation
+    - amazon-data-quality
+    - amazon-recommendation-followup
+    - amazon-stock-logistics
+memory:
+  memory_enabled: false
+  user_profile_enabled: false

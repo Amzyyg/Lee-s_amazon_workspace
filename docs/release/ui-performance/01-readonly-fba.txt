@@ -1,0 +1,97 @@
+STEP 01 — READ-ONLY FBA /options EQUALITY VERIFICATION
+================================================================================
+Purpose: prove the new consolidated `OptionsSql` in backend/Modules/FbaInventoryQueries.cs returns
+exactly the same option sets as the seven separate statements it replaced, in ONE snapshot.
+Read-only. No writes. No schema/index change. No publish. No restart. No migration command exists in
+this step or in the script.
+
+Script : deploy/local/ui-performance/verify-fba-options.cjs
+Receipts: tmp/ui-performance/
+Transport: the existing audited helper deploy/server-workbench/run.cjs ssh() -> `sudo -n docker exec
+-i yfn-postgres psql`. Saved host identity, no secret in any argument, error text redacted on the
+server (only a short classification marker comes back).
+
+Run every command from the repository root, one step at a time, and inspect the receipt before the
+next step.
+
+--------------------------------------------------------------------------------
+STEP 1a — PREPARE (local only, no network, no database)
+--------------------------------------------------------------------------------
+  node deploy/local/ui-performance/verify-fba-options.cjs prepare
+
+Writes:
+  tmp/ui-performance/00-prepare.json                  source path, source line range, OptionsSql sha256
+  tmp/ui-performance/00-fba-options-equality.sql       the exact single statement to be executed
+Expected console output:
+  {"ok":true,"mode":"prepare","sourceLines":"230-278","sqlSha256":"61efb93...2ab50fdb"}
+The two sha256 values must match. If `sourceLines` or `sqlSha256` differ from the values above, the
+source changed since this file was written: stop and report, do not run step 1b.
+`networkCalls` is 0 and `databaseConnections` is 0 in the prepare receipt; anything else is a defect.
+
+Inspect the SQL if wanted (no business values, no credentials; it is the statement text only):
+  Get-Content tmp/ui-performance/00-fba-options-equality.sql
+
+--------------------------------------------------------------------------------
+STEP 1b — RUN THE SINGLE COMPARISON (ONE remote read-only transaction)
+--------------------------------------------------------------------------------
+  node deploy/local/ui-performance/verify-fba-options.cjs run
+
+What the database executes, in one statement inside
+`BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL statement_timeout='30s'; SET LOCAL ROLE yfn_reader;`:
+  - new side: the current OptionsSql, extracted verbatim from source (proves it is valid and runs as
+    the reader role);
+  - old side: the seven pre-change statements, unchanged, projected to the same kind/id/label/flag shape;
+  - both `EXCEPT` directions, so a difference in either direction is caught;
+  - the result is COUNTS ONLY, per direction and per kind. No option value and no business figure is
+    ever returned.
+
+Receipt (inspect this before doing anything else):
+  tmp/ui-performance/01-fba-options-equality.json
+Pass criteria:
+  status = "equal"
+  newMinusOld = 0
+  oldMinusNew = 0
+  database = "yfn_data"
+  role = "yfn_reader"
+  elapsedIncludesTransportMs = recorded wall time (includes SSH and psql start-up, not database time alone)
+Recorded but not pass/fail: postmasterStartedAt (same value as earlier receipts proves no restart),
+newRowCount / oldRowCount (total distinct option rows per side), diffGroups (empty when equal).
+The warehouse duplicate note in the receipt states the one documented pre-existing ambiguity: when one
+warehouse_id appears with two different names, the label stays order-dependent exactly as before.
+
+If status = "different":
+  stop. `diffGroups` names the affected kind(s) and the differing row counts only. Report it; do not
+  change source or re-run without a new decision.
+If status = "timeout":
+  the statement was cancelled by statement_timeout. It is NOT retried. Report `timeout` and the elapsed
+  value; a second attempt is a separate decision with a new local TXT.
+If the script prints an `[A-Z0-9_]` code instead of a receipt:
+  the step did not run. Report the code only (details are redacted by design).
+
+STOP after this receipt. Local API 5080 activation is a separate parent-owned action and is not part of
+this step. Nothing was written to the database by this step.
+
+--------------------------------------------------------------------------------
+STEP 2 — OPTIONAL, ONLY IF STEP 1 RECEIPT SAYS status="equal"
+--------------------------------------------------------------------------------
+  node deploy/local/ui-performance/verify-fba-options.cjs explain
+
+One bounded `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` of the same verified statement (30s bound, one
+pass, no repeated extra full scans). It refuses unless the step-1 receipt is `equal` and the extracted
+OptionsSql sha256 still matches, so it can never explain something that was not verified.
+Receipts:
+  tmp/ui-performance/02-fba-options-explain-summary.json   planning/execution ms, top 20 nodes by actual
+                                                           total time, buffer/sort counters, node count
+  tmp/ui-performance/02-fba-options-explain.json           full plan, plan text only
+Both contain plan structure and counters only, no row values. If a receipt already exists the mode
+refuses; a deliberate re-run needs `--force` and a new local TXT.
+
+--------------------------------------------------------------------------------
+WHAT THIS STEP DOES NOT DO
+--------------------------------------------------------------------------------
+- No INSERT/UPDATE/DELETE/DDL anywhere; the transaction is READ ONLY, so the database itself rejects a
+  write, and the script contains no schema or index statement.
+- No migration, no publish, no restart, no service change.
+- Category dictionary (`mart.product_categories`) content/ordering, `mart.fba_publications`, and the
+  response payload shape are not compared because they were not changed; the receipt lists them under
+  `unchangedNotCompared`.

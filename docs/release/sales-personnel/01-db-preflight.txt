@@ -1,0 +1,7 @@
+销售人员仅数据库迁移＋本地应用启用：第1步，只读预检
+授权：允许现有服务器数据库0033迁移；网页/API只在本地。不发布或重启服务器应用，不调用青龙，不导入参考表。
+在本项目根目录执行：
+node .\deploy\local\sales-personnel\database.cjs preflight
+此步只通过既有严格SSH执行 BEGIN READ ONLY，核对 yfn_data/yfn_admin、所需角色、7个模块对象、默认权限及数据库启动时间。
+只返回脱敏元数据。回执 tmp/sales-personnel-activation/01-preflight.json。
+预检未通过不得迁移；对象已存在不得重放0033。

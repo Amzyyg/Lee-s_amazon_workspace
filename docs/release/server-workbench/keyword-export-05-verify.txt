@@ -1,0 +1,10 @@
+关键词重排PNG＋ASIN小图发布：步骤05，服务器定向只读验收
+前置：步骤04成功、API健康。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs verify
+
+复用现有定向inventory-keyword只读验收：新首页和Operations资源字节、API健康、关键词配置/自然视频历史、旧来源409、库存兼容，以及私有配置/网关/数据服务身份。只读GET与SQL，无配置写入/采集/付费/浏览器。允许业务数据正常变化，不强制旧快照金额。
+回执：tmp/keyword-export-server-20261105/05-verified.json、05-responses.json。

@@ -1,0 +1,8 @@
+第 7 步：启动已配置的独立应用服务。
+先检查 5080/18080 未占用，只启动 yfn-workbench-api.service，健康通过后启动 yfn-workbench-web.service。
+两服务设为开机自启；不重启服务器或现有数据库/青龙/Redis。
+HTTP 公网入口 18080 有密码保护但没有传输加密；云安全组端口由用户自行开放。
+
+node .\deploy\server-workbench\execute.cjs activate
+
+回执：tmp/server-workbench/07-activated.json

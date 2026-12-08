@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "alexa-question-top5",
+  "title": "Alexa 共性问题与采集题集",
+  "source": "development",
+  "methodAuthority": "包内SKILL.md、选题SOP与structured-output为方法权威；handoff/runtime为共享主稿，洞察包逐字副本。工作流固定程序在agent/resources/workflows/alexa-v1，原参考工具保留但运行不依赖它。",
+  "cloudBase": null
+}

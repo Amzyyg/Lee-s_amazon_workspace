@@ -1,0 +1,25 @@
+/* Shared MCP services tokens (SHARED_SERVICES_DESIGN.md 6). Aliases of tokens.css / operations.css only. */
+:root {
+  --ss-card-min: 420px;
+  --ss-card-gap: var(--yfn-space-3);
+  --ss-filter-w: 180px;
+  --ss-highlight-bg: var(--yfn-brand-50);
+  --ss-removed-fg: var(--yfn-text-muted);
+  --ss-removed-border: var(--od-unavailable-border);
+  --ss-chip-gap: var(--yfn-space-2);
+}
+
+.ss-removed-tag {
+  display: inline-block;
+  margin-left: var(--yfn-space-1);
+  padding: 0 6px;
+  border: 1px dashed var(--ss-removed-border);
+  border-radius: var(--yfn-radius-sm);
+  color: var(--ss-removed-fg);
+  font-size: var(--yfn-fs-xs);
+  white-space: nowrap;
+}
+
+.ss-removed-name {
+  color: var(--ss-removed-fg);
+}

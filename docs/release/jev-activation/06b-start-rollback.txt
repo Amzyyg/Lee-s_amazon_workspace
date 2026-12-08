@@ -1,0 +1,30 @@
+STEP 06b JEV —— 仅失败时：用准备好的旧 DLL/参数启动（本地，不停止、不 kill）
+=====================================================================
+
+一、使用条件（三者同时满足才执行）
+- 06 候选启动失败（JEV_API_EXITED 非 0，或任务结束而 07 无法连通），且
+- 5080 当前无监听（候选进程已退出），且
+- tmp/jev-activation/01-prepared.json 中的 old.dll 与 old.arguments 仍存在、未被改动。
+
+二、执行命令（同样作为 PI 持久后台任务：runInBackground=true，no timeout）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tmp\jev-activation\06-start-api.ps1 -Rollback
+
+三、行为
+- 只做两件事：确认 5080 无监听；用 old.executable + old.arguments（旧 DLL、--urls
+  http://127.0.0.1:5080、旧 --contentRoot）在前台启动。
+- 不读取 stage 哈希、不要求 05 回执、不停止/不 kill 任何进程、不改配置。
+
+四、预期输出
+  JEV_API_LAUNCH mode=rollback dll=...tmp\translation-automation\api-stage-20261031-234117\Yfn.Workbench.Api.dll ...
+  JEV_API_LOG ...\06-api-rollback.log
+  随后 Now listening on: http://127.0.0.1:5080；任务保持运行。
+
+五、失败与回执
+- PORT_5080_IN_USE / ROLLBACK_DLL_MISSING / ROLLBACK_ARGUMENTS_MISSING / 启动即退出：
+  记录代码，停手；不要手工改端口或参数，也不再重复尝试。
+- 回滚后 private/local-runtime.json 仍记录旧 pid 时，由 07 在确认新进程身份与 health 后
+  重新更新 pid；不要手写该文件。
+
+六、边界
+仅用于恢复旧 API 运行；不执行迁移、不停止隧道/Vite、不调用供应商、不修改任何项目文件。

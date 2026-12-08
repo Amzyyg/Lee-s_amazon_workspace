@@ -1,0 +1,12 @@
+# Step 6: start Vite with its original host/port flags in a persistent PI background task.
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $env:PI_SCRATCH_DIR 'global-diagnostics-restart'
+$state = [IO.File]::ReadAllText((Join-Path $dir 'prepared.json')) | ConvertFrom-Json
+$stopped = [IO.File]::ReadAllText((Join-Path $dir 'web-stopped.json')) | ConvertFrom-Json
+if (-not $stopped.portFree -or (Get-NetTCPConnection -State Listen -LocalPort 5174 -ErrorAction SilentlyContinue)) { throw 'FRONTEND_PORT_NOT_FREE' }
+$old = $state.kept | Where-Object { $_.port -eq 5174 }
+$frontend = Join-Path $state.root 'frontend'
+Set-Location -LiteralPath $frontend
+$env:NO_COLOR = '1'
+& $old.executable (Join-Path $frontend 'node_modules\vite\bin\vite.js') --host 127.0.0.1 --port 5174 --strictPort 2>&1 | Tee-Object -FilePath (Join-Path $dir 'vite.log')
+exit $LASTEXITCODE

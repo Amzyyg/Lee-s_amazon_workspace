@@ -1,0 +1,7 @@
+整套工作台与Agent发布：步骤06，启用后只读、有界验证（无付费、无真实模型/业务写入）
+前置：06-activated.json 的 ok=true。
+动作：核对current与旧release保留、既有私有配置摘要、数据容器StartedAt未变；API/Agent/web服务与进程路径；公网首页与/login字节哈希、入口资源哈希；匿名 /api/auth/session configured=true 且未登录；ERP/Agent API匿名401；带Agent/服务密钥的公网绕过尝试仍401；/private、/backend、/deploy 404；回环5174正确key访问/api/health、/api/modules，错误key 401，/api/auth/、/api/agent/ 404；Agent直接key健康、4个分析方法目录、携带会话usage、错误Origin 403、缺key 401；5080/5091/5174仅回环、18080公网；私有文件权限。
+限制：不发送用户密码，不伪造登录，不调模型，不做真实业务查询，不调用浏览器，不做全量测试。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs verify
+回执：tmp/full-release-20261109/07-verified.json

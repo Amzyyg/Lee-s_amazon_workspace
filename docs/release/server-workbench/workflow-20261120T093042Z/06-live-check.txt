@@ -1,0 +1,4 @@
+# Cloud acceptance: current release only; no user artifact deletion, no provider calls.
+node (Join-Path $env:PI_SCRATCH_DIR 'verify-delete-release.cjs')
+Strict saved SSH identity; validate configuration/private/service/container baseline before and after. Service account imports deployed WorkflowStore, creates synthetic [] attachment in isolated OS temp folder, deletes and verifies physical absence, null input binding and 410, then removes temp folder. Real workflow store is not modified.
+Anonymous public GETs for manifest index, main, workflow, domestic, FBA, anomalies, overview and word-repeater JS; hash match and deletion control marker. No login or business queries.

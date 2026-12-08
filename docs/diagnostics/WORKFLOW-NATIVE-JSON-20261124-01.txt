@@ -1,0 +1,13 @@
+目的：用户再次要求修复原生JSON输出接缝后的本机复验。先真实合成小样通过，再以原54条有效问答执行一次隔离本机报告；不发布云端、不改全局设置、不重放恢复、不启动云端#15。
+
+只读服务器步骤（每步核对回执）：
+1. 已登录页面同源GET /api/agent/workflows/tasks/4bd626bf-7dce-4849-8615-ca87f00b1657，核revision6、activeRunId=null、三绑定与ready状态、原createdAt/expiry。GET保留现有到期清理，不修改有效文件。
+2. 仅以arrayBuffer下载以下三个 /files/{id}/download，保全BOM及全部原字节：
+market 08064eac-b491-4866-b409-9bb00866de9b 87035B SHA256 c1c90b5a1edd2434fec559d061dd05605271f5079ebd6c61396c9e2b9377051e
+own 842483b2-a582-4fd8-b80f-6c90116536ca 51379B SHA256 68f34ee529d5afe8eaf407d8cc41e0bb33f60dca8626bddcc3cb19c28eb069b4
+question_set 093a274c-c320-4ef7-8675-e69e0e5c6f87 6866B SHA256 8dde679936e9c48e9c9a1645f48b89da9bbb22848486fbf3b91244ffaef30d10
+3. 仅把上述文件base64送新127.0.0.1一次性接收器，credentials=omit。接收器核任务、nonce、全批hash/字节/期限后写会话scratch/workflow-native-json-full-20261124/inputs，manifest最后，成功即退出。绝不发送Cookie、密钥、模型配置或历史正文。
+
+输入createdAt=2026-11-23T09:19:04.783Z，expiry=2026-11-26T09:19:04.783Z；临时任务保留原期限，过期停止。题集原draft10题，无frozen属性，不改内容或资格。
+本机隔离调用新WorkflowService/runWorkflowModel/runPi与原Python，同一现有渠道Luna/auto。仅内存输出16384，不冒称已查明供应商最大输出；全局配置前后hash核对。小样有40步/600秒验证边界；54条阶段沿既有不限额授权但保留无进展、取消、实际期限、容量保护，同根修正，不盲目重开。
+禁止服务器POST/PUT/PATCH/DELETE、发布/重启/设置写入、恢复/复制过期资料。仅返回安全ID、状态、计数、hash；原始思考/坏工具参数/供应商秘密不留存。

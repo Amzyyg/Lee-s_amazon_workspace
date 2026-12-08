@@ -1,0 +1,51 @@
+{
+  "timezone": "Asia/Shanghai",
+  "concurrency": 8,
+  "start": "00:10",
+  "visible_by": "08:39",
+  "history_paused": true,
+  "groups": [
+    {
+      "name": "slow_reports",
+      "interfaces": [
+        "033",
+        "034",
+        "070",
+        "071",
+        "073",
+        "074",
+        "075"
+      ],
+      "cron": "10 0 * * *"
+    },
+    {
+      "name": "base_and_parent",
+      "interfaces": [
+        "001",
+        "009",
+        "028",
+        "030",
+        "094",
+        "098",
+        "102",
+        "116",
+        "120",
+        "122",
+        "142",
+        "151"
+      ],
+      "start": "00:12",
+      "spacing_minutes": 2
+    },
+    {
+      "name": "other_queries",
+      "start": "00:40",
+      "spacing_minutes": 2
+    },
+    {
+      "name": "dependent_details",
+      "cron": "0 4 * * *"
+    }
+  ],
+  "projection_cron": "* * * * *"
+}

@@ -1,0 +1,15 @@
+{
+  "execution_enabled": false,
+  "allowed_interfaces": [],
+  "phase_id": "initial-60d-2026-10-23",
+  "timezone": "Asia/Shanghai",
+  "config_path": "/ql/data/yfn-new-private/collector.json",
+  "first_start": "2026-08-24",
+  "first_end": "2026-10-22",
+  "warehouse_ids": [],
+  "domestic_transit_warehouse_ids": [],
+  "scope_confirmed": true,
+  "overrides": {},
+  "next_phase": {"start": "2026-04-23", "end": "2026-08-23", "requires_initial_complete": true},
+  "schedules_authorized_after_all_backfill": false
+}

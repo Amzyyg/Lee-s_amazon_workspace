@@ -1,0 +1,3 @@
+# 仅离线验证：青龙现有 Python，在独立临时目录编译并执行两个测试套件。
+# 不读取真实 Key、不连数据库、不调用模型、不覆盖已部署文件；结束后删除本次临时目录。
+node .\deploy\local\translation-routing\offline.cjs

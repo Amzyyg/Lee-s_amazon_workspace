@@ -1,0 +1,308 @@
+Hermes第24a步：用第24步已保存的全新原始证据核对总管报告关键断言（只读，不取数、不调模型、不发送）
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 24a-check-full-evidence
+最新结果：2026-10-31T11:19:34.557Z 实际执行，52项断言PASS（关键总额/ASIN/缺陷计数/七岗回执/进程）；审计只覆盖关键断言，不认证每句模型文本（体验稿89聚合组≠98单位，已在第25步文案更正）。
+用途：父代理人工审核director.json前，独立重算E02/E03/E20并核对7岗回执、E16上限、E24 UK发布口径与残留进程；不联网、不连库、不调用模型、不写任何文件、不发送。只读/opt/data/yfn-readonly-team/private/full-runs/20261031-full01下的evidence.json、bundle.json、director.json、roles/*.json与erp_readonly.py哈希；用Decimal精确求和，按bundle窗口与币种分组，缺失桶或null计为FAIL（不把null当0）。任一断言FAIL即非零退出且不进入第25步；证据与来源配置不整包回显，单岗报告输出≤1800字符。
+守卫沿用第24步：Hermes 152.53.21.58固定SSH指纹/hostname v2202504269446335614/容器1Panel-hermes-agent-F8W7（Id前缀30ffb74023b7、Running）；容器侧timeout 120s、主机等待128s、外层145s；无payload输入，无第二收件人，无定时、无重启、无业务写。退出码：0=PASS，1=断言FAIL（不进入第25步），11=evidence.json不可读，12=内部异常，42=容器不符。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import json,subprocess,sys
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:
+    print(json.dumps({'status':'HERMES_CONTAINER_MISMATCH'}));raise SystemExit(42)
+code=r'''
+import hashlib,json,os
+from decimal import Decimal,InvalidOperation
+FULL='/opt/data/yfn-readonly-team/private/full-runs/20261031-full01'
+SRC='/opt/data/yfn-readonly-team/erp_readonly.py'
+SRC_SHA='e1e2a3b73ba544aa44e4dd6f55b98a60e877dca7fdcc9d785a2a2e844789c951'
+BATCH='20261031-full01'
+ACCOUNT='jijia-main'
+ASIN='B0G64YZMFL'
+BUSINESS_DATE='2026-10-30'
+READ_CUTOFF='2026-10-31T11:08:57+00:00'
+WIN={'recent7':('2026-10-24','2026-10-30'),'prior7':('2026-10-17','2026-10-23'),'last14':('2026-10-17','2026-10-30')}
+REASONS=(('DEFECTIVE',Decimal('23')),('QUALITY_UNACCEPTABLE',Decimal('19')),('RECALL',Decimal('1')))
+ROLES=['amazon-profit','amazon-operations','amazon-advertising','amazon-inventory','amazon-experience','amazon-intelligence']
+ST={'n':0,'fail':[]}
+R={}
+def out(t):print(t,flush=True)
+def chk(name,ok,detail=''):
+    ST['n']+=1
+    if not ok:ST['fail'].append(name)
+    out(('PASS ' if ok else 'FAIL ')+name+((' :: '+detail) if detail else ''))
+    return bool(ok)
+def load(rel):
+    try:
+        with open(os.path.join(FULL,rel),encoding='utf-8') as fh:return json.load(fh)
+    except (OSError,ValueError):return None
+def dec(v):
+    if v is None or isinstance(v,bool) or not isinstance(v,(str,int,float)):return None
+    try:return Decimal(str(v))
+    except (InvalidOperation,ValueError):return None
+def fmt(v):
+    if v is None:return 'null'
+    try:
+        if v==v.to_integral_value():return format(v.to_integral_value(),'f')
+        return format(v.quantize(Decimal('0.01')),'f')
+    except (InvalidOperation,ValueError):return 'null'
+def col_total(rows,col):
+    st={'rows':len(rows),'known':Decimal(0),'got':False,'underlying':0,'unknown':0}
+    for r in rows:
+        v=dec(r.get('sum_'+col));present=r.get('present_'+col);rc=r.get('row_count')
+        if v is None:st['unknown']+=1
+        else:st['known']+=v;st['got']=True
+        if isinstance(rc,int) and isinstance(present,int):
+            st['underlying']+=rc
+            if present!=rc:st['unknown']+=1
+        else:st['unknown']+=1
+    st['total']=st['known'] if st['got'] else None
+    st['complete']=bool(st['got']) and st['unknown']==0
+    return st
+def assert_eq(name,st,expected):
+    ok=bool(st['complete']) and st['total']==expected
+    if st['rows']==0:detail='bucket_absent expected=%s'%fmt(expected)
+    else:detail='expected=%s actual=%s rows=%d underlying=%d unknown_rows=%d'%(fmt(expected),fmt(st['total']),st['rows'],st['underlying'],st['unknown'])
+    return chk(name,ok,detail)
+def sel(rid,win,market,currency,asin=None):
+    rec=R.get(rid) or {}
+    lo,hi=WIN[win];keep=[]
+    for r in rec.get('rows') or []:
+        if market is not None and str(r.get('market_id'))!=market:continue
+        if currency is not None and str(r.get('currency'))!=currency:continue
+        if asin is not None and str(r.get('asin'))!=asin:continue
+        bd=r.get('business_date')
+        if bd is not None and not (lo<=str(bd)[:10]<=hi):continue
+        keep.append(r)
+    return keep
+def currency_exact(name,rid,market,currency,win=None,asin=None):
+    rec=R.get(rid) or {}
+    curs=set();accts=set();n=0
+    for r in rec.get('rows') or []:
+        if str(r.get('market_id'))!=market:continue
+        if asin is not None and str(r.get('asin'))!=asin:continue
+        bd=r.get('business_date')
+        if win is not None and bd is not None:
+            lo,hi=WIN[win]
+            if not (lo<=str(bd)[:10]<=hi):continue
+        n+=1;curs.add(str(r.get('currency')));accts.add(str(r.get('source_account')))
+    chk(name,n>0 and curs=={currency} and accts=={ACCOUNT},
+        'rows=%d currencies=%s accounts=%s'%(n,','.join(sorted(curs)) or 'none',','.join(sorted(accts)) or 'none'))
+def evidence_clean(rid):
+    rec=R.get(rid) or {}
+    rows=rec.get('rows') or []
+    chk('evidence_%s_clean'%rid,
+        bool(rec) and not (rec.get('errors') or []) and rec.get('capped') is False and rec.get('has_more') is False
+        and len(rows)>0 and rec.get('rows_returned')==len(rows),
+        'dataset=%s rows_returned=%s rows=%d capped=%s has_more=%s errors=%d'%(rec.get('dataset'),rec.get('rows_returned'),len(rows),rec.get('capped'),rec.get('has_more'),len(rec.get('errors') or [])))
+def ppid(pid):
+    try:
+        with open('/proc/%d/stat'%pid,'rb') as fh:s=fh.read().decode('utf-8','replace')
+    except OSError:return None
+    try:return int(s[s.rindex(')')+2:].split()[1])
+    except (ValueError,IndexError):return None
+def proc_counts():
+    skip=set();p=os.getpid()
+    while p and p not in skip and len(skip)<8:
+        skip.add(p);p=ppid(p)
+    res={'full_run':0,'model_trial':0,'mcp':0}
+    try:names=os.listdir('/proc')
+    except OSError:return res
+    for name in names:
+        if not name.isdigit():continue
+        pid=int(name)
+        if pid in skip:continue
+        try:
+            with open('/proc/%s/cmdline'%name,'rb') as fh:raw=fh.read(16384)
+        except OSError:continue
+        args=[a.decode('utf-8','replace') for a in raw.split(b'\0') if a]
+        if not args:continue
+        marks=[]
+        for s in args[1:]:
+            if s in ('-c','-m') or len(s)>120 or '\n' in s:continue
+            marks.append(os.path.basename(s).lower())
+        hit=None
+        if 'full_run.py' in marks:hit='full_run'
+        elif 'model_trial.py' in marks or 'role_bootstrap.py' in marks:hit='model_trial'
+        elif any('mcp' in b and b.endswith(('.py','.js','.mjs','.cjs','.ts')) for b in marks):hit='mcp'
+        else:
+            try:
+                with open('/proc/%s/environ'%name,'rb') as fh:env=fh.read(8192)
+            except OSError:env=b''
+            if b'HERMES_TRIAL_MODE=live' in env:hit='model_trial'
+        if hit:res[hit]+=1
+    return res
+def bounded(text,cap=1800):
+    t=text or ''
+    return t if len(t)<=cap else t[:cap]+' [truncated_at_%d_chars total=%d]'%(cap,len(t))
+def main():
+    ev=load('evidence.json')
+    if not isinstance(ev,dict):
+        out('FATAL evidence.json missing_or_unreadable');raise SystemExit(11)
+    for it in ev.get('evidence') or []:
+        if isinstance(it,dict) and isinstance(it.get('evidence_id'),str):R[it['evidence_id']]=it
+    bun=load('bundle.json')
+    bun=bun if isinstance(bun,dict) else {}
+    dj=load('director.json')
+    dj=dj if isinstance(dj,dict) else {}
+    out('===STEP24A_FULL_EVIDENCE_AUDIT===')
+    out('batch=%s business_date=%s read_cutoff=%s'%(ev.get('batch_id'),ev.get('business_date'),ev.get('read_finished_at')))
+    w=ev.get('windows') or {}
+    out('windows recent7=%s prior7=%s last14=%s'%('..'.join(w.get('recent7') or []),'..'.join(w.get('prior7') or []),'..'.join(w.get('last14') or [])))
+    out('mode=read_only_saved_evidence no_db no_model no_network no_write no_send')
+    out('--- EVIDENCE INTEGRITY ---')
+    chk('evidence_batch_id',ev.get('batch_id')==BATCH,'actual=%s'%ev.get('batch_id'))
+    chk('evidence_business_date',ev.get('business_date')==BUSINESS_DATE,'actual=%s'%ev.get('business_date'))
+    for k in ('recent7','prior7','last14'):
+        v=w.get(k)
+        chk('evidence_window_'+k,isinstance(v,list) and tuple(v)==WIN[k],'expected=%s actual=%s'%('..'.join(WIN[k]),v))
+    chk('read_cutoff_instant',ev.get('read_finished_at')==READ_CUTOFF,'actual=%s'%ev.get('read_finished_at'))
+    items=ev.get('evidence') or []
+    total_rows=sum(len(it.get('rows') or []) for it in items if isinstance(it,dict))
+    chk('evidence_items_27',len(items)==27,'actual=%d'%len(items))
+    chk('evidence_rows_2444',total_rows==2444,'actual=%d'%total_rows)
+    chk('evidence_manifest_ids_unique',len(R)==len(items),'unique_ids=%d'%len(R))
+    gaps=bun.get('gaps')
+    chk('only_gap_is_E16_capped',isinstance(gaps,list) and len(gaps)==1 and isinstance(gaps[0],dict)
+        and gaps[0].get('evidence_id')=='E16' and gaps[0].get('dataset')=='fba_inventory_current'
+        and gaps[0].get('capped') is True and not (gaps[0].get('errors') or []) and gaps[0].get('rows_returned')==500,
+        'gaps=%s'%(gaps if isinstance(gaps,list) else 'unreadable'))
+    for rid in ('E02','E03','E20'):
+        evidence_clean(rid)
+    try:
+        with open(SRC,'rb') as fh:sha=hashlib.sha256(fh.read()).hexdigest()
+    except OSError:sha=None
+    chk('erp_readonly_source_hash_unchanged',sha==SRC_SHA,'sha256=%s'%(sha or 'unreadable'))
+    out('--- SOURCE LIMITS ---')
+    e16=R.get('E16') or {}
+    out('cap E16 dataset=%s capped=%s rows_returned=%s paging_cap_rows=%s pages=%s has_more=%s errors=%d'%(
+        e16.get('dataset'),e16.get('capped'),e16.get('rows_returned'),e16.get('paging_cap_rows'),e16.get('pages'),e16.get('has_more'),len(e16.get('errors') or [])))
+    e15=R.get('E15') or {}
+    out('pools E15 dataset=%s capped=%s rows_returned=%s pages=%s has_more=%s errors=%d'%(
+        e15.get('dataset'),e15.get('capped'),e15.get('rows_returned'),e15.get('pages'),e15.get('has_more'),len(e15.get('errors') or [])))
+    chk('E15_pool_paging_complete',bool(e15) and e15.get('capped') is False and e15.get('has_more') is False and not (e15.get('errors') or []) and (e15.get('rows_returned') or 0)>0,
+        'rows=%s capped=%s has_more=%s'%(e15.get('rows_returned'),e15.get('capped'),e15.get('has_more')))
+    e24=R.get('E24') or {}
+    uk=[r for r in e24.get('rows') or [] if str(r.get('site_code'))=='UK']
+    if len(uk)==1:
+        r=uk[0]
+        out('traffic_pub E24 site=UK latest=%s..%s weeks=%s updated_at=%s'%(r.get('latest_period_from'),r.get('latest_period_to'),r.get('week_count'),r.get('updated_at')))
+    else:
+        out('traffic_pub E24 site=UK rows=%d'%len(uk))
+    chk('E24_uk_publication_metadata',len(uk)==1 and e24.get('dataset')=='market_traffic_publication' and e24.get('has_more') is False and not (e24.get('errors') or []),
+        'uk_rows=%d has_more=%s errors=%d'%(len(uk),e24.get('has_more'),len(e24.get('errors') or [])))
+    out('--- AGGREGATES (Decimal, bundle windows, currency kept separate) ---')
+    for label,rid,win,market,cur,asin in (
+            ('E02_DE27_EUR_recent7','E02','recent7','27','EUR',None),
+            ('E02_FR28_EUR_recent7','E02','recent7','28','EUR',None),
+            ('E02_UK48_GBP_recent7','E02','recent7','48','GBP',None),
+            ('E02_UK48_GBP_prior7','E02','prior7','48','GBP',None),
+            ('E03_DE27_EUR_recent7_ASIN','E03','recent7','27','EUR',ASIN),
+            ('E03_FR28_EUR_recent7_ASIN','E03','recent7','28','EUR',ASIN)):
+        rows=sel(rid,win,market,cur,asin)
+        for col in ('net_profit','sales','units'):
+            st=col_total(rows,col)
+            if st['rows']==0 and col!='net_profit':continue
+            out('%s market=%s cur=%s %s=%s rows=%d underlying=%d unknown_rows=%d'%(label,market,cur,col,fmt(st['total']),st['rows'],st['underlying'],st['unknown']))
+    out('--- ASSERTIONS ---')
+    assert_eq('e02_DE27_EUR_recent7_net_profit',col_total(sel('E02','recent7','27','EUR'),'net_profit'),Decimal('-1181.15'))
+    assert_eq('e02_FR28_EUR_recent7_net_profit',col_total(sel('E02','recent7','28','EUR'),'net_profit'),Decimal('-1133.25'))
+    assert_eq('e02_UK48_GBP_recent7_sales',col_total(sel('E02','recent7','48','GBP'),'sales'),Decimal('10753.52'))
+    assert_eq('e02_UK48_GBP_prior7_sales',col_total(sel('E02','prior7','48','GBP'),'sales'),Decimal('15572.02'))
+    assert_eq('e02_UK48_GBP_recent7_units',col_total(sel('E02','recent7','48','GBP'),'units'),Decimal('331'))
+    assert_eq('e02_UK48_GBP_prior7_units',col_total(sel('E02','prior7','48','GBP'),'units'),Decimal('490'))
+    currency_exact('e02_DE27_recent7_currency_exact','E02','27','EUR','recent7')
+    currency_exact('e02_FR28_recent7_currency_exact','E02','28','EUR','recent7')
+    currency_exact('e02_UK48_recent7_currency_exact','E02','48','GBP','recent7')
+    currency_exact('e02_UK48_prior7_currency_exact','E02','48','GBP','prior7')
+    assert_eq('e03_DE27_B0G64YZMFL_EUR_net_profit',col_total(sel('E03','recent7','27','EUR',ASIN),'net_profit'),Decimal('-557.18'))
+    assert_eq('e03_FR28_B0G64YZMFL_EUR_net_profit',col_total(sel('E03','recent7','28','EUR',ASIN),'net_profit'),Decimal('-458.15'))
+    currency_exact('e03_DE27_ASIN_currency_exact','E03','27','EUR',None,ASIN)
+    currency_exact('e03_FR28_ASIN_currency_exact','E03','28','EUR',None,ASIN)
+    for rid in ('E02','E03','E20'):
+        rows=R.get(rid,{}).get('rows') or []
+        chk('account_scope_%s_jijia_main'%rid,bool(rows) and all(str(r.get('source_account'))==ACCOUNT for r in rows),
+            'rows=%d accounts=%s'%(len(rows),','.join(sorted({str(r.get('source_account')) for r in rows})) or 'none'))
+    per={}
+    for r in R.get('E20',{}).get('rows') or []:per.setdefault(str(r.get('reason')),[]).append(r)
+    out('--- RETURNS E20 BY REASON ---')
+    for reason in sorted(per):
+        st=col_total(per[reason],'quantity')
+        out('E20 reason=%s quantity=%s rows=%d underlying=%d unknown_rows=%d'%(reason,fmt(st['total']),st['rows'],st['underlying'],st['unknown']))
+    for reason,expected in REASONS:
+        assert_eq('e20_reason_%s_sum_quantity'%reason.lower(),col_total(per.get(reason,[]),'quantity'),expected)
+    out('--- MODEL RECEIPTS (7 role records) ---')
+    recs={};http_total=0;rec_count=0
+    for role in ROLES+['amazon-director']:
+        rec=load('roles/%s.json'%role)
+        recs[role]=rec if isinstance(rec,dict) else {}
+        r=recs[role]
+        report=r.get('report') if isinstance(r.get('report'),str) else ''
+        ok=(r.get('status')=='MODEL_RUN_COMPLETED_PENDING_REVIEW' and r.get('http_requests')==1
+            and r.get('http_status')==[200] and r.get('protected_files_unchanged') is True
+            and r.get('cost_status')=='unknown' and len(report)>0)
+        rec_count+=1
+        if isinstance(r.get('http_requests'),int):http_total+=r['http_requests']
+        out('receipt role=%s status=%s http_requests=%s http_status=%s protected=%s cost=%s run_id=%s report_chars=%s'%(
+            role,r.get('status'),r.get('http_requests'),r.get('http_status'),r.get('protected_files_unchanged'),r.get('cost_status'),'present' if r.get('run_id') else 'missing',len(report)))
+        chk('receipt_%s'%role,ok,'status=%s http=%s protected=%s cost=%s'%(r.get('status'),r.get('http_requests'),r.get('protected_files_unchanged'),r.get('cost_status')))
+    chk('receipt_count_7',rec_count==7 and all(recs.values()),'records=%d'%rec_count)
+    chk('http_requests_total_7',http_total==7,'actual=%d'%http_total)
+    out('--- DIRECTOR REPORT AND TOTALS ---')
+    rep=dj.get('report') if isinstance(dj.get('report'),str) else ''
+    tot=bun.get('model_totals') or {}
+    out('director chars=%d model_totals http=%s input=%s output=%s total=%s cache_read=%s api_calls=%s cost=%s'%(
+        len(rep),tot.get('http_requests'),tot.get('input_tokens'),tot.get('output_tokens'),tot.get('total_tokens'),tot.get('cache_read_tokens'),tot.get('api_calls'),tot.get('cost_status')))
+    chk('director_gate_7_complete',dj.get('batch_id')==BATCH and dj.get('model_completions')==7 and dj.get('specialist_completions')==6 and dj.get('partial') is False,
+        'batch=%s model_completions=%s specialist_completions=%s partial=%s'%(dj.get('batch_id'),dj.get('model_completions'),dj.get('specialist_completions'),dj.get('partial')))
+    sp=dj.get('specialists') or []
+    chk('director_six_specialists_pending_review',len(sp)==6 and all(isinstance(s,dict) and s.get('status')=='MODEL_RUN_COMPLETED_PENDING_REVIEW' for s in sp),'specialists=%d'%len(sp))
+    chk('director_report_991_chars',len(rep)==991,'chars=%d'%len(rep))
+    chk('director_report_matches_role_record',rep==((recs.get('amazon-director') or {}).get('report') or ''),'equal=%s'%(rep==((recs.get('amazon-director') or {}).get('report') or '')))
+    chk('model_totals_as_claimed',tot.get('http_requests')==7 and tot.get('input_tokens')==93221 and tot.get('output_tokens')==4960 and tot.get('total_tokens')==98181 and tot.get('cache_read_tokens')==0 and tot.get('api_calls')==7 and tot.get('cost_status')=='unknown',
+        'http=%s input=%s output=%s total=%s cache_read=%s api_calls=%s cost=%s'%(tot.get('http_requests'),tot.get('input_tokens'),tot.get('output_tokens'),tot.get('total_tokens'),tot.get('cache_read_tokens'),tot.get('api_calls'),tot.get('cost_status')))
+    chk('bundle_completed_pending_review_no_side_effects',
+        bun.get('status')=='FULL_RUN_COMPLETED_PENDING_REVIEW' and bun.get('business_writes')==0 and bun.get('messages_sent')==0
+        and bun.get('schedules_created')==0 and bun.get('services_restarted')==0 and bun.get('network_collection')==0
+        and bun.get('collection_only_readonly') is True and bun.get('model_quality_certified') is False,
+        'status=%s business_writes=%s messages_sent=%s'%(bun.get('status'),bun.get('business_writes'),bun.get('messages_sent')))
+    out('--- ROLE REPORTS (bounded 1800 chars) ---')
+    for role in ROLES:
+        r=recs.get(role) or {}
+        out('[role=%s report_chars=%d]'%(role,len(r.get('report') or '')))
+        out(bounded(r.get('report')))
+    out('[role=amazon-director report_chars=%d]'%len(rep))
+    out(bounded(rep))
+    out('--- PROCESSES (dedicated markers, ancestors excluded) ---')
+    pc=proc_counts()
+    out('procs full_run=%d model_trial=%d mcp=%d total=%d'%(pc['full_run'],pc['model_trial'],pc['mcp'],pc['full_run']+pc['model_trial']+pc['mcp']))
+    chk('no_dedicated_fullrun_or_model_process_left',pc['full_run']==0 and pc['model_trial']==0,
+        'full_run=%d model_trial=%d'%(pc['full_run'],pc['model_trial']))
+    out('--- RESULT ---')
+    out('assertions=%d failed=%d RESULT=%s'%(ST['n'],len(ST['fail']),'PASS' if not ST['fail'] else 'FAIL'))
+    if ST['fail']:out('failed_assertions='+','.join(ST['fail']))
+    print(json.dumps({'step':'24a','batch_id':BATCH,'result':'PASS' if not ST['fail'] else 'FAIL',
+                      'assertions':ST['n'],'failed':len(ST['fail']),'evidence_items':len(items),
+                      'evidence_rows':total_rows,'failed_assertions':ST['fail'],
+                      'dedicated_processes':pc,'sent':False},ensure_ascii=False),flush=True)
+    raise SystemExit(0 if not ST['fail'] else 1)
+try:main()
+except SystemExit:raise
+except Exception as ex:
+    print(json.dumps({'step':'24a','result':'ERROR','error_class':type(ex).__name__}),flush=True)
+    raise SystemExit(12)
+'''
+r=subprocess.run(['docker','exec','-i',name,'timeout','--kill-after=3s','120s','/opt/hermes/.venv/bin/python3','-B','-c',code],
+                 input='',capture_output=True,text=True,timeout=128)
+print(r.stdout,flush=True)
+if r.returncode:
+    tail=(r.stderr or '').strip().splitlines()
+    tag=tail[-1].split(':')[0][:40] if tail else 'REMOTE_FAILED'
+    print(json.dumps({'remote_exit':r.returncode,'error_class':tag}),flush=True)
+    raise SystemExit(r.returncode)
+HOST_PY
+)
+timeout -k 3s 145s python3 -B -c "$CODE"
+printf '[done]\n'

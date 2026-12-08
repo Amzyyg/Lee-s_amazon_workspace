@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "scope": "Local report host contract and SDK pre-execution rejection repair; not deployed or real-model accepted",
+  "productionFiles": {
+    "agent/src/workflow-model.mjs": {"bytes":52366,"sha256":"3ada586a58614402d1c96638f9748043ca26105cd6c2ea14e513d408496feed2"},
+    "agent/src/pi-runtime.mjs": {"bytes":34461,"sha256":"15ec3cbe0f7433a25701ebfb9a73218d99efb305de692d5bf938bec41f1ec07b"}
+  },
+  "confirmedDefects": [
+    "Generic business object rows and empty placeholders were accepted and counted as progress; first-round repair retained.",
+    "Independent section and multi-type data declarations did not bind each section to its own business row contract.",
+    "SDK native argument rejection before execute was outside the receiver repair/no-progress loop; injected repeated rejection continued to a fourth request."
+  ],
+  "fixes": [
+    "Canonical native submission is data containing named typed business fields plus optional mode; no independent section/content parameters.",
+    "Current canonical tool instructions follow bound method text; work items expose dataPath and fixed-field examples.",
+    "Before a new provider request is charged or sent, SDK error tool results rejoin safe repair feedback and repeated rejected-submission progress checks.",
+    "Named workflow errors return a safe terminal result so receipts and accepted draft can be preserved; budget/cancel semantics retained."
+  ],
+  "verification": {
+    "productionSyntaxPassed": ["agent/src/workflow-model.mjs","agent/src/pi-runtime.mjs"],
+    "redTests": {"tests":2,"failuresOnPreviousImplementation":2,"observedRequestsBeforeRepair":4,"observedRequestsAfterRepair":3},
+    "affectedSuites": ["agent/tests/workflow-model-receipt.test.mjs","agent/tests/workflows.test.mjs","agent/tests/retry.test.mjs"],
+    "finalUniqueChecksPassed":62,
+    "executionHistory": "Combined affected run:59 passed/3 failed. Failures were the new progressive test parent plus two protocol children because a synthetic expected quote omitted the original leading space. Only the synthetic assertion was corrected; those3 passed in targeted rerun. Other59 checks were unaffected and not repeated.",
+    "offlineProgressiveProtocols": ["openai-completions","openai-responses"],
+    "perProtocol": {
+      "syntheticMarketSources":40,
+      "syntheticOwnSources":14,
+      "chapters":13,
+      "nonemptyChapters":13,
+      "sourceRowsPerAudit":54,
+      "qaTopics":2,
+      "issueTopics":2,
+      "findings":108,
+      "modelRequestsGreaterThan32":true,
+      "rootRunners":1,
+      "fullValidations":1,
+      "renders":1,
+      "injectedNativeShapeRejectionRecovered":true,
+      "injectedExactQuoteRejectionRecovered":true,
+      "naturalStopContinuedSameRoot":true,
+      "independentMatrixNumeratorDenominatorRatesChecked":true,
+      "tsvBytesCellsAndThemeCoverageChecked":true,
+      "markdownAndHtmlBytesChecked":true,
+      "html13IdsNoScriptsOrExternalLinksChecked":true
+    },
+    "realSupplierRequests":0,
+    "newPaidRoots":0,
+    "serverOperations":0
+  },
+  "activation": {"deployed":false,"currentKnownRelease":"workflow-20261123T064030Z","originalAdditionalPaidBudgetUsed":2,"originalAdditionalPaidBudgetMaximum":2},
+  "limits": [
+    "No same-config live desktop versus system comparison was performed.",
+    "The upstream origin of the real historical empty objects remains unknown.",
+    "Synthetic correct multi-topic labels prove preservation/accounting, not real model semantic completeness.",
+    "No production runtime or real report quality acceptance is claimed; new explicit release/paid authorization is required.",
+    "No method package/hash, global model settings, original immutable history or72-hour retention changes."
+  ]
+}

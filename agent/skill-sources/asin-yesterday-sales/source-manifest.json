@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "source": "private/feishu-mcp/board-reads/2026-11-26T02-43-10-026Z/board-1-content.md",
+  "sourceSha256": "e7930f2dd4e142712f0a335ae248e823adcdc62c0148715b5eb6abd3ea74b91d",
+  "sourceBytes": 88955,
+  "completeOriginalNodes": 1383,
+  "selectedRoot": "- [N1112] ASIN昨日销量上涨｜判断与证据链",
+  "selectedRootSha256": "6e7835f95403ff70953bbd7725536f4048ef180835eed1638a4d39df385f3547",
+  "parts": [
+    {
+      "path": "package/sops/tree-01-price.md",
+      "title": "价格变动",
+      "sourceStartLine": 11,
+      "sourceEndLine": 62,
+      "nodes": 52,
+      "originalBodySha256": "01d721bc27827ce4f488068d158b7c13b36540b04f76e45699988200bde8f8dd",
+      "fileSha256": "633993cbb280a97662f35bf5e4bf198b5c70b20b64144fc8e1f8c106de9edd7c"
+    },
+    {
+      "path": "package/sops/tree-02-baseline.md",
+      "title": "先统一：范围、日期和报表",
+      "sourceStartLine": 63,
+      "sourceEndLine": 79,
+      "nodes": 17,
+      "originalBodySha256": "5030b93fb6cfce318a2c2a8ef1aa1c6030d4b642c615ac2b5eb327e52520ffed",
+      "fileSha256": "1043a1868820b8d695c39f5bee866d3b906970f36c27ed14261dae96ee4c6cde"
+    },
+    {
+      "path": "package/sops/tree-03-clicks-up-cvr-flat.md",
+      "title": "点击增加，转化基本不变",
+      "sourceStartLine": 80,
+      "sourceEndLine": 213,
+      "nodes": 134,
+      "originalBodySha256": "405a3a27f8139f7ab4bfb50e68edf4328c983a1daed8b5382b040c4574c9310c",
+      "fileSha256": "deba2f37d202c9bbad86f9083e11b19654e317e39464a57810817c87ca6ec331"
+    },
+    {
+      "path": "package/sops/tree-04-clicks-up-cvr-up.md",
+      "title": "点击增加，转化提高",
+      "sourceStartLine": 214,
+      "sourceEndLine": 557,
+      "nodes": 344,
+      "originalBodySha256": "9d9d43c73e540817ee100d420b256e8d54bd3adc00f3a75bf60e403cc73129e7",
+      "fileSha256": "e17849b0ba49018db47eb2125efe7b23b4e121c0e6332dede2fbf8c5b74c4237"
+    },
+    {
+      "path": "package/sops/tree-05-clicks-flat-cvr-up.md",
+      "title": "点击基本不变，转化提高",
+      "sourceStartLine": 558,
+      "sourceEndLine": 762,
+      "nodes": 205,
+      "originalBodySha256": "10fad48db07148d1baa7f6aa4668a0db9fd7559a892ecc4d9478e15e4ffad22f",
+      "fileSha256": "b83c1d84d17dcbe79ab893e5fd7fcfe595fc211828823cb1899816624ae8566d"
+    },
+    {
+      "path": "package/sops/tree-06-clicks-up-cvr-down.md",
+      "title": "点击增加，转化下降，但订单增加",
+      "sourceStartLine": 763,
+      "sourceEndLine": 909,
+      "nodes": 147,
+      "originalBodySha256": "8ab2c852e6a54031f2a746231c116796ed5fb95e7bd463c60b7baae903c560dd",
+      "fileSha256": "657ab842c88ee9ac953958553ac37793af73605c286df8863fb7619773634cdc"
+    },
+    {
+      "path": "package/sops/tree-07-clicks-down-cvr-up.md",
+      "title": "点击减少，转化提高，但订单增加",
+      "sourceStartLine": 910,
+      "sourceEndLine": 1114,
+      "nodes": 205,
+      "originalBodySha256": "1898b1d18e88c118ae15aaf74add37ceb4bf8c1bcae4f39ab8d7be5b7881338b",
+      "fileSha256": "e388ff0794c75a791259979ad0614e5607aeae4bce5e91a21dc98372b940a566"
+    },
+    {
+      "path": "package/sops/tree-08-units-and-conclusion.md",
+      "title": "其他来源与综合结论",
+      "sourceStartLine": 1115,
+      "sourceEndLine": 1145,
+      "nodes": 31,
+      "originalBodySha256": "bed7fbab68f9fb180b42438e36295dd597e36251ffbdd793e8d8781bcf62325a",
+      "fileSha256": "e7b2aa33146feb86196918875fd32d1839b1ffa76a18ef6ed3fed7a9ac14d58d"
+    }
+  ],
+  "preservedOutsidePackage": [
+    "ASIN分析",
+    "销量分析"
+  ],
+  "liveCalls": 0,
+  "skillRuns": 0,
+  "selectedNodes": 1136
+}

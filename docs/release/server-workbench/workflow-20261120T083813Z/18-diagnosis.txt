@@ -1,0 +1,3 @@
+# Read only. Only the just-authorized live report run 36bc9203-9561-4cf8-b1ab-0bde734f4fae and bound first-stage plan.
+node (Join-Path $env:PI_SCRATCH_DIR 'two-live-diagnose.cjs')
+Download the current invalid draft, its prepared input and bound question set into session scratch; inspect counts/keys/section IDs and host progress records. Do not write to server, alter the failed run or call any model. No credentials or raw business answers in receipts.

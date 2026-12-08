@@ -1,0 +1,61 @@
+# Authorized scope: one failed competitor run, at most four stored responses.
+# Strict pinned SSH via deploy/server-workbench/run.cjs. No collection, provider call or remote file write.
+set -eu
+sudo -n python3 - <<'M5_READONLY_PY'
+import json, re, subprocess, sys
+sql = r"""
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SET LOCAL lock_timeout = '3s';
+SELECT json_build_object(
+ 'database', current_database(), 'readOnly', current_setting('transaction_read_only'), 'observedAt', now(),
+ 'responses', (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+  SELECT response_id, request_id, attempt_no, asin, provider_id, interface_id, business_date,
+   http_status, error_code, started_at, received_at,
+   octet_length(payload::text) AS payload_bytes,
+   CASE WHEN octet_length(payload::text) <= 8192 THEN payload ELSE NULL END AS payload
+  FROM raw.competitor_snapshot_response
+  WHERE request_id='cm_9da0a09d29814484aa7897bd407b9ac9'
+   AND project_id='prj_4d133d71d84547eabc85e62d3f25aa97'
+   AND site_code='DE' AND business_date=DATE '2026-11-06'
+  ORDER BY attempt_no LIMIT 4
+ ) x)
+)::text;
+ROLLBACK;
+"""
+def safe_text(value):
+    value = re.sub(r'https?://\S+', '[URL_WITHHELD]', value)
+    value = re.sub(r'(?i)(bearer\s+|(?:api[-_]?key|secret|token|password)\s*["\s:=]+)\S+', '[CREDENTIAL_WITHHELD]', value)
+    value = re.sub(r'[A-Za-z0-9_+/=.-]{28,}', '[OPAQUE_VALUE_WITHHELD]', value)
+    return value[:1200]
+
+def summary(payload):
+    if not isinstance(payload, dict):
+        return {'type': type(payload).__name__}
+    out = {'keys': [safe_text(k) for k in list(payload)[:15]]}
+    for key in ('code', 'message', 'msg', 'error', 'error_description', 'responseText'):
+        value = payload.get(key)
+        if value is not None:
+            out[key] = safe_text(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))
+    result = payload.get('result')
+    if isinstance(result, dict):
+        out['isError'] = result.get('isError')
+        out['content'] = [safe_text(item['text']) for item in result.get('content', [])[:3]
+                          if isinstance(item, dict) and isinstance(item.get('text'), str)]
+    return out
+try:
+    p = subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t',
+                        '-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],
+                       input=sql, text=True, capture_output=True, timeout=40)
+    if p.returncode != 0:
+        raise RuntimeError('READONLY_QUERY_FAILED')
+    result = json.loads(p.stdout.strip())
+    if result['database'] != 'yfn_data' or result['readOnly'] != 'on':
+        raise RuntimeError('READONLY_TARGET_MISMATCH')
+    for item in result['responses']:
+        item['errorSummary'] = summary(item.pop('payload'))
+    print(json.dumps(result, ensure_ascii=True))
+except Exception:
+    print('M5_READONLY_DIAGNOSIS_FAILED_DETAILS_WITHHELD', file=sys.stderr)
+    sys.exit(1)
+M5_READONLY_PY

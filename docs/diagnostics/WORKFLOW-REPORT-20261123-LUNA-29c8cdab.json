@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "taskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId": "29c8cdab-c2ad-49bb-a224-7ae83f66f7a6",
+  "attempt": 11,
+  "release": "workflow-20261123T075430Z",
+  "status": "completed",
+  "startedAt": "2026-11-23T08:00:44.843Z",
+  "endedAt": "2026-11-23T08:16:33.603Z",
+  "durationSeconds": 948.76,
+  "model": {"name": "gpt-6-luna", "thinkingLevel": "auto", "maxTokens": 16384, "contextWindow": 272000},
+  "requests": 52,
+  "fullReportValidations": 5,
+  "timeoutRecoveryEvents": 1,
+  "startPosts": 1,
+  "settingsPuts": 0,
+  "newAuthorizationBudget": {"maximumRoots": 2, "usedRoots": 1, "secondRootOnlyAfterConcreteRepair": true},
+  "technicalAcceptance": {
+    "executed": true, "passed": true, "checks": 1787,
+    "chapters": 13, "bodyRows": 44, "sourceReviews": 54, "qaAssignments": 54, "issueReviews": 54,
+    "qaTopics": 10, "issueTopics": 12, "findings": 54, "originalFieldsCompared": 108,
+    "evidenceOccurrences": 218, "uniqueEvidence": 45,
+    "allCurrentProducerArtifacts": true, "artifactByteParity": true,
+    "independentMatricesAndCompleteTsvCells": true,
+    "artifacts": [
+      {"name":"prepared.json","bytes":148000,"bom":false},
+      {"name":"analysis.json","bytes":344871,"bom":false},
+      {"name":"evidence.json","bytes":161014,"bom":false},
+      {"name":"coverage.json","bytes":182966,"bom":false},
+      {"name":"report.md","bytes":53770,"bom":false},
+      {"name":"report.html","bytes":75172,"bom":false},
+      {"name":"类目QA清单.tsv","bytes":3902,"bom":true},
+      {"name":"提问作答矩阵.tsv","bytes":904,"bom":true},
+      {"name":"问题点提及矩阵.tsv","bytes":945,"bom":true},
+      {"name":"提及归属审计.tsv","bytes":14282,"bom":true}
+    ]
+  },
+  "semanticAcceptance": {
+    "passed": false,
+    "scope": "Focused actual-source review stopped at confirmed defects; not all54 semantically accepted",
+    "all54HaveExactlyOneFinding": true,
+    "defects": [
+      {"sourceId":"S11","code":"multiTopicOmission","registered":["noise"],"missing":["battery_runtime","airflow_power","ease_use"]},
+      {"sourceId":"M32","code":"multiTopicOmission","registered":["battery_runtime"],"missing":["noise","airflow_power"]},
+      {"sourceIds":["S11","M32"],"code":"genericIntroductionEvidence","description":"Exact excerpt is only a list introduction, not direct topic support"}
+    ],
+    "focusedHistoricalRuntimeLabels": {"M28":"battery_runtime", "M32":"battery_runtime"},
+    "inspectedClaimsBoundary": "Conclusions/actions explicitly qualify Alexa-only evidence and unimplemented research candidates; no acceptance for unreviewed content"
+  },
+  "visualAcceptance": {"passed":false,"sandboxPreviewMounted":true,"screenshotAttempts":2,"screenshotTimeouts":2,"reason":"Browser capture timed out; not claiming visual acceptance"},
+  "overallAccepted": false,
+  "businessBodyPersistedInThisReceipt": false,
+  "originalInputsOrHistoryModified": false
+}

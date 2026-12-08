@@ -1,0 +1,8 @@
+整套工作台与Agent发布：步骤05，受控停止旧应用、切换current、安装新Nginx/Agent unit并启动
+前置：05-configured.json 的 ok=true；01-preflight.json 的 agentEnabled 不是 enabled；current仍为旧release；5091/5174未监听且无遗留agent/src/main.mjs进程；既有私有配置与数据容器未变。
+动作：备份 /opt/yfn-workbench/nginx.conf 及 api/web/agent unit；先停 yfn-workbench-web，再停 yfn-workbench-api；原子切换current；安装新nginx.conf与Agent unit；daemon-reload；enable Agent unit；依次启动 API、Agent、web，并做有界健康检查（API server-preview、5091健康、18080 /api/auth/session configured=true）。
+不执行：数据库迁移、容器重启、TLS、公网口令登录测试、模型/业务调用、删除旧release/private。
+失败：停止新Agent/web/api，恢复current与nginx.conf/unit备份；因激活前Agent未启用，回滚时先 systemctl disable yfn-workbench-agent.service（此时新unit仍在），再在无原unit备份时删除unit文件，daemon-reload后复核is-enabled为disabled/not-found/masked，最后重启旧API/web；回执 ok=false 并给出回滚结果（含 rollbackAgentDisabled）。不要手工删除备份。
+在项目根执行：
+node .\deploy\server-workbench\full-release.cjs activate
+回执：tmp/full-release-20261109/06-activated.json

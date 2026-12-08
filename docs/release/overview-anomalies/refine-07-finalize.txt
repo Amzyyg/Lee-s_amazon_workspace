@@ -1,0 +1,18 @@
+异常精简 — 第7步：最终运行登记
+已验证新版API PID16116、EU动销48/利润138/广告270、四份真实响应前端parser及EU样本加权算术通过，浏览器广告店铺/站点名称及窗口简写通过。
+在当前项目根目录执行下列受控PowerShell片段：
+$p=Get-Content .\tmp\anomaly-refinement-activation\prepared.json -Raw -Encoding UTF8|ConvertFrom-Json
+$v=Get-Content .\tmp\anomaly-refinement-activation\verified.json -Raw -Encoding UTF8|ConvertFrom-Json
+$live=Get-CimInstance Win32_Process -Filter "ProcessId=$($v.pid)"
+if(-not $live -or $live.CommandLine -ne $v.commandLine -or $live.CreationDate.ToUniversalTime().ToString('o') -ne $v.createdAt){throw 'IDENTITY_CHANGED'}
+$path=Join-Path $p.root 'private/local-runtime.json';$text=[IO.File]::ReadAllText($path);$r=$text|ConvertFrom-Json
+$e=@($r.processes|Where-Object name -eq 'local-api');if($e.Count -ne 1 -or $e[0].pid -ne $v.oldPid){throw 'RUNTIME_CHANGED'}
+$before=$r|ConvertTo-Json -Depth 30 -Compress;$oldAt=$r.apiUpdatedAt;$e[0].pid=$v.pid;$r.apiUpdatedAt=[DateTimeOffset]::Now.ToString('o');$new=$r|ConvertTo-Json -Depth 30
+$c=$new|ConvertFrom-Json;@($c.processes|Where-Object name -eq 'local-api')[0].pid=$v.oldPid;$c.apiUpdatedAt=$oldAt
+if(($c|ConvertTo-Json -Depth 30 -Compress) -ne $before -or [IO.File]::ReadAllText($path) -ne $text){throw 'UNRELATED_OR_CONCURRENT_CHANGE'}
+[IO.File]::WriteAllText($path,$new)
+$actual=[IO.File]::ReadAllText($path)|ConvertFrom-Json;if(@($actual.processes|Where-Object name -eq 'local-api')[0].pid -ne $v.pid){throw 'READBACK_FAILED'}
+$receipt=@{at=$r.apiUpdatedAt;status='enabled';oldPid=$v.oldPid;pid=$v.pid;dll=$v.dll;backgroundTask='8f432ce1-6fad-4754-8edf-df53499e0633';webAndTunnelsUnchanged=$true;euTurnover=48;euProfit=138;euAdvertising=270;dataCompleteness='partial';firstSwitchIncomplete=$true}
+[IO.File]::WriteAllText((Join-Path $p.root 'tmp/anomaly-refinement-activation/activated.json'),($receipt|ConvertTo-Json -Depth 5));$receipt|ConvertTo-Json
+
+仅更新local-api.pid/apiUpdatedAt，其他字段及凭据保持。当前API由PI持久后台宿主承载，非系统服务/无自启。首轮切换停止旧进程后未启动新实例，已核对无进程再用start-only恢复；根因未证明，保留失败记录。

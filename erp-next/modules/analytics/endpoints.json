@@ -1,0 +1,59 @@
+{
+  "group": "analytics",
+  "upstream": "http://127.0.0.1:5080",
+  "note": "独立预览代理必须只放行本清单；不允许 /api/* 通配。GET 查询串保留。写入与采集仅在用户显式确认后派发，本轮开发未调用。",
+  "reads": [
+    { "method": "GET", "path": "/api/sales/options", "body": null, "response": "sites/shops/owners/categories OptionSet + conversion 能力；选项不可用保留已选 ID" },
+    { "method": "POST", "path": "/api/sales/{salesAnalysis|productAnalyzeMultiIndex}/query", "pathRegex": "^/api/sales/(salesAnalysis|productAnalyzeMultiIndex)/query$", "body": "SalesQuery: source,preset,startDate,endDate,includeToday,siteIds,shopIds,ownerIds,categoryIds,termField,asinSkuTerms,displayCurrency,comparisonEnabled,sort,page,pageSize", "response": "ListEnvelope<SalesRow,SalesQuery,SalesTotals> + sourceCoverage + conversion；校验 source/sourceId/分页/已应用币种" },
+    { "method": "GET", "path": "/api/overview/anomalies", "query": "section,region,asin,rule,page,pageSize", "response": "固定契约：queryEcho,businessDate,endDate,stockAsOf,windows,total,completeness,quality,warnings,rows；校验回显/窗口/行一致性" },
+    { "method": "GET", "path": "/api/business-diagnostics/options", "response": "店铺列表/时区/defaultEndDate/lastCompleteDay/币种模式/来源/AI 保留位" },
+    { "method": "GET", "path": "/api/business-diagnostics/dashboard", "query": "sourceAccount,marketId,endDate,displayCurrency", "response": "DiagnosticsDashboard：queryEcho, windows, yesterday, comparisons, trend30, summary, risks, profitBridge；校验店铺/日/币种回显" },
+    { "method": "GET", "path": "/api/business-diagnostics/asin", "query": "sourceAccount,marketId,endDate,displayCurrency,asin", "response": "DiagnosticsAsin：identity, performance, findings, profitBridge, stock, advertising.campaignRoots, trend30" },
+    { "method": "GET", "path": "/api/business-diagnostics/advertising", "query": "sourceAccount,marketId,endDate,displayCurrency,asin,level,adType,campaignId,adGroupId,targetFamily,targetId,page,pageSize", "response": "DiagnosticsAdvertising：parent, children, totals；层级 campaign→adGroup→target→searchTerm，按需读取" },
+    { "method": "GET", "path": "/api/daily-review/options", "response": "与诊断相同选项契约（店铺/日期/币种）" },
+    { "method": "GET", "path": "/api/daily-review/screening", "query": "sourceAccount,marketId,endDate,displayCurrency", "response": "DrResponse(route=screening)：rows(DrSummary), totalRows, truncated, windows（基线不含分析日）" },
+    { "method": "GET", "path": "/api/daily-review/asin", "query": "sourceAccount,marketId,endDate,displayCurrency,asin", "response": "DrResponse(route=asin)：summary, nodes(分支树 parents/lanes/tableIds), tables, stock, loss, planning" },
+    { "method": "GET", "path": "/api/daily-review/advertising", "query": "sourceAccount,marketId,endDate,displayCurrency,asin,level,adType,campaignId,adGroupId,targetFamily,targetId", "response": "DrResponse(route=advertising)：nodes/tables，层级 target|searchTerm 由返回的 drill 决定" },
+    { "method": "GET", "path": "/api/operations/options", "response": "projects,sites,modules(implemented状态),providers,metricFamilies,maxActiveKeywords,weeksWindow,businessDate" },
+    { "method": "GET", "path": "/api/operations/scopes/{projectId}/{siteCode}", "pathRegex": "^/api/operations/scopes/[^/]+/[^/]+$", "response": "ScopeDetail：provider,keywords,credentials(计数),readiness,latestAvailableWeek,storedWeeks,openRun,lastRun,dispatchBlock" },
+    { "method": "POST", "path": "/api/operations/market-traffic/query", "body": "projectId,siteCode,keywordIds,weeks", "response": "MarketTrafficResult：series,weeks,coverage,completeness；校验范围回显与请求关键词" },
+    { "method": "GET", "path": "/api/operations/top100/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/top100/config/[^/]+/[^/]+$", "response": "Top100Config|null：label,provider,categoryNodeId,enabled,lastSnapshot,openRun,dispatchBlock,categoryConfirmation" },
+    { "method": "GET", "path": "/api/operations/top100/snapshots", "query": "projectId,siteCode,date或from+to,categoryConfigId,providerId,limit,offset", "response": "Top100SnapshotPage：snapshots,hasMore,businessDate；范围回显校验" },
+    { "method": "GET", "path": "/api/operations/top100/snapshots/{snapshotId}", "pathRegex": "^/api/operations/top100/snapshots/[^/]+$", "response": "Top100SnapshotDetail：products(position,rank,...,parentMonthlySales,childSales30d)；未知保持 null" },
+    { "method": "GET", "path": "/api/operations/keyword-monitoring/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/keyword-monitoring/config/[^/]+/[^/]+$", "response": "monitor.config(asins,keywords,enabledPairs,enabled,providerId)+businessDate+lastRun" },
+    { "method": "GET", "path": "/api/operations/keyword-monitoring/ranks", "query": "projectId,siteCode,providerId,keyword,position,startDate,endDate", "response": "RankMatrix：asins,dates,rows(rank/page/pageRank),pairStates,naturalFailures,productImages；缺观测不是 0" },
+    { "method": "GET", "path": "/api/operations/keyword-monitoring/runs/{requestId}", "pathRegex": "^/api/operations/keyword-monitoring/runs/[^/]+$", "query": "projectId,siteCode", "response": "RefreshAnswer 状态跟踪（只读）" },
+    { "method": "GET", "path": "/api/operations/competitor-monitoring/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/competitor-monitoring/config/[^/]+/[^/]+$", "response": "competitorConfig.config(items[asin,enabled])+businessDate+schedule+lastRun" },
+    { "method": "GET", "path": "/api/operations/competitor-monitoring/products", "query": "projectId,siteCode,date", "response": "CompetitorProducts：items(status,price,coupon,subcategoryRanks,provider)；停用/无数据不展示价格" },
+    { "method": "GET", "path": "/api/operations/competitor-monitoring/runs/{requestId}", "pathRegex": "^/api/operations/competitor-monitoring/runs/[^/]+$", "query": "projectId,siteCode", "response": "采集状态跟踪（只读）" }
+  ],
+  "mutations": [
+    { "method": "POST", "path": "/api/operations/projects", "gate": "新建项目对话框确认", "body": "name,sites(SiteCode[])", "response": "project" },
+    { "method": "PATCH", "path": "/api/operations/projects/{projectId}", "pathRegex": "^/api/operations/projects/[^/]+$", "gate": "项目设置对话框确认", "body": "name?,sites?", "response": "project；projectId 必须回显一致" },
+    { "method": "DELETE", "path": "/api/operations/projects/{projectId}", "pathRegex": "^/api/operations/projects/[^/]+$", "gate": "项目设置中删除确认", "response": "removed=true" },
+    { "method": "POST", "path": "/api/operations/scopes/{projectId}/{siteCode}/keywords", "pathRegex": "^/api/operations/scopes/[^/]+/[^/]+/keywords$", "gate": "范围设置抽屉保存确认", "body": "keywords[]", "response": "created,rejected" },
+    { "method": "DELETE", "path": "/api/operations/keywords/{keywordId}", "pathRegex": "^/api/operations/keywords/[^/]+$", "gate": "移除关键词确认", "response": "keyword；id 回显一致" },
+    { "method": "POST", "path": "/api/operations/scopes/{projectId}/{siteCode}/primary-provider", "pathRegex": "^/api/operations/scopes/[^/]+/[^/]+/primary-provider$", "gate": "设为数据源确认", "body": "providerId", "response": "primaryProviderId 回显" },
+    { "method": "POST", "path": "/api/operations/runs", "gate": "市场流量立即刷新确认（结果未知时不重发）", "body": "projectId,siteCode,moduleKey=marketTraffic", "response": "run：项目/站点范围校验" },
+    { "method": "PUT", "path": "/api/operations/top100/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/top100/config/[^/]+/[^/]+$", "gate": "Top100 类目配置保存确认", "body": "label,providerId,categoryNodeId,categoryPath,enabled", "response": "config（范围回显校验）" },
+    { "method": "DELETE", "path": "/api/operations/top100/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/top100/config/[^/]+/[^/]+$", "gate": "Top100 配置删除确认", "response": "removed=true" },
+    { "method": "POST", "path": "/api/operations/top100/refresh", "gate": "Top100 立即刷新确认", "body": "projectId,siteCode", "response": "run" },
+    { "method": "POST", "path": "/api/operations/top100/runs/{runId}/stop", "pathRegex": "^/api/operations/top100/runs/[^/]+/stop$", "gate": "停止运行确认", "body": "{}", "response": "run（terminal stopped）" },
+    { "method": "PUT", "path": "/api/operations/keyword-monitoring/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/keyword-monitoring/config/[^/]+/[^/]+$", "gate": "关键词监控设置/单组合开关确认", "body": "asins,keywords,enabled,enabledPairs,providerId", "response": "config" },
+    { "method": "DELETE", "path": "/api/operations/keyword-monitoring/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/keyword-monitoring/config/[^/]+/[^/]+$", "gate": "清空配置确认", "response": "config" },
+    { "method": "POST", "path": "/api/operations/keyword-monitoring/refresh", "gate": "关键词立即采集确认（付费采集，失败不自动重试）", "body": "projectId,siteCode,collectionPolicy=naturalGapXiyouV1", "response": "refresh.run + warnings" },
+    { "method": "PUT", "path": "/api/operations/competitor-monitoring/config/{projectId}/{siteCode}", "pathRegex": "^/api/operations/competitor-monitoring/config/[^/]+/[^/]+$", "gate": "竞品关注列表保存确认", "body": "items[{asin,enabled}]", "response": "config" },
+    { "method": "POST", "path": "/api/operations/competitor-monitoring/refresh", "gate": "竞品立即采集确认（结果未知不重发）", "body": "projectId,siteCode", "response": "refresh.run + warnings" }
+  ],
+  "transport": {
+    "GET/POST": "createPages(main, read) 使用的 shell read：payload 为 null 时 GET，否则 POST",
+    "PUT/PATCH/DELETE": "modules/analytics/common.js send(method,path,body,signal)：同源 fetch + JSON，不重试；代理需按方法放行",
+    "downloads": "无服务端下载：关键词导出在浏览器 canvas 生成 PNG（不请求额外接口）",
+    "sse": "本组不使用 SSE/流式接口",
+    "multipart": "本组不使用 multipart 上传"
+  },
+  "excluded": [
+    "不代理 /api/agent/*、/api/collection/*、/api/shared-services/*、/api/translations/*、/api/ads/*、/api/inventory/*",
+    "不提供任何通配 /api 代理；未列出的方法/路径应 404"
+  ]
+}

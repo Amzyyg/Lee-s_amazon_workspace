@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "scope": "Local native-object workflow repair; not cloud activation",
+  "sourceTaskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "inputExpiry": "2026-11-26T09:19:04.783Z",
+  "sourceRecords": 54,
+  "originalQaFields": 108,
+  "inputBytes": 145280,
+  "model": {"id":"gpt-6-luna","thinking":"auto","protocol":"openai-responses","channelId":"084107e5-56a2-4c58-8e31-9ea53aa681f6","storedMaxTokens":4096,"runScopedMaxTokens":16384,"configuredContextWindow":1050000,"providerMaximumOutputVerified":false,"settingsWrites":0},
+  "syntheticSmoke": {
+    "taskId":"9ca52bee-e747-47f0-9807-59ad4d583e02",
+    "runId":"6d7f46b2-645e-48bc-8774-2eb29db5042f",
+    "status":"completed","durationMs":207573,"providerRequests":20,"timeoutRecoveries":0,
+    "nativeSubmissions":11,"stringSubmissions":0,"reportChecks":7,"reportFinishes":1,"formalFiles":9,
+    "sourceRecords":3,"chapters":13,"qaTopics":4,"issueTopics":4,"fractionsChecked":64,
+    "encodingAcceptance":true,"full54Acceptance":false,"fullTsvIndependentByteChecks":false,
+    "basicDesktopScreenshotPerformed":true,"analysisSha256":"b5a65307994e10c04ebb2bf87b6f74ab49c6fd5c55dd62309eb4cc9a8dfda8dd"
+  },
+  "firstFullNativeRun": {
+    "taskId":"f62d0862-8922-4b68-b9d6-2f891a4dfbab",
+    "runId":"1167e909-d8f2-40d8-8e4b-a99c63a068b8",
+    "status":"failed","activeRunId":null,"startedAt":"2026-11-24T07:41:40.453Z","endedAt":"2026-11-24T07:50:52.111Z","durationMs":551658,
+    "providerRequests":13,"timeoutRecoveries":0,"nativeSubmissionsEntered":3,"stringSubmissions":0,"reportChecks":2,"reportFinishes":0,
+    "draftBytes":71624,"draftIsValidJson":true,"draftSha256":"2f7524d743220694841e7c69c27f54ecb79e674766c5c03268ae3c600abd48db",
+    "quoteOccurrencesInspected":78,"nonexactQuotes":13,"missingFields":["issue_reviews"],"formalFiles":0,
+    "errorCode":"workflowOutputInvalid","failureReason":"Repeated failed operation without analysis changes; generic evidence error did not locate the reference.",
+    "sdkRejectedBeforeExecute":2,"sdkRejectionExactCauseKnown":false,
+    "reviewerReadSources":54,"reviewerReadFinalReport":false,"semanticAccepted":null,"visualAccepted":null,
+    "acceptedMethodHash":"61fa1d52f62e22cf397907c49e3f4ece534987f9c0bc6375885768469ed3a71d"
+  },
+  "subsequentDiagnosticRepair": {
+    "implementedAfterFirstFullTerminal":true,
+    "changes":["Safe exact validator object-identity path and known sourcePointer", "SDK rejected write/edit pure schema diagnostics without applying content", "Bounded read-only RFC6901 pointer with shared quota and no false full coverage"],
+    "newRegressionsRed":3,"newRegressionsGreen":3,"affectedAdapterTestsPassed":14,"packageTestsPassed":6,
+    "logs":["workflow-repair-locations-red.log","workflow-repair-locations-green.log","workflow-location-adapter-tests.log","workflow-location-packages.log"],
+    "actualFailedDraftReplay":{"providerRequests":0,"originalDraftChanged":false,"path":"analysis.conclusions[1].evidence[0]","sourceId":"M12","sourcePointer":"/records/11","pointerRoundtrip":true,"businessScriptsByteIdentical":true},
+    "sourceHashes":{"workflow-model.mjs":"deec12894a2a6509d824b1b5aee3f8a1cbfed7f23ea29142e6a58299410075f4","workflow-json.mjs":"fdce43d81b124470fc3ef5a62224b6e6ac2fa9ee870f8c2fe002477e1006c99f","host.py":"5ec4a504023323efa6f67b06e1e3975a2f027fe894b1e588a6d78901594cf4a1"}
+  },
+  "repairFullRun": {
+    "taskId":"6fc67ada-04de-4b4e-930d-bfa9be288ef6","runId":"c02cd9a5-2f21-46e0-91e1-a8ca13956e95","requestKey":"2aaeb224-068a-4c22-a62f-8364e387964a",
+    "startedAt":"2026-11-24T08:13:31.442Z","endedAt":"2026-11-24T08:24:00.741Z","durationMs":629299,"status":"failed","activeRunId":null,"acceptedMethodHash":"29a9d13b94fb07e128c029da09878f3a52afb3717422ad41ca27aab0ebe99ce0",
+    "providerRequests":37,"timeoutRecoveries":0,"nativeSubmissions":14,"reportChecks":11,"reportFinishes":0,"formalFiles":0,
+    "draftBytes":61434,"draftSha256":"a5bf59273041e11dea0446998a0ac00bca92eb6311f11971081fb31397239b2a","chapters":13,"bodyRows":30,"qaTopics":19,"issueTopics":6,"issueReviews":54,"findings":0,"emptyFindingReviews":54,"duplicateQaIndices":[8,15],
+    "technicalAcceptance":false,"semanticAcceptance":false,"visualAcceptance":null,"configUnchanged":true,
+    "subsequentCatalogLocationRepair":{"redRegressionObserved":true,"affectedPythonTestsPassed":2,"actualDraftReplayPath":"analysis.qa_catalog[15]","providerRequests":0,"draftChanged":false}
+  },
+  "explicitDraftRecovery": {
+    "taskId":"1d996838-0cd9-477c-8d54-c70a9242b00d","runId":"7be3d010-e78e-4151-962a-3e219410c139","requestKey":"f0b1516d-b0b5-4b8c-99e0-8eef20a09852","startedAt":"2026-11-24T08:30:30.462Z","endedAt":"2026-11-24T08:36:19.947Z","durationMs":349485,"status":"completed","activeRunId":null,
+    "priorRunId":"c02cd9a5-2f21-46e0-91e1-a8ca13956e95","restoredDraftSha256":"a5bf59273041e11dea0446998a0ac00bca92eb6311f11971081fb31397239b2a","restoredExactBytes":true,"restoredFields":9,"restoreProviderRequests":0,"hostSemanticChanges":false,
+    "freshAutonomousGeneration":false,"productionAutoResumeImplemented":false,"technicalAcceptance":true,"semanticAcceptance":false,"visualAcceptance":null,
+    "providerRequests":34,"timeoutRecoveries":0,"modelNativeSubmissions":14,"stringSubmissions":0,"reportChecks":8,"reportFinishes":1,"formalFiles":9,
+    "independentChecksPassed":2770,"independentChecksFailed":0,"sourceRecords":54,"originalQaFields":108,"chapters":13,"bodyRows":30,"qaTopics":17,"issueTopics":6,"findings":13,"emptyFindingReviews":44,"emptyFindingScope":"M11-M40 and S01-S14","independentFractions":241,"fullTsvByteChecks":4,
+    "analysisSha256":"89309579336460bd743ac726f1fe0ca01fccdadc5a93b9d1dc02b1b248137d3b","reportMdSha256":"3b90cb9de075b9369422e047c9c42c8103db1734f13bcac439011f42486d7e25","reportHtmlSha256":"381c6d69cdac5230128d5598a1869ae38da1b59755b93c99ab05020975b798dd",
+    "review":{"reviewedSources":54,"finalReportReviewed":true,"semanticAccepted":false,"parentConfirmedMissingFindings":["M28","M32","S11"],"reviewerM28QaStateObjectionAdopted":false,"reason":"A direct runtime answer may be substantive under the unchanged method; the confirmed defect is omitted issue findings, not unknown charging time alone."},
+    "configUnchanged":true,"currentHostSha256":"40b5b4e73c58e22700deca912b7bff7748959684b126462a830ccce9fbe87dd2"
+  },
+  "boundaries":{"cloudPublished":false,"residentReloaded":false,"cloudStart":false,"originalBusinessRulesChanged":false,"rawInputsChanged":false,"retentionRenewed":false,"cleanupCompleted":true},
+  "cleanup":{"at":"2026-11-24T08:45:56.416Z","ownedTrialAndReceiverProcesses":0,"businessRootsRemoved":6,"businessFilesRemoved":135,"businessBytesRemoved":5650456,"receiverReadyRemoved":true,"smokeScreenshotRemoved":true,"smokeBrowserBodyCleared":true,"safeReceiptsRetained":true,"configHashUnchanged":true,"cloudInputsAndHistoryUntouched":true}
+}

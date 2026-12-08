@@ -1,0 +1,2001 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "workflow-20261124T115807Z",
+  "observedAt": "2026-11-24T12:32:58.117534+00:00",
+  "readOnly": true,
+  "taskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+  "runId": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+  "requestKey": "05c5d50a-1ed8-4f03-92ab-633d11945331",
+  "uniqueRequestRuns": 1,
+  "taskRunCount": 16,
+  "taskRevision": 6,
+  "activeRunId": null,
+  "run": {
+    "id": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+    "status": "failed",
+    "phase": "failed",
+    "startedAt": "2026-11-24T12:04:40.114Z",
+    "endedAt": "2026-11-24T12:24:40.692Z",
+    "error": {
+      "code": "workflowReviewUnavailable",
+      "message": "完整性复核重复提交同一无效回执；未生成正式报告。"
+    },
+    "skillRef": {
+      "id": "alexa-insight-report",
+      "version": 1,
+      "source": "workflow-built-in",
+      "hash": "8b5f6527311c7fd9e8a7d4e82964933823100bc30f25b25f68485a09b7e80681"
+    },
+    "selection": {
+      "channelId": "8b9075a7-aa69-4cd2-acdd-c3b821fc3253",
+      "modelId": "gpt-6-luna",
+      "thinkingLevel": "auto"
+    },
+    "inputArtifactIds": [
+      "08064eac-b491-4866-b409-9bb00866de9b",
+      "842483b2-a582-4fd8-b80f-6c90116536ca",
+      "093a274c-c320-4ef7-8675-e69e0e5c6f87"
+    ],
+    "outputArtifactIds": [
+      "607dbdfb-a888-4863-9d55-3d7300c233f1",
+      "37fac17e-ed5e-4858-bcc7-b24880efc561",
+      "2895a2ce-7660-4cb4-a141-24b3f3301005"
+    ],
+    "agentRunId": "644143c9-a592-4c5d-87c3-c0a0b5ec5db0",
+    "contentReview": {
+      "status": "failed",
+      "analysisSha256": "23ca1b6c95947c38c3a10775f980ef04caf2a4eac71d59120e4799adaaa2faac"
+    }
+  },
+  "modelReceipt": {
+    "schemaVersion": 1,
+    "protocol": "openai-responses",
+    "thinkingLevel": "auto",
+    "configuredMaxTokens": 16384,
+    "modelSteps": 26,
+    "assistantResponses": 27,
+    "omittedResponses": 0,
+    "responses": [
+      {
+        "responseIndex": 1,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 20407,
+        "toolCalls": 1,
+        "usage": {
+          "input": 55043,
+          "output": 5832,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 91,
+          "totalTokens": 60875
+        }
+      },
+      {
+        "responseIndex": 2,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 13886,
+        "toolCalls": 1,
+        "usage": {
+          "input": 6036,
+          "output": 4045,
+          "cacheRead": 54912,
+          "cacheWrite": 0,
+          "reasoning": 65,
+          "totalTokens": 64993
+        }
+      },
+      {
+        "responseIndex": 3,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 12666,
+        "toolCalls": 1,
+        "usage": {
+          "input": 4266,
+          "output": 3568,
+          "cacheRead": 60800,
+          "cacheWrite": 0,
+          "reasoning": 68,
+          "totalTokens": 68634
+        }
+      },
+      {
+        "responseIndex": 4,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 27770,
+        "toolCalls": 1,
+        "usage": {
+          "input": 3811,
+          "output": 7600,
+          "cacheRead": 64896,
+          "cacheWrite": 0,
+          "reasoning": 114,
+          "totalTokens": 76307
+        }
+      },
+      {
+        "responseIndex": 5,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 12069,
+        "toolCalls": 1,
+        "usage": {
+          "input": 7781,
+          "output": 3443,
+          "cacheRead": 68608,
+          "cacheWrite": 0,
+          "reasoning": 91,
+          "totalTokens": 79832
+        }
+      },
+      {
+        "responseIndex": 6,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 18,
+        "toolCalls": 1,
+        "usage": {
+          "input": 3617,
+          "output": 18,
+          "cacheRead": 76288,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 79923
+        }
+      },
+      {
+        "responseIndex": 7,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 72,
+        "toolCalls": 1,
+        "usage": {
+          "input": 251,
+          "output": 35,
+          "cacheRead": 79744,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 80030
+        }
+      },
+      {
+        "responseIndex": 8,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 1615,
+        "toolCalls": 1,
+        "usage": {
+          "input": 777,
+          "output": 475,
+          "cacheRead": 79872,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 81124
+        }
+      },
+      {
+        "responseIndex": 9,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 18,
+        "toolCalls": 1,
+        "usage": {
+          "input": 685,
+          "output": 18,
+          "cacheRead": 80512,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 81215
+        }
+      },
+      {
+        "responseIndex": 10,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 1499,
+        "toolCalls": 1,
+        "usage": {
+          "input": 249,
+          "output": 470,
+          "cacheRead": 81024,
+          "cacheWrite": 0,
+          "reasoning": 47,
+          "totalTokens": 81743
+        }
+      },
+      {
+        "responseIndex": 11,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 18,
+        "toolCalls": 1,
+        "usage": {
+          "input": 664,
+          "output": 18,
+          "cacheRead": 81152,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 81834
+        }
+      },
+      {
+        "responseIndex": 12,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 1517,
+        "toolCalls": 1,
+        "usage": {
+          "input": 225,
+          "output": 486,
+          "cacheRead": 81664,
+          "cacheWrite": 0,
+          "reasoning": 58,
+          "totalTokens": 82375
+        }
+      },
+      {
+        "responseIndex": 13,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 18,
+        "toolCalls": 1,
+        "usage": {
+          "input": 656,
+          "output": 18,
+          "cacheRead": 81792,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 82466
+        }
+      },
+      {
+        "responseIndex": 14,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 72,
+        "toolCalls": 1,
+        "usage": {
+          "input": 237,
+          "output": 127,
+          "cacheRead": 82304,
+          "cacheWrite": 0,
+          "reasoning": 90,
+          "totalTokens": 82668
+        }
+      },
+      {
+        "responseIndex": 15,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 281,
+        "toolCalls": 1,
+        "usage": {
+          "input": 717,
+          "output": 159,
+          "cacheRead": 82432,
+          "cacheWrite": 0,
+          "reasoning": 63,
+          "totalTokens": 83308
+        }
+      },
+      {
+        "responseIndex": 16,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 18,
+        "toolCalls": 1,
+        "usage": {
+          "input": 437,
+          "output": 18,
+          "cacheRead": 82944,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 83399
+        }
+      },
+      {
+        "responseIndex": 17,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 19,
+        "toolCalls": 1,
+        "usage": {
+          "input": 232,
+          "output": 18,
+          "cacheRead": 83200,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 83450
+        }
+      },
+      {
+        "responseIndex": 18,
+        "stopReason": "stop",
+        "rawStopReason": "completed",
+        "textChars": 98,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 0,
+        "toolCalls": 0,
+        "usage": {
+          "input": 3997,
+          "output": 96,
+          "cacheRead": 83328,
+          "cacheWrite": 0,
+          "reasoning": 35,
+          "totalTokens": 87421
+        }
+      },
+      {
+        "responseIndex": 19,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 935,
+        "toolCalls": 1,
+        "usage": {
+          "input": 317,
+          "output": 443,
+          "cacheRead": 87168,
+          "cacheWrite": 0,
+          "reasoning": 171,
+          "totalTokens": 87928
+        }
+      },
+      {
+        "responseIndex": 20,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 10393,
+        "toolCalls": 1,
+        "usage": {
+          "input": 705,
+          "output": 2828,
+          "cacheRead": 87296,
+          "cacheWrite": 0,
+          "reasoning": 12,
+          "totalTokens": 90829
+        }
+      },
+      {
+        "responseIndex": 21,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 1689,
+        "toolCalls": 1,
+        "usage": {
+          "input": 3101,
+          "output": 709,
+          "cacheRead": 87808,
+          "cacheWrite": 0,
+          "reasoning": 230,
+          "totalTokens": 91618
+        }
+      },
+      {
+        "responseIndex": 22,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 2306,
+        "toolCalls": 1,
+        "usage": {
+          "input": 939,
+          "output": 713,
+          "cacheRead": 90752,
+          "cacheWrite": 0,
+          "reasoning": 74,
+          "totalTokens": 92404
+        }
+      },
+      {
+        "responseIndex": 23,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 8856,
+        "toolCalls": 1,
+        "usage": {
+          "input": 957,
+          "output": 2616,
+          "cacheRead": 91520,
+          "cacheWrite": 0,
+          "reasoning": 81,
+          "totalTokens": 95093
+        }
+      },
+      {
+        "responseIndex": 24,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 19,
+        "toolCalls": 1,
+        "usage": {
+          "input": 2878,
+          "output": 28,
+          "cacheRead": 92288,
+          "cacheWrite": 0,
+          "reasoning": 8,
+          "totalTokens": 95194
+        }
+      },
+      {
+        "responseIndex": 25,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 1787,
+        "toolCalls": 1,
+        "usage": {
+          "input": 299,
+          "output": 605,
+          "cacheRead": 94976,
+          "cacheWrite": 0,
+          "reasoning": 81,
+          "totalTokens": 95880
+        }
+      },
+      {
+        "responseIndex": 26,
+        "stopReason": "toolUse",
+        "rawStopReason": "completed",
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 19,
+        "toolCalls": 1,
+        "usage": {
+          "input": 849,
+          "output": 18,
+          "cacheRead": 95104,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "totalTokens": 95971
+        }
+      },
+      {
+        "responseIndex": 27,
+        "stopReason": "error",
+        "rawStopReason": null,
+        "textChars": 0,
+        "thinkingChars": 0,
+        "toolArgumentBytes": 0,
+        "toolCalls": 0,
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": null,
+          "totalTokens": 0
+        }
+      }
+    ]
+  },
+  "contentReviewReceipts": [
+    {
+      "schemaVersion": 1,
+      "protocol": "openai-responses",
+      "thinkingLevel": "auto",
+      "configuredMaxTokens": 16384,
+      "modelSteps": 5,
+      "assistantResponses": 5,
+      "omittedResponses": 0,
+      "responses": [
+        {
+          "responseIndex": 1,
+          "stopReason": "toolUse",
+          "rawStopReason": "completed",
+          "textChars": 0,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 34974,
+          "toolCalls": 1,
+          "usage": {
+            "input": 67204,
+            "output": 9620,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 76824
+          }
+        },
+        {
+          "responseIndex": 2,
+          "stopReason": "toolUse",
+          "rawStopReason": "completed",
+          "textChars": 0,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 4515,
+          "toolCalls": 1,
+          "usage": {
+            "input": 9894,
+            "output": 1356,
+            "cacheRead": 67072,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 78322
+          }
+        },
+        {
+          "responseIndex": 3,
+          "stopReason": "stop",
+          "rawStopReason": "completed",
+          "textChars": 108,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 0,
+          "toolCalls": 0,
+          "usage": {
+            "input": 1664,
+            "output": 80,
+            "cacheRead": 76800,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 78544
+          }
+        },
+        {
+          "responseIndex": 4,
+          "stopReason": "toolUse",
+          "rawStopReason": "completed",
+          "textChars": 0,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 4514,
+          "toolCalls": 1,
+          "usage": {
+            "input": 242,
+            "output": 1354,
+            "cacheRead": 78336,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 79932
+          }
+        },
+        {
+          "responseIndex": 5,
+          "stopReason": "stop",
+          "rawStopReason": "completed",
+          "textChars": 73,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 0,
+          "toolCalls": 0,
+          "usage": {
+            "input": 1491,
+            "output": 57,
+            "cacheRead": 78464,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 80012
+          }
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "protocol": "openai-responses",
+      "thinkingLevel": "auto",
+      "configuredMaxTokens": 16384,
+      "modelSteps": 2,
+      "assistantResponses": 3,
+      "omittedResponses": 0,
+      "responses": [
+        {
+          "responseIndex": 1,
+          "stopReason": "toolUse",
+          "rawStopReason": "completed",
+          "textChars": 0,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 35270,
+          "toolCalls": 1,
+          "usage": {
+            "input": 68564,
+            "output": 9572,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": 0,
+            "totalTokens": 78136
+          }
+        },
+        {
+          "responseIndex": 2,
+          "stopReason": "toolUse",
+          "rawStopReason": "completed",
+          "textChars": 0,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 3882,
+          "toolCalls": 1,
+          "usage": {
+            "input": 9798,
+            "output": 1190,
+            "cacheRead": 68480,
+            "cacheWrite": 0,
+            "reasoning": 16,
+            "totalTokens": 79468
+          }
+        },
+        {
+          "responseIndex": 3,
+          "stopReason": "aborted",
+          "rawStopReason": null,
+          "textChars": 0,
+          "thinkingChars": 0,
+          "toolArgumentBytes": 0,
+          "toolCalls": 0,
+          "usage": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "reasoning": null,
+            "totalTokens": 0
+          }
+        }
+      ]
+    }
+  ],
+  "contentReviewProgress": [
+    {
+      "sequence": 3314,
+      "phase": "content_review",
+      "completed": 0,
+      "total": 54,
+      "createdAt": "2026-11-24T12:13:56.666Z",
+      "category": "content-review-start"
+    },
+    {
+      "sequence": 3320,
+      "phase": "content_review",
+      "completed": 8,
+      "total": 54,
+      "createdAt": "2026-11-24T12:18:04.416Z",
+      "category": "content-rejected"
+    },
+    {
+      "sequence": 3364,
+      "phase": "content_review",
+      "completed": 0,
+      "total": 54,
+      "createdAt": "2026-11-24T12:21:16.870Z",
+      "category": "content-review-start"
+    }
+  ],
+  "events": [
+    {
+      "sequence": 1,
+      "recordedAt": "2026-11-24T12:04:40.389Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 1,
+        "recordedAt": "2026-11-24T12:04:40.376Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 2,
+      "recordedAt": "2026-11-24T12:06:30.388Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_AqjCZgLZwwIAUdsYi2W6NiSl|fc_0d59ce20a727bc10016b057d5e95ec87d284a359e1a6a5a8ab",
+        "status": "running",
+        "startedAt": "2026-11-24T12:06:30.376Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 3,
+      "recordedAt": "2026-11-24T12:06:30.422Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_AqjCZgLZwwIAUdsYi2W6NiSl|fc_0d59ce20a727bc10016b057d5e95ec87d284a359e1a6a5a8ab",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:06:30.376Z",
+        "endedAt": "2026-11-24T12:06:30.410Z",
+        "elapsedMs": 34
+      }
+    },
+    {
+      "sequence": 4,
+      "recordedAt": "2026-11-24T12:06:30.444Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 2,
+        "recordedAt": "2026-11-24T12:06:30.428Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 5,
+      "recordedAt": "2026-11-24T12:07:48.791Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_C26NZ0BBs0iUmDqWfyzgzRRB|fc_0d59ce20a727bc10016b057dccb87887d2badf67e938a13c8e",
+        "status": "running",
+        "startedAt": "2026-11-24T12:07:48.778Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 6,
+      "recordedAt": "2026-11-24T12:07:48.819Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_C26NZ0BBs0iUmDqWfyzgzRRB|fc_0d59ce20a727bc10016b057dccb87887d2badf67e938a13c8e",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:07:48.778Z",
+        "endedAt": "2026-11-24T12:07:48.806Z",
+        "elapsedMs": 28
+      }
+    },
+    {
+      "sequence": 7,
+      "recordedAt": "2026-11-24T12:07:48.835Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 3,
+        "recordedAt": "2026-11-24T12:07:48.823Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 8,
+      "recordedAt": "2026-11-24T12:08:56.976Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_YF0wNxzTWdNtEyMZ7iiXoEbO|fc_0d59ce20a727bc10016b057e1986e087d2bb13279a5508f233",
+        "status": "running",
+        "startedAt": "2026-11-24T12:08:56.962Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 9,
+      "recordedAt": "2026-11-24T12:08:57.004Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_YF0wNxzTWdNtEyMZ7iiXoEbO|fc_0d59ce20a727bc10016b057e1986e087d2bb13279a5508f233",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:08:56.962Z",
+        "endedAt": "2026-11-24T12:08:56.993Z",
+        "elapsedMs": 31
+      }
+    },
+    {
+      "sequence": 10,
+      "recordedAt": "2026-11-24T12:08:57.020Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 4,
+        "recordedAt": "2026-11-24T12:08:57.008Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 11,
+      "recordedAt": "2026-11-24T12:11:18.681Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_LTylWd8VKszSuLBk1rooXmQL|fc_0d59ce20a727bc10016b057e5e947887d2b192ccb2e5e56dfc",
+        "status": "running",
+        "startedAt": "2026-11-24T12:11:18.669Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 12,
+      "recordedAt": "2026-11-24T12:11:18.699Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_LTylWd8VKszSuLBk1rooXmQL|fc_0d59ce20a727bc10016b057e5e947887d2b192ccb2e5e56dfc",
+        "status": "failed",
+        "startedAt": "2026-11-24T12:11:18.669Z",
+        "endedAt": "2026-11-24T12:11:18.688Z",
+        "elapsedMs": 19
+      }
+    },
+    {
+      "sequence": 13,
+      "recordedAt": "2026-11-24T12:11:18.731Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 5,
+        "recordedAt": "2026-11-24T12:11:18.719Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 14,
+      "recordedAt": "2026-11-24T12:12:24.934Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_QYnzeiTvOAskLkmtHCUOiirz|fc_0d59ce20a727bc10016b057eec110c87d2b1eec1bbe8aa0ecf",
+        "status": "running",
+        "startedAt": "2026-11-24T12:12:24.922Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 15,
+      "recordedAt": "2026-11-24T12:12:24.961Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_QYnzeiTvOAskLkmtHCUOiirz|fc_0d59ce20a727bc10016b057eec110c87d2b1eec1bbe8aa0ecf",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:12:24.922Z",
+        "endedAt": "2026-11-24T12:12:24.949Z",
+        "elapsedMs": 27
+      }
+    },
+    {
+      "sequence": 16,
+      "recordedAt": "2026-11-24T12:12:24.977Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 6,
+        "recordedAt": "2026-11-24T12:12:24.965Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 17,
+      "recordedAt": "2026-11-24T12:12:29.813Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_JaPE3JPFVcOi026ifxQNYpbf|fc_0d59ce20a727bc10016b057f2d16dc87d290ff49fc8164672d",
+        "status": "running",
+        "startedAt": "2026-11-24T12:12:29.802Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 18,
+      "recordedAt": "2026-11-24T12:12:30.031Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_JaPE3JPFVcOi026ifxQNYpbf|fc_0d59ce20a727bc10016b057f2d16dc87d290ff49fc8164672d",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:12:29.802Z",
+        "endedAt": "2026-11-24T12:12:30.018Z",
+        "elapsedMs": 216
+      }
+    },
+    {
+      "sequence": 19,
+      "recordedAt": "2026-11-24T12:12:30.046Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 7,
+        "recordedAt": "2026-11-24T12:12:30.035Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 20,
+      "recordedAt": "2026-11-24T12:12:34.464Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_read",
+        "phase": "start",
+        "callId": "call_k6xLKfBLdFd6rIxrJ1Z0QQjp|fc_0d59ce20a727bc10016b057f3161bc87d2b4aa32fd347407a4",
+        "status": "running",
+        "startedAt": "2026-11-24T12:12:34.452Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 21,
+      "recordedAt": "2026-11-24T12:12:34.488Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_read",
+        "phase": "end",
+        "callId": "call_k6xLKfBLdFd6rIxrJ1Z0QQjp|fc_0d59ce20a727bc10016b057f3161bc87d2b4aa32fd347407a4",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:12:34.452Z",
+        "endedAt": "2026-11-24T12:12:34.477Z",
+        "elapsedMs": 25
+      }
+    },
+    {
+      "sequence": 22,
+      "recordedAt": "2026-11-24T12:12:34.504Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 8,
+        "recordedAt": "2026-11-24T12:12:34.492Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 23,
+      "recordedAt": "2026-11-24T12:12:48.377Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_SAMiQhcmPN38vVXZ4VSRCRht|fc_0d59ce20a727bc10016b057f36e50487d28cdde9d54a19f21a",
+        "status": "running",
+        "startedAt": "2026-11-24T12:12:48.366Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 24,
+      "recordedAt": "2026-11-24T12:12:48.402Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_SAMiQhcmPN38vVXZ4VSRCRht|fc_0d59ce20a727bc10016b057f36e50487d28cdde9d54a19f21a",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:12:48.366Z",
+        "endedAt": "2026-11-24T12:12:48.391Z",
+        "elapsedMs": 25
+      }
+    },
+    {
+      "sequence": 25,
+      "recordedAt": "2026-11-24T12:12:48.419Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 9,
+        "recordedAt": "2026-11-24T12:12:48.406Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 26,
+      "recordedAt": "2026-11-24T12:12:52.460Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_8lVIqgkdcVSnQpE5InX9K7Py|fc_0d59ce20a727bc10016b057f43b0e487d28433fc6a2e05d2c0",
+        "status": "running",
+        "startedAt": "2026-11-24T12:12:52.449Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 27,
+      "recordedAt": "2026-11-24T12:12:52.677Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_8lVIqgkdcVSnQpE5InX9K7Py|fc_0d59ce20a727bc10016b057f43b0e487d28433fc6a2e05d2c0",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:12:52.449Z",
+        "endedAt": "2026-11-24T12:12:52.663Z",
+        "elapsedMs": 214
+      }
+    },
+    {
+      "sequence": 28,
+      "recordedAt": "2026-11-24T12:12:52.694Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 10,
+        "recordedAt": "2026-11-24T12:12:52.681Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 29,
+      "recordedAt": "2026-11-24T12:13:07.854Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_TtSiomHiCbL4qJMVGLAUyPGa|fc_0d59ce20a727bc10016b057f49781087d28bffc7920c92b881",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:07.842Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 30,
+      "recordedAt": "2026-11-24T12:13:07.882Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_TtSiomHiCbL4qJMVGLAUyPGa|fc_0d59ce20a727bc10016b057f49781087d28bffc7920c92b881",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:07.842Z",
+        "endedAt": "2026-11-24T12:13:07.869Z",
+        "elapsedMs": 27
+      }
+    },
+    {
+      "sequence": 31,
+      "recordedAt": "2026-11-24T12:13:07.898Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 11,
+        "recordedAt": "2026-11-24T12:13:07.886Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 32,
+      "recordedAt": "2026-11-24T12:13:13.667Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_Tuf1jfErXchnEYzvzb4k3sxF|fc_0d59ce20a727bc10016b057f58d24c87d28a39d2aec20db9cf",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:13.656Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 33,
+      "recordedAt": "2026-11-24T12:13:13.883Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_Tuf1jfErXchnEYzvzb4k3sxF|fc_0d59ce20a727bc10016b057f58d24c87d28a39d2aec20db9cf",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:13.656Z",
+        "endedAt": "2026-11-24T12:13:13.870Z",
+        "elapsedMs": 214
+      }
+    },
+    {
+      "sequence": 34,
+      "recordedAt": "2026-11-24T12:13:13.898Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 12,
+        "recordedAt": "2026-11-24T12:13:13.887Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 35,
+      "recordedAt": "2026-11-24T12:13:27.383Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_UdrZ20He2dWRqBZzYmYQx61J|fc_0d59ce20a727bc10016b057f5edda487d29c2c7082523dd2b8",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:27.371Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 36,
+      "recordedAt": "2026-11-24T12:13:27.410Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_UdrZ20He2dWRqBZzYmYQx61J|fc_0d59ce20a727bc10016b057f5edda487d29c2c7082523dd2b8",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:27.371Z",
+        "endedAt": "2026-11-24T12:13:27.397Z",
+        "elapsedMs": 26
+      }
+    },
+    {
+      "sequence": 37,
+      "recordedAt": "2026-11-24T12:13:27.425Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 13,
+        "recordedAt": "2026-11-24T12:13:27.414Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 38,
+      "recordedAt": "2026-11-24T12:13:31.418Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_BsXK8wIdOuFJP8kiZEiSucBY|fc_0d59ce20a727bc10016b057f6ab3b087d29dbc4dde8fa0b4db",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:31.406Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 39,
+      "recordedAt": "2026-11-24T12:13:31.639Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_BsXK8wIdOuFJP8kiZEiSucBY|fc_0d59ce20a727bc10016b057f6ab3b087d29dbc4dde8fa0b4db",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:31.406Z",
+        "endedAt": "2026-11-24T12:13:31.626Z",
+        "elapsedMs": 220
+      }
+    },
+    {
+      "sequence": 40,
+      "recordedAt": "2026-11-24T12:13:31.656Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 14,
+        "recordedAt": "2026-11-24T12:13:31.643Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 41,
+      "recordedAt": "2026-11-24T12:13:38.920Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_read",
+        "phase": "start",
+        "callId": "call_TzY5loFMv8A7zQH8NvKGjLMY|fc_0d59ce20a727bc10016b057f71bcec87d2803ab12611186f40",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:38.908Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 42,
+      "recordedAt": "2026-11-24T12:13:38.946Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_read",
+        "phase": "end",
+        "callId": "call_TzY5loFMv8A7zQH8NvKGjLMY|fc_0d59ce20a727bc10016b057f71bcec87d2803ab12611186f40",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:38.908Z",
+        "endedAt": "2026-11-24T12:13:38.933Z",
+        "elapsedMs": 25
+      }
+    },
+    {
+      "sequence": 43,
+      "recordedAt": "2026-11-24T12:13:38.962Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 15,
+        "recordedAt": "2026-11-24T12:13:38.951Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 44,
+      "recordedAt": "2026-11-24T12:13:47.004Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_gKTWyl1N9B02NPv5HP8leJkL|fc_0d59ce20a727bc10016b057f78e98087d287775601f87db4a7",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:46.992Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 45,
+      "recordedAt": "2026-11-24T12:13:47.030Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_gKTWyl1N9B02NPv5HP8leJkL|fc_0d59ce20a727bc10016b057f78e98087d287775601f87db4a7",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:46.992Z",
+        "endedAt": "2026-11-24T12:13:47.018Z",
+        "elapsedMs": 26
+      }
+    },
+    {
+      "sequence": 46,
+      "recordedAt": "2026-11-24T12:13:47.048Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 16,
+        "recordedAt": "2026-11-24T12:13:47.034Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 47,
+      "recordedAt": "2026-11-24T12:13:51.838Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_gFcrentpQsPEtWWXruNLVrzd|fc_0d59ce20a727bc10016b057f7f2e3487d2a50e3365e92ada4f",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:51.826Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 48,
+      "recordedAt": "2026-11-24T12:13:52.061Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_gFcrentpQsPEtWWXruNLVrzd|fc_0d59ce20a727bc10016b057f7f2e3487d2a50e3365e92ada4f",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:51.826Z",
+        "endedAt": "2026-11-24T12:13:52.048Z",
+        "elapsedMs": 222
+      }
+    },
+    {
+      "sequence": 49,
+      "recordedAt": "2026-11-24T12:13:52.080Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 17,
+        "recordedAt": "2026-11-24T12:13:52.066Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 50,
+      "recordedAt": "2026-11-24T12:13:56.464Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_9LtTkJDh1LXJ51RT0kQuOLuR|fc_0d59ce20a727bc10016b057f8325d487d2bef43f91852f6956",
+        "status": "running",
+        "startedAt": "2026-11-24T12:13:56.453Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 51,
+      "recordedAt": "2026-11-24T12:13:56.699Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 1,
+        "recordedAt": "2026-11-24T12:13:56.698Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 52,
+      "recordedAt": "2026-11-24T12:16:52.139Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "start",
+        "callId": "call_2NRC9gyWFlunfUdnge17tKS7|fc_0081c09825444c0e016b057f86598c87d28f30a523255ed2d3",
+        "status": "running",
+        "startedAt": "2026-11-24T12:16:52.138Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 53,
+      "recordedAt": "2026-11-24T12:16:52.146Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "end",
+        "callId": "call_2NRC9gyWFlunfUdnge17tKS7|fc_0081c09825444c0e016b057f86598c87d28f30a523255ed2d3",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:16:52.138Z",
+        "endedAt": "2026-11-24T12:16:52.145Z",
+        "elapsedMs": 7
+      }
+    },
+    {
+      "sequence": 54,
+      "recordedAt": "2026-11-24T12:16:52.148Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 2,
+        "recordedAt": "2026-11-24T12:16:52.148Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 55,
+      "recordedAt": "2026-11-24T12:17:21.177Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "start",
+        "callId": "call_CAV03AZMw8iKtKYphmF3RVzw|fc_0081c09825444c0e016b058037e88087d292eeb8f79a88eaef",
+        "status": "running",
+        "startedAt": "2026-11-24T12:17:21.176Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 56,
+      "recordedAt": "2026-11-24T12:17:21.180Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "end",
+        "callId": "call_CAV03AZMw8iKtKYphmF3RVzw|fc_0081c09825444c0e016b058037e88087d292eeb8f79a88eaef",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:17:21.176Z",
+        "endedAt": "2026-11-24T12:17:21.180Z",
+        "elapsedMs": 4
+      }
+    },
+    {
+      "sequence": 57,
+      "recordedAt": "2026-11-24T12:17:21.183Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 3,
+        "recordedAt": "2026-11-24T12:17:21.183Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 58,
+      "recordedAt": "2026-11-24T12:17:28.013Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 4,
+        "recordedAt": "2026-11-24T12:17:28.013Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 59,
+      "recordedAt": "2026-11-24T12:17:57.585Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "start",
+        "callId": "call_x0DR2oMZnRRx0p038HnST32z|fc_0081c09825444c0e016b05805c71d487d2b24ff71e7101e1f9",
+        "status": "running",
+        "startedAt": "2026-11-24T12:17:57.585Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 60,
+      "recordedAt": "2026-11-24T12:17:57.588Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "end",
+        "callId": "call_x0DR2oMZnRRx0p038HnST32z|fc_0081c09825444c0e016b05805c71d487d2b24ff71e7101e1f9",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:17:57.585Z",
+        "endedAt": "2026-11-24T12:17:57.588Z",
+        "elapsedMs": 3
+      }
+    },
+    {
+      "sequence": 61,
+      "recordedAt": "2026-11-24T12:17:57.591Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 5,
+        "recordedAt": "2026-11-24T12:17:57.590Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 62,
+      "recordedAt": "2026-11-24T12:18:04.464Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_9LtTkJDh1LXJ51RT0kQuOLuR|fc_0d59ce20a727bc10016b057f8325d487d2bef43f91852f6956",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:13:56.453Z",
+        "endedAt": "2026-11-24T12:18:04.452Z",
+        "elapsedMs": 247999
+      }
+    },
+    {
+      "sequence": 63,
+      "recordedAt": "2026-11-24T12:18:04.485Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 18,
+        "recordedAt": "2026-11-24T12:18:04.469Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 64,
+      "recordedAt": "2026-11-24T12:18:10.856Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 19,
+        "recordedAt": "2026-11-24T12:18:10.829Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 65,
+      "recordedAt": "2026-11-24T12:18:23.649Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_ZH1GHUUP1Utp5SrGdbWUNxqb|fc_0d59ce20a727bc10016b05808a09f487d29827c15e8191b74e",
+        "status": "running",
+        "startedAt": "2026-11-24T12:18:23.637Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 66,
+      "recordedAt": "2026-11-24T12:18:23.675Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_ZH1GHUUP1Utp5SrGdbWUNxqb|fc_0d59ce20a727bc10016b05808a09f487d29827c15e8191b74e",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:18:23.637Z",
+        "endedAt": "2026-11-24T12:18:23.663Z",
+        "elapsedMs": 26
+      }
+    },
+    {
+      "sequence": 67,
+      "recordedAt": "2026-11-24T12:18:23.694Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 20,
+        "recordedAt": "2026-11-24T12:18:23.679Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 68,
+      "recordedAt": "2026-11-24T12:19:19.777Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_hWQnw5eujt4kuKkG9y0vIOaA|fc_0d59ce20a727bc10016b0580943ac087d2935dce22dc3db659",
+        "status": "running",
+        "startedAt": "2026-11-24T12:19:19.765Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 69,
+      "recordedAt": "2026-11-24T12:19:19.791Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_hWQnw5eujt4kuKkG9y0vIOaA|fc_0d59ce20a727bc10016b0580943ac087d2935dce22dc3db659",
+        "status": "failed",
+        "startedAt": "2026-11-24T12:19:19.765Z",
+        "endedAt": "2026-11-24T12:19:19.779Z",
+        "elapsedMs": 14
+      }
+    },
+    {
+      "sequence": 70,
+      "recordedAt": "2026-11-24T12:19:19.820Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 21,
+        "recordedAt": "2026-11-24T12:19:19.808Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 71,
+      "recordedAt": "2026-11-24T12:19:36.573Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_nrfCK2idRQTW11OVHkdeBuGx|fc_0d59ce20a727bc10016b0580cf656487d284c0b90fc624f667",
+        "status": "running",
+        "startedAt": "2026-11-24T12:19:36.561Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 72,
+      "recordedAt": "2026-11-24T12:19:36.602Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_nrfCK2idRQTW11OVHkdeBuGx|fc_0d59ce20a727bc10016b0580cf656487d284c0b90fc624f667",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:19:36.561Z",
+        "endedAt": "2026-11-24T12:19:36.588Z",
+        "elapsedMs": 27
+      }
+    },
+    {
+      "sequence": 73,
+      "recordedAt": "2026-11-24T12:19:36.619Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 22,
+        "recordedAt": "2026-11-24T12:19:36.607Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 74,
+      "recordedAt": "2026-11-24T12:19:55.173Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_prDdnCRUycA3LpLfEtNEsfSb|fc_0d59ce20a727bc10016b0580df482487d2ad09b283e621f037",
+        "status": "running",
+        "startedAt": "2026-11-24T12:19:55.161Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 75,
+      "recordedAt": "2026-11-24T12:19:55.201Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_prDdnCRUycA3LpLfEtNEsfSb|fc_0d59ce20a727bc10016b0580df482487d2ad09b283e621f037",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:19:55.161Z",
+        "endedAt": "2026-11-24T12:19:55.187Z",
+        "elapsedMs": 26
+      }
+    },
+    {
+      "sequence": 76,
+      "recordedAt": "2026-11-24T12:19:55.218Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 23,
+        "recordedAt": "2026-11-24T12:19:55.206Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 77,
+      "recordedAt": "2026-11-24T12:20:49.072Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_8aFQ1m6bmGf9NbIBcEix7GTW|fc_0d59ce20a727bc10016b0580f2203887d2b4ad1d92fe1139e3",
+        "status": "running",
+        "startedAt": "2026-11-24T12:20:49.059Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 78,
+      "recordedAt": "2026-11-24T12:20:49.104Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_8aFQ1m6bmGf9NbIBcEix7GTW|fc_0d59ce20a727bc10016b0580f2203887d2b4ad1d92fe1139e3",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:20:49.059Z",
+        "endedAt": "2026-11-24T12:20:49.087Z",
+        "elapsedMs": 28
+      }
+    },
+    {
+      "sequence": 79,
+      "recordedAt": "2026-11-24T12:20:49.121Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 24,
+        "recordedAt": "2026-11-24T12:20:49.109Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 80,
+      "recordedAt": "2026-11-24T12:20:53.601Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_FG8OLxcownrVHYmWx0XNRA7q|fc_0d59ce20a727bc10016b058124bd8c87d2870836ec93ac8553",
+        "status": "running",
+        "startedAt": "2026-11-24T12:20:53.589Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 81,
+      "recordedAt": "2026-11-24T12:20:53.817Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_FG8OLxcownrVHYmWx0XNRA7q|fc_0d59ce20a727bc10016b058124bd8c87d2870836ec93ac8553",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:20:53.589Z",
+        "endedAt": "2026-11-24T12:20:53.804Z",
+        "elapsedMs": 215
+      }
+    },
+    {
+      "sequence": 82,
+      "recordedAt": "2026-11-24T12:20:53.833Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 25,
+        "recordedAt": "2026-11-24T12:20:53.822Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 83,
+      "recordedAt": "2026-11-24T12:21:09.735Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "start",
+        "callId": "call_JvI8ekZYzskxRd0XJMs4qQ8W|fc_0d59ce20a727bc10016b05812b7b8887d2af82dbabceae062b",
+        "status": "running",
+        "startedAt": "2026-11-24T12:21:09.722Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 84,
+      "recordedAt": "2026-11-24T12:21:09.761Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_write",
+        "phase": "end",
+        "callId": "call_JvI8ekZYzskxRd0XJMs4qQ8W|fc_0d59ce20a727bc10016b05812b7b8887d2af82dbabceae062b",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:21:09.722Z",
+        "endedAt": "2026-11-24T12:21:09.750Z",
+        "elapsedMs": 28
+      }
+    },
+    {
+      "sequence": 85,
+      "recordedAt": "2026-11-24T12:21:09.785Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 26,
+        "recordedAt": "2026-11-24T12:21:09.767Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 86,
+      "recordedAt": "2026-11-24T12:21:16.661Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "start",
+        "callId": "call_zS0wRAnd1CuZaDQ4EQoFKshL|fc_0d59ce20a727bc10016b05813bcc9487d29d883e0802b6c7b8",
+        "status": "running",
+        "startedAt": "2026-11-24T12:21:16.649Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 87,
+      "recordedAt": "2026-11-24T12:21:16.899Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 1,
+        "recordedAt": "2026-11-24T12:21:16.898Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 88,
+      "recordedAt": "2026-11-24T12:24:14.254Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "start",
+        "callId": "call_mF0H6PGBxU5Vgu9dX34x8cmY|fc_01839c9e7868e877016b0581407d5c87d2a4366eaebe5b42d3",
+        "status": "running",
+        "startedAt": "2026-11-24T12:24:14.253Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 89,
+      "recordedAt": "2026-11-24T12:24:14.259Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "end",
+        "callId": "call_mF0H6PGBxU5Vgu9dX34x8cmY|fc_01839c9e7868e877016b0581407d5c87d2a4366eaebe5b42d3",
+        "status": "completed",
+        "startedAt": "2026-11-24T12:24:14.253Z",
+        "endedAt": "2026-11-24T12:24:14.258Z",
+        "elapsedMs": 5
+      }
+    },
+    {
+      "sequence": 90,
+      "recordedAt": "2026-11-24T12:24:14.261Z",
+      "type": "model",
+      "payload": {
+        "requestNumber": 2,
+        "recordedAt": "2026-11-24T12:24:14.260Z",
+        "compaction": false
+      }
+    },
+    {
+      "sequence": 91,
+      "recordedAt": "2026-11-24T12:24:40.621Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_review_submit",
+        "phase": "start",
+        "callId": "call_UxxfFURvlNx8eWbz6fVPZJGb|fc_01839c9e7868e877016b0581f230fc87d28868f8fc2d5599d1",
+        "status": "running",
+        "startedAt": "2026-11-24T12:24:40.621Z",
+        "endedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "sequence": 92,
+      "recordedAt": "2026-11-24T12:24:40.654Z",
+      "type": "tool",
+      "payload": {
+        "name": "workflow_run",
+        "phase": "end",
+        "callId": "call_zS0wRAnd1CuZaDQ4EQoFKshL|fc_0d59ce20a727bc10016b05813bcc9487d29d883e0802b6c7b8",
+        "status": "cancelled",
+        "startedAt": "2026-11-24T12:21:16.649Z",
+        "endedAt": "2026-11-24T12:24:40.641Z",
+        "elapsedMs": 203992
+      }
+    },
+    {
+      "sequence": 93,
+      "recordedAt": "2026-11-24T12:24:40.692Z",
+      "type": "terminal",
+      "payload": {
+        "status": "failed"
+      }
+    }
+  ],
+  "files": [
+    {
+      "id": "08064eac-b491-4866-b409-9bb00866de9b",
+      "name": "market-restored-from-valid-snapshot.json",
+      "role": "market",
+      "bytes": 87035,
+      "status": "ready",
+      "createdAt": "2026-11-23T09:19:04.783Z",
+      "expiresAt": "2026-11-26T09:19:04.783Z",
+      "producerRunId": null,
+      "localRelative": "inputs/market.json",
+      "sha256": "c1c90b5a1edd2434fec559d061dd05605271f5079ebd6c61396c9e2b9377051e"
+    },
+    {
+      "id": "842483b2-a582-4fd8-b80f-6c90116536ca",
+      "name": "own-restored-from-valid-snapshot.json",
+      "role": "own",
+      "bytes": 51379,
+      "status": "ready",
+      "createdAt": "2026-11-23T09:19:04.783Z",
+      "expiresAt": "2026-11-26T09:19:04.783Z",
+      "producerRunId": null,
+      "localRelative": "inputs/own.json",
+      "sha256": "68f34ee529d5afe8eaf407d8cc41e0bb33f60dca8626bddcc3cb19c28eb069b4"
+    },
+    {
+      "id": "093a274c-c320-4ef7-8675-e69e0e5c6f87",
+      "name": "question-set.json",
+      "role": "question_set",
+      "bytes": 6866,
+      "status": "ready",
+      "createdAt": "2026-11-23T09:19:04.783Z",
+      "expiresAt": "2026-11-26T09:19:04.783Z",
+      "producerRunId": null,
+      "localRelative": "inputs/question-set.json",
+      "sha256": "8dde679936e9c48e9c9a1645f48b89da9bbb22848486fbf3b91244ffaef30d10"
+    },
+    {
+      "id": "607dbdfb-a888-4863-9d55-3d7300c233f1",
+      "name": "prepared.json",
+      "role": "prepared_answers",
+      "bytes": 148000,
+      "status": "ready",
+      "createdAt": "2026-11-24T12:04:40.316Z",
+      "expiresAt": "2026-11-27T12:04:40.316Z",
+      "producerRunId": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+      "localRelative": "outputs/prepared.json",
+      "sha256": "159ad7fab92ec24b00be697f0b56cb08cc582d4f92561ed72317a1127b352818"
+    },
+    {
+      "id": "37fac17e-ed5e-4858-bcc7-b24880efc561",
+      "name": "review.md",
+      "role": "answer_review",
+      "bytes": 137966,
+      "status": "ready",
+      "createdAt": "2026-11-24T12:04:40.317Z",
+      "expiresAt": "2026-11-27T12:04:40.317Z",
+      "producerRunId": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+      "localRelative": "outputs/review.md",
+      "sha256": "999de6ab30daf54e13071e5ebd749728f2d0e61a4b2c8a70861d6bb41488d7f5"
+    },
+    {
+      "id": "2895a2ce-7660-4cb4-a141-24b3f3301005",
+      "name": "analysis-draft.json",
+      "role": "analysis_draft",
+      "bytes": 98955,
+      "status": "invalid",
+      "createdAt": "2026-11-24T12:24:40.678Z",
+      "expiresAt": "2026-11-27T12:24:40.678Z",
+      "producerRunId": "c896500f-dd57-4f2f-9aef-10191ed13d53",
+      "localRelative": "outputs/analysis-draft.json",
+      "sha256": "23ca1b6c95947c38c3a10775f980ef04caf2a4eac71d59120e4799adaaa2faac"
+    }
+  ],
+  "preservation": {
+    "configurationSha256": "5ffd8467eb8855aea1ab50cac5fa3dde6a182a9df6e231c967ca16a3cacd9e6d",
+    "configurationUnchanged": true,
+    "services": {
+      "yfn-workbench-api.service": {
+        "MainPID": "2122811",
+        "ExecMainStartTimestamp": "Fri 2026-11-20 17:43:40 CST",
+        "ActiveState": "active"
+      },
+      "yfn-workbench-web.service": {
+        "MainPID": "559403",
+        "ExecMainStartTimestamp": "Thu 2026-11-19 09:33:54 CST",
+        "ActiveState": "active"
+      },
+      "yfn-workbench-agent.service": {
+        "MainPID": "2723374",
+        "ExecMainStartTimestamp": "Tue 2026-11-24 20:00:49 CST",
+        "ActiveState": "active"
+      }
+    },
+    "serviceCwds": {
+      "yfn-workbench-api.service": "/opt/yfn-workbench/releases/purchase-api-20261120T094202Z/backend",
+      "yfn-workbench-web.service": "/",
+      "yfn-workbench-agent.service": "/opt/yfn-workbench/releases/workflow-20261124T115807Z/agent"
+    },
+    "containers": [
+      {
+        "name": "yfn-postgres",
+        "id": "c83609df2cad5ebb4b0ebc00c5bc680141f30402fc8fc4d777f70a17f013088a",
+        "startedAt": "2026-10-24T03:27:33.661873845Z"
+      },
+      {
+        "name": "yfn-qinglong",
+        "id": "18e29314ee491fb8c67c65121421bab27f4cfb40ab9a7f1de0e2930107bbb2e0",
+        "startedAt": "2026-10-24T02:52:23.320905521Z"
+      },
+      {
+        "name": "yfn-redis",
+        "id": "1be5f4bb8fd3cf8bd814fa7990dcd6ee69f93669b6e4fa21d0580a709fdce06e",
+        "startedAt": "2026-10-26T15:36:42.279478939Z"
+      }
+    ],
+    "currentReleaseUnchanged": true,
+    "inputHashesAndExpiryUnchanged": true,
+    "wholeWorkflowPrivateHashCompared": false
+  },
+  "formalReportGenerated": false,
+  "completeReportAccepted": false,
+  "semanticAcceptancePerformed": false,
+  "visualAcceptancePerformed": false,
+  "invalidReviewFieldPersisted": false,
+  "inspectionModelCalls": 0,
+  "inspectionWritesToServer": 0,
+  "localByteHashesVerified": true,
+  "localEvidenceDirectory": "C:\\Users\\Administrator\\.pi-desktop\\scratch\\c1db93e3-1229-4f12-bfda-f85c82e426af\\workflow-cloud-c896500f-20261124"
+}

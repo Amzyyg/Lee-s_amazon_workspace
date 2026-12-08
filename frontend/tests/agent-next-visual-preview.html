@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Next production-component acceptance fixture</title></head>
+<body style="margin:0"><div id="app"></div><script type="module">
+// Development-only. This page is not a route, an auth bypass or part of the production build.
+const query = new URLSearchParams(location.search);
+if (query.get('host') === '1') {
+  document.getElementById('app').remove();
+  const width = [390,768,1080,1440].includes(Number(query.get('w'))) ? Number(query.get('w')) : 1440;
+  const height = [620,760,844,900].includes(Number(query.get('h'))) ? Number(query.get('h')) : 900;
+  const frame = document.createElement('iframe'); frame.id = 'agent-next-frame'; frame.title = '真实组件隔离验收 · CSS 视口而非设备模拟';
+  frame.style.cssText = `display:block;width:${width}px;height:${height}px;border:0;background:#fff`;
+  frame.src = '/tests/agent-next-visual-preview.html?scenario=' + encodeURIComponent(query.get('scenario') || 'populated'); document.body.append(frame);
+} else {
+  try {
+    const { installAgentNextVisualFixtures } = await import('/tests/agent-next-visual-fixtures.ts'); installAgentNextVisualFixtures();
+    history.replaceState({ uiFixture: true }, '', query.get('route') === 'settings' ? '/agent/settings' : '/agent'); await import('/src/main.ts');
+  } catch (error) { document.getElementById('app').textContent = 'NEXT_FIXTURE_FAILED: ' + String(error); }
+}
+</script></body></html>

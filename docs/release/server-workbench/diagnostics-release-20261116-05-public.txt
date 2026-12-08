@@ -1,0 +1,4 @@
+# 本次发布后的4项公网匿名GET核对，不携带Cookie、账号、密码或令牌。
+# 独立ASIN页面200及index字节一致；新ASIN JS资源200且字节一致；匿名业务API401；private路径404。
+# 无经营查询、模型/采集调用、配置写入或服务重启。
+node (Join-Path $env:PI_SCRATCH_DIR 'diagnostics-cloud-quick.cjs') public

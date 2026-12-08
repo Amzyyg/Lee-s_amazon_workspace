@@ -1,0 +1,9 @@
+促销日历启用，第5步：仅切换本机API5080。
+前置：数据库03核对通过、API12文件白名单已准备。
+先按04-prepared.json再次核对5080的进程PID、创建时间、ExecutablePath、完整命令和监听归属，再停止该API子进程。
+使用同一dotnet.exe、Development、http://127.0.0.1:5080、backend内容根启动本次候选DLL；继续读取现有private/backend.local.json，不改凭据。
+通过PI持久后台任务运行下列命令，不使用临时脱离宿主的Start-Process：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tmp\promotion-calendar-activation\enable-api.ps1
+Vite5174、新库隧道15433/青龙隧道15701、数据库/青龙容器均不动。
+下一步确认健康、新API业务读及前端代理后，仅更新private/local-runtime.json中local-api PID/apiUpdatedAt。
+日志：tmp/promotion-calendar-activation/api-runtime.log。

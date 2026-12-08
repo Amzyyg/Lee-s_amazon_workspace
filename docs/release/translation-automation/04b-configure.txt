@@ -1,0 +1,79 @@
+STEP 04b 翻译自动化 —— 本地激活配置（只写配置：不重启、不同步、不付费）
+=====================================================================
+
+一、目的
+在步骤 04（4 个白名单文件已发布、固定任务 125 已创建且 isDisabled=1）之后，
+只为本机写入启用翻译自动化所需的本地配置：
+
+1) private/translation-sync.json（属主私有、非机密连接配置，首次创建）
+   {
+     "host": "42.194.143.38",
+     "port": 22,
+     "user": "<从 private/new-server/ssh.local.json 读取的 username>",
+     "sshExecutable": "C:/Program Files/Git/usr/bin/ssh.exe",
+     "knownHostsFile": "<绝对路径> private/new-server/known_hosts",
+     "askpass": "<绝对路径> tmp/66-new-server-askpass.sh",
+     "container": "yfn-qinglong",
+     "python": "/ql/data/yfn-new-private/venv/bin/python",
+     "helper": "/ql/data/scripts/yfn_new/translation_sync.py",
+     "timeoutSeconds": 120
+   }
+   host/port/user 只从既有 private/new-server/ssh.local.json 读取，
+   校验 host=42.194.143.38、port=22、username 合法；密码不读取、不回显、不复制。
+
+2) private/backend.local.json 中新增两项，其余字段保持语义不变：
+   TranslationAutomation {
+     Enabled: true,
+     NodePath: <当前 node 可执行文件绝对路径 process.execPath>,
+     SyncScriptPath: <root>/deploy/translation-sync.cjs,
+     SyncConfigPath: <root>/private/translation-sync.json,
+     SyncTimeoutSeconds: 120
+   }
+   Collection.Target.Capabilities.translationAutomation {
+     TaskId: "125"（字符串，取自 04 回执 task.taskId）,
+     ExpectedCommand: "yfn_new/yfn_translation.py",
+     SourceTasks: []
+   }
+   其他 Capabilities（固定窗口三项、市场流量、Top100）、Collection.Target 其余字段、
+   LocalPreview、连接串与凭据：写入后逐项语义比对，必须完全不变。
+   private/ai-models.json 只做前后哈希比对，绝不写入。
+
+二、执行命令
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\translation-automation\04b-configure.cjs
+
+三、预期效果与回执
+- 只原子写上述两个 private 配置文件（同目录临时文件 + rename），
+  不在 private 之外保存任何备份或配置副本，也不整体备份 private。
+- tmp/translation-automation/04b-configured.json：ok=true、state="configured"，
+  checks 仅含非机密布尔值：publishReceiptOk、taskIdMatchesReceipt、taskDisabled、
+  taskSingleInstance、sshIdentityConfirmed、knownHostsPresent、askpassPresent、
+  syncScriptPresent、syncConfigCreated、syncConfigFieldsExact、
+  translationAutomationEnabled、nodePathRecorded、syncPathsAbsolute、
+  capabilityTaskIdIsString、otherConfigValuesUnchanged、otherCapabilitiesUnchanged、
+  aiModelsUnchanged、backendConfigWritten。
+- 前置校验（不满足即拒绝，不覆盖）：
+  04 回执缺失/ok≠true/state≠published-task-disabled/任务 created≠true、
+  isDisabled≠1、allowMultiple≠0、taskId 非数字或与 task.id 不一致、command 不符：
+  固定 code（如 TASK_NOT_DISABLED、TASK_SINGLE_INSTANCE_NOT_CONFIRMED）；
+  SSH host/port/username 不符：SSH_HOST_UNEXPECTED / SSH_PORT_UNEXPECTED /
+  SSH_USERNAME_UNEXPECTED；
+  known_hosts、askpass、deploy/translation-sync.cjs 缺失：对应 *_MISSING；
+  已存在 translation-sync.json 且内容与期望不一致：SYNC_CONFIG_EXISTS_UNEXPECTED；
+  已存在 TranslationAutomation 或 translationAutomation capability 且与期望不一致：
+  TRANSLATION_AUTOMATION_CONFIG_EXISTS_UNEXPECTED /
+  TRANSLATION_AUTOMATION_CAPABILITY_EXISTS_UNEXPECTED；
+  写入后回读不一致：BACKEND_CONFIG_OTHER_FIELDS_CHANGED 等固定 code。
+- 重复执行：内容已一致时按原文件复用并回读校验，不产生额外改动。
+
+四、边界（本步骤明确不做）
+- 不重启/停止 API(5080) 或 Vite(5174)，不触碰任何进程、端口、SSH 隧道。
+- 不改青龙任务（125 保持禁用、其他任务不变）、不访问远端/数据库/模型/供应商，
+  不运行翻译同步，不产生任何费用或业务数据写入。
+- 不改后端或前端源码，不改 private/ai-models.json，不扩大其他配置。
+- 纯配置步骤：配置只在 API 重启并重新读取 private/backend.local.json 后才生效；
+  本步骤本身不同步数据，真正同步仍由 07 及之后步骤执行。
+
+五、失败处理
+失败即停、不自动重试；回执写入固定 code（如 CONFIGURE_STEP_FAILED）供人工核对，
+不做部分回滚以外的自动改动；核对后按同一命令重跑（内容一致时不会重复写入）。

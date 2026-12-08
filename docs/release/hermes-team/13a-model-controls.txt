@@ -1,0 +1,24 @@
+Hermes模型试跑 第13a步：只读读取原生运行控制源码
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 13a-model-controls
+仅Hermes固定SSH/hostname/容器守卫，取agent_init/conversation_loop/agent_runtime_helpers/prompt_builder/turn_finalizer及迭代/重试源码白名单。不读取配置秘密，不调用模型/ERP，不启动网关，不修改任何服务器文件。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+from pathlib import Path
+import json,base64
+root=Path('/opt/hermes');names=['agent/agent_init.py','agent/conversation_loop.py','agent/agent_runtime_helpers.py','agent/prompt_builder.py','agent/turn_finalizer.py','agent/iteration_budget.py','agent/turn_retry_state.py','agent/oneshot.py']
+print(json.dumps({'source_files':[{'path':n,'base64':base64.b64encode((root/n).read_bytes()).decode()} for n in names]}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=25)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

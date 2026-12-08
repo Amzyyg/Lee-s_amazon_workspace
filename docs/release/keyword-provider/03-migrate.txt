@@ -1,0 +1,11 @@
+关键词选源启用：步骤03，仅执行0031数据库迁移
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+命令（Windows PowerShell）：
+node .\deploy\local\keyword-provider\activation.cjs migrate
+
+前提：关键词已冻结且无在途；0031字段/视图仍不存在，原配置/历史/任务/服务器应用身份未变。
+目标：既有yfn-postgres / yfn_data / yfn_admin，仅数据库迁移0031_keyword_monitor_provider.sql。
+ON_ERROR_STOP；迁移自身事务；已存在或此前DDL结果未知时中止，不盲目重试。
+现有4范围默认来源变为sorftime-legacy；其它配置值、raw/core历史和原mart视图不改。
+不发布或重启服务器网页/API、不采集。
+回执：tmp/keyword-provider-activation/migrate.json，必须看到MIGRATION_0031_COMMITTED。

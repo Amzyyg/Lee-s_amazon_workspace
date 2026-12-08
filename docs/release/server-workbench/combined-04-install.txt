@@ -1,0 +1,10 @@
+广州云合并更新 第4步：安装候选版本（不激活）
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs install
+
+目标releases/combined-20261109T084433Z，旧版本full-20261109T060450Z保持运行。
+检查归档白名单/文件字节、服务器当前配置保全摘要与秘密扫描，保留现有同步传输脚本，private软链仍指向shared/private/api。
+锁文件相同，仅复制现有Linux Agent依赖并做离线import，不npm安装、不调用模型。
+不切换current、不改Nginx/unit、不重启web/API/Agent或数据容器。
+核对04-installed.json后再推进。

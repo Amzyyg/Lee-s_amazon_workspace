@@ -1,0 +1,6 @@
+# Step 03 ONLY - JEV Emrank upload
+node .\deploy\server-workbench\jev-emrank-release.cjs run 03
+Strict saved SSH identity ubuntu@42.194.143.38:22; verify host/current/configuration and service baseline.
+Transfer public-only archive to a new incoming directory, no install/restart.
+No inference/judge/collection/configuration/database writes, no Agent/Web/data service restart, no private upload.
+Remote code SHA256: 01a70b07e23115d9a2ca6106e5dca4f65058debc9bdace5ced447c795353fb45

@@ -1,0 +1,6 @@
+# Step 02 ONLY - JEV Emrank snapshot
+node .\deploy\server-workbench\jev-emrank-release.cjs run 02
+Strict saved SSH identity ubuntu@42.194.143.38:22; verify host/current/configuration and service baseline.
+Read-only download of public frontend snapshot with exact baseline SHA256. No private files.
+No inference/judge/collection/configuration/database writes, no Agent/Web/data service restart, no private upload.
+Remote code SHA256: 833953121c31ffd5dd01616c6319fac8b3fdb38d45a3efa4dc044dfc1c3e995f

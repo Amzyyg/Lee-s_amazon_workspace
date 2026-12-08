@@ -1,0 +1,4 @@
+步骤07：新版5080只读复核
+Invoke-RestMethod http://127.0.0.1:5080/api/health
+node "$env:PI_SCRATCH_DIR\site-performance\http-parity.mjs" after
+同5个固定参数逐字段比对旧版结果；不做业务写入。失败不登记成功，不盲重启。验证成功后另按步骤08关闭临时5091并更新本地运行登记。

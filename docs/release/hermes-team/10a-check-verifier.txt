@@ -1,0 +1,34 @@
+业务验收超时后 第10a步：只读核对临时验收进程
+执行：node "$env:PI_SCRATCH_DIR\hermes-team\run.cjs" 10a-check-verifier
+仅Hermes固定身份SSH和容器。读取当前/proc中带HERMES_ACCEPTANCE_BATCH=core标记的Python进程身份、运行时间、query.lock是否空闲；不输出环境变量或命令正文，不杀进程，不运行新验收，不查业务数据。
+---REMOTE-SHELL---
+set -eu
+[ "$(hostname)" = 'v2202504269446335614' ] || exit 41
+CODE=$(cat <<'HOST_PY'
+import subprocess,json
+name='1Panel-hermes-agent-F8W7'
+m=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]
+if not m['Id'].startswith('30ffb74023b7') or not m['State']['Running']:raise RuntimeError('HERMES_CONTAINER_MISMATCH')
+code=r'''
+import pathlib,json,os,fcntl
+found=[]
+for p in pathlib.Path('/proc').iterdir():
+ if not p.name.isdigit():continue
+ try:
+  env=(p/'environ').read_bytes().split(b'\0')
+  cmd=(p/'cmdline').read_bytes().split(b'\0')
+  if b'HERMES_ACCEPTANCE_BATCH=core' in env and any(b'python' in x for x in cmd):
+   stat=(p/'stat').read_text().split();found.append({'pid':int(p.name),'process_state':stat[2],'start_ticks':stat[21],'stdin_verifier':cmd[-2:]==[b'-',b'']})
+ except (OSError,IndexError):pass
+with open('/opt/data/yfn-readonly-team/private/query.lock','r') as f:
+ try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB);free=True;fcntl.flock(f,fcntl.LOCK_UN)
+ except BlockingIOError:free=False
+print(json.dumps({'matching_verifier_processes':found,'query_lock_free':free}))
+'''
+r=subprocess.run(['docker','exec','-i',name,'/opt/hermes/.venv/bin/python3','-B','-'],input=code,capture_output=True,text=True,timeout=15)
+print(r.stdout)
+if r.returncode:raise SystemExit(r.returncode)
+HOST_PY
+)
+python3 -B -c "$CODE"
+printf '[done]\n'

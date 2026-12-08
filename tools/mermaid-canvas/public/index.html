@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Mermaid 本地画布</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body class="booting">
+  <div id="app">
+    <aside class="sidebar" aria-label="画布文件目录">
+      <div class="sidebar-heading"><strong>画布</strong><button id="refresh" class="quiet" title="刷新目录" aria-label="刷新文件目录">刷新</button></div>
+      <div class="create-actions"><button id="new-canvas">＋ 画布</button><button id="new-folder" title="新建文件夹" aria-label="新建文件夹">＋ 文件夹</button></div>
+      <button id="root-folder" class="root-folder" title="新建时选择根目录">全部文件 <span id="canvas-count">0</span></button>
+      <nav id="tree" aria-label="文件夹和画布"><p class="muted">正在读取文件…</p></nav>
+    </aside>
+    <main>
+      <header class="topbar">
+        <button id="toggle-sidebar" class="quiet" aria-label="收起或展开目录" title="收起或展开目录">目录</button>
+        <div class="heading"><span id="breadcrumb" hidden>本地画布库</span><h1 id="canvas-title">选择一张画布</h1></div>
+        <span id="save-status" class="save-status" role="status">准备中</span>
+        <button id="edit-toggle" aria-pressed="false">编辑</button>
+        <button id="focus-toggle" title="收起目录与编辑区，专心看图" aria-pressed="false">专注</button>
+        <button id="logout" hidden>退出</button>
+      </header>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="conflict" class="conflict" role="alert" hidden><span>磁盘文件有新版本。你的草稿未被覆盖。</span><div><button id="load-disk">载入磁盘版本</button><button id="save-copy">另存草稿</button></div></div>
+      <div class="work-area">
+        <section id="viewer" aria-label="画布预览">
+          <div class="view-label"><span id="diagram-kind" hidden>Mermaid</span><span id="render-state"></span></div>
+          <div id="stage" tabindex="0" aria-label="拖动平移，滚轮缩放，F 适应屏幕">
+            <div id="scene"></div>
+            <div id="empty-state"><p>选择一张画布，或新建。</p><button id="empty-create">新建画布</button></div>
+          </div>
+          <div id="render-error" class="render-error" role="alert" hidden></div>
+          <div class="viewer-bottom"><div class="zoom-controls"><button id="zoom-out" aria-label="缩小">−</button><button id="zoom-reset" title="恢复 100%" aria-label="恢复 100%">100%</button><button id="zoom-in" aria-label="放大">＋</button><button id="fit">适应屏幕</button></div></div>
+        </section>
+        <aside id="editor-panel" hidden aria-label="Mermaid 编辑区">
+          <div class="editor-heading"><strong>Mermaid 文本</strong><button id="editor-close" class="quiet" aria-label="收起编辑区">×</button></div>
+          <p class="editor-note">修改自动预览，点击保存才写入文件。</p>
+          <label class="sr-only" for="source">Mermaid 源码</label><textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="flowchart TD&#10;    A[开始] --> B[下一步]"></textarea>
+          <div class="editor-footer"><button id="download" title="下载当前文本，含未保存草稿">下载 .mmd</button><button id="save" class="primary" disabled>保存 <kbd>Ctrl S</kbd></button></div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <form id="create-form">
+      <h2 id="create-title">新建画布</h2>
+      <label for="create-parent">保存到</label><select id="create-parent"></select>
+      <label for="create-name">名称</label><input id="create-name" required maxlength="90" placeholder="例如：昨日销量分析" autocomplete="off">
+      <div id="template-field"><label for="create-template">初始内容</label><select id="create-template"><option value="flow">流程图</option><option value="mindmap">思维导图</option></select></div>
+      <p id="create-error" class="field-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" id="create-cancel">取消</button><button type="submit" class="primary" id="create-submit">创建</button></div>
+    </form>
+  </dialog>
+  <dialog id="leave-dialog" aria-labelledby="leave-title"><h2 id="leave-title">还有未保存的修改</h2><p>保存后继续，或明确放弃这份草稿。</p><div class="dialog-actions"><button id="leave-cancel">取消</button><button id="leave-discard">放弃修改</button><button id="leave-save" class="primary">保存并继续</button></div></dialog>
+  <div id="render-sandbox" aria-hidden="true"></div>
+</body>
+</html>

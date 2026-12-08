@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "outcome": "local_source_updated_one_real_trial_failed_no_formal_report",
+  "cloudPublished": false,
+  "scope": {
+    "realReportRoots": 1,
+    "cloudWorkflowStarts": 0,
+    "globalSettingsWrites": 0,
+    "serviceRestarts": 0,
+    "oldInputRestorationRepeated": false,
+    "paidRerunAfterFix": false
+  },
+  "inputs": {
+    "sourceTaskId": "4bd626bf-7dce-4849-8615-ca87f00b1657",
+    "sourceRevision": 6,
+    "createdAt": "2026-11-23T09:19:04.783Z",
+    "expiresAt": "2026-11-26T09:19:04.783Z",
+    "bytes": 145280,
+    "marketRecords": 40,
+    "ownRecords": 14,
+    "originalQaFields": 108,
+    "questionSet": {"questions": 10, "status": "draft", "hasFrozenProperty": false},
+    "files": [
+      {"id":"08064eac-b491-4866-b409-9bb00866de9b","role":"market","bytes":87035,"sha256":"c1c90b5a1edd2434fec559d061dd05605271f5079ebd6c61396c9e2b9377051e"},
+      {"id":"842483b2-a582-4fd8-b80f-6c90116536ca","role":"own","bytes":51379,"sha256":"68f34ee529d5afe8eaf407d8cc41e0bb33f60dca8626bddcc3cb19c28eb069b4"},
+      {"id":"093a274c-c320-4ef7-8675-e69e0e5c6f87","role":"question_set","bytes":6866,"sha256":"8dde679936e9c48e9c9a1645f48b89da9bbb22848486fbf3b91244ffaef30d10"}
+    ],
+    "allHashesAndCoordinatesPreserved": true,
+    "copiesDidNotExtendDeadline": true
+  },
+  "model": {
+    "channelId": "084107e5-56a2-4c58-8e31-9ea53aa681f6",
+    "modelId": "gpt-6-luna",
+    "protocol": "openai-responses",
+    "thinkingLevel": "auto",
+    "contextWindowConfigured": 1050000,
+    "storedMaxTokens": 4096,
+    "runScopedMaxTokens": 16384,
+    "actualOutboundOutputLimits": [16384],
+    "maximumReportedSingleResponseOutputTokens": 4162,
+    "runLimits": {"maxBusinessReads":null,"maxModelSteps":null,"timeoutSeconds":null},
+    "configHashBeforeAndAfter": "e4760f07eb545bba7444f57a26db21c6702da0dd8e8bb468d44702f54007f1d4",
+    "configUnchanged": true,
+    "sameProviderParityWithCloud": false,
+    "providerMetadataProbe": {"method":"GET","generationCalls":0,"httpStatus":200,"modelMatched":true,"returnedFields":["created","id","object","owned_by"],"numericCapacityFields":{},"maximumSupportedOutputVerified":false},
+    "capacityConclusion": "1M/256K/512K context sizes are not output limits. Neither 4096 nor this run's 16384 is asserted to be the provider maximum. No global config was changed."
+  },
+  "realTrial": {
+    "taskId": "583b7505-d153-4d79-95eb-9a6e61dc0bb8",
+    "runId": "2c382f52-5fa3-4bca-b1dd-36580bd5923f",
+    "agentTaskId": "817c13ca-6875-4941-bdeb-55cf1b9699de",
+    "agentRunId": "a7eb5806-fe67-47de-b7c4-9fd5f068141a",
+    "requestKey": "d919f0a4-477f-4c7c-a489-7946f80bf5c0",
+    "status": "failed",
+    "startedAt": "2026-11-24T06:19:21.586Z",
+    "endedAt": "2026-11-24T06:25:56.883Z",
+    "durationMs": 395297,
+    "activeRunId": null,
+    "methodHashAtAcceptance": "28ab75e322bd20a63fe763e43d10aebc85368c1c55b73e40c50e34b8a74b6be3",
+    "chain": ["WorkflowService","runWorkflowModel","runPi","original Python report-prepare"],
+    "providerRequests": 24,
+    "timeoutRetries": 0,
+    "modelStopReasons": {"toolUse":22,"stop":2},
+    "outputLimitStopObserved": false,
+    "tools": {"workflow_write":9,"workflow_run":3,"workflow_read":6,"workflow_edit":4},
+    "scriptCheckAttempts": 2,
+    "scriptFinishAttempts": 1,
+    "actualPythonReportPrepareCalls": 1,
+    "actualPythonReportCheckCalls": 0,
+    "actualPythonReportFinishCalls": 0,
+    "files": [
+      {"name":"prepared.json","bytes":148000,"sha256":"159ad7fab92ec24b00be697f0b56cb08cc582d4f92561ed72317a1127b352818"},
+      {"name":"review.md","bytes":137966},
+      {"name":"analysis-draft.json","bytes":43759,"status":"invalid","sha256":"6494e6dd0ea478810b7298c363717bce07191e58e38bd440360d166665b62d93"}
+    ],
+    "formalReportFiles": 0,
+    "error": {"code":"workflowOutputInvalid","message":"模型自然结束后分析文件仍无变化，已停止并保留草稿；没有生成正式成果或重开运行。"},
+    "diagnosis": {
+      "draftJsonSyntaxInvalid": true,
+      "firstLocation": {"offset":326,"line":5,"column":225,"offsetUnit":"utf16_code_units"},
+      "observedProblem": "An ASCII quotation mark from original German source was not escaped inside the analysis JSON string. Raw source was not changed.",
+      "knownAdapterDefect": "The trial revision returned a generic jsonInvalid message without numeric parser location, making same-file repair unnecessarily blind.",
+      "notEstablished": "No claim about provider internal causes, model thinking, or complete business semantics. This was not a length-limit or timeout stop."
+    }
+  },
+  "postTrialFix": {
+    "sourceChangedAfterTrial": true,
+    "currentWorkflowModelSha256": "5439bf9414de2c29d7d7a76e6ee5c699dda52048de6f89967264c75c11326ed9",
+    "currentMethodHash": "5fedeb94fde62c0d360a9707607ac6b1c3824beb78aad4fa831462057b999558",
+    "changes": ["Return only safe numeric JSON parser offset/line/column aligned with workflow_read UTF-16 offsets","Document JSON escaping without modifying decoded source text","Preserve all original Python business validation and one-file execution semantics"],
+    "redTestObserved": "New JSON-location regression failed before fix: actual undefined versus expected location.",
+    "affectedFileAdapterTests": {"passed":11,"failed":0,"cancelled":0,"skipped":0,"log":"session scratch/workflow-json-location-final.log"},
+    "methodPackageTests": {"passed":6,"failed":0,"cancelled":0,"skipped":0,"log":"session scratch/workflow-json-location-packages.log"},
+    "earlierPreTrialAffectedSuites": {"passed":31,"log":"session scratch/workflow-file-runtime-migrated.log","notClaimedAsPostFixFullSuite":true},
+    "actualFailedDraftOfflineReplay": {"passed":true,"providerRequests":0,"pythonBusinessScriptCalls":0,"draftUnmodified":true,"locationMatches":true,"parserExcerptReturned":false,"formalReportGenerated":false},
+    "paidModelReactionToNewFeedbackVerified": false
+  },
+  "acceptance": {
+    "parentTerminalAndSourceChecksPassed": 261,
+    "sourceCoordinateFieldsChecked": 216,
+    "authorizedLunaSourceAudit": {"records":54,"sha256":"cb103929b1b64acf9316cff385919ad61e4a59f079f17a56ef158708959e860f","parentVerifiedSourceHashAndAuditStructure":true,"finalReportReviewed":false,"substituteReport":false},
+    "technicalReportAccepted": false,
+    "semanticReportAccepted": false,
+    "independentMatrixAndTsvVerification": "not_run_no_formal_artifacts",
+    "htmlVisualVerification": "not_attempted_no_html_generated",
+    "cloudActivation": false
+  },
+  "cleanup": {"status":"completed","businessCopiesRemoved":true,"filesRemoved":24,"bytesRemoved":1099176,"safeNumericReceiptsRetained":7,"receiverReadyFileRemoved":true,"cloudOriginalsAndHistoryUntouched":true,"completedAt":"2026-11-24T06:37:45.627Z"},
+  "remaining": ["A complete real report has not been generated or accepted.","The post-trial diagnostic fix has offline evidence only; no second paid root was started.","The provider's actual maximum output is unverified because model metadata does not publish it.","New source has not been deployed to the existing resident service or cloud."]
+}

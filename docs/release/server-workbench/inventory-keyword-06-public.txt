@@ -1,0 +1,8 @@
+本轮第6步：从本机一次无凭据请求公网入口，验证可达且要求认证。
+目标http://42.194.143.38:18080/，预期HTTP401；不发送用户名/密码、不改防火墙、不自动重试。
+
+$env:YFN_DEPLOY_BATCH='inventory-keyword-server-20261104'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs public
+
+回执：tmp/inventory-keyword-server-20261104/06-public.json

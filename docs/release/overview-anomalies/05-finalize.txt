@@ -1,0 +1,9 @@
+总览异常启用 — 第5步：写入运行登记并保存最终回执
+
+执行：
+& .\tmp\overview-anomalies-activation\finalize.ps1
+
+先确认前三接口200、分页/规则证据检查通过、11份真实响应经前端解析成功；再复核新PID25004的完整命令/创建时间/可执行路径及5080监听，前端17388/隧道2876不变，health正常。
+仅修改private/local-runtime.json的local-api.pid与apiUpdatedAt。写前校验旧登记仍为27632（历史记录，不停该进程），规范化比对保证其他字段不变，并检查并发修改；写后回读。绝不恢复旧私有配置或修改凭据。
+保存tmp/overview-anomalies-activation/activated.json。运行API为PI持久后台任务be85b270-8407-40d1-8e3e-6f7cbb96befc承载，非Windows服务、无自启，勿终止后台宿主。
+数据限制：当前三板块均partial，EU动销554项全部无法完整判定，不能宣称EU无异常。浏览器视觉/点击未验证，无迁移、采集或付费调用。

@@ -1,0 +1,31 @@
+步骤 05 — 数据库验收并退场旧 domestic 指针（单事务，可回滚）
+===============================================================
+背景：raw.current_batch 主键是 (dataset, source_account, scope_key)，而 107 的 scope_key 包含
+      warehouseIds。加 147 后 scope_key 变成
+        current:{"filterQuantity":false,"warehouseIds":[42,82,130,235,147]}
+      旧的
+        current:{"filterQuantity":false,"warehouseIds":[42,82,130,235]}
+      不会被 ON CONFLICT 覆盖，会残留在 current_batch 里。mart.domestic_inventory_current /
+      mart.domestic_inventory_publications 都从 current_batch 取指针，若不退场就会把
+      旧 4 仓批次（2513404，8638 行）与 新 5 仓批次（2563279，8692 行）叠加，页面总数失真。
+
+本步做两件事，在同一个 psql 事务里完成（-c 多语句 + ON_ERROR_STOP，任一声明失败整体回滚）：
+  1. DELETE FROM raw.current_batch
+       WHERE dataset='api_107' AND scope_key='current:{"filterQuantity":false,"warehouseIds":[42,82,130,235]}'
+         AND batch_id=2513404;
+     只删这一条“陈旧指针”，不删任何原始页、不删 collection_batch 批次行（历史不可变保留）。
+  2. DO 块断言，全部通过才提交：
+     - domestic_transit 指针恰好 1 条，且指向 2563279；
+     - fba 指针恰好 1 条；
+     - mart.domestic_inventory_current 行数 = 该批次 row_count；
+     - 仓库去重数 = 5；
+     - mart.domestic_inventory_publications 恰好 1 行，warehouse_ids = {42,82,130,235,147}；
+     - mart.fba_inventory_current 行数与退场前完全一致（本步必须对 FBA 零影响）。
+
+本机执行：
+  node $env:PI_SCRATCH_DIR\wh147\remote.cjs 05-retire $env:PI_SCRATCH_DIR\wh147\05-retire.py 600000
+回执：tmp/collector-warehouse-147/05-retire.json（前后指标、事务输出、147 行数与仓名）
+
+回滚（若需恢复旧指针）：把被删行重新插入即可，旧批次的 collection_batch 行仍为 published：
+  INSERT INTO raw.current_batch(dataset,source_account,scope_key,batch_id)
+  SELECT dataset, source_account, scope_key, 2513404 FROM raw.collection_batch WHERE batch_id=2513404;

@@ -1,0 +1,5 @@
+# 第1b步：定位上一步脱敏失败，仅一次只读诊断
+# 不做迁移、发布、模型或采集请求；返回阶段名和异常类型，不输出异常正文/秘密。
+# 只复核已授权元数据读取；不盲重试任何付费/业务写入。
+# 回执：tmp/emrank-probe-20261109/01b-diagnose.json
+node (Join-Path $env:PI_SCRATCH_DIR 'emrank-probe-diagnose.cjs')

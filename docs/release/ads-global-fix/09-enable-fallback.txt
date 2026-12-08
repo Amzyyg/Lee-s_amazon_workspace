@@ -1,0 +1,9 @@
+用户纠正后的JEV顺序切换版本：复用现有启用脚本，仅换本轮产物与回执目录。以下四步必须分开执行、读回执再继续；不调用模型、不运行测试。
+1. 仅核对当前进程与暂存：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step prepare -ReceiptName jev-fallback-activation -BuildName jev-fallback-api
+2. 仅停止已核对API：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step stop -ReceiptName jev-fallback-activation
+3. 仅启动（PI持久后台runInBackground=true）：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step start -ReceiptName jev-fallback-activation
+4. 核对实际DLL和一次health、记录PID：
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\ads-global-fix\runtime.ps1 -Step verify -ReceiptName jev-fallback-activation

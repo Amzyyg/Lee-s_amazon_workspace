@@ -1,0 +1,12 @@
+# STEP 01 — bounded SALES read-only comparison through the existing LOCAL reader tunnel.
+# Purpose: compare the preserved pre-change sales monthly SQL and the current production MonthlySql under ONE repeatable-read snapshot.
+# No HTTP/API host startup, server SSH, schema/index/data writes, migration, collector, provider, secret output or package installation.
+# Guard: Host loopback, port15433, database yfn_data, reader role; transaction_read_only must be ON.
+# SET LOCAL statement_timeout=20s and lock_timeout=2s; total deadline70s; transaction ROLLBACK.
+# Fixed sample: salesAnalysis, site49, current2026-10-20..2026-11-18, equal prior period2026-09-20..2026-10-19.
+# Six SELECT statements maximum, old->new then new->old; report row counts, full-row equality and read+materialization timings only.
+# No business rows or credentials written; exclusive sanitized receipt in the session scratch.
+# This is NOT browser/API end-to-end timing, P95, or proof that all modules meet1s.
+# Reviewed source (local only): $env:PI_SCRATCH_DIR\fresh-performance-checks\probe\Program.cs
+# Execute from the authorized project root, once:
+& .\private\tools\dotnet\dotnet.exe (Join-Path $env:PI_SCRATCH_DIR 'fresh-performance-checks\probe-bin\FreshReadProbe.dll') --execute-readonly (Get-Location).Path

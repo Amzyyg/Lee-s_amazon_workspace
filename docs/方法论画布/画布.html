@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>方法论画布 · 一起梳理，逐步成形</title>
+  <style>
+    :root{--bg:#f3f3ef;--paper:#fffefa;--sidebar:#f8f8f4;--ink:#2c3934;--muted:#717b74;--faint:#8e958f;--line:#e3e6df;--green:#3e6554;--green-soft:#eaf0e8;--amber:#9a7541;--amber-soft:#f6f0e4;--radius:12px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth;scroll-padding-top:24px}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased}
+    a{color:inherit;text-decoration:none}
+    button,input{font:inherit}
+    a:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:5px}
+    svg{display:block;flex-shrink:0}
+    .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+    .sprite{position:absolute;width:0;height:0;overflow:hidden}
+    .app{display:grid;grid-template-columns:218px minmax(0,1fr);min-height:100vh}
+    .sidebar{position:sticky;top:0;height:100vh;border-right:1px solid var(--line);background:var(--sidebar);padding:31px 21px 22px;display:flex;flex-direction:column;z-index:2}
+    .brand{display:flex;align-items:center;gap:11px;padding:0 7px}
+    .brand-mark{width:34px;height:38px;display:grid;place-items:center;border:1px solid #b8c7b8;border-radius:10px;color:var(--green);background:#eef2e9}
+    .brand-mark .icon{width:23px;height:23px}
+    .brand-name{font-size:16px;font-weight:650;letter-spacing:.06em}
+    .brand-sub{font-size:10px;letter-spacing:.15em;color:var(--muted);margin-top:1px}
+    .space-label{font-size:11px;letter-spacing:.13em;color:var(--muted);margin:46px 12px 11px}
+    .nav{display:flex;flex-direction:column;gap:6px}
+    .nav a{display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:8px;font-size:13px;color:#657068;transition:background .15s}
+    .nav a:hover{background:#edf0e8}
+    .nav a.current{background:#e7ede2;color:#365a47;font-weight:600}
+    .nav .count{margin-left:auto;font-size:10px;min-width:19px;text-align:center;border:1px solid #d3decf;border-radius:5px;line-height:18px}
+    .method-directory{margin:29px 9px 0;border-top:1px solid var(--line);padding-top:22px}
+    .method-directory summary{font-size:12px;color:var(--muted);cursor:pointer;list-style-position:inside}
+    .directory-list{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+    .directory-list a{display:flex;flex-direction:column;gap:2px;padding:9px 11px;border:1px solid #dde4d5;border-radius:7px;background:#fbfcf6;font-size:12px;line-height:1.55;color:#4f5f48}
+    .directory-list a:hover{background:#eef2e7;border-color:#ccd8c2}
+    .directory-status{font-size:10px;color:var(--amber)}
+    .doc-disclaimer{display:flex;gap:7px;align-items:flex-start;margin:17px 0 0;padding:11px 13px;border:1px dashed #dfe5d5;border-radius:8px;background:#f8f9f2;font-size:11px;color:#8a9580;line-height:1.9}
+    .doc-disclaimer .icon{width:13px;height:13px;margin-top:3px}
+    .sidebar-bottom{margin-top:auto;padding:35px 8px 0}
+    .local-note{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
+    .dot{width:6px;height:6px;border-radius:50%;background:#5d8267;display:inline-block;flex-shrink:0}
+    .sidebar-footnote{font-size:11px;color:#8a928a;margin-top:7px;line-height:1.8}
+    .main{min-width:0}
+    .topbar{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:17px 34px;border-bottom:1px solid var(--line);background:#f8f8f4}
+    .breadcrumb{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+    .breadcrumb .slash{color:#bec4bb}
+    .breadcrumb strong{color:#465247;font-weight:500}
+    .version-label{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:11px;white-space:nowrap}
+    .version{padding:2px 7px;border:1px solid #dce2d7;border-radius:5px;background:#fdfdf8;font-size:10px;letter-spacing:.03em}
+    .workspace{padding:33px 33px 28px;max-width:1600px;margin:0 auto}
+    .intro{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:27px;gap:20px}
+    .eyebrow{font-size:10px;letter-spacing:.19em;color:var(--green);font-weight:600;text-transform:uppercase}
+    .intro h1{font-size:26px;letter-spacing:.035em;font-weight:600;margin:5px 0 5px;line-height:1.45}
+    .intro p{font-size:12px;color:var(--muted);margin:0}
+    .intro-note{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:7px;white-space:nowrap;padding-bottom:3px}
+    .workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:23px;align-items:start}
+    .canvas{position:relative;min-width:0}
+    .tab-input{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;pointer-events:none}
+    .canvas-tabs{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:15px}
+    .view-options{display:flex;gap:3px;background:#e9ece5;border:1px solid #e1e5dc;border-radius:9px;padding:4px}
+    .view-options label{display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;color:#6f786e;padding:7px 13px;cursor:pointer;border-radius:6px;white-space:nowrap;transition:background .15s,color .15s}
+    .view-options label:hover{color:var(--green);background:#f3f5ee}
+    .view-options .icon{width:15px;height:15px}
+    #view-document:checked ~ .canvas-tabs label[for="view-document"],#view-mindmap:checked ~ .canvas-tabs label[for="view-mindmap"],#view-flow:checked ~ .canvas-tabs label[for="view-flow"]{background:var(--paper);color:#315a45;box-shadow:0 1px 3px #27372010;font-weight:600}
+    #view-document:focus-visible ~ .canvas-tabs label[for="view-document"],#view-mindmap:focus-visible ~ .canvas-tabs label[for="view-mindmap"],#view-flow:focus-visible ~ .canvas-tabs label[for="view-flow"]{outline:2px solid var(--green);outline-offset:2px}
+    .canvas-state{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:10px}
+    .canvas-state .icon{width:13px;height:13px}
+    .paper{background:var(--paper);border:1px solid #e0e4d9;border-radius:var(--radius);box-shadow:0 3px 7px #29351d03,0 15px 36px #29351d04;overflow:hidden}
+    .paper-head{padding:33px 37px 23px;border-bottom:1px solid #edf0e6}
+    .paper-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}
+    .document-label{font-size:10px;letter-spacing:.11em;color:#8a9185;display:flex;align-items:center;gap:7px}
+    .document-label .icon{width:13px;height:13px}
+    .tag{font-size:10px;font-weight:500;background:var(--amber-soft);color:var(--amber);border:1px solid #eee4ce;border-radius:5px;padding:2px 7px;white-space:nowrap}
+    .paper-head h2{font-size:29px;letter-spacing:.035em;font-weight:500;line-height:1.4;margin:0 0 9px}
+    .paper-head p{font-size:12px;color:var(--muted);margin:0;max-width:520px;line-height:1.95}
+    .paper-tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:19px}
+    .soft-tag{font-size:10px;color:#7b8377;border:1px solid #e7eade;padding:2px 7px;border-radius:4px;display:flex;align-items:center;gap:5px}
+    .soft-tag .tiny-dot{width:4px;height:4px;background:#9da996;border-radius:50%}
+    .view{display:none}
+    #view-document:checked ~ .paper .document-view,#view-mindmap:checked ~ .paper .mindmap-view,#view-flow:checked ~ .paper .flow-view{display:block}
+    .document-view{padding:5px 37px 18px}
+    .doc-section{padding:25px 0 24px;border-bottom:1px solid #ecefe5}
+    .doc-section:last-child{border-bottom:none;padding-bottom:16px}
+    .section-title{display:flex;align-items:center;gap:11px;margin-bottom:17px}
+    .section-number{font-family:Georgia,serif;font-size:17px;color:#9aa68e;letter-spacing:.03em}
+    .section-title h3{font-size:14px;letter-spacing:.02em;font-weight:600;margin:0}
+    .section-title .section-hint{margin-left:auto;font-size:10px;color:#979e92;white-space:nowrap}
+    .prompt{border-left:2px solid #b3c4a6;padding:8px 0 8px 14px;margin:0 0 20px;color:#6c7965;font-size:13px;background:linear-gradient(90deg,#f5f7ef00,#f5f7ef00)}
+    .prompt small{display:block;margin-top:6px;color:#969d90;font-size:10px;font-style:normal}
+    .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 23px}
+    .field-label{font-size:11px;font-weight:500;color:#616e5b;margin-bottom:7px;display:flex;align-items:center;gap:6px}
+    .field-label .icon{width:13px;height:13px;color:#86927d}
+    .field-placeholder{font-size:11px;color:#92998a;border-bottom:1px dashed #e0e5d7;padding-bottom:10px;line-height:1.9}
+    .method-rows{display:flex;flex-direction:column;gap:0}
+    .method-row{display:grid;grid-template-columns:26px 102px 1fr;align-items:start;gap:9px;padding:12px 0;border-bottom:1px dashed #e7eadf}
+    .method-row:last-child{border-bottom:none;padding-bottom:1px}
+    .row-symbol{color:#a0ab95;padding-top:1px}
+    .row-symbol .icon{width:14px;height:14px}
+    .row-label{font-size:11px;color:#606e5a;font-weight:500}
+    .row-placeholder{font-size:11px;color:#969c8f}
+    .paper-footer{border-top:1px solid #edf0e6;background:#fafbf5;padding:13px 37px;display:flex;justify-content:space-between;align-items:center;gap:12px;color:#92998a;font-size:10px}
+    .paper-footer span:first-child{display:flex;align-items:center;gap:6px}
+    .paper-footer .icon{width:12px;height:12px}
+    .diagram-view{padding:23px 26px 25px}
+    .diagram-description{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+    .diagram-description h3{font-size:13px;margin:0;font-weight:500}
+    .diagram-description span{font-size:10px;color:var(--muted)}
+    .diagram-scroll{overflow-x:auto;border:1px solid #e7ebdf;border-radius:8px;background-color:#f9faf4;background-image:radial-gradient(#cbd4c1 0.7px,transparent 0.7px);background-size:17px 17px;scrollbar-width:thin;scrollbar-color:#c4ceba #f9faf4}
+    .diagram{width:100%;min-width:560px;height:auto;font-family:"Segoe UI","Microsoft YaHei",sans-serif}
+    .diagram .connector{fill:none;stroke:#b9c8ad;stroke-width:1.5}
+    .diagram .node{fill:#fffefa;stroke:#d6dfcd;stroke-width:1}
+    .diagram .root-node{fill:#e9f0e3;stroke:#b8cba9;stroke-width:1.2}
+    .diagram .node-title{font-size:13px;fill:#54664a;font-weight:500;text-anchor:middle}
+    .diagram .node-note{font-size:10px;fill:#8d9982;text-anchor:middle}
+    .diagram .root-title{font-size:16px;fill:#36562a;text-anchor:middle;font-weight:600}
+    .diagram .decision{fill:#f7f2e6;stroke:#ddcfae;stroke-width:1.1}
+    .doc-note{margin:12px 0 0;font-size:11px;color:#8f9a84;line-height:1.9}
+    .diagram-caption{margin:14px 0 0;font-size:11px;color:#8a9580;line-height:1.9;display:flex;gap:7px;align-items:flex-start}
+    .diagram-caption .icon{width:13px;height:13px;margin-top:3px}
+    .diagram .edge-note{font-size:10px;fill:#8b977f;text-anchor:end}
+    .flow-block{margin-top:20px}
+    .flow-label{display:flex;align-items:center;gap:8px;margin:0 0 9px;font-size:11px;color:#7c8a71;line-height:1.8}
+    .flow-label b{font-weight:500;font-size:10px;color:#5f7a4c;background:#e9efe2;border:1px solid #d9e2cf;border-radius:4px;padding:1px 6px}
+    .flow-label span{color:#96a08c}
+    .flow-block .diagram{min-width:520px}
+    .discussion{padding-top:6px;min-width:0}
+    .rail-title{display:flex;justify-content:space-between;align-items:center;padding:3px 0 18px;border-bottom:1px solid var(--line)}
+    .rail-title h2{font-size:13px;font-weight:600;margin:0;display:flex;align-items:center;gap:7px}
+    .rail-title .icon{width:15px;height:15px;color:#6c7f5f}
+    .round{font-size:10px;color:#909a86;letter-spacing:.04em}
+    .rail-section{padding:22px 0;border-bottom:1px solid var(--line)}
+    .rail-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}
+    .rail-heading h3{font-size:12px;font-weight:500;margin:0;color:#57654d}
+    .mini-tag{font-size:9px;color:#62804f;background:#e5eddf;border-radius:4px;padding:2px 6px}
+    .timeline{list-style:none;margin:0;padding:0}
+    .timeline li{position:relative;margin-left:4px;padding:0 0 19px 18px;border-left:1px solid #d4ddcb}
+    .timeline li:last-child{padding-bottom:0;border-left-color:transparent}
+    .timeline li:before{content:"";position:absolute;width:5px;height:5px;border:2px solid var(--bg);background:#9bb18a;border-radius:50%;left:-5px;top:5px;box-sizing:content-box}
+    .timeline strong{display:block;font-weight:500;font-size:11px;color:#65725c}
+    .timeline p{font-size:11px;color:#8d9784;margin:4px 0 0;line-height:1.8}
+    .rail-subtext{font-size:11px;color:#88937e;line-height:1.9;margin:0}
+    .pending-box{border:1px dashed #d6decd;border-radius:8px;padding:12px;background:#f7f8f2}
+    .pending-box strong{font-size:11px;color:#77856b;font-weight:500;display:block;margin-bottom:5px}
+    .pending-box p{margin:0;font-size:11px;color:#919b88;line-height:1.9}
+    .legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:11px}
+    .legend li{display:flex;align-items:center;gap:8px;font-size:11px;color:#7c8972}
+    .legend-dot{width:6px;height:6px;border-radius:50%;background:#6e8e5d}
+    .legend-dot.understanding{background:#b99a60}
+    .legend-dot.hypothesis{background:transparent;border:1px solid #9ba48f}
+    .next-note{margin-top:22px;padding:17px 15px;background:#eaf0e3;border:1px solid #dce5d3;border-radius:9px;position:relative}
+    .next-note .eyebrow{font-size:9px;color:#7f946b}
+    .next-note h3{font-size:13px;font-weight:500;margin:8px 0 7px;color:#526b40;line-height:1.65}
+    .next-note p{font-size:11px;color:#8b9a7c;margin:0;line-height:1.9}
+    .working-note{margin-top:22px;display:flex;gap:10px;align-items:flex-start;color:#929a88;font-size:10px;line-height:1.9;max-width:740px}
+    .working-note .icon{width:14px;height:14px;margin-top:2px;color:#8c9a7f}
+    .working-note p{margin:0}
+    .working-note strong{color:#758567;font-weight:500}
+    @media(min-width:1500px){.workspace{padding:42px 46px}.workspace-grid{grid-template-columns:minmax(0,1fr) 270px;gap:32px}.paper-head{padding:39px 48px 29px}.document-view{padding:8px 48px 24px}.doc-section{padding:29px 0}.paper-footer{padding:14px 48px}.intro{margin-bottom:32px}}
+    @media(max-width:1190px){.app{grid-template-columns:192px minmax(0,1fr)}.sidebar{padding:27px 15px 20px}.workspace{padding:28px 24px}.topbar{padding:17px 24px}.workspace-grid{grid-template-columns:minmax(0,1fr) 217px;gap:19px}.paper-head{padding:27px 26px 22px}.document-view{padding:2px 26px 15px}.paper-footer{padding:12px 26px}.section-hint{display:none}.view-options label{padding:7px 10px}.intro-note{display:none}.method-row{grid-template-columns:20px 82px 1fr;gap:7px}}
+    @media(max-width:1020px){.workspace-grid{grid-template-columns:minmax(0,1fr)}.discussion{display:grid;grid-template-columns:1fr 1fr;gap:0 23px;margin-top:6px}.rail-title{grid-column:1/-1}.next-note{margin-top:20px}.rail-section{padding:19px 0}.paper-head{padding:30px 32px 25px}.document-view{padding:4px 32px 17px}.paper-footer{padding:13px 32px}.working-note{max-width:none}}
+    @media(max-width:720px){.app{display:block}.sidebar{position:relative;height:auto;padding:18px 20px 13px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding:0}.brand-mark{height:33px;width:31px}.brand-name{font-size:14px}.brand-sub{font-size:9px}.space-label,.method-directory,.sidebar-bottom{display:none}.nav{flex-direction:row;margin-top:17px;gap:7px;flex-wrap:wrap}.nav a{padding:7px 12px;font-size:11px;gap:7px}.nav .icon{width:14px;height:14px}.nav .count{font-size:9px;line-height:14px;min-width:16px;margin-left:4px}.topbar{min-height:51px;padding:12px 21px}.breadcrumb{font-size:11px;gap:8px}.version-label{font-size:10px;gap:6px}.workspace{padding:24px 18px}.intro h1{font-size:24px}.intro p{font-size:11px;line-height:1.9}.intro{margin-bottom:23px}.canvas-tabs{margin-bottom:12px}.canvas-state{font-size:9px}.view-options label{font-size:11px;padding:7px 11px;gap:5px}.paper-head{padding:26px 23px 23px}.paper-head h2{font-size:27px}.paper-head p{font-size:11px}.document-view{padding:0 23px 13px}.paper-footer{padding:13px 23px;flex-wrap:wrap;gap:4px}.section-title h3{font-size:13px}.section-number{font-size:15px}.diagram-view{padding:20px 18px}.diagram-description{align-items:flex-start;flex-direction:column;gap:4px}.discussion{gap:0 20px}.working-note{font-size:10px}}
+    @media(max-width:430px){.canvas-state{display:none}.canvas-tabs,.view-options{width:100%}.view-options label{flex:1;padding:8px 10px}.view-options{justify-content:space-between}.intro h1{font-size:22px}.field-grid{grid-template-columns:1fr;gap:16px}.method-row{grid-template-columns:18px 83px 1fr;gap:6px}.row-placeholder{font-size:10px}.discussion{grid-template-columns:1fr}.rail-title{grid-column:auto}.next-note{margin-top:18px}.version-label>span:first-child{display:none}.paper-meta{gap:8px}.document-label{font-size:9px}.tag{font-size:9px}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+    @media print{body{background:#fff}.app{display:block}.sidebar,.topbar,.intro,.canvas-tabs,.discussion,.working-note{display:none}.workspace{padding:0}.workspace-grid{display:block}.paper{border:none;box-shadow:none;border-radius:0}.paper-head{padding:20px 0}.document-view{padding:0}.paper-footer{padding:12px 0}.diagram-view{padding:20px 0}.diagram-scroll{overflow:visible}.diagram{min-width:0}.doc-section{break-inside:avoid}.paper-head h2{font-size:26px}}
+  </style>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M5 5v14M5 8h8a4 4 0 0 0 4-4M5 14h8a4 4 0 0 1 4 4"/><circle cx="5" cy="4" r="2"/><circle cx="17" cy="3" r="2"/><circle cx="17" cy="20" r="2"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h6"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="2" width="6" height="6" rx="1.5"/><rect x="16" y="16" width="6" height="6" rx="1.5"/><path d="M8 12h4V5h4M12 12v7h4"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="1.5"/><path d="M12 7v3M7 14l5-4 5 4-5 4zM12 18v4M5 22h14"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></symbol>
+    <symbol id="i-lines" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></symbol>
+  </defs></svg>
+  <div class="app">
+    <aside class="sidebar" aria-label="方法空间导航">
+      <a class="brand" href="#overview" aria-label="方法论画布首页">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span>
+        <span><span class="brand-name">方法论画布</span><span class="brand-sub" style="display:block">METHOD CANVAS</span></span>
+      </a>
+      <div class="space-label">我的方法空间</div>
+      <nav class="nav" aria-label="文档导航">
+        <a class="current" href="#overview"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>画布总览<span class="count" aria-label="已录入 1 个方法">1</span></a>
+        <a href="#discussion"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>本轮更新</a>
+        <a href="#working-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>协作说明</a>
+      </nav>
+      <details class="method-directory" open>
+        <summary>方法目录</summary>
+        <ul class="directory-list">
+          <li><a href="#method-title"><span>查看昨天的销量和利润</span><span class="directory-status">SOP 讨论稿 · 未定稿</span></a></li>
+        </ul>
+      </details>
+      <div class="sidebar-bottom">
+        <div class="local-note"><span class="dot"></span>独立 · 本地文档</div>
+        <div class="sidebar-footnote">不连接业务系统<br>只记录我们讨论的方法</div>
+      </div>
+    </aside>
+    <main class="main" id="overview">
+      <header class="topbar">
+        <div class="breadcrumb"><span>方法空间</span><span class="slash">/</span><strong>画布总览</strong></div>
+        <div class="version-label"><span>SOP 讨论稿 · 未定稿</span><span class="version">v0.5</span></div>
+      </header>
+      <div class="workspace">
+        <section class="intro" aria-label="画布介绍">
+          <div><div class="eyebrow">A space for thinking</div><h1>把经验，整理成方法。</h1><p>用户给经验，代理给结构，逐轮一起细化。</p></div>
+          <div class="intro-note"><span class="dot"></span>1 个方法 · 协作细化中</div>
+        </section>
+        <div class="workspace-grid">
+          <section class="canvas" aria-label="当前方法画布">
+            <input class="tab-input" type="radio" name="canvas-view" id="view-document" aria-label="文档视图" aria-controls="document-panel" checked>
+            <input class="tab-input" type="radio" name="canvas-view" id="view-mindmap" aria-label="思维导图视图" aria-controls="mindmap-panel">
+            <input class="tab-input" type="radio" name="canvas-view" id="view-flow" aria-label="流程图视图" aria-controls="flow-panel">
+            <div class="canvas-tabs">
+              <div class="view-options" aria-label="切换画布视图">
+                <label for="view-document"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>文档</label>
+                <label for="view-mindmap"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>思维导图</label>
+                <label for="view-flow"><svg class="icon" aria-hidden="true"><use href="#i-flow"/></svg>流程图</label>
+              </div>
+              <span class="canvas-state"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>SOP 讨论稿</span>
+            </div>
+            <article class="paper" aria-labelledby="method-title">
+              <header class="paper-head">
+                <div class="paper-meta"><span class="document-label"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>方法手稿 / SOP 讨论稿</span><span class="tag">SOP 讨论稿 · 未定稿</span></div>
+                <h2 id="method-title">查看昨天的销量和利润</h2>
+                <p>这是方法论讨论记录，不是真实数据报表。<br>用户在讨论中提供经验，代理提出改进，逐轮细化。</p>
+                <div class="paper-tags"><span class="soft-tag"><span class="tiny-dot"></span>销量 → 利润</span><span class="soft-tag">同一 ASIN 先对比</span><span class="soft-tag">未确认的提议标待讨论</span></div>
+              </header>
+              <section class="view document-view" id="document-panel" aria-label="方法文档">
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">01</span><h3>先看整体</h3><span class="section-hint">全部数据</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span><span class="row-label">整体销量</span><span class="row-placeholder">先看全部数据整体的销量。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg></span><span class="row-label">整体利润</span><span class="row-placeholder">同时看全部数据整体的利润。</span></div>
+                  </div>
+                </section>
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">02</span><h3>分成两个产品类</h3><span class="section-hint">水管类 / 工具类</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span><span class="row-label">水管类</span><span class="row-placeholder">目前处于淡季，此时销量下降属于正常背景；这是你给的季节性说明，不是数值标准。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></span><span class="row-label">工具类</span><span class="row-placeholder">另一个产品类，接下来先看它的整体销量。</span></div>
+                  </div>
+                </section>
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">03</span><h3>工具类销量先看方向</h3><span class="section-hint">上升分支未说明</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></span><span class="row-label">销量方向</span><span class="row-placeholder">先看工具类整体销量是上升还是下降。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span><span class="row-label">下降</span><span class="row-placeholder">找出是哪些站点下滑，再看原因。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></span><span class="row-label">上升</span><span class="row-placeholder">你还没有说明上升之后怎么做，后续暂未展开。</span></div>
+                  </div>
+                </section>
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">04</span><h3>站点下滑的线索</h3><span class="section-hint">同一 ASIN → 价格 / 广告</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></span><span class="row-label">同一 ASIN 对比</span><span class="row-placeholder">比价格前先落到同一 ASIN。汇总的均销售额会被贵款、便宜款的销量结构带偏：便宜款卖得多，平均价就降，但单个 ASIN 的价格可能没变。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg></span><span class="row-label">价格/秒杀线索</span><span class="row-placeholder">落到同一 ASIN 后再看秒杀是否结束、价格是否上调；各期比较 销售额 ÷ 销量 = 均销售额。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span><span class="row-label">秒杀期特征</span><span class="row-placeholder">有秒杀时，均销售额常在一段持续区间偏低，例如 7 天或 14 天。这是线索，不是阈值，也不是已证明的原因。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></span><span class="row-label">广告点击下滑</span><span class="row-placeholder">站点下滑时，也看广告点击是否下降。这条路不依赖 ASIN 价格检查，两条并列。</span></div>
+                  </div>
+                  <p class="doc-note">先同一 ASIN、再价格；广告点击与价格各走一条，互不为前提，都不代表原因已查明。</p>
+                </section>
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">05</span><h3>再看品类</h3><span class="section-hint">产品类 → 站点 → 品类</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></span><span class="row-label">下滑品类</span><span class="row-placeholder">站点之后，找出哪些品类有问题、哪些品类下滑。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span><span class="row-label">品类原因</span><span class="row-placeholder">逐个看原因，例如广告问题、价格上涨。品类与站点是两个不同层面。</span></div>
+                  </div>
+                </section>
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">06</span><h3>再看利润</h3><span class="section-hint">销量之后的独立一步</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-lines"/></svg></span><span class="row-label">整体利润率</span><span class="row-placeholder">先看整体利润率是否下降较多。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span><span class="row-label">三项并列</span><span class="row-placeholder">下降较多时，退款是否增多、秒杀折扣是否加大、广告花费是否增加，三项并列查，不分先后。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></span><span class="row-label">价格可沿用 · 花费须核对</span><span class="row-placeholder">价格/秒杀线索可沿用；广告花费须核对实际金额，不能用点击量代替。不是新的必查关卡。</span></div>
+                  </div>
+                </section>
+                <section class="doc-section">
+                  <div class="section-title"><span class="section-number">07</span><h3>利润再往下拆</h3><span class="section-hint">整体盈利也看</span></div>
+                  <div class="method-rows">
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg></span><span class="row-label">下降较大的品类 / ASIN</span><span class="row-placeholder">整体利润率之后再看；即使整体盈利，也找出下降较大的品类与 ASIN。</span></div>
+                    <div class="method-row"><span class="row-symbol"><svg class="icon" aria-hidden="true"><use href="#i-branch"/></svg></span><span class="row-label">原因并列</span><span class="row-placeholder">退款增多，或广告转化下降、空点击不出单多；两条并列检查。</span></div>
+                  </div>
+                  <p class="doc-disclaimer"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>还没说明的：对比的期间、判定“下降较多”的幅度、利润率的算法，以及利润环节“整体”的确切范围。</span></p>
+                </section>
+              </section>
+              <section class="view mindmap-view diagram-view" id="mindmap-panel" aria-label="方法思维导图">
+                <div class="diagram-description"><h3>销量与利润两条概念簇</h3><span>无方向关联 · 未定稿</span></div>
+                <div class="diagram-scroll" tabindex="0" aria-label="思维导图，窄屏可横向滚动">
+                  <svg class="diagram" viewBox="0 0 1080 860" role="img" aria-labelledby="mindmap-title mindmap-desc">
+                    <title id="mindmap-title">查看昨天的销量和利润 · 概念导图</title><desc id="mindmap-desc">中心是方法本身。销量一线：整体 → 两个产品类（水管类淡季、工具类）→ 上升或下降 → 下滑的站点 → 同一 ASIN 对比 → 价格/秒杀线索，以及从站点直接分出的广告点击下滑 → 下滑的品类 → 品类原因。利润一线：先看整体利润率 → 下降较多时，退款增多、秒杀折扣、广告花费增加三项并列 → 再看下降较大的品类 / ASIN → 候选原因；品类 / ASIN 这一路整体盈利也查。连线只表示关联，不带箭头。</desc>
+                    <path class="connector" data-from="m-root" data-to="m-sales" d="M450 82V106H120V130"/>
+                    <path class="connector" data-from="m-root" data-to="m-profit" d="M450 82V106H800V130"/>
+                    <path class="connector" data-from="m-sales" data-to="m-groups" d="M120 186V200"/>
+                    <path class="connector" data-from="m-groups" data-to="m-pipes" d="M120 244V258"/>
+                    <path class="connector" data-from="m-groups" data-to="m-tools" d="M220 222H232V332H120V340"/>
+                    <path class="connector" data-from="m-tools" data-to="m-dir" d="M120 408V422"/>
+                    <path class="connector" data-from="m-dir" data-to="m-sites" d="M120 498V512"/>
+                    <path class="connector" data-from="m-sites" data-to="m-cats" d="M120 568V582"/>
+                    <path class="connector" data-from="m-sites" data-to="m-asin" d="M220 530H232V476H240"/>
+                    <path class="connector" data-from="m-asin" data-to="m-price" d="M340 526V544"/>
+                    <path class="connector" data-from="m-sites" data-to="m-clicks" d="M220 545H232V728H240"/>
+                    <path class="connector" data-from="m-cats" data-to="m-catreasons" d="M220 610H228V802H240"/>
+                    <path class="connector" data-from="m-margin" data-to="m-refund" d="M760 278V300H635V320"/>
+                    <path class="connector" data-from="m-margin" data-to="m-dealdisc" d="M800 278V320"/>
+                    <path class="connector" data-from="m-margin" data-to="m-adspend" d="M840 278V300H975V320"/>
+                    <path class="connector" data-from="m-profit" data-to="m-margin" d="M780 186V214"/>
+                    <path class="connector" data-from="m-profit" data-to="m-drill" d="M900 158H1070V452H960"/>
+                    <path class="connector" data-from="m-drill" data-to="m-causes" d="M830 484V504"/>
+                    <g data-node="m-root"><rect class="root-node" x="330" y="12" width="240" height="70" rx="12"/><text class="root-title" x="450" y="44">查看昨天的</text><text class="root-title" x="450" y="68">销量和利润</text></g>
+                    <g data-node="m-sales"><rect class="node" x="20" y="130" width="200" height="56" rx="8"/><text class="node-title" x="120" y="154">销量</text><text class="node-note" x="120" y="174">先看整体（全部数据）</text></g>
+                    <g data-node="m-groups"><rect class="node" x="20" y="200" width="200" height="44" rx="8"/><text class="node-title" x="120" y="226">分两个产品类</text></g>
+                    <g data-node="m-pipes"><rect class="node" x="20" y="258" width="200" height="68" rx="8"/><text class="node-title" x="120" y="284">水管类</text><text class="node-note" x="120" y="306">淡季 · 下降属正常背景</text></g>
+                    <g data-node="m-tools"><rect class="node" x="20" y="340" width="200" height="68" rx="8"/><text class="node-title" x="120" y="366">工具类</text><text class="node-note" x="120" y="388">先看整体销量</text></g>
+                    <g data-node="m-dir"><rect class="node" x="20" y="422" width="200" height="76" rx="8"/><text class="node-title" x="120" y="448">销量上升或下降</text><text class="node-note" x="120" y="472">下降 → 找下滑站点</text><text class="node-note" x="120" y="492">上升 → 暂未展开</text></g>
+                    <g data-node="m-sites"><rect class="node" x="20" y="512" width="200" height="56" rx="8"/><text class="node-title" x="120" y="536">下滑的站点</text><text class="node-note" x="120" y="556">哪些站点、为什么</text></g>
+                    <g data-node="m-cats"><rect class="node" x="20" y="582" width="200" height="56" rx="8"/><text class="node-title" x="120" y="606">下滑的品类</text><text class="node-note" x="120" y="626">哪些品类、为什么</text></g>
+                    <g data-node="m-asin"><rect class="decision" x="240" y="426" width="200" height="100" rx="8"/><text class="node-title" x="340" y="452">同一 ASIN 对比</text><text class="node-note" x="340" y="474">先落到同一 ASIN</text><text class="node-note" x="340" y="494">汇总均销售额会变</text><text class="node-note" x="340" y="514">单品价格可能没变</text></g>
+                    <g data-node="m-price"><rect class="decision" x="240" y="544" width="200" height="140" rx="8"/><text class="node-title" x="340" y="570">价格 / 秒杀线索</text><text class="node-note" x="340" y="592">秒杀是否结束</text><text class="node-note" x="340" y="612">价格是否上调</text><text class="node-note" x="340" y="632">均销售额 = 销售额 ÷ 销量</text><text class="node-note" x="340" y="652">秒杀期均销售额常偏低</text><text class="node-note" x="340" y="672">（例如 7 天或 14 天）</text></g>
+                    <g data-node="m-clicks"><rect class="node" x="240" y="700" width="200" height="56" rx="8"/><text class="node-title" x="340" y="724">广告点击下滑</text><text class="node-note" x="340" y="744">点击量下降 → 查广告</text></g>
+                    <g data-node="m-catreasons"><rect class="node" x="240" y="772" width="200" height="60" rx="8"/><text class="node-title" x="340" y="796">品类的原因</text><text class="node-note" x="340" y="816">广告问题 / 涨价</text></g>
+                    <g data-node="m-profit"><rect class="node" x="700" y="130" width="200" height="56" rx="8"/><text class="node-title" x="800" y="154">利润</text><text class="node-note" x="800" y="174">销量之后再看</text></g>
+                    <g data-node="m-margin"><rect class="node" x="700" y="214" width="200" height="64" rx="8"/><text class="node-title" x="800" y="240">先看整体利润率</text><text class="node-note" x="800" y="262">是否下降较多</text></g>
+                    <g data-node="m-refund"><rect class="node" x="560" y="320" width="150" height="90" rx="8"/><text class="node-title" x="635" y="346">退款是否增多</text><text class="node-note" x="635" y="368">候选之一</text><text class="node-note" x="635" y="388">并列，不分先后</text></g>
+                    <g data-node="m-dealdisc"><rect class="node" x="730" y="320" width="150" height="90" rx="8"/><text class="node-title" x="805" y="346">秒杀折扣是否加大</text><text class="node-note" x="805" y="368">候选之一</text><text class="node-note" x="805" y="388">复用价格线索</text></g>
+                    <g data-node="m-adspend"><rect class="node" x="900" y="320" width="150" height="90" rx="8"/><text class="node-title" x="975" y="346">广告花费是否增加</text><text class="node-note" x="975" y="368">候选之一</text><text class="node-note" x="975" y="388">核对实际广告花费</text></g>
+                    <g data-node="m-drill"><rect class="node" x="700" y="420" width="260" height="64" rx="8"/><text class="node-title" x="830" y="446">下降较大的品类 / ASIN</text><text class="node-note" x="830" y="468">整体盈利也查</text></g>
+                    <g data-node="m-causes"><rect class="node" x="700" y="504" width="260" height="90" rx="8"/><text class="node-title" x="830" y="530">候选原因并列检查</text><text class="node-note" x="830" y="552">退款增多</text><text class="node-note" x="830" y="574">广告转化下降、空点击不出单多</text></g>
+                  </svg>
+                </div>
+                <p class="diagram-caption"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>连线只表示关联，没有箭头。左侧销量一线在“下滑的站点”之后先落到“同一 ASIN 对比”，再谈价格 / 秒杀；广告点击从站点直接分出，两路互不为前提。右侧利润一线在整体利润率之后是三选并列的候选检查，再往下看下降较大的品类 / ASIN 及其候选原因。</p>
+              </section>
+              <section class="view flow-view diagram-view" id="flow-panel" aria-label="方法流程图">
+                <div class="diagram-description"><h3>先整体，再销量，后利润</h3><span>有向流程 · 未定稿</span></div>
+                <div class="flow-block">
+                  <div class="flow-label"><b>A</b><span>先看整体，再分两个产品类</span></div>
+                  <div class="diagram-scroll" tabindex="0" aria-label="流程图 A，窄屏可横向滚动">
+                    <svg class="diagram" viewBox="0 0 700 210" role="img" aria-labelledby="flow-a-title flow-a-desc">
+                      <title id="flow-a-title">A · 先看整体，再分两个产品类</title><desc id="flow-a-desc">顶部是整体销量与利润；向下分出水管类（处于淡季，销量下降属正常背景）和工具类（先看整体销量）。</desc>
+                      <defs><marker id="fa" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="#93a882" stroke-width="1.3"/></marker></defs>
+                      <path class="connector" marker-end="url(#fa)" data-from="a-overall" data-to="a-pipes" d="M350 68V96H165V126"/>
+                      <path class="connector" marker-end="url(#fa)" data-from="a-overall" data-to="a-tools" d="M350 68V96H395V126"/>
+                      <g data-node="a-overall"><rect class="root-node" x="260" y="12" width="180" height="56" rx="10"/><text class="node-title" x="350" y="36">整体销量与利润</text><text class="node-note" x="350" y="56">全部数据一起看</text></g>
+                      <g data-node="a-pipes"><rect class="node" x="70" y="126" width="190" height="72" rx="8"/><text class="node-title" x="165" y="152">水管类</text><text class="node-note" x="165" y="174">淡季 · 下降属正常背景</text></g>
+                      <g data-node="a-tools"><rect class="node" x="300" y="126" width="190" height="72" rx="8"/><text class="node-title" x="395" y="152">工具类</text><text class="node-note" x="395" y="174">先看整体销量</text></g>
+                    </svg>
+                  </div>
+                </div>
+                <div class="flow-block">
+                  <div class="flow-label"><b>B</b><span>工具类销量：方向 → 站点 → 同一 ASIN 与广告两条线索 → 品类</span></div>
+                  <div class="diagram-scroll" tabindex="0" aria-label="流程图 B，窄屏可横向滚动">
+                    <svg class="diagram" viewBox="0 0 620 800" role="img" aria-labelledby="flow-b-title flow-b-desc">
+                      <title id="flow-b-title">B · 工具类销量、站点与品类</title><desc id="flow-b-desc">工具类整体销量先分上升与下降；上升之后还没有说明，标为后续暂未展开。下降则找出下滑的站点。站点下滑有两条并列线索，互不为前提：一条先落到同一 ASIN，再比价格/秒杀（用该 ASIN 的销售额 ÷ 销量，看秒杀是否结束、价格是否上调；均销售额持续偏低如 7 天 / 14 天是例示，不是阈值）；另一条看广告点击是否下滑。两条都看过之后才下到下滑的品类，再看品类的广告问题与价格上涨。</desc>
+                      <defs><marker id="fb" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="#93a882" stroke-width="1.3"/></marker></defs>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-volume" data-to="b-up" d="M310 68V86H125V104"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-volume" data-to="b-down" d="M310 68V86H415V104"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-down" data-to="b-sites" d="M415 160V172H385V186"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-sites" data-to="b-asin" d="M330 242V262H160V282"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-sites" data-to="b-clicks" d="M425 242V282"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-asin" data-to="b-price" d="M160 386V440"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-price" data-to="b-cats" d="M160 590V610H400V630"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-clicks" data-to="b-cats" d="M425 366V630"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-cats" data-to="b-adproblem" d="M400 694V710H230V726"/>
+                      <path class="connector" marker-end="url(#fb)" data-from="b-cats" data-to="b-pricerise" d="M400 694V710H430V726"/>
+                      <g data-node="b-volume"><rect class="root-node" x="220" y="10" width="180" height="58" rx="10"/><text class="node-title" x="310" y="34">工具类整体销量</text><text class="node-note" x="310" y="54">上升还是下降？</text></g>
+                      <g data-node="b-up"><rect class="node" x="40" y="104" width="170" height="56" rx="8"/><text class="node-title" x="125" y="128">销量上升</text><text class="node-note" x="125" y="148">后续暂未展开</text></g>
+                      <g data-node="b-down"><rect class="node" x="330" y="104" width="170" height="56" rx="8"/><text class="node-title" x="415" y="128">销量下降</text><text class="node-note" x="415" y="148">先找下滑站点</text></g>
+                      <g data-node="b-sites"><rect class="node" x="280" y="186" width="210" height="56" rx="8"/><text class="node-title" x="385" y="210">下滑的站点</text><text class="node-note" x="385" y="230">哪些站点、为什么</text></g>
+                      <g data-node="b-asin"><rect class="decision" x="40" y="282" width="240" height="104" rx="8"/><text class="node-title" x="160" y="308">同一 ASIN 对比</text><text class="node-note" x="160" y="330">先落到同一 ASIN，再比价格</text><text class="node-note" x="160" y="350">汇总均销售额会随贵/便宜款结构变化</text><text class="node-note" x="160" y="370">单品价格可能其实没变</text></g>
+                      <g data-node="b-clicks"><rect class="node" x="320" y="282" width="210" height="84" rx="8"/><text class="node-title" x="425" y="308">广告点击下滑</text><text class="node-note" x="425" y="330">广告点击量是否下降</text><text class="node-note" x="425" y="350">→ 查广告</text></g>
+                      <g data-node="b-price"><rect class="decision" x="40" y="440" width="240" height="150" rx="8"/><text class="node-title" x="160" y="466">价格 / 秒杀线索</text><text class="node-note" x="160" y="488">秒杀是否结束、价格是否上调</text><text class="node-note" x="160" y="510">均销售额 = 销售额 ÷ 销量</text><text class="node-note" x="160" y="532">均销售额持续偏低</text><text class="node-note" x="160" y="554">如 7 天 / 14 天 · 秒杀线索</text><text class="node-note" x="160" y="574">例示，不是阈值</text></g>
+                      <g data-node="b-cats"><rect class="node" x="300" y="630" width="250" height="64" rx="8"/><text class="node-title" x="425" y="654">下滑的品类</text><text class="node-note" x="425" y="676">线索看过之后，哪些品类下滑</text></g>
+                      <g data-node="b-adproblem"><rect class="node" x="140" y="726" width="180" height="56" rx="8"/><text class="node-title" x="230" y="750">广告问题</text><text class="node-note" x="230" y="770">品类层面</text></g>
+                      <g data-node="b-pricerise"><rect class="node" x="340" y="726" width="180" height="56" rx="8"/><text class="node-title" x="430" y="750">价格上涨</text><text class="node-note" x="430" y="770">品类层面</text></g>
+                    </svg>
+                  </div>
+                </div>
+                <div class="flow-block">
+                  <div class="flow-label"><b>C</b><span>再看利润：整体利润率三条并列候选，以及下降较大的品类 / ASIN</span></div>
+                  <div class="diagram-scroll" tabindex="0" aria-label="流程图 C，窄屏可横向滚动">
+                    <svg class="diagram" viewBox="0 0 880 580" role="img" aria-labelledby="flow-c-title flow-c-desc">
+                      <title id="flow-c-title">C · 再看利润</title><desc id="flow-c-desc">利润是销量之后的独立一步，不依赖工具类销量是上升还是下降。先看整体利润率变化：下降较多时，退款是否增多、秒杀折扣是否加大、广告花费是否增加，三项并列检查，不是新的必查关卡。秒杀折扣可沿用销量环节的价格线索；广告花费须核对实际金额，点击数量不能代替花费。同时看下降较大的品类与 ASIN，整体盈利也查，再看并列的候选原因（退款增多、广告转化下降、空点击不出单多）。品类 / ASIN 这一路不以整体利润率下降或亏损为前提。</desc>
+                      <defs><marker id="fc" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="#93a882" stroke-width="1.3"/></marker></defs>
+                      <path class="connector" marker-end="url(#fc)" data-from="c-profit" data-to="c-margin" d="M440 70V110"/>
+                      <path class="connector" marker-end="url(#fc)" data-from="c-margin" data-to="c-refund" d="M380 174V200H140V240"/>
+                      <path class="connector" marker-end="url(#fc)" data-from="c-margin" data-to="c-dealdisc" d="M440 174V240"/>
+                      <path class="connector" marker-end="url(#fc)" data-from="c-margin" data-to="c-adspend" d="M500 174V200H640V240"/>
+                      <path class="connector" marker-end="url(#fc)" data-from="c-margin" data-to="c-localdecline" d="M560 142H820V412H790"/>
+                      <path class="connector" marker-end="url(#fc)" data-from="c-localdecline" data-to="c-causes" d="M665 444V470"/>
+                      <text class="edge-note" x="420" y="196">下降较多时 · 三项并列</text>
+                      <g data-node="c-profit"><rect class="root-node" x="340" y="12" width="200" height="58" rx="10"/><text class="node-title" x="440" y="36">再看利润</text><text class="node-note" x="440" y="56">销量之后的独立一步</text></g>
+                      <g data-node="c-margin"><rect class="node" x="340" y="110" width="200" height="64" rx="8"/><text class="node-title" x="440" y="136">查看整体利润率变化</text><text class="node-note" x="440" y="158">是否下降较多</text></g>
+                      <g data-node="c-refund"><rect class="decision" x="40" y="240" width="200" height="88" rx="8"/><text class="node-title" x="140" y="266">退款是否增多</text><text class="node-note" x="140" y="288">候选检查之一</text><text class="node-note" x="140" y="308">并列，不分先后</text></g>
+                      <g data-node="c-dealdisc"><rect class="decision" x="290" y="240" width="200" height="88" rx="8"/><text class="node-title" x="390" y="266">秒杀折扣是否加大</text><text class="node-note" x="390" y="288">候选检查之一</text><text class="node-note" x="390" y="308">沿用销量环节的价格证据</text></g>
+                      <g data-node="c-adspend"><rect class="decision" x="540" y="240" width="200" height="88" rx="8"/><text class="node-title" x="640" y="266">广告花费是否增加</text><text class="node-note" x="640" y="288">候选检查之一</text><text class="node-note" x="640" y="308">核对实际广告花费</text></g>
+                      <g data-node="c-localdecline"><rect class="node" x="540" y="380" width="250" height="64" rx="8"/><text class="node-title" x="665" y="406">下降较大的品类 / ASIN</text><text class="node-note" x="665" y="428">整体盈利也查</text></g>
+                      <g data-node="c-causes"><rect class="decision" x="540" y="470" width="250" height="88" rx="8"/><text class="node-title" x="665" y="496">候选原因并列检查</text><text class="node-note" x="665" y="518">退款增多</text><text class="node-note" x="665" y="538">广告转化下降、空点击不出单多</text></g>
+                    </svg>
+                  </div>
+                </div>
+                <p class="diagram-caption"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>B 里“同一 ASIN 对比”在“价格 / 秒杀线索”之前，广告点击仍从站点直接分出，两条线索互不为前提。C 是销量之后的独立一步，不从 B 的下降分支连入；整体利润率下降较多时，退款增多、秒杀折扣、广告花费增加三项并列检查，其中秒杀折扣可沿用销量环节的价格线索，广告花费须核对实际金额，不能用点击量代替。下降较大的品类 / ASIN 无论整体是否盈利都继续查。</p>
+              </section>
+              <footer class="paper-footer"><span><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>SOP 讨论稿 · 未定稿</span><span>不写入数值</span></footer>
+            </article>
+          </section>
+          <aside class="discussion" id="discussion" aria-labelledby="discussion-title">
+            <div class="rail-title"><h2 id="discussion-title"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>讨论侧记</h2><span class="round">第 005 轮</span></div>
+            <section class="rail-section">
+              <div class="rail-heading"><h3>本轮变化</h3><span class="mini-tag">两处细化</span></div>
+              <ol class="timeline"><li><strong>先比同一 ASIN</strong><p>价格对比前先落到同一 ASIN，避免把“便宜款卖得多”当成降价。</p></li><li><strong>利润率三项并列</strong><p>整体利润率下降时，退款、秒杀折扣、广告花费三项并列检查。</p></li></ol>
+            </section>
+            <section class="rail-section">
+              <div class="rail-heading"><h3>主代理提议 · 待讨论</h3><span class="mini-tag">未确认</span></div>
+              <div class="pending-box"><strong>两个对比基准</strong><p>昨天 vs 前天看短期变化；昨天 vs 上周同一天看星期效应。未写入流程，也不是正式基准。</p></div>
+            </section>
+            <section class="rail-section">
+              <div class="rail-heading"><h3>如何区分内容</h3></div>
+              <ul class="legend"><li><span class="legend-dot"></span>用户讲述并确认</li><li><span class="legend-dot understanding"></span>主代理 / Opus 提议 · 待确认</li><li><span class="legend-dot hypothesis"></span>尚未说明 · 待补充</li></ul>
+            </section>
+            <section class="next-note"><div class="eyebrow">Co-design</div><h3>一起细化这份 SOP。</h3><p>每轮只谈 1–2 点，提议先标待讨论，你确认后再写进流程。</p></section>
+          </aside>
+        </div>
+        <footer class="working-note" id="working-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p><strong>协作方式：</strong>用户提供经验并作确认；主代理提出 SOP 的逻辑、证据与分支改进；Opus 只参与方法讨论，提出独立思路；DeepSeek 只把已同意的内容写进画布文件。每轮 1–2 点，未确认的提议先标“待讨论”。代理之间用英文沟通。授权仅限本画布文档，不含其他应用、业务代码或服务器操作。</p></footer>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+[Unit]
+Description=YFN Workbench authenticated HTTP gateway
+After=network-online.target yfn-workbench-api.service
+Wants=network-online.target yfn-workbench-api.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/nginx -t -c /opt/yfn-workbench/nginx.conf
+ExecStart=/usr/sbin/nginx -c /opt/yfn-workbench/nginx.conf -g 'daemon off;'
+ExecReload=/bin/kill -HUP $MAINPID
+KillSignal=SIGQUIT
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/yfn-workbench/shared/nginx /opt/yfn-workbench/shared/logs
+
+[Install]
+WantedBy=multi-user.target

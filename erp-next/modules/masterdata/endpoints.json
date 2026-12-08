@@ -1,0 +1,51 @@
+{
+  "group": "masterdata",
+  "upstream": "http://127.0.0.1:5080",
+  "transport": {
+    "reads": "shell read('/api/...', null, signal) — GET only, query string encoded by this group",
+    "writes": "narrow helpers: JSON body for PUT/PATCH/DELETE/POST /operators|/rows|/transfers|/persons..., multipart for /imports*, binary for GET /export; requires same-origin proxy entries below",
+    "abort": "every read/write carries an AbortSignal from the page scope; stop() aborts all pending requests"
+  },
+  "endpoints": [
+    { "id": "pg.options", "method": "GET", "path": "/api/performance-goals/options", "response": "json" },
+    { "id": "pg.roster", "method": "GET", "path": "^/api/performance-goals/roster/\\d{4}$", "response": "json", "query": [] },
+    { "id": "pg.roster.save", "method": "PUT", "path": "^/api/performance-goals/roster/\\d{4}$", "request": "json", "response": "json", "body": "{ reason, people:[{ personId, months[], revision|null }] }", "note": "explicit confirmation via reason; month with targets is refused (409 monthHasTargets)" },
+    { "id": "pg.plan", "method": "GET", "path": "^/api/performance-goals/plan/\\d{4}$", "response": "json" },
+    { "id": "pg.plan.save", "method": "PUT", "path": "^/api/performance-goals/plan/\\d{4}$", "request": "json", "response": "json", "body": "{ reason, people:[{ personId, revision, months:[{ month, salesTarget, profitTarget }] }] }", "note": "per-cell decimal strings; 409 staleRevision blocks until reload" },
+    { "id": "pg.person.create", "method": "POST", "path": "/api/performance-goals/persons", "request": "json", "response": "json", "body": "{ displayName, reason }" },
+    { "id": "pg.person.update", "method": "PATCH", "path": "^/api/performance-goals/persons/[^/]+$", "request": "json", "response": "json", "body": "{ displayName?, state?, revision, reason }" },
+    { "id": "pg.identity.add", "method": "POST", "path": "^/api/performance-goals/persons/[^/]+/source-identities$", "request": "json", "response": "json", "body": "{ sourceAccount, ownerName, fromMonth, toMonth|null, revision, reason }" },
+    { "id": "pg.identity.end", "method": "POST", "path": "^/api/performance-goals/persons/[^/]+/source-identities/[^/]+/end$", "request": "json", "response": "json", "body": "{ lastClaimedMonth, revision, reason }" },
+    { "id": "pg.transfer", "method": "POST", "path": "/api/performance-goals/transfers", "request": "json", "response": "json", "body": "{ fromPersonId, toPersonId, fromMonth, throughMonth, fromRevision, toRevision, reason }" },
+    { "id": "pg.dashboard", "method": "GET", "path": "/api/performance-goals/dashboard", "query": ["year", "quarter", "month", "personIds (repeated)", "from", "to"], "response": "json" },
+    { "id": "pg.audit", "method": "GET", "path": "/api/performance-goals/audit", "query": ["year", "personId", "action", "limit", "offset"], "response": "json" },
+
+    { "id": "sp.settings", "method": "GET", "path": "/api/sales-personnel/settings", "response": "json" },
+    { "id": "sp.settings.save", "method": "PUT", "path": "/api/sales-personnel/settings", "request": "json", "response": "json", "body": "{ revision, targetGroup, selectedOperators[], acknowledgedOperators[] }" },
+    { "id": "sp.months", "method": "GET", "path": "/api/sales-personnel/months", "response": "json" },
+    { "id": "sp.rows", "method": "GET", "path": "/api/sales-personnel/rows", "query": ["month"], "response": "json", "note": "complete month, grouped locally; identity checked against requested month and target group" },
+    { "id": "sp.row.detail", "method": "GET", "path": "^/api/sales-personnel/rows/[^/]+$", "response": "json" },
+    { "id": "sp.row.update", "method": "PUT", "path": "^/api/sales-personnel/rows/[^/]+$", "request": "json", "response": "json", "body": "{ revision (row detail revision), cells[] }" },
+    { "id": "sp.row.create", "method": "POST", "path": "/api/sales-personnel/rows", "request": "json", "response": "json", "body": "{ revision (template row revision), templateImportId, cells[] }" },
+    { "id": "sp.rows.delete", "method": "DELETE", "path": "/api/sales-personnel/rows", "request": "json", "response": "json", "body": "{ revision, month, rowIds[] }", "note": "explicit confirmation dialog required" },
+    { "id": "sp.month.delete", "method": "DELETE", "path": "^/api/sales-personnel/months/[0-9]{4}-[0-9]{2}$", "query": ["revision"], "response": "json", "note": "requires typing the month into the confirmation dialog" },
+    { "id": "sp.operators.assign", "method": "PATCH", "path": "/api/sales-personnel/operators", "request": "json", "response": "json", "body": "{ revision, month, rowIds[], operatorName }" },
+    { "id": "sp.import.preview", "method": "POST", "path": "/api/sales-personnel/imports/preview", "request": "multipart", "multipart": ["file (.xlsx, <=20MiB)", "sheetName", "headerRow", "mapping (JSON field->1-based column)"], "response": "json" },
+    { "id": "sp.import.commit", "method": "POST", "path": "/api/sales-personnel/imports", "request": "multipart", "multipart": ["file (.xlsx, <=20MiB)", "sheetName", "headerRow", "mapping", "revision", "mode (reject|replace|append)"], "response": "json", "note": "explicit commit button; existing months require an explicit replace/append choice" },
+    { "id": "sp.export", "method": "GET", "path": "/api/sales-personnel/export", "query": ["months (comma separated)", "revision"], "response": "binary", "note": "server-delivered original package (XLSX or ZIP); the client never rebuilds it; content-disposition filename is preserved" },
+
+    { "id": "listing.options", "method": "GET", "path": "/api/listings/options", "response": "json" },
+    { "id": "listing.list", "method": "GET", "path": "/api/listings", "query": ["displayCurrency", "text", "asin", "sku", "owner", "status", "siteId", "page", "pageSize"], "response": "json" },
+    { "id": "listing.item", "method": "GET", "path": "^/api/listings/[^/]+$", "query": ["displayCurrency"], "response": "json" },
+    { "id": "listing.group", "method": "GET", "path": "^/api/listings/[^/]+/group$", "query": ["displayCurrency"], "response": "json" },
+
+    { "id": "shop.options", "method": "GET", "path": "/api/shops/options", "response": "json" },
+    { "id": "shop.list", "method": "GET", "path": "/api/shops", "query": ["text", "country", "authorizationState", "page", "pageSize"], "response": "json" }
+  ],
+  "proxy": {
+    "allowlist": "only the paths/regexes above, methods as listed, same-origin under /api/",
+    "headers": "forward content-type, accept, content-disposition (response), abort; no credentials or secrets",
+    "limits": "multipart up to 20 MiB, upload/download timeouts 300s, JSON writes 90s",
+    "notIncluded": ["collection / crawl triggers", "model or paid calls", "any non-/api path", "generic passthrough of arbitrary methods or URLs"]
+  }
+}

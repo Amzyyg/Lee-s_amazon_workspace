@@ -1,0 +1,3 @@
+Public anonymous GET verification only, no credentials, cookies, models, business queries or writes.
+node .\deploy\server-workbench\data-permission-release.cjs 06
+Targets: http://42.194.143.38:18080/login, /agent, protected Agent401, private path404 and manifest-pinned main/Agent static files.

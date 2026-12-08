@@ -1,0 +1,10 @@
+所有站点单图＋快捷日期发布：步骤05，定向只读验收
+前置：新版本启用及API健康成功。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='keyword-project-export-server-20261105'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs verify
+
+核对新首页/Operations资源字节、API健康、四站点配置/自然视频历史/旧来源409、库存兼容及私有配置和数据服务身份。仅GET与只读SQL，不配置保存/采集/付费；不是浏览器单图视觉验收。
+回执：tmp/keyword-project-export-server-20261105/05-verified.json、05-responses.json。

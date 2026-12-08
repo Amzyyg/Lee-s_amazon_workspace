@@ -1,0 +1,11 @@
+# Step 01 — read-only evidence for workflow run 56f29d13-3fb4-441f-a39e-0c9a3cc3adb0
+# Execute only this step, from the current YFN project root in Windows PowerShell.
+node "$env:PI_SCRATCH_DIR\workflow-output-readonly.cjs" 3146b2828b1ed91c0c6e60ff341209f1fd7ca8505dad0296de595c2356ad1f2b
+
+Target: saved strict SSH identity ubuntu@42.194.143.38:22; existing /opt/yfn-workbench.
+Source SHA256: 3146b2828b1ed91c0c6e60ff341209f1fd7ca8505dad0296de595c2356ad1f2b
+Scope: current Agent process/source identity; exact failed workflow/root record metadata; only selected model's non-secret encoding fields; bounded Agent journal keyword counts.
+The exact deployed runPi is called with a fake fetch and a dummy API key to inspect request encoding. The fake returns synthetic SSE, requires exactly one intercepted request, and never opens the model endpoint.
+No remote file writes, model calls, business/collector/Embedding calls, configuration edits, deployment, service start/stop, or private uploads.
+No credentials, provider endpoint hostname, raw prompt, internal thinking or other session body is returned.
+Sanitized receipt: session scratch/workflow-output-readonly.json.

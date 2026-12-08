@@ -1,0 +1,11 @@
+广州云合并更新 第6步：切换应用版本
+项目根：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+node .\deploy\server-workbench\combined-update.cjs activate
+
+前置：候选安装/采集脚本回执成功；核对当前版本、配置保全摘要、数据服务身份和Agent空闲，不终止正在对话的会话。
+切换 current: full-20261109T060450Z → combined-20261109T084433Z。
+停止Agent→原子切换current→仅重启API→启动Agent并检查健康；网页由原Nginx读取current/frontend，不重启web/Nginx。
+保留所有云端私有配置、会话及上一个release；不重启数据库/青龙/Redis，不改排程或调用模型。
+失败恢复旧链接并恢复API/Agent；采集Accept修正独立保留并如实报告。
+核对06-activated.json，再执行只读验证。

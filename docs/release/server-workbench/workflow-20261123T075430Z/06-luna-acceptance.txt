@@ -1,0 +1,10 @@
+# workflow-20261123T075430Z — NEW authorized Luna acceptance root1 of at most2
+# Separate from previous exhausted #9/#10 budget. User explicitly approved new minimal release + two new Luna roots.
+Task UI: http://42.194.143.38:18080/agent/workflows/4bd626bf-7dce-4849-8615-ca87f00b1657
+1. Read current task/settings only; require no active run, original market/own/question_set still ready and unexpired, gpt-6-luna/auto at task form. No global settings PUT.
+2. Actual UI report fee confirmation and Start ONCE. Record accepted202/run ID; if response unknown, reconcile via GET rather than replay.
+3. Poll GET task/events read-only for this run, preserving actual run identity and safe counters. No raw tool params/thoughts/provider errors in diagnostics.
+4. On terminal success, download only current producerRunId artifacts as bytes. Check13chapters,54actual unique reviews/mappings,108original fields,exact evidence,MDHTML/fourTSV,independent matrix accounting and semantic multi-topic/attribution/unsupported claims. completed/files alone are NOT acceptance.
+5. On failed/cancelled terminal retain immutable failure and safe evidence. Second new paid root ONLY after locating/repairing a concrete defect; never blind rerun or automatic cross-model fallback.
+6. Explicit UI Stop may be used to prevent proven non-progress/billing, with run/stop receipt. No input expiry renewal/reupload, no permanent business-body copy.
+7. Cleanup only owned fetch observer and temporary document/event memory at end; restore original fetch. Preserve normal UI, original72h deadlines and history.

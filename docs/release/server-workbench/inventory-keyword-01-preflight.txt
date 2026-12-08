@@ -1,0 +1,8 @@
+本轮第1步：只读核对服务器当前应用版本、私有配置/认证/服务配置保护指纹、现有数据服务启动时间，以及FBA库龄0030和关键词选源0031对象。
+用户本次明确要求推送服务器；目标仍为42.194.143.38，严格保存主机密钥+机器指纹。
+不改配置、不执行迁移、不重启服务、不触发采集或模型调用。
+独立回执目录：tmp/inventory-keyword-server-20261104（不覆盖上次发布回执）。
+
+$env:YFN_DEPLOY_BATCH='inventory-keyword-server-20261104'
+$env:YFN_DEPLOY_PROFILE='inventory-keyword'
+node .\deploy\server-workbench\update.cjs preflight

@@ -1,0 +1,9 @@
+步骤5：重启本机后端到已验证的12文件白名单构建。
+重新核对旧进程PID/启动时间/命令/路径与04-prepared回执一致后才停止；沿用Development、5080及原backend内容根。
+不改配置凭据、隧道、数据库或青龙。
+
+项目根 PowerShell，在PI持久后台任务中执行：
+& .\tmp\model-translation-activation\restart-service.ps1 api
+
+进程作为后台任务的前台子进程长期运行；不要终止该后台任务。
+启动后核对5080健康、新模型设置和缓存lookup，再更新运行PID记录。

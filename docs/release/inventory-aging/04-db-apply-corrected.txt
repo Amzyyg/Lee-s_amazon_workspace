@@ -1,0 +1,8 @@
+FBA库龄启用，第4步：确认回滚后提交修正命令
+第3步已确认：ageView=null、addedColumns=0、FBA977行。
+原因已在本地复现：String.replace字符串参数将DO $$变成DO $；改为回调返回，SQL美元分隔符不再被替换。
+迁移0030文件未修改。保留首次尝试记录，不删除回执掩盖失败。
+仅在确认未安装状态下执行一次：
+node .\deploy\local\inventory-aging\db.cjs apply-corrected
+预期：MIGRATION_0030_COMMITTED；否则停止写操作并先核查状态。
+范围仍仅数据库视图增量，不写库存数据、不重启服务、不执行0031。

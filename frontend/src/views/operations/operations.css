@@ -1,0 +1,271 @@
+/* Operations Dashboard tokens and shared Swiss-precision classes. Aliases of tokens.css only: zero colour literals. */
+:root {
+  --od-series-1: var(--yfn-chart-1);
+  --od-series-2: var(--yfn-chart-2);
+  --od-series-3: var(--yfn-chart-3);
+  --od-series-4: var(--yfn-chart-4);
+  --od-series-5: var(--yfn-chart-5);
+  --od-series-6: var(--yfn-chart-6);
+  --od-series-7: var(--yfn-chart-7);
+  --od-series-8: var(--yfn-chart-8);
+  --od-run-pending: var(--yfn-gray-600);
+  --od-run-processing: var(--yfn-info-600);
+  --od-run-completed: var(--yfn-success-600);
+  --od-run-failed: var(--yfn-danger-600);
+  --od-charge-estimated: var(--yfn-warning-600);
+  --od-charge-confirmed: var(--yfn-success-600);
+  --od-charge-unknown: var(--yfn-vs-unknown-fg);
+  --od-charge-notcharged: var(--yfn-text-muted);
+  --od-unavailable-border: var(--yfn-border-strong);
+  --od-unavailable-bg: var(--yfn-surface-sunken);
+  --od-missing-fg: var(--yfn-vs-missing-fg);
+  --od-tab-h: 32px;
+  --od-site-h: 26px;
+  --od-strip-gap: var(--yfn-space-3);
+  --od-panel-pad: var(--yfn-space-3);
+  --od-chart-h: 248px;
+  --od-series-list-w: 272px;
+  --od-col-min: 480px;
+  --od-drawer-w: 460px;
+  --od-project-tab-max: 200px;
+  --od-rail-sub-indent: 40px;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --od-chart-h: 276px;
+  }
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --od-chart-h: 300px;
+    --od-series-list-w: 292px;
+  }
+}
+
+/* Swiss-Precision Light Grid Panel */
+.od-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--yfn-space-2);
+  min-width: 0;
+  padding: var(--yfn-panel-pad);
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
+}
+
+.od-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 28px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--yfn-border-subtle);
+}
+
+.od-panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: var(--yfn-panel-title-fs);
+  font-weight: var(--yfn-fw-bold);
+  color: var(--yfn-text-primary);
+  letter-spacing: var(--yfn-tracking-tight);
+}
+
+.od-panel__title::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--yfn-brand-600);
+  flex-shrink: 0;
+}
+
+.od-panel__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-muted);
+}
+
+.od-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-surface-subtle);
+  color: var(--yfn-text-secondary);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.od-pill--brand {
+  border-color: var(--yfn-brand-200);
+  background: var(--yfn-brand-50);
+  color: var(--yfn-brand-600);
+}
+
+.od-pill--ok {
+  border-color: var(--yfn-success-border);
+  background: var(--yfn-success-50);
+  color: var(--yfn-success-600);
+}
+
+.od-pill--warn {
+  border-color: var(--yfn-warning-border);
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
+}
+
+.od-pill--err {
+  border-color: var(--yfn-danger-border);
+  background: var(--yfn-danger-50);
+  color: var(--yfn-danger-600);
+}
+
+.od-note {
+  margin: 0;
+  color: var(--yfn-text-muted);
+  font-size: var(--yfn-fs-xs);
+  line-height: var(--yfn-lh-base);
+}
+
+.od-missing {
+  color: var(--od-missing-fg);
+}
+
+.od-keyword {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Native operations / MCP-services tables (Top100, snapshots, market weeks, MCP runs + usage).
+   The wrap is the sheet: hairline frame, rounded, horizontal scroll for wide tables. Row backgrounds live on the <tr>
+   so pinned cells (background: inherit) follow hover and selection instead of staying white. */
+.od-table-wrap {
+  position: relative;
+  overflow: auto;
+  max-height: var(--yfn-table-max-h);
+  max-width: 100%;
+  border: 1px solid var(--yfn-table-border);
+  border-radius: var(--yfn-radius-md);
+  background: var(--yfn-table-row-bg);
+}
+
+.od-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--yfn-fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--yfn-text-body);
+}
+
+.od-table th,
+.od-table td {
+  padding: 5px var(--yfn-table-cell-px);
+  border-bottom: 1px solid var(--yfn-table-border);
+  border-right: 1px solid var(--yfn-table-cell-divider);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.od-table tr > :last-child {
+  border-right: 0;
+}
+
+.od-table thead th {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  color: var(--yfn-table-head-fg);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-bold);
+  letter-spacing: var(--yfn-tracking-label);
+  vertical-align: bottom;
+  background: var(--yfn-table-head-bg);
+  border-bottom-color: var(--yfn-table-head-border);
+  border-right-color: var(--yfn-border-subtle);
+  user-select: none;
+}
+
+/* Header group = the sticky unit (no row-height offsets). Header cells have opaque backgrounds; a pinned header cell
+   (family classes such as .mwt__sticky / .mrt__sticky / .mug__sticky, z-index 2) stays above them inside the group. */
+.od-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+.od-table tbody th {
+  color: var(--yfn-text-primary);
+  font-weight: var(--yfn-fw-semibold);
+}
+
+.od-table tbody tr {
+  background: var(--yfn-table-row-bg);
+  transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
+}
+
+.od-table tbody tr:hover {
+  background: var(--yfn-table-row-hover);
+}
+
+.od-table tbody tr:last-child > td,
+.od-table tbody tr:last-child > th {
+  border-bottom: 0;
+}
+
+.od-table td.od-num,
+.od-table th.od-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.od-dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px 14px;
+  margin: 0;
+  font-size: var(--yfn-fs-sm);
+}
+
+.od-dl dt {
+  color: var(--yfn-text-muted);
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-medium);
+}
+
+.od-dl dd {
+  margin: 0;
+  color: var(--yfn-text-primary);
+  font-weight: var(--yfn-fw-medium);
+  overflow-wrap: anywhere;
+}
+
+.od-list {
+  margin: 0;
+  padding-left: var(--yfn-space-4);
+  color: var(--yfn-text-secondary);
+  font-size: var(--yfn-fs-sm);
+}
+
+.od-mono {
+  font-family: var(--yfn-font-mono);
+  font-size: var(--yfn-fs-sm);
+  font-variant-numeric: tabular-nums;
+}

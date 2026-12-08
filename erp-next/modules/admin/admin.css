@@ -1,0 +1,100 @@
+/* Admin migration group (data / mcp / collection / keys / usage / models / agent).
+   Only additive classes prefixed with .adm-; the shared erp-next styles.css keeps owning .card, .chip, .state, .pager. */
+.adm-panel { min-width: 0; }
+.adm-panel .card-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.adm-panel h3, .adm-panel h4 { margin: 4px 0 0; font-size: 13px; }
+.adm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.adm-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (min-width: 1000px) { .adm-split { grid-template-columns: minmax(260px, 380px) minmax(0, 1fr); } }
+.adm-scroll { max-height: 62vh; overflow: auto; }
+.adm-mono { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.adm-link { padding: 0; border: 0; background: transparent; color: #2563eb; font-weight: 600; text-align: left; }
+.adm-link:hover { text-decoration: underline; }
+.adm-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid #dce4ee; background: #f5f8fc; font-size: 11px; font-weight: 600; color: #475569; white-space: nowrap; }
+.adm-chip.is-ok { border-color: #b9dcc7; background: #e8f5ed; color: #1d7a45; }
+.adm-chip.is-warn { border-color: #f0dba4; background: #fff7e5; color: #8a5200; }
+.adm-chip.is-bad { border-color: #f0c4bf; background: #fdefed; color: #b42f25; }
+.adm-chip.is-info { border-color: #c9d6f3; background: #eef2fc; color: #23408f; }
+.adm-chip.is-muted { color: #64748b; }
+
+/* lists (dataset / interface / session catalogues) */
+.adm-list { display: flex; flex-direction: column; border: 1px solid #e6ebf2; border-radius: 10px; overflow: hidden; max-height: 58vh; overflow-y: auto; }
+.adm-list__item { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid #eef2f8; background: #fff; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.adm-list__item:last-child { border-bottom: 0; }
+.adm-list__item:hover { background: #f5f8fc; }
+.adm-list__item.is-current { background: #eef4ff; box-shadow: inset 3px 0 #2563eb; }
+.adm-list__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* data preview grid */
+.adm-grid-scroll { max-height: 56vh; overflow: auto; border: 1px solid #e6ebf2; border-radius: 10px; }
+.adm-grid th { position: sticky; top: 0; background: #f7f9fc; z-index: 1; }
+.adm-grid td { max-width: 320px; }
+.adm-grid__label { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.adm-cell { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-cell:hover { color: #2563eb; }
+
+/* facts tables (run details, automation counts) */
+.adm-facts { width: 100%; }
+.adm-facts td:first-child { width: 168px; color: #64748b; }
+.adm-group { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid #e6ebf2; }
+.adm-group:first-of-type { border-top: 0; }
+
+/* keys */
+.adm-keys { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.adm-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eef2f8; }
+.adm-key:last-child { border-bottom: 0; }
+.adm-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.adm-retired { margin-top: 4px; }
+.adm-retired summary { cursor: pointer; color: #64748b; font-size: 12px; }
+
+/* models */
+.adm-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #e6ebf2; border-radius: 12px; background: #fff; min-width: 0; }
+.adm-card--nested { background: #f8fafc; }
+.adm-filters { flex-wrap: wrap; }
+
+/* agent workspace: the dedicated chat layout, self-contained inside this group */
+.adm-agent-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: 100%; }
+.adm-agent__top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.adm-agent__title { margin: 0; font-size: 15px; }
+.adm-agent { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.adm-agent__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; align-items: start; }
+@media (min-width: 1100px) { .adm-agent__body { grid-template-columns: 240px minmax(0, 1fr) 320px; } }
+.adm-agent__rail, .adm-agent__side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.adm-agent__thread { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-height: 74vh; overflow-y: auto; padding-right: 4px; }
+.adm-msg { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid #e6ebf2; border-radius: 12px; background: #fff; }
+.adm-msg--user { background: #f5f8fc; }
+.adm-msg__head { display: flex; align-items: baseline; gap: 8px; }
+.adm-msg__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.adm-thinking summary { cursor: pointer; color: #64748b; font-size: 12px; }
+.adm-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 340px; overflow: auto; padding: 8px 10px; background: #f6f7f9; border: 1px solid #eef2f8; border-radius: 8px; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.adm-advice { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #f0dba4; border-radius: 10px; background: #fffdf6; }
+.adm-advice h4 { margin: 0; font-size: 13px; }
+.adm-advice p { margin: 0; font-size: 12px; }
+.adm-input { width: 100%; min-height: 84px; padding: 8px 10px; border: 1px solid #dce4ee; border-radius: 10px; font: inherit; resize: vertical; }
+.adm-input:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+/* mcp interface catalogue: provider tabs, field sheets, gap/source folds */
+.adm-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm-tab { padding: 4px 12px; border: 1px solid #dce4ee; border-radius: 999px; background: #fff; color: #475569; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.adm-tab:hover { background: #f5f8fc; }
+.adm-tab.is-current { border-color: #2563eb; background: #eef4ff; color: #1d4ed8; box-shadow: inset 0 0 0 1px #2563eb; }
+.adm-fold { margin: 4px 0; }
+.adm-fold > summary { cursor: pointer; color: #475569; font-size: 12px; }
+.adm-fold > summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.adm-srcs { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.adm-src { font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; color: #2563eb; overflow-wrap: anywhere; }
+.adm-gaps { margin: 4px 0 0; padding-left: 18px; }
+.adm-gaps li { font-size: 12px; line-height: 1.5; }
+.adm-fields { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.adm-field { padding: 6px 0; border-bottom: 1px solid #eef2f8; font-size: 12px; }
+.adm-field:last-child { border-bottom: 0; }
+.adm-field p { margin: 2px 0; }
+
+/* agent knowledge: sent snapshots and the library cards */
+.adm-know { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #c9d6f3; border-radius: 10px; background: #f7f9ff; }
+.adm-know__item { font-size: 12px; }
+.adm-know__item > summary { cursor: pointer; font-weight: 600; }
+.adm-know__item p { margin: 2px 0; }
+.adm-know__card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #eef2f8; border-radius: 10px; }
+.adm-know__card p { margin: 0; font-size: 12px; }
+.adm-issues { margin: 0; padding-left: 18px; color: #b42f25; font-size: 12px; }

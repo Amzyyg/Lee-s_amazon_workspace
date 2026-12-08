@@ -1,0 +1,10 @@
+FBA库存分布＋每日复盘发布：步骤06，公网匿名可达性检查
+前置：服务器45项只读验收及8成功响应生产parser/2预期错误验证通过。
+工作目录：D:\AI项目\YFN数据工作台\YFN数据工作台-新项目
+
+$env:YFN_DEPLOY_BATCH='fba-review-server-20261105'
+$env:YFN_DEPLOY_PROFILE='fba-review'
+node .\deploy\server-workbench\update.cjs public
+
+仅从本机向现有HTTP18080入口发送一次匿名GET，预期401。不发送密码、不修改防火墙、不操作服务；401表示入口可达且认证保护仍生效，不代表浏览器或全业务验收。
+回执：tmp/fba-review-server-20261105/06-public.json。

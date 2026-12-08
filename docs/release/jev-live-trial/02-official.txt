@@ -1,0 +1,53 @@
+STEP 02 JEV 实测 —— 官方 TypeSafe 一次付费判断（本地）
+======================================================
+
+一、前提（必须全部满足）
+1. 01 预检 preflight.json 的 ok=true，且 finishedAt 距现在不超过 30 分钟；
+2. 本次配置在预检中 supported=true（出现在 options.models 中）；
+3. 本目录不存在 official-started.json / official-settled.json。
+   若存在，脚本只输出 DUPLICATE_NOT_SENT 并退出 2，绝不发送、绝不删除既有回执。
+
+二、执行命令（只执行一次）
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\tmp\jev-live-trial\trial.cjs official
+
+三、请求上限（共 3 个请求，固定顺序）
+1. GET /api/model-settings：复核 jevStatus=implemented 且 mc_a0094104765c 仍 enabled、
+   基址 https://api.typesafe.ai/v1、模型 jev-latest 未变；不符则 NOT_SENT，不发送 POST。
+2. POST /api/ads/jev/judge（仅 1 次，超时 125s，绝不重试），JSON：
+   {marketId:"27",campaignId:"73198764879159",startDate:"2026-11-01",endDate:"2026-11-01",
+    adGroupId:"402452333283425",targetFamily:null,targetId:null,asin:"B0FWR3LSTR",
+    credentialId:"mc_a0094104765c",terms:["b0dnk1tn9n"]}
+   后端最多发起 2 次付费列调用（语义列、数据列各至多 1 次）；若第一列失败，第二列不会再发送。
+   费用未知，回执 fee.state/charged 保持 unknown，绝不记为 0。
+3. GET /api/ads/jev/lookup（同一凭证、同一词，1 次）：只读核对写入后的缓存状态/resultId，
+   不重新判断、不轮询。
+
+正常副作用：仅通过现有应用写 JEV 结果缓存（judged 成功列）；不写广告端、不改 Key/配置/模型别名、
+不强制刷新缓存、不切换 fallback。若两列都命中缓存，则不会产生新推理。
+
+四、回执与判定
+- official-started.json：POST 前写入，budget=1，含精确请求体，不可修改、不可删除。
+- official-aborted.json：仅 NOT_SENT 时写入（含 aborts 原因），此时未发送任何 POST。
+- official-response.json：POST 后立即写入（即使 partial/失败也写）：httpStatus、durationMs、
+  transport（timeout/transport，仅类别）、appError{code,reason,persisted}、partial、persisted、
+  fee、failedCodes、warnings、model 回声、identityFailures、evidence（两列
+  status/label/confidence/probabilities/origin/requestedModel/returnedModel/resultId/judgedAt/usage、
+  窗口状态与指标、标题、站点）。
+- official-settled.json：outcome、providerProof{semantic,data}、responseResultIds、
+  postLookup（写入后只读查得的状态/ID）、conclusive。
+五、退出码与含义
+  0 proven：两列都是本次新产生的 judged 结果（label+resultId+judgedAt+fromCache=false），
+    partial=false、failedCodes=[]、persisted≠failed、身份校验全部通过 —— 才算“该 Key 真实调用成功”。
+  1 其它：cacheReuseOnly（只证明缓存复用，不证明新 Key）/partial/unproven/failed/notPersisted/
+    uncertain（超时或网关错误，付费结果未知）。
+  2 NOT_SENT / DUPLICATE_NOT_SENT：未发出 POST。
+六、失败处理
+- HTTP 200 但 partial=true、failedCodes 非空、或有列 gated/failed/missing：都“不算”供应商成功，
+  按未证明处理；不自动重试、不改模型别名、不换 Key。
+- uncertain（status=0/timeout/502/504）：可能已被调用并计费；脚本只做 1 次有界只读 GET 并记
+  conclusive=false，不轮询、不重发；由父级人工核对供应商账单后再决定。
+- official-started.json 一旦存在，本步不可再执行第二次；不要删除或改名该回执。
+- 官方第二凭证 mc_d9ea1f45653c 不参与本步：不测试、不启用、不改动。
+七、边界
+不直连供应商、不读 private/Key、不做 SSH/数据库操作、不写广告端；回执仅业务上下文与状态字段。

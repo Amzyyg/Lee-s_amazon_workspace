@@ -1,0 +1,85 @@
+# Authorized today-only Top100 recollection: ONE specified site per execution.
+# __SITE__ is substituted locally with exactly ES, FR, IT or UK; one POST, no retry.
+# Follow with bounded read-only result checks. Stop further site submissions on error/unknown.
+set -eu
+sudo -n python3 - <<'TOP100_NEXT_SITE'
+import datetime,json,pathlib,re,subprocess,time,urllib.error,urllib.request
+from zoneinfo import ZoneInfo
+SITE='__SITE__'
+PROJECT='prj_4d133d71d84547eabc85e62d3f25aa97'
+DAY='2026-11-06'
+TARGETS={'ES':('top100cfg_33fca6768583464e92508c135d6b96ad','5940228031'),
+         'FR':('top100cfg_2437b11138db44db9907b22172b63f3b','4359598031'),
+         'IT':('top100cfg_c966a17373274c5bb16f64a46638fec5','738464031'),
+         'UK':('top100cfg_4c845b42dbd14e86bc939e410339a6a8','114627031')}
+posted=False
+result={'site':SITE,'businessDate':DAY,'postAttempts':0,'automaticRetry':False}
+def db(query):
+    sql="BEGIN READ ONLY; SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL TIME ZONE 'Asia/Shanghai';\n"+query+"\nROLLBACK;"
+    p=subprocess.run(['docker','exec','-i','yfn-postgres','psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data'],input=sql,text=True,capture_output=True,timeout=15)
+    if p.returncode!=0: raise RuntimeError('READ_QUERY_FAILED')
+    return json.loads(p.stdout.strip())
+try:
+    if SITE not in TARGETS: raise RuntimeError('SITE_NOT_ALLOWED')
+    if datetime.datetime.now(ZoneInfo('Asia/Shanghai')).date().isoformat()!=DAY: raise RuntimeError('BUSINESS_DATE_CHANGED')
+    guard=db(f"""SELECT json_build_object(
+      'openCount',(SELECT count(*) FROM ops.refresh_request WHERE module_key='top100' AND state IN ('pending','processing')),
+      'manualCount',(SELECT count(*) FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id)
+        WHERE t.project_id='{PROJECT}' AND t.site_code='{SITE}' AND t.business_date=DATE '{DAY}' AND r.channel='manual'),
+      'snapshotCount',(SELECT count(*) FROM core.top100_snapshot WHERE project_id='{PROJECT}' AND site_code='{SITE}' AND business_date=DATE '{DAY}'),
+      'otherManualFailures',(SELECT count(*) FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id)
+        WHERE t.project_id='{PROJECT}' AND t.business_date=DATE '{DAY}' AND r.channel='manual' AND r.state<>'completed'))::text;""")
+    result['guard']=guard
+    if any(guard.values()): raise RuntimeError('EXISTING_OR_UNSETTLED_WORK_NO_DISPATCH')
+    cfg=json.loads(pathlib.Path('/opt/yfn-workbench/shared/private/api/backend.local.json').read_text(encoding='utf-8-sig'))
+    headers={'X-Yfn-Local-Key':cfg['LocalPreview']['Key'],'Content-Type':'application/json'}
+    req=urllib.request.Request('http://127.0.0.1:5080/api/operations/top100/config/'+PROJECT+'/'+SITE,headers=headers)
+    with urllib.request.urlopen(req,timeout=20) as response: c=json.load(response)['config']
+    if not c or (c['configId'],c['categoryNodeId'])!=TARGETS[SITE] or c['projectId']!=PROJECT or c['siteCode']!=SITE or c['providerId']!='sellersprite' or c['enabled'] is not True or c.get('openRun') or c.get('dispatchBlock'):
+        raise RuntimeError('CONFIG_NOT_READY_OR_CHANGED')
+    req=urllib.request.Request('http://127.0.0.1:5080/api/operations/top100/refresh',data=json.dumps({'projectId':PROJECT,'siteCode':SITE}).encode(),method='POST',headers=headers)
+    posted=True
+    result['postAttempts']=1
+    try:
+        with urllib.request.urlopen(req,timeout=30) as response:
+            result['httpStatus']=response.status
+            body=json.load(response)
+    except urllib.error.HTTPError as exc:
+        result['httpStatus']=exc.code
+        raise RuntimeError('POST_REJECTED_RECONCILE_DO_NOT_RESUBMIT')
+    accepted=body.get('run')
+    if not isinstance(accepted,dict) or accepted.get('businessDate')!=DAY or accepted.get('siteCode')!=SITE: raise RuntimeError('ACCEPTED_IDENTITY_UNEXPECTED')
+    run=accepted.get('runId')
+    request=accepted.get('requestId')
+    if not isinstance(run,str) or not re.fullmatch('ttr_[0-9a-f]{32}',run) or not isinstance(request,str) or not re.fullmatch('ttq_[0-9a-f]{32}',request): raise RuntimeError('RUN_ID_UNEXPECTED')
+    result['runId']=run
+    result['requestId']=request
+    query=f"""SELECT json_build_object('readOnly',current_setting('transaction_read_only'),'observedAt',now(),
+      'run',(SELECT row_to_json(x) FROM (
+        SELECT t.run_id,t.request_id,t.site_code,t.business_date,r.channel,r.state,r.requested_at,r.started_at,r.finished_at,r.error_code,
+          s.snapshot_id,s.completeness,s.product_count,s.page_count,s.published_at,
+          (SELECT count(*) FROM core.top100_product p WHERE p.snapshot_id=s.snapshot_id) AS actual_snapshot_rows
+        FROM ops.top100_run t JOIN ops.refresh_request r USING(request_id) LEFT JOIN core.top100_snapshot s ON s.run_id=t.run_id
+        WHERE t.run_id='{run}' AND t.request_id='{request}') x),
+      'responses',(SELECT coalesce(json_agg(x),'[]'::json) FROM (
+        SELECT a.response_id,a.attempt_no,a.http_status,a.error_code,
+          (SELECT count(*) FROM raw.top100_category_product p WHERE p.response_id=a.response_id) AS raw_product_rows
+        FROM raw.top100_category_response a WHERE a.run_id='{run}' ORDER BY a.attempt_no LIMIT 20) x),
+      'ledger',(SELECT coalesce(json_agg(x),'[]'::json) FROM (
+        SELECT attempt_no,outcome,error_code,unit,quantity,charge_state FROM ops.usage_ledger
+        WHERE request_id='{request}' ORDER BY attempt_no LIMIT 20) x))::text;"""
+    for n in range(6):
+        receipt=db(query)
+        result['receipt']=receipt
+        if receipt.get('run') and receipt['run']['state'] not in ('pending','processing'): break
+        if n<5: time.sleep(3)
+    r=receipt.get('run') or {}
+    result['terminal']=r.get('state') in ('completed','failed','stopped')
+    result['verifiedSuccess']=r.get('state')=='completed' and r.get('business_date')==DAY and r.get('site_code')==SITE and r.get('completeness')=='complete' and r.get('product_count',0)>0 and r['product_count']==r['actual_snapshot_rows']
+except Exception as exc:
+    result['safeCode']=str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
+    result['postAttempted']=posted
+    result['outcome']='UNKNOWN_RECONCILE' if posted else 'NOT_SENT'
+    result['doNotResubmit']=True
+print(json.dumps(result,ensure_ascii=True))
+TOP100_NEXT_SITE
