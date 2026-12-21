@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import quote
 
+import sellersprite_v2
 from market_traffic import extract_payload, PlanError, mark_credential_invalid, send
 
 CHINA = timezone(timedelta(hours=8))
@@ -28,7 +29,8 @@ PROVIDER_SITE = {
 }
 UNITS = {'sellersprite': 'request', 'sorftime-legacy': 'callConsumption'}
 SITE_CURRENCY = {'UK': 'GBP', 'DE': 'EUR', 'FR': 'EUR', 'IT': 'EUR', 'ES': 'EUR'}
-TOOLS = {'sellersprite': 'asin_detail_with_coupon_trend', 'sorftime-legacy': 'product_detail'}
+TOOLS = {'sellersprite': 'asin_detail', 'sorftime-legacy': 'product_detail'}
+SELLERSPRITE_TIMEOUT_SECONDS = 45
 
 
 class ProviderFailure(Exception):
@@ -40,9 +42,14 @@ def interface_of(provider):
 
 
 def arguments(provider, site, asin):
-    """The documented request of one detail call; no returnFields, so the whole business payload comes back."""
+    """The documented request of one detail call; SellerSprite selects exactly the fields the snapshot uses."""
     if provider == 'sellersprite':
-        return {'asin': asin, 'marketplace': PROVIDER_SITE[provider][site]}
+        return {
+            'marketplace': PROVIDER_SITE[provider][site],
+            'asins': [asin],
+            'includeFields': ['asin', 'marketplace', 'title', 'imageUrl', 'zoomImageUrl', 'price', 'currency',
+                              'coupon', 'subcategories', 'recordUpdatedAt'],
+        }
     return {'asin': asin, 'amz_site': PROVIDER_SITE[provider][site]}
 
 
@@ -131,12 +138,12 @@ def sorftime_ranks(value):
 
 
 def source_moment(value):
-    """`updatedTime` of the seller detail is epoch milliseconds; the same instant in Asia/Shanghai is the data date."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    """`recordUpdatedAt` is provider-local 'yyyy-MM-dd HH:mm:ss' with no offset; only its calendar date is used."""
+    if not isinstance(value, str):
         return None
     try:
-        return datetime.fromtimestamp(value / 1000, CHINA)
-    except (ValueError, OverflowError, OSError):
+        return datetime.strptime(value.strip(), '%Y-%m-%d %H:%M:%S')
+    except ValueError:
         return None
 
 
@@ -167,27 +174,31 @@ def sorftime_coupon(value, currency):
 
 
 def parse_sellersprite(business, asin, site, business_day):
-    """Listing price, coupon text, image and the sub-category rank of one ASIN, as returned. No field is invented."""
-    if not isinstance(business, dict) or business.get('code') != 'OK':
-        # A real business error is a failure and may use the fallback source.
-        raise ProviderFailure('SELLERSPRITE_BUSINESS_ERROR')
-    data = business.get('data')
-    if data is None:
-        return None  # code OK with no data: a successful empty answer, not a failure.
-    if not isinstance(data, dict):
+    """Listing price, coupon text, image and the sub-category rank of the matching V2 items[] row."""
+    if not isinstance(business, dict):
         raise ProviderFailure('INVALID_SELLERSPRITE_RESPONSE')
-    detail = data.get('asin')
-    if detail is None:
-        return None  # code OK with asin:null: equally empty, and it must not spend a fallback call.
-    if not isinstance(detail, dict):
+    items = business.get('items')
+    if not isinstance(items, list):
         raise ProviderFailure('INVALID_SELLERSPRITE_RESPONSE')
-    if not detail:
-        return None  # A successful empty detail is not a failure: no fallback, no core row.
-    if str(detail.get('asin') or '').strip().upper() != asin:
+    if not items:
+        return None  # A successful empty items[] is empty, not a failure: no fallback, no core row.
+    matched = [item for item in items if isinstance(item, dict)
+               and str(item.get('asin') or '').strip().upper() == asin]
+    if not matched:
         raise ProviderFailure('SCOPE_MISMATCH')
-    if not marketplace_matches(detail.get('marketplace'), site, 'sellersprite'):
+    detail = None
+    for item in matched:
+        if marketplace_matches(item.get('marketplace'), site, 'sellersprite'):
+            detail = item
+            break
+    if detail is None:
         raise ProviderFailure('MARKETPLACE_MISMATCH')
-    moment = source_moment(detail.get('updatedTime'))
+    status = detail.get('resultStatus')
+    if status == 'no_data':
+        return None  # A no_data placeholder is equally empty and must not spend a fallback call.
+    if status != 'success':
+        raise ProviderFailure('INVALID_SELLERSPRITE_RESPONSE')
+    moment = source_moment(detail.get('recordUpdatedAt'))
     return {
         'provider_id': 'sellersprite',
         'title': text_value(detail.get('title')) or None,
@@ -198,8 +209,8 @@ def parse_sellersprite(business, asin, site, business_day):
         'coupon': coupon_text(detail.get('coupon')),
         'subcategory_ranks': sellersprite_ranks(detail.get('subcategories')),
         'data_date': moment.date() if moment else business_day,
-        # Kept as the instant itself, so the stored timestamptz column needs no text cast.
-        'source_updated_at': moment,
+        # recordUpdatedAt has no time zone offset, so no instant is stored until one is established.
+        'source_updated_at': None,
     }
 
 
@@ -238,6 +249,8 @@ def parse_sorftime(business, asin, site, business_day):
 
 
 def parse_business(provider, payload, asin, site, business_day):
+    if provider == 'sellersprite':
+        return parse_sellersprite(payload, asin, site, business_day)
     try:
         business = payload.get('result') if isinstance(payload, dict) else None
         if not isinstance(payload, dict) or 'error' in payload or (
@@ -246,21 +259,20 @@ def parse_business(provider, payload, asin, site, business_day):
         data = extract_payload(payload)
     except (PlanError, TypeError, AttributeError, ValueError) as exc:
         raise ProviderFailure('INVALID_PROVIDER_RESPONSE') from exc
-    if provider == 'sellersprite':
-        return parse_sellersprite(data, asin, site, business_day)
     return parse_sorftime(data, asin, site, business_day)
 
 
 class Client:
-    """One provider transport. The MCP envelope and the secret-bearing POST stay in market_traffic.send().
+    """One provider transport. SellerSprite uses the shared V2 client; Sorftime keeps market_traffic.send().
 
-    The credential travels exactly as each provider documents it (market_traffic.build_request / top100.send):
-    SellerSprite in the `secret-key` request header and never in the URL, Sorftime only as the URL-encoded `key`
-    query parameter. market_traffic.send appends the URL credential verbatim, so it is encoded here.
+    The credential travels exactly as each provider documents it: SellerSprite in the `secret-key` request header and
+    never in the URL (handled by sellersprite_v2), Sorftime only as the URL-encoded `key` query parameter.
+    market_traffic.send appends the URL credential verbatim, so it is encoded here.
     """
 
     def __init__(self, provider, secret):
         self.provider, self.secret = provider, secret
+        self._v2 = sellersprite_v2.SellerSpriteV2(secret) if provider == 'sellersprite' else None
 
     def credential(self):
         if self.provider == 'sellersprite':
@@ -268,11 +280,20 @@ class Client:
         return {}, quote(self.secret, safe='')
 
     def call(self, args):
+        if self.provider == 'sellersprite':
+            result = self._v2.call(TOOLS[self.provider], args, SELLERSPRITE_TIMEOUT_SECONDS)
+            if result.envelope is not None:
+                payload = result.envelope
+            elif result.text is not None:
+                payload = {'responseText': result.text}
+            else:
+                payload = None
+            return result.status, payload, result.error_code, result.sent, result
         body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                 'params': {'name': TOOLS[self.provider], 'arguments': args}}
         headers, url_credential = self.credential()
         status, payload, failure = send(self.provider, body, headers, url_credential)
-        return status, payload, failure, True
+        return status, payload, failure, True, None
 
 
 def record_raw(conn, request, number, provider, scope, asin, args, business_day, status, began, payload, failure):
@@ -287,30 +308,31 @@ def record_raw(conn, request, number, provider, scope, asin, args, business_day,
         'error_code) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, now(), %s::jsonb, %s)',
         (request, number, scope['project'], scope['site'], asin, provider, interface_of(provider),
          json.dumps(args), business_day, status, began,
-         json.dumps(payload) if payload is not None else None, failure))
+         json.dumps(payload, default=lambda value: format(value, 'f') if isinstance(value, Decimal) else str(value))
+         if payload is not None else None, failure))
     response_id = conn.execute(
         "SELECT currval(pg_get_serial_sequence('raw.competitor_snapshot_response', 'response_id'))").fetchone()[0]
     conn.commit()  # Raw evidence survives any later parse/standardization failure.
     return response_id
 
 
-def record_usage(conn, request, scope, number, provider, business_day, key_id, sent, failure, empty):
+def record_usage(conn, request, scope, number, provider, business_day, key_id, sent, failure, empty, result=None):
     """One ledger row per attempt in the provider's own unit; an unobservable charge stays unknown, never 0."""
-    if not sent:
-        quantity, state = 0, 'notCharged'
+    if provider == 'sellersprite' and result is not None:
+        unit, quantity, state = sellersprite_v2.charge(result, TOOLS[provider])
+    elif not sent:
+        unit, quantity, state = UNITS[provider], 0, 'notCharged'
     elif failure:
-        quantity, state = None, 'unknown'
+        unit, quantity, state = UNITS[provider], None, 'unknown'
     else:
-        # A successful request is one billable unit even when the business result is empty: an empty result is still
-        # a sent request, so it is estimated like any other success and only its outcome differs.
-        quantity, state = 1, 'estimated'
+        unit, quantity, state = UNITS[provider], 1, 'estimated'
     outcome = 'notSent' if not sent else 'failed' if failure else 'empty' if empty else 'succeeded'
     conn.execute(
         'INSERT INTO ops.usage_ledger (request_id, project_id, site_code, provider_id, interface_id, attempt_no, '
         'business_date, sent_at, outcome, error_code, unit, quantity, charge_state, credential_key_id, notes) '
         'VALUES (%s, %s, %s, %s, %s, %s, %s, now(), %s, %s, %s, %s, %s, %s, %s)',
         (request, scope['project'], scope['site'], provider, interface_of(provider), number, business_day,
-         outcome, failure, UNITS[provider], quantity, state, key_id, ['competitorMonitoring', 'dailySnapshot']))
+         outcome, failure, unit, quantity, state, key_id, ['competitorMonitoring', 'dailySnapshot']))
     conn.commit()
 
 
@@ -347,18 +369,19 @@ def collect_asin(conn, clients, request, scope, asin, business_day, number):
             "ORDER BY priority, created_at, credential_id LIMIT 1", (provider,)).fetchone()
         key_id, secret = row if row else (None, None)
         args = arguments(provider, scope['site'], asin)
-        status, payload, failure, sent = None, None, 'CREDENTIALS_MISSING', False
+        status, payload, failure, sent, charge_result = None, None, 'CREDENTIALS_MISSING', False, None
         began = datetime.now(CHINA)
         client = None
         if row:
             client = clients.setdefault((provider, secret), Client(provider, secret))
-            status, payload, failure, sent = client.call(args)
+            status, payload, failure, sent, charge_result = client.call(args)
         response_id = record_raw(conn, request, number, provider, scope, asin, args, business_day, status, began,
                                  payload, failure)
         record, empty = None, False
         if not failure:
             try:
-                record = parse_business(provider, payload, asin, scope['site'], business_day)
+                parse_payload = charge_result.data if charge_result is not None else payload
+                record = parse_business(provider, parse_payload, asin, scope['site'], business_day)
                 empty = record is None
             except ProviderFailure as exc:
                 failure = str(exc)
@@ -366,9 +389,10 @@ def collect_asin(conn, clients, request, scope, asin, business_day, number):
                 # Not a provider failure: record this attempt honestly and let the job fail with the real exception.
                 # A bug in this collector must never be turned into a second paid request.
                 record_usage(conn, request, scope, number, provider, business_day, key_id, sent,
-                             'COLLECTOR_ERROR', False)
+                             'COLLECTOR_ERROR', False, charge_result)
                 raise
-        record_usage(conn, request, scope, number, provider, business_day, key_id, sent, failure, empty)
+        record_usage(conn, request, scope, number, provider, business_day, key_id, sent, failure, empty,
+                     charge_result)
         if failure:
             if failure == 'CREDENTIAL_REJECTED' and key_id:
                 # A confirmed rejection is a fact about the credential itself and is recorded once for every consumer.
