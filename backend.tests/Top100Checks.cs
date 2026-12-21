@@ -16,9 +16,23 @@ public static class Top100Checks
             .OrderBy(value => value, StringComparer.Ordinal)
             .ToArray();
         assert(top100.SequenceEqual([
-            "sellersprite|sellersprite:product_research",
+            "sellersprite|sellersprite:asin_list",
             "sorftime-legacy|sorftime-legacy:category_products"]),
             "Top100 consumers are its own category-rank interfaces");
+        assert(OperationsCatalog.Consumers.Any(consumer =>
+                consumer.ModuleKey == "marketTraffic" && consumer.ProviderId == "sellersprite" &&
+                consumer.InterfaceId == "sellersprite:keyword_aba_trend") &&
+            OperationsCatalog.Consumers.Any(consumer =>
+                consumer.ModuleKey == "competitorMonitoring" && consumer.ProviderId == "sellersprite" &&
+                consumer.InterfaceId == "sellersprite:asin_detail") &&
+            OperationsCatalog.Consumers.Any(consumer =>
+                consumer.ModuleKey == "top100" && consumer.ProviderId == "sellersprite" &&
+                consumer.InterfaceId == "sellersprite:asin_list"),
+            "The three SellerSprite V2 consumer IDs are exposed through the module-to-provider assignments");
+        assert(!OperationsCatalog.Consumers.Any(consumer =>
+                consumer.InterfaceId is "sellersprite:aba_research_trend" or "sellersprite:asin_detail_with_coupon_trend"
+                    or "sellersprite:product_research"),
+            "Retired SellerSprite V1 interface ids are no longer attributed to any module");
         assert(OperationsCatalog.Consumers.All(consumer =>
                 consumer.ModuleKey != "top100" || !consumer.InterfaceId.Contains("aba", StringComparison.Ordinal)),
             "No ABA interface is attributed to Top100");
@@ -29,17 +43,43 @@ public static class Top100Checks
             OperationsCatalog.ConsumersOf("sorftime-legacy").Any(consumer => consumer.ModuleKey == "marketTraffic"),
             "One provider ring serves both modules");
         assert(OperationsCatalog.FindModule("top100").State == "implemented", "Top100 module is reported implemented");
-        assert(OperationsCatalog.FindModule("competitorMonitoring").State == "notImplemented",
-            "Other modules keep their not-implemented state");
+        assert(OperationsCatalog.FindModule("competitorMonitoring").State == "implemented",
+            "Competitor monitoring is reported implemented");
+        assert(OperationsCatalog.FindModule("ownedAsin").State == "notImplemented",
+            "The placeholder module keeps its not-implemented state");
         // Both adapters now rest on a documented official interface; the catalogue no longer hides either behind an
         // "unconfirmed" marker, and it states WHICH rank each one really is.
-        assert(OperationsCatalog.FindTop100Provider("sellersprite")!.ContractState == "documented",
-            "SellerSprite product_research is a documented interface");
+        var sellerspriteAba = OperationsCatalog.FindProvider("sellersprite")!;
+        assert(sellerspriteAba.InterfaceId == "sellersprite:keyword_aba_trend" &&
+            sellerspriteAba.Endpoint == "https://mcp.sellersprite.com/v2/mcp" &&
+            sellerspriteAba.Unit == "request" &&
+            sellerspriteAba.CountingRule.Contains("非空成功", StringComparison.Ordinal) &&
+            sellerspriteAba.CountingRule.Contains("参数错误", StringComparison.Ordinal) &&
+            sellerspriteAba.CountingRule.Contains("空结果", StringComparison.Ordinal),
+            "SellerSprite uses the V2 endpoint and bills one request unit per nonempty success, zero for rejected arguments or empty results");
+        var sellerspriteCompetitor = OperationsCatalog.CompetitorProviders.Single(provider => provider.ProviderId == "sellersprite");
+        assert(sellerspriteCompetitor.InterfaceId == "sellersprite:asin_detail" &&
+            sellerspriteCompetitor.Unit == "request" &&
+            sellerspriteCompetitor.CountingRule.Contains("1 次", StringComparison.Ordinal) &&
+            sellerspriteCompetitor.CountingRule.Contains("空结果", StringComparison.Ordinal),
+            "SellerSprite competitor detail is asin_detail with one request unit per successful call");
+        var sellerspriteTop100 = OperationsCatalog.FindTop100Provider("sellersprite")!;
+        assert(sellerspriteTop100.InterfaceId == "sellersprite:asin_list" &&
+            sellerspriteTop100.ContractState == "documented" &&
+            sellerspriteTop100.Unit == "request" &&
+            sellerspriteTop100.CountingRule.Contains("每页", StringComparison.Ordinal) &&
+            sellerspriteTop100.CountingRule.Contains("空结果", StringComparison.Ordinal),
+            "SellerSprite asin_list is a documented interface billed one request unit per page, zero for rejected arguments or empty results");
         assert(OperationsCatalog.FindTop100Provider("sorftime-legacy")!.ContractState == "documented",
             "Sorftime category_products contract is documented");
+        var sellerspriteRankLabel = OperationsCatalog.Top100RankKindLabel("sellersprite");
         assert(OperationsCatalog.Top100RankKind("sellersprite") == "subCategoryBsrRank" &&
-            OperationsCatalog.Top100RankKindLabel("sellersprite").Contains("BSR", StringComparison.Ordinal),
-            "SellerSprite is labelled as a sub-category BSR rank, not as a plain bestseller list");
+            sellerspriteRankLabel.Contains("BSR", StringComparison.Ordinal) &&
+            sellerspriteRankLabel.Contains("categoryId", StringComparison.Ordinal) &&
+            sellerspriteRankLabel.Contains("filterSub", StringComparison.Ordinal) &&
+            sellerspriteRankLabel.Contains("subBsr 1–100", StringComparison.Ordinal) &&
+            sellerspriteRankLabel.Contains("子类目 BSR", StringComparison.Ordinal),
+            "SellerSprite is labelled as a sub-category BSR rank over the exact category, filterSub and subBsr 1–100 window");
         assert(OperationsCatalog.Top100RankKind("sorftime-legacy") == "bestSellers",
             "Sorftime category_products is the documented BestSeller Top100");
         assert(!OperationsCatalog.Consumers.Any(consumer =>
@@ -188,6 +228,9 @@ public static class Top100Checks
         assert(runSnapshot.CategoryNodeId == "3741281" && runSnapshot.CategoryPath == "A:B:C" &&
             runSnapshot.RunId == "ttr_2" && runSnapshot.ConfigId == "top100cfg_1",
             "The snapshot row itself carries the run id and the immutable category it was collected for");
+        assert(runSnapshot.InterfaceId == "sellersprite:product_research" &&
+            !OperationsCatalog.Consumers.Any(consumer => consumer.InterfaceId == "sellersprite:product_research"),
+            "A historical snapshot keeps its original interface id while current Top100 runs use sellersprite:asin_list");
         assert(CollectionScheduler.Top100ScheduledCommand == "yfn_new/yfn_top100.py --capability top100 --scheduled",
             "The scheduled definition differs from the manual one only by the documented flag");
 
