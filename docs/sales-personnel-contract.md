@@ -1,10 +1,12 @@
 # Sales personnel allocation — implementation contract
 
-Status: migration 0033 applied once; local and server API/UI enabled. Joint server release `fix-20261105T152135Z` went live 2026-11-05 23:23 +08 at `/sales-personnel`; current local API PID21348. Server settings/months/rows and read-only XLSX preview passed (2,377 total / 492 retained / 1,885 filtered), settings unchanged, no import commit. Joint acceptance: 45 server checks and 13 production-parser responses passed. Database/Redis/server-preview credentials rotated; website login unchanged; Qinglong application rotation remains blocked by unconfirmed admin capability. See `tmp/joint-release-20261105/` and `docs/HANDOFF.md`. Real CRUD/export download and browser/Excel visual acceptance remain unverified; source-phase restrictions below are historical, not the latest deployment authorization.
+历史与整理前全文：[archive/2026-12-sales-personnel-contract.md](archive/2026-12-sales-personnel-contract.md)（日常不读）。
+
+状态：迁移 0033 已执行一次；本地与服务器 API/UI 已启用。服务器联合发布 `fix-20261105T152135Z` 于 2026-11-05 23:23 +08 上线 `/sales-personnel`（入口：基础资料 → 销售人员）。服务器设置/月份/明细与只读 XLSX 预览通过（2,377 总 / 492 保留 / 1,885 过滤），设置未变、未提交导入；联合验收 45 项服务器检查与 13 个生产解析响应通过，证据 `tmp/joint-release-20261105/`。真实 CRUD / 导出下载及浏览器 / Excel 视觉仍未验。数据库/Redis/服务器预览凭据已轮换，网站登录未变；青龙应用凭据轮换因管理员能力未确认仍受阻，见[交接](./HANDOFF.md)。
 
 ## Confirmed scope
 
-Independent finance spreadsheet allocation module. Parent implements backend; Claude Sonnet implements frontend. No ERP writes, collectors, AI, browser, Git, private configuration edits, remote commands or unrelated improvements.
+Independent finance spreadsheet allocation module. No ERP writes, collectors or AI.
 
 The provided XLSX has one worksheet, 2,377 data rows, 15 columns: date=A, sequence=B, SKU=C, ASIN=I, parent ASIN=J, shop=K, site=L, operator=M, operator group=N. Actual header names override the inaccurate positional sequence description. Initial target group is Unicode `\u65ed\u7403\u4e09\u7ec4`.
 
@@ -72,36 +74,9 @@ GET `/export?months=YYYY-MM,YYYY-MM&revision=...` -> binary attachment. One sour
 
 New migration 0033 only: raw upload bytes/metadata, core allocation rows including all cell values, ops settings/audit, mart row read projection. Reuse OperationsConfig connection for this explicitly user-authored module, never broaden ERP reader writes. Global revision lock serializes module mutations; audit and mutation commit together. No database schema created at API startup.
 
-Necessary checks only: real reference XLSX parsing and export readback; focused backend checks for month matching/conflict/site-specific mutation semantics; focused frontend contract/model tests and one final build. No browser or broad suite. Runtime/SQL remains unverified until migration and activation are separately authorized.
+## 补充说明（现行）
 
-## 本轮交付与使用说明
-
-- 入口：基础资料 → 销售人员，`/sales-personnel`。主代理后端，Claude Sonnet 前端；没有修改 ERP 采集链、业绩目标或其他业务页面。
-- 先设置运营组（默认旭球三组），选择 XLSX 上传并预览。参考文件真实表头为 B 列序号、C 列 SKU；自动映射优先于文字中的固定列号，表头变化可调整工作表、表头行和映射后重新预览。
-- 已存在月份必须明确选覆盖/追加/取消。覆盖只影响本次上传涉及的月份与当前运营组；其他历史组保留。全部原始文件及列留存，非目标组不进入业务结果。
-- 导入后在运营设置中确认新人员并保存多选名单。上月运营按上一自然月、同组、SKU＋ASIN＋店铺＋站点精确匹配，只显示，不自动覆盖。
-- 按序号、SKU、ASIN查看；异常按钮和姓名高亮统一使用后端规则。支持整组、组内站点、单行和跨页精确选择，修改运营只能选已保存名单。增删改查、月份删除、全部原列编辑均已接线。
-- 导出当前月或多个所选月；单一源文件为 XLSX，多来源为 ZIP，每个文件保持各自模板，不强行拼接不同列结构。仅导出所选数据工作表和当前组所选月份；界面操作列、上月运营列不写入原表。
 - 导出以原 OOXML 包为基础重排行，使用现成公式解析器一次映射行引用；保留未编辑单元格的缓存值、公式、样式、列宽与外部链接，批注及其 VML 坐标随行移动/删除。服务器不重算公式、不访问外链。手动写入的 `=` 开头内容作为文字，不执行。
 - 文件支持范围：XLSX，20 MiB、256列、50,000数据行；多月一次读取/导出合计最多50,000行。跨行数组/数据表公式目前明确拒绝导出，需先在 Excel 转为值；本次参考表的普通/共享公式通过。未证明所有未来复杂模板、图表/图片锚点或 Excel/WPS 视觉完全一致。
 - 编辑提交绑定实际加载的明细版本；过期409、网络超时或数据库写入结果未知时须刷新核对，不自动重放操作。配置与写入均有全局版本锁，修改与审计同事务；`local-preview/server-preview` 不是实名用户。
-
-### 已执行验证
-
-- 后端 Release 编译：0警告0错误；仅 `--only sales-personnel`：**19项通过**，网络0、数据库连接0。
-- 真实参考表：2,377行、15列、2026-09；旭球三组492行、过滤1,885行、发现37个运营名。含一次运营修改、一次删除、一次新增的导出回读：492条明细＋表头、15列；全部单元格值、表头顺序、代表性列宽/样式及公式相对引用通过。参考文件未修改。最终单次解析约3秒、导出约1.4秒，不代表线上全范围性能。
-- 初版公式删行路径超时；第二版约119秒且样式检查失败；最终原包行投影修正。随后发现原 `M1201` 批注造成回读虚假尾行，已按真实引用移动/删除后通过。失败记录保留，未删除断言或改小验收数据绕过问题。
-- Sonnet 前端：最终模块24/24；导航31/31来自初次集成；最终 `npm.cmd run build` 含vue-tsc通过。父代理核对请求/响应形状与三处具体接口偏差后仅续接原代理修正，没有额外审查代理或浏览器。
-- 日志/中间文件在本会话scratch的 `sales-personnel-backend/`、`sales-personnel-frontend/`。后端最终 `build-final.log`、`checks-final.log` 与 `reference-roundtrip-check.xlsx`；前端 `test-sp-2.log`、`build-2.log`。
-
-### 源码交付阶段的启用边界（历史，已由下方记录取代）
-
-源码及构建完成不等于功能已上线。`database/migrations/0033_sales_personnel.sql` 仅新增文件，**尚未执行**；新后端未启动或切换，线上版本不包含本功能。尚未验证真实 SQL/权限/事务、HTTP上传与入库、浏览器点击/下载及Excel视觉。实际使用前需另行授权数据库迁移与新版应用启用；本轮无服务器、数据库业务写入、采集、付费、Git、浏览器、私有配置修改。
-
-### 本地实际启用（2026-11-05 18:53 +08）
-
-- 用户单独确认允许现有服务器数据库0033迁移，网页/API仍只在本地。0033已一次提交并只读核对4表/1视图、索引序列、最小权限、真实应用及reader角色读取；默认旭球三组/revision1，导入/明细/日志0，数据库未重启。
-- 本机API已切为PID24480，运行 `tmp/ads-global-fix-activation/api-20261105-184857`，依据新deps包含20个公开文件。Vite与现有隧道保持，未发布/重启服务器网页/API，未重新构建或跑套件。
-- 入口 **http://127.0.0.1:5174/sales-personnel**。7次本地请求全部成功，5份JSON经前端实际parser；上传预览保留492/2377行、15列、37新运营，预览前后设置一致，未提交导入。当前无业务数据属尚未导入，不是接口失败。
-- 本轮只验证真实读取和上传预览；实际入库/修改/删除/导出下载、浏览器和Excel视觉仍未验。服务依赖当前PI后台宿主，不是开机自启服务。
-- 分步TXT见 `docs/release/sales-personnel/01…05-*.txt`，结果在 `tmp/sales-personnel-activation/`。本轮私有配置回显安全事件已告知、凭据未轮换，详见最新HANDOFF；不能将功能启用视作安全问题已解决。
+- 必要检查：真实参考 XLSX 解析与导出回读；后端离线检查可用 `--only sales-personnel` 只跑本模块；前端契约/模型测试及一次构建。逐次验证与失败记录见归档。

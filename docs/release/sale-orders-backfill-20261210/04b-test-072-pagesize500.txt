@@ -1,0 +1,17 @@
+# sale-orders-backfill-20261210 step 04b: sync raw_backfill.py (072 pagesize=500) + run 1-unit real probe on 2026-08-23 + verify projection into mart.reporting_sales_daily
+# 目的：① 将本地单测已通过的 raw_backfill.py（仅在补采中将 072 单页条数从 100 提升至已验证上限内的 500，严守 5 秒/次限流与原 scope_key，不触碰日常 raw_contracts.json）同步至云端 /opt/yfn-qinglong/data/scripts/yfn_new/raw_backfill.py；② 选在白天 15 分钟实时刷新的空闲间隙（每刻钟 :04~:12 / :19~:27 / :34~:42 / :49~:57），用 `--probe-one` 实跑 1 个昨晚未补的真实多页单元（2026-08-23 的 variant 1 `seller_sku`，约 800~950 行，pagesize=500 仅需 2 页 ≈ 6~10 秒）；③ 实测核验积加线上返回 `code=200`、批次 `status=published`、`page_count=2`（原需 9~10 页），并确认每分钟 `yfn_project.py` 将该 500 条/页批次零报错投影进 `mart.reporting_sales_daily`。
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-04b.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/04b-test-072-pagesize500.stdout.txt
+# 约束：只更新刚新增的独立补采脚本 raw_backfill.py 单文件，不改任何既有采集/投影脚本及青龙排班；探针严格只跑 1 个单元（`--probe-one`）且在白天每 15 分钟刷新的中间空闲分钟执行（非阻塞文件锁 + 咨询锁，若遇忙立即 0 秒放弃绝不排队影响白天实时刷新）；若万一线上拒绝 pagesize=500，立即原子回滚 raw_backfill.py 至原 100 条版本；不回显任何凭据。
+
+## 服务器端执行动作（按序）
+1. **备份并原子更新 `/opt/yfn-qinglong/data/scripts/yfn_new/raw_backfill.py`**：
+   - 保留原脚本内存备份并原子写入新版 `raw_backfill.py`（核对 SHA256 与文件属主权限）。
+2. **等待或确认处于刻钟中间空闲窗口（避开 `:00/:15/:30/:45` 前后 3 分钟）并实测 1 个单元（`--probe-one`）**：
+   - 在 `yfn-qinglong` 执行：
+     `yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 072 --start 2026-08-23 --end 2026-08-23 --probe-one`
+   - 核验输出：`status == "probe_complete"`、`page_size == 500`、`captured == 1`、`failed == 0`。
+   - 同时核验常态黑窗保护未受影响：不带 `--probe-one` 试跑一次同命令，确认白天仍立即返回 `paused_for_blackout`（`captured == 0`）。
+3. **核验 `raw` 分页页数与 `mart.reporting_sales_daily` 投影结果**：
+   - 在 `yfn-postgres` 只读查询刚生成的 `2026-08-23` `seller_sku` 批次：确认 `raw.collection_batch.status = 'published'`、单页实际返回行数 `<= 500` 且总页数从 9~10 页降至 **2 页**；
+   - 触发或等待 1 轮 `yfn_project.py`，确认 `core.reporting_batch` 已记录该批次、`mart.reporting_sales_daily` 中 `2026-08-23` `dimension='seller_sku'` 行数与 `raw` 完全一致且 `0` 报错（随后派 Flash 用只读账号独立复核）。

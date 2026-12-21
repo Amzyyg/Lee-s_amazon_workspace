@@ -36,6 +36,5 @@ const max = computed(() => Math.max(1, ...props.groups.map((group) => group.asin
         </span>
       </li>
     </ul>
-    <p class="bd-note">{{ t('bd.issues.hint') }}</p>
   </section>
 </template>

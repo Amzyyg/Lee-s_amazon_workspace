@@ -1,7 +1,10 @@
 // ERP routes: URLs and defaults stay stable; section metadata follows the business-domain sidebar.
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { installAuthGuard } from '../auth/guard'
-import { t, type MessageKey } from '../i18n'
+import type { Component } from 'vue'
+import { installAuthGuard, routeComponent, setRoutePrefetcher } from '../auth/guard'
+import { isAuthenticated } from '../auth/session'
+import { t, type MessageFamily, type MessageKey } from '../i18n'
+import { installPostAuthGuard } from '../plugins/workbench'
 import { ASIN_TAB_QUERY, legacyAsinRedirect } from '../views/diagnostics/asinRoute'
 
 declare module 'vue-router' {
@@ -20,7 +23,7 @@ declare module 'vue-router' {
 }
 
 const routes: RouteRecordRaw[] = [
-  { path: '/', redirect: { name: 'adv-campaigns' } },
+  { path: '/', redirect: { name: 'overview' } },
   {
     path: '/overview',
     name: 'overview',
@@ -60,6 +63,12 @@ const routes: RouteRecordRaw[] = [
     name: 'business-diagnostics-asin',
     component: () => import('../views/diagnostics/AsinDiagnosticsView.vue'),
     meta: { titleKey: 'bd.asin.tabTitle', sectionKey: 'nav.group.overview', navRoute: 'business-diagnostics', tabQuery: ASIN_TAB_QUERY },
+  },
+  {
+    path: '/overview/business-analysis',
+    name: 'business-analysis',
+    component: () => import('../views/business-analysis/BusinessAnalysisView.vue'),
+    meta: { titleKey: 'businessAnalysis.title', sectionKey: 'nav.group.operations' },
   },
   {
     // Daily Operating Review: own read-only GET /api/daily-review/*; must precede the generic /operations/:projectId route.
@@ -128,6 +137,12 @@ const routes: RouteRecordRaw[] = [
     name: 'sales',
     component: () => import('../views/sales/SalesView.vue'),
     meta: { titleKey: 'nav.sales', sectionKey: 'nav.group.performance' },
+  },
+  {
+    path: '/sales/order-time',
+    name: 'sales-order-time',
+    component: () => import('../views/sales/orderTime/OrderTimeView.vue'),
+    meta: { titleKey: 'nav.orderTime', sectionKey: 'nav.salesGroup' },
   },
   {
     // Goal Management > Performance Goals: own /api/performance-goals/* (docs/performance-goals.md); no other route changes.
@@ -222,25 +237,10 @@ const routes: RouteRecordRaw[] = [
   // The Tools group has a single page, so its bare path opens it.
   { path: '/tools', redirect: { name: 'tools-word-repeater' } },
   {
-    // Agent workspace (docs/agent/M1-CONTRACT.md): own /api/agent/* service. Both routes are standalone (no ERP shell);
-    // the workbench exposes a single "Agent" nav entry (agent-chat) and settings is reached from inside the workspace.
-    path: '/agent/settings',
-    name: 'agent-settings',
-    component: () => import('../views/agent/AgentSettingsView.vue'),
-    meta: { titleKey: 'agent.settings.title', sectionKey: 'nav.group.operations', navRoute: 'agent-chat', standalone: true },
-  },
-  {
-    // Workflow Library + Task Workspace (docs/agent/WORKFLOW-WORKSPACE-API.md): own /api/agent/workflows/* routes, standalone like
-    // settings and reached from inside the Agent navigation. One route (optional task id) so the library and a task share one view.
-    path: '/agent/workflows/:taskId?',
-    name: 'agent-workflows',
-    component: () => import('../views/agent/AgentWorkflowView.vue'),
-    meta: { titleKey: 'agent.chat.title', sectionKey: 'nav.group.operations', navRoute: 'agent-chat', standalone: true },
-  },
-  {
-    path: '/agent',
-    name: 'agent-chat',
-    component: () => import('../views/agent/AgentChatView.vue'),
+    // Business Agent standalone workspace (/api/agent/v2/*): signed-in standalone view.
+    path: '/agent/business',
+    name: 'business-agent',
+    component: () => import('../views/agent/BusinessAgentView.vue'),
     meta: { titleKey: 'agent.chat.title', sectionKey: 'nav.group.operations', standalone: true },
   },
   {
@@ -258,6 +258,12 @@ const routes: RouteRecordRaw[] = [
   },
 ]
 
+// Every lazy page goes through the shared, deduplicated component loader: the auth gate starts the target's chunk while it
+// checks the session, and the router reuses that same promise here instead of starting a second request.
+for (const record of routes) {
+  if (typeof record.component === 'function') record.component = routeComponent(record.component as () => Promise<Component>)
+}
+
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
@@ -270,7 +276,91 @@ router.beforeEach((to) => (to.name === 'business-diagnostics' ? (legacyAsinRedir
 
 installAuthGuard(router)
 
+/**
+ * Page-family dictionaries (base/parity slices and non-Agent feature tables) are loaded on demand. Shell, nav, route
+ * titles, shared parity, auth and Agent text stay eager, so this runs after the auth gate and before `beforeEnter`,
+ * component resolution, the title update and rendering; the loader caches every slice, so a second visit is free.
+ */
+const ROUTE_FAMILIES: Record<string, readonly MessageFamily[]> = {
+  'adv-campaigns': ['advertising', 'parityAdvertising'],
+  'adv-campaign-detail': ['advertising', 'parityAdvertising', 'jev', 'models'],
+  sales: ['sales', 'paritySales', 'anomalies'],
+  'sales-order-time': ['sales'],
+  'performance-goals': ['sales', 'diagnostics', 'goals'],
+  'sales-personnel': ['sales', 'salesPersonnel'],
+  'fba-inventory': ['inventory', 'parityInventory', 'aging', 'fbaDistribution', 'fbaWorkspace'],
+  'fba-transit': ['inventory', 'parityInventory'],
+  'domestic-inventory': ['inventory', 'parityInventory', 'aging', 'domesticWorkspace'],
+  'inventory-aging': ['inventory', 'aging'],
+  'product-reviews': ['catalog'],
+  listings: ['catalog'],
+  shops: ['catalog'],
+  products: ['catalog', 'products'],
+  collection: ['collection', 'parityCollection'],
+  overview: ['platform', 'parityOverview', 'overviewWorkspace'],
+  'overview-anomalies': ['platform', 'anomalies'],
+  'business-diagnostics': ['platform', 'diagnostics'],
+  'business-diagnostics-asin': ['platform', 'diagnostics'],
+  'business-analysis': ['platform'],
+  'daily-review': ['platform', 'diagnostics', 'dailyReview', 'jev'],
+  'promotion-calendar': ['platform', 'promotions'],
+  'amazon-monitor': ['platform', 'amazonMonitor'],
+  operations: ['platform', 'operations', 'competitor'],
+  'model-settings': ['platform', 'models'],
+  'mcp-credentials': ['platform', 'operations', 'sharedServices'],
+  'mcp-activity': ['platform', 'operations', 'sharedServices'],
+  data: ['platform'],
+  mcp: ['platform'],
+  'tools-word-repeater': ['platform', 'tools'],
+  'not-found': ['platform'],
+}
+
+/** Pages that send no business read of their own: the first-page gate must not wait there, so the poll starts at once. */
+const REQUEST_FREE_ROUTES = new Set(['tools-word-repeater', 'not-found'])
+
+installPostAuthGuard(router, ROUTE_FAMILIES, REQUEST_FREE_ROUTES)
+
+/**
+ * Warms a route's page chunk through the same deduplicated loader the gate and the router use. It runs no navigation, no
+ * guard and no API request: only that page's own import. The nav rail calls it on hover/focus, which is immediate and
+ * therefore ahead of the idle queue below.
+ */
+export function warmRouteCode(name: string): void {
+  if (!router.hasRoute(name)) return
+  const component = router.resolve({ name }).matched.at(-1)?.components?.default as unknown
+  if (typeof component !== 'function') return
+  ;(component as () => Promise<Component>)().catch(() => {})
+}
+
+// The rail warms the same chunks on hover/focus through src/auth/guard.ts, which imports no router history.
+setRoutePrefetcher(warmRouteCode)
+
+/** Routes warmed one at a time once the first signed-in page has painted; the route already shown is skipped. */
+const IDLE_PREFETCH = ['overview', 'adv-campaigns', 'sales'] as const
+let warmedOnce = false
+
+function whenIdle(run: () => void): void {
+  const idle = (globalThis as { requestIdleCallback?: (callback: () => void) => number }).requestIdleCallback
+  if (idle === undefined) globalThis.setTimeout(run, 200)
+  else idle(() => run())
+}
+
+function warmNext(name: string | null): void {
+  const queue: string[] = IDLE_PREFETCH.filter((route) => route !== name)
+  const step = (): void => {
+    const next = queue.shift()
+    if (next === undefined) return
+    warmRouteCode(next)
+    whenIdle(step)
+  }
+  whenIdle(step)
+}
+
 router.afterEach((to) => {
+  if (!warmedOnce && isAuthenticated()) {
+    warmedOnce = true
+    warmNext(typeof to.name === 'string' ? to.name : null)
+  }
   if (typeof document === 'undefined') return
   const page = to.meta.titleKey ? t(to.meta.titleKey) : ''
   document.title = page ? `${page} · ${t('app.name')}` : t('app.name')

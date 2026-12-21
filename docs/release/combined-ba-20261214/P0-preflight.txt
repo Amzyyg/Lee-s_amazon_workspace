@@ -1,0 +1,3 @@
+# 合并发布 P0：生产只读预检（不改任何东西）
+执行：node -e 跑 tmp/合并发布-20261214/release/p0-preflight.py（经 deploy/server-workbench/run.cjs）
+看：青龙脚本目录里 contracts.py / raw_plan.py 等与本地是否一致；经营分析对象是否已存在；yfn_collector 对 raw.collection_batch / interface_catalog / api_063_page_v2 的权限；063 已发布批次数与最新时间；青龙相关任务排班；/opt 剩余空间。

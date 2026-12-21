@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ElImage as epImage } from 'element-plus/es/components/image/index'
 import { t } from '../../../i18n'
 import { toApiError } from '../../../api/http'
+import { registerLocalElementPlus } from '../../../plugins/elementPlus'
 import { loadRankExport, RankExportError, type KeywordExportRequest } from './rankExport'
 import { downloadExportImage, exportFileName, renderRankExport, type ExportImage } from './rankExportPng'
+import 'element-plus/theme-chalk/el-image-viewer.css'
+import 'element-plus/theme-chalk/el-image.css'
+
+registerLocalElementPlus(epImage)
 
 const props = defineProps<{ request: KeywordExportRequest }>()
 const emit = defineEmits<{ close: [] }>()

@@ -13,7 +13,9 @@ import { useRequest } from '../../composables/useRequest'
 import { t, type MessageKey } from '../../i18n'
 import type { DisplayCurrency } from '../../types/currency'
 import type { Listing } from '../../types/listings'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { formatDecimal } from '../../utils/format'
+import { listingFulfillmentLabel, listingRelationSourceLabel, listingStatusLabel } from './listingLabels'
 
 const props = defineProps<{ listingId: string | null; fromRow: Listing | null; displayCurrency: DisplayCurrency }>()
 const emit = defineEmits<{ close: [] }>()
@@ -55,7 +57,7 @@ const listing = computed<Listing | null>(() => {
 })
 const open = computed(() => props.listingId !== null)
 
-type Field = { labelKey: MessageKey; value: string | null; kind?: 'id' | 'num' }
+type Field = { labelKey: MessageKey; value: string | null; title?: string | null; kind?: 'id' | 'num' }
 
 const identifiers = computed<Field[]>(() => {
   const l = listing.value
@@ -78,11 +80,11 @@ const attributes = computed<Field[]>(() => {
   return [
     { labelKey: 'listing.title', value: l.title },
     { labelKey: 'listing.brand', value: l.brand },
-    { labelKey: 'listing.category', value: l.category },
+    { labelKey: 'listing.category', value: l.category ? categoryDisplayName(l.category) : null, title: l.category },
     { labelKey: 'listing.owner', value: l.owner },
     { labelKey: 'listing.productOwner', value: l.productOwner },
-    { labelKey: 'listing.status', value: l.status },
-    { labelKey: 'listing.fulfillment', value: l.fulfillment },
+    { labelKey: 'listing.status', value: listingStatusLabel(l.status) },
+    { labelKey: 'listing.fulfillment', value: listingFulfillmentLabel(l.fulfillment) },
   ]
 })
 
@@ -167,8 +169,8 @@ function onModel(value: boolean): void {
               <div class="li__hero-body">
                 <div class="li__hero-title">{{ listing.title ?? t('listing.inspectorTitle') }}</div>
                 <div class="li__hero-tags">
-                  <TagBadge v-if="listing.status" :label="listing.status" />
-                  <span v-if="listing.fulfillment" class="li__pill">{{ listing.fulfillment }}</span>
+                  <TagBadge v-if="listing.status" :label="listingStatusLabel(listing.status) ?? listing.status" />
+                  <span v-if="listing.fulfillment" class="li__pill">{{ listingFulfillmentLabel(listing.fulfillment) }}</span>
                   <span v-if="listing.brand" class="li__pill">{{ listing.brand }}</span>
                 </div>
                 <div class="li__stock-strip">
@@ -201,7 +203,12 @@ function onModel(value: boolean): void {
                 <div v-for="field in section.fields" :key="field.labelKey" class="li__cell">
                   <dt>{{ t(field.labelKey) }}</dt>
                   <dd>
-                    <span v-if="field.value !== null" :class="{ 'yfn-num': field.kind === 'num' }">{{ field.value }}</span>
+                    <span
+                      v-if="field.value !== null"
+                      :class="{ 'yfn-num': field.kind === 'num' }"
+                      :title="field.title ?? undefined"
+                      :aria-label="field.title ?? undefined"
+                    >{{ field.value }}</span>
                     <ValueText v-else state="null" />
                   </dd>
                 </div>
@@ -244,7 +251,7 @@ function onModel(value: boolean): void {
                 </div>
                 <div class="li__cell">
                   <dt>{{ t('listing.group.relationSource') }}</dt>
-                  <dd>{{ group.data.value.item.relationSource }}</dd>
+                  <dd>{{ listingRelationSourceLabel(group.data.value.item.relationSource) }}</dd>
                 </div>
               </dl>
             </section>
@@ -265,7 +272,7 @@ function onModel(value: boolean): void {
                 </el-table-column>
                 <el-table-column :label="t('listing.status')" width="108">
                   <template #default="{ row }">
-                    <TagBadge v-if="row.status" :label="row.status" />
+                    <TagBadge v-if="row.status" :label="listingStatusLabel(row.status) ?? row.status" />
                     <ValueText v-else state="null" />
                   </template>
                 </el-table-column>

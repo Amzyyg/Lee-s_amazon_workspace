@@ -45,15 +45,19 @@ const time = (value: string | null): string => (value === null ? '—' : (format
       >
         <template v-if="data">
           <div class="colh__summary" role="group" :aria-label="t('collection.health.summary')">
-            <span class="colh__fact">
-              <span class="yfn-muted">{{ t('collection.health.interfaceCount') }}</span>
-              <strong class="yfn-num">{{ data.summary.interfaceCount }}</strong>
-            </span>
-            <span class="colh__fact" :title="data.summary.taskCount === null ? t('collection.health.taskUnknownHint') : undefined">
-              <span class="yfn-muted">{{ t('collection.health.taskCount') }}</span>
-              <strong class="yfn-num" :class="{ 'yfn-muted': data.summary.taskCount === null }">{{ taskCountText(data.summary.taskCount) }}</strong>
-            </span>
-            <TagBadge v-for="chip in chips" :key="chip.state" :tone="chip.count > 0 ? chip.tone : 'neutral'" :label="`${chip.label} ${chip.count}`" />
+            <div class="colh__kpis">
+              <div class="colh__fact colh__fact--brand">
+                <span class="colh__fact-k">{{ t('collection.health.interfaceCount') }}</span>
+                <strong class="colh__fact-v yfn-num">{{ data.summary.interfaceCount }}</strong>
+              </div>
+              <div class="colh__fact colh__fact--info" :title="data.summary.taskCount === null ? t('collection.health.taskUnknownHint') : undefined">
+                <span class="colh__fact-k">{{ t('collection.health.taskCount') }}</span>
+                <strong class="colh__fact-v yfn-num" :class="{ 'yfn-muted': data.summary.taskCount === null }">{{ taskCountText(data.summary.taskCount) }}</strong>
+              </div>
+            </div>
+            <div class="colh__chips">
+              <TagBadge v-for="chip in chips" :key="chip.state" :tone="chip.count > 0 ? chip.tone : 'neutral'" :label="`${chip.label} ${chip.count}`" />
+            </div>
           </div>
           <p v-if="data.summary.taskCount === null" class="yfn-muted colh__hint">{{ t('collection.health.taskUnknownHint') }}</p>
           <CollectionSchedulerTable :scheduler="data.scheduler" />
@@ -180,20 +184,67 @@ const time = (value: string | null): string => (value === null ? '—' : (format
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--yfn-border-subtle);
-  border-radius: var(--yfn-radius-md);
-  background: var(--yfn-surface-subtle);
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.colh__kpis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .colh__fact {
+  position: relative;
   display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding-right: 8px;
-  border-right: 1px solid var(--yfn-border);
-  font-size: var(--yfn-fs-sm);
+  flex-direction: column;
+  gap: 2px;
+  min-width: 112px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-md);
+  background: var(--yfn-surface-panel);
+  overflow: hidden;
+}
+
+.colh__fact::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--yfn-border-strong);
+}
+
+.colh__fact--brand::before {
+  background: var(--yfn-brand-600);
+}
+
+.colh__fact--info::before {
+  background: var(--yfn-info-600);
+}
+
+.colh__fact-k {
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-text-muted);
+}
+
+.colh__fact-v {
+  font-family: var(--yfn-font-mono);
+  font-size: var(--yfn-fs-lg);
+  font-weight: var(--yfn-fw-bold);
+  color: var(--yfn-text-primary);
+  line-height: 1.2;
+}
+
+.colh__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
 }
 
 .colh__label {
@@ -216,6 +267,18 @@ const time = (value: string | null): string => (value === null ? '—' : (format
 .colh__table-box :deep(.el-table) {
   border: 0;
   border-radius: 0;
+}
+
+.colh__table-box :deep(.el-table .el-table__cell) {
+  padding: 4px 0;
+}
+
+.colh__table-box :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--yfn-table-row-hover);
+}
+
+.colh__table-box :deep(.el-table__row.current-row > td.el-table__cell) {
+  background: var(--yfn-table-row-selected);
 }
 
 .colh__reason {

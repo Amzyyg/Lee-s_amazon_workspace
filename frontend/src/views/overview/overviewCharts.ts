@@ -3,9 +3,11 @@
 // come from the server are HTML-escaped before they reach a tooltip; colours come from tokens (overview.css / tokens.css).
 import type { BarSeriesOption, LineSeriesOption } from 'echarts/charts'
 import { cssToken, type TrendChartOption } from '../../components/metrics/chartTypes'
+import { resolvedTheme } from '../../composables/useTheme'
 import { t } from '../../i18n'
 import type { MetricMap, MetricValue } from '../../types/common'
 import type { OverviewStockBucket } from '../../types/overview'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { DISPLAY_LOCALE, formatCount } from '../../utils/format'
 import {
   bucketLabel,
@@ -22,9 +24,57 @@ export const BAR_ROW_PX = 26
 /** Largest height a bar chart grows to before its box scrolls (mirrors the CSS max-height of .ov-scroll). */
 export const BAR_BOX_MAX_PX = 420
 
-/** `currentColor` is only a safety net: tokens.css/overview.css are always loaded before a chart is built. */
+const SHARED_FONT_FALLBACKS: Readonly<Record<string, string>> = {
+  '--yfn-font-sans': '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif',
+  '--yfn-font-mono': '"Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", monospace',
+}
+
+const LIGHT_TOKEN_FALLBACKS: Readonly<Record<string, string>> = {
+  ...SHARED_FONT_FALLBACKS,
+  '--yfn-chart-text': '#586c87',
+  '--yfn-chart-grid': '#dce5f1',
+  '--yfn-border-control': '#aabbd2',
+  '--yfn-surface-overlay': '#ffffff',
+  '--yfn-text-primary': '#0f1d33',
+  '--yfn-info-50': 'rgba(32, 89, 207, 0.09)',
+  '--ov-c-units': '#375785',
+  '--ov-c-gmv': '#2059cf',
+  '--ov-c-profit': '#133982',
+  '--ov-c-loss': '#c53030',
+  '--ov-c-margin': '#b45309',
+  '--ov-c-ad-spend': '#c53030',
+  '--ov-c-ad-sales': '#2059cf',
+  '--ov-c-acos': '#b45309',
+  '--ov-c-fba': '#2059cf',
+  '--ov-c-domestic': '#375785',
+  '--ov-c-synthetic': '#8395ad',
+}
+
+const DARK_TOKEN_FALLBACKS: Readonly<Record<string, string>> = {
+  ...SHARED_FONT_FALLBACKS,
+  '--yfn-chart-text': '#8da2c2',
+  '--yfn-chart-grid': '#22324c',
+  '--yfn-border-control': '#3b537a',
+  '--yfn-surface-overlay': '#18253a',
+  '--yfn-text-primary': '#e8f0fc',
+  '--yfn-info-50': 'rgba(100, 153, 251, 0.12)',
+  '--ov-c-units': '#8ca8d4',
+  '--ov-c-gmv': '#538df8',
+  '--ov-c-profit': '#a5c7ff',
+  '--ov-c-loss': '#ef4444',
+  '--ov-c-margin': '#f59e0b',
+  '--ov-c-ad-spend': '#ef4444',
+  '--ov-c-ad-sales': '#538df8',
+  '--ov-c-acos': '#f59e0b',
+  '--ov-c-fba': '#538df8',
+  '--ov-c-domestic': '#8ca8d4',
+  '--ov-c-synthetic': '#728196',
+}
+
+/** Tracks `resolvedTheme` so chart `computed()`s recompute whenever `data-theme` changes. */
 export function tokenColor(name: string): string {
-  return cssToken(name, 'currentColor')
+  const fallbacks = resolvedTheme.value === 'dark' ? DARK_TOKEN_FALLBACKS : LIGHT_TOKEN_FALLBACKS
+  return cssToken(name, fallbacks[name] ?? fallbacks['--yfn-chart-text'] ?? '#4b596b')
 }
 
 const compactFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { notation: 'compact', maximumFractionDigits: 1 })
@@ -61,8 +111,17 @@ function withCurrency(text: string, currency: string | null, money: boolean): st
   return money && currency !== null && currency !== '' ? `${text} ${currency}` : text
 }
 
-function axisStyle(): { text: string; grid: string } {
-  return { text: tokenColor('--yfn-chart-text'), grid: tokenColor('--yfn-chart-grid') }
+function axisStyle(): { text: string; grid: string; axisLine: string; tipBg: string; tipText: string; pointer: string; sansFont: string; monoFont: string } {
+  return {
+    text: tokenColor('--yfn-chart-text'),
+    grid: tokenColor('--yfn-chart-grid'),
+    axisLine: tokenColor('--yfn-border-control'),
+    tipBg: tokenColor('--yfn-surface-overlay'),
+    tipText: tokenColor('--yfn-text-primary'),
+    pointer: tokenColor('--yfn-info-50'),
+    sansFont: tokenColor('--yfn-font-sans'),
+    monoFont: tokenColor('--yfn-font-mono'),
+  }
 }
 
 // ---- daily development ----
@@ -122,10 +181,17 @@ export function trendOption(input: {
   return {
     aria: { enabled: true },
     animation: false,
+    textStyle: { fontFamily: style.sansFont },
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: isBar ? 'shadow' : 'line' },
+      backgroundColor: style.tipBg,
+      borderColor: style.axisLine,
+      borderWidth: 1,
+      textStyle: { color: style.tipText, fontSize: 12, fontFamily: style.monoFont },
+      axisPointer: isBar
+        ? { type: 'shadow', shadowStyle: { color: style.pointer } }
+        : { type: 'line', lineStyle: { color: style.axisLine } },
       formatter: (params: unknown) => {
         const index = dataIndexOf(params)
         const date = dates[index]
@@ -141,11 +207,14 @@ export function trendOption(input: {
     xAxis: {
       type: 'category',
       data: [...dates],
-      axisLabel: { color: style.text, hideOverlap: true, formatter: (value: string | number) => String(value).slice(5) },
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: style.axisLine } },
+      axisLabel: { color: style.text, fontFamily: style.monoFont, hideOverlap: true, formatter: (value: string | number) => String(value).slice(5) },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: style.text, formatter: (value: string | number) => (def.format === 'percent' ? percentTick(Number(value)) : compact(Number(value))) },
+      axisLine: { show: false },
+      axisLabel: { color: style.text, fontFamily: style.monoFont, formatter: (value: string | number) => (def.format === 'percent' ? percentTick(Number(value)) : compact(Number(value))) },
       splitLine: { lineStyle: { color: style.grid } },
     },
     series: [series],
@@ -178,16 +247,21 @@ export function horizontalBarOption(rows: readonly BarRow[], labelWidth: number)
       ? '-'
       : {
           value: row.value,
-          itemStyle: { color: row.color },
-          label: { show: true, position: row.value < 0 ? ('left' as const) : ('right' as const), formatter: () => row.text },
+          itemStyle: { color: row.color, borderRadius: [0, 2, 2, 0] },
+          label: { show: true, color: style.tipText, fontFamily: style.monoFont, position: row.value < 0 ? ('left' as const) : ('right' as const), formatter: () => row.text },
         },
   )
   return {
     aria: { enabled: true },
     animation: false,
+    textStyle: { fontFamily: style.sansFont },
     grid: { left: 8, right: 96, top: 4, bottom: 4, containLabel: true },
     tooltip: {
       trigger: 'item',
+      backgroundColor: style.tipBg,
+      borderColor: style.axisLine,
+      borderWidth: 1,
+      textStyle: { color: style.tipText, fontSize: 12, fontFamily: style.monoFont },
       formatter: (params: unknown) => {
         const row = rows[dataIndexOf(params)]
         return row === undefined ? '' : tipHtml(row.tooltip)
@@ -195,7 +269,8 @@ export function horizontalBarOption(rows: readonly BarRow[], labelWidth: number)
     },
     xAxis: {
       type: 'value',
-      axisLabel: { color: style.text, formatter: (value: string | number) => compact(Number(value)) },
+      axisLine: { lineStyle: { color: style.axisLine } },
+      axisLabel: { color: style.text, fontFamily: style.monoFont, formatter: (value: string | number) => compact(Number(value)) },
       splitLine: { lineStyle: { color: style.grid } },
     },
     yAxis: {
@@ -203,8 +278,10 @@ export function horizontalBarOption(rows: readonly BarRow[], labelWidth: number)
       inverse: true,
       data: rows.map((row) => row.id),
       axisTick: { show: false },
+      axisLine: { lineStyle: { color: style.axisLine } },
       axisLabel: {
         color: style.text,
+        fontFamily: style.sansFont,
         width: labelWidth,
         overflow: 'truncate',
         formatter: (_id: string | number, index: number) => names[index] ?? '',
@@ -244,11 +321,16 @@ export function adsOption(input: {
   return {
     aria: { enabled: true },
     animation: false,
+    textStyle: { fontFamily: style.sansFont },
     grid: { left: 8, right: 8, top: 36, bottom: 8, containLabel: true },
-    legend: { top: 0, textStyle: { color: style.text } },
+    legend: { top: 0, textStyle: { color: style.text, fontFamily: style.sansFont } },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'shadow' },
+      backgroundColor: style.tipBg,
+      borderColor: style.axisLine,
+      borderWidth: 1,
+      textStyle: { color: style.tipText, fontSize: 12, fontFamily: style.monoFont },
+      axisPointer: { type: 'shadow', shadowStyle: { color: style.pointer } },
       formatter: (params: unknown) => {
         const index = dataIndexOf(params)
         const date = dates[index]
@@ -259,11 +341,13 @@ export function adsOption(input: {
     xAxis: {
       type: 'category',
       data: [...dates],
-      axisLabel: { color: style.text, hideOverlap: true, formatter: (value: string | number) => String(value).slice(5) },
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: style.axisLine } },
+      axisLabel: { color: style.text, fontFamily: style.monoFont, hideOverlap: true, formatter: (value: string | number) => String(value).slice(5) },
     },
     yAxis: [
-      { type: 'value', axisLabel: { color: style.text, formatter: (value: string | number) => compact(Number(value)) }, splitLine: { lineStyle: { color: style.grid } } },
-      { type: 'value', axisLabel: { color: style.text, formatter: (value: string | number) => percentTick(Number(value)) }, splitLine: { show: false } },
+      { type: 'value', axisLine: { show: false }, axisLabel: { color: style.text, fontFamily: style.monoFont, formatter: (value: string | number) => compact(Number(value)) }, splitLine: { lineStyle: { color: style.grid } } },
+      { type: 'value', axisLine: { show: false }, axisLabel: { color: style.text, fontFamily: style.monoFont, formatter: (value: string | number) => percentTick(Number(value)) }, splitLine: { show: false } },
     ],
     series: [
       { type: 'bar', name: spendName, yAxisIndex: 0, itemStyle: { color: spendColor }, barMaxWidth: 18, data: asData(cost) },
@@ -317,8 +401,9 @@ export function stockCategoryBars<K extends string>(
   const entries = buckets.map((bucket) => {
     const single = bucket.unitState === 'single'
     const metric = single ? bucket.metrics[balance] : undefined
-    const label = bucketLabel(bucket.kind, bucket.key, bucket.label)
+    const rawLabel = bucketLabel(bucket.kind, bucket.key, bucket.label)
     const synthetic = isSyntheticKind(bucket.kind)
+    const label = synthetic ? rawLabel : categoryDisplayName(rawLabel)
     const text = metricText(metric, 'integer')
     const tooltip: string[] = [label, `${balanceLabel}: ${text}`]
     if (synthetic) tooltip.push(t('overview.stock.unclassifiedHint'))
@@ -332,15 +417,15 @@ export function stockCategoryBars<K extends string>(
       color: synthetic ? syntheticColor : color,
       tooltip,
     }
-    return { row, synthetic }
+    return { row, synthetic, rawLabel }
   })
-  const rank = (a: BarRow, b: BarRow): number => {
-    if (a.value === null && b.value === null) return a.label.localeCompare(b.label)
-    if (a.value === null) return 1
-    if (b.value === null) return -1
-    return b.value - a.value || a.label.localeCompare(b.label)
+  const rank = (a: { row: BarRow; rawLabel: string }, b: { row: BarRow; rawLabel: string }): number => {
+    if (a.row.value === null && b.row.value === null) return a.rawLabel.localeCompare(b.rawLabel)
+    if (a.row.value === null) return 1
+    if (b.row.value === null) return -1
+    return b.row.value - a.row.value || a.rawLabel.localeCompare(b.rawLabel)
   }
-  const real = entries.filter((entry) => !entry.synthetic).map((entry) => entry.row).sort(rank)
+  const real = entries.filter((entry) => !entry.synthetic).sort(rank).map((entry) => entry.row)
   const pinned = entries.filter((entry) => entry.synthetic).map((entry) => entry.row)
   return [...real, ...pinned]
 }

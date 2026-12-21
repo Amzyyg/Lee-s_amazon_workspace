@@ -13,13 +13,21 @@ export class AuthRequestError extends Error {
   readonly status: number | null
   /** True when the caller's own signal aborted the request (not a failure to show). */
   readonly aborted: boolean
+  /** Backend 429 Retry-After duration in positive whole seconds, or null when absent/unparseable. */
+  readonly retryAfterSeconds: number | null
 
-  constructor(failure: AuthFailure, status: number | null = null, aborted = false) {
+  constructor(
+    failure: AuthFailure,
+    status: number | null = null,
+    aborted = false,
+    retryAfterSeconds: number | null = null,
+  ) {
     super(`Auth request failed: ${failure}${status === null ? '' : ` (HTTP ${status})`}`)
     this.name = 'AuthRequestError'
     this.failure = failure
     this.status = status
     this.aborted = aborted
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -54,9 +62,26 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** Parses an HTTP Retry-After header (delta-seconds or HTTP-date) into positive whole seconds, or null. */
+export function parseRetryAfterSeconds(raw: string | null, nowMs: number = Date.now()): number | null {
+  if (raw === null) return null
+  const trimmed = raw.trim()
+  if (trimmed === '') return null
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number.parseInt(trimmed, 10)
+    return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null
+  }
+  if (/^[+-]?\d+(\.\d+)?$/.test(trimmed)) return null
+  const targetMs = Date.parse(trimmed)
+  if (Number.isNaN(targetMs)) return null
+  const seconds = Math.ceil((targetMs - nowMs) / 1000)
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null
+}
+
 interface AuthResponse {
   status: number
   body: unknown
+  retryAfterSeconds: number | null
 }
 
 async function authFetch(method: 'GET' | 'POST', path: string, signal: AbortSignal, body?: unknown): Promise<AuthResponse> {
@@ -82,7 +107,8 @@ async function authFetch(method: 'GET' | 'POST', path: string, signal: AbortSign
       if (signal.aborted) throw new AuthRequestError('network', null, true)
       throw new AuthRequestError('network')
     }
-    return { status: response.status, body: await readJson(response) }
+    const retryAfterSeconds = response.status === 429 ? parseRetryAfterSeconds(response.headers.get('Retry-After')) : null
+    return { status: response.status, body: await readJson(response), retryAfterSeconds }
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', onAbort)
@@ -90,9 +116,9 @@ async function authFetch(method: 'GET' | 'POST', path: string, signal: AbortSign
 }
 
 /** Maps a non-200 auth answer. 503 is "not configured" ONLY with the contract code; any other 5xx/503 is unavailable. */
-function failureOf(status: number, body: unknown): AuthRequestError {
+function failureOf(status: number, body: unknown, retryAfterSeconds: number | null = null): AuthRequestError {
   if (status === 401) return new AuthRequestError('invalidCredentials', status)
-  if (status === 429) return new AuthRequestError('throttled', status)
+  if (status === 429) return new AuthRequestError('throttled', status, false, retryAfterSeconds)
   if (status === 503 && bodyCode(body) === 'adminNotConfigured') return new AuthRequestError('notConfigured', status)
   return new AuthRequestError('unavailable', status)
 }
@@ -108,14 +134,21 @@ function sessionOf(response: AuthResponse): AuthSession {
 /** GET /api/auth/session. Any non-200 is a failure to verify (fail closed), never an implicit "signed in". */
 export async function fetchAuthSession(signal: AbortSignal): Promise<AuthSession> {
   const response = await authFetch('GET', '/session', signal)
-  if (response.status !== 200) throw new AuthRequestError(response.status === 429 ? 'throttled' : 'unavailable', response.status)
+  if (response.status !== 200) {
+    throw new AuthRequestError(
+      response.status === 429 ? 'throttled' : 'unavailable',
+      response.status,
+      false,
+      response.status === 429 ? response.retryAfterSeconds : null,
+    )
+  }
   return sessionOf(response)
 }
 
 /** POST /api/auth/login. Resolves only with an authenticated session; 401/429/503 map to typed failures. */
 export async function loginAdmin(username: string, password: string, signal: AbortSignal): Promise<AuthSession> {
   const response = await authFetch('POST', '/login', signal, { username, password })
-  if (response.status !== 200) throw failureOf(response.status, response.body)
+  if (response.status !== 200) throw failureOf(response.status, response.body, response.retryAfterSeconds)
   const session = sessionOf(response)
   if (!session.authenticated) throw new AuthRequestError('invalidResponse', response.status)
   return session
@@ -125,7 +158,7 @@ export async function loginAdmin(username: string, password: string, signal: Abo
 export async function logoutAdmin(signal: AbortSignal): Promise<void> {
   const response = await authFetch('POST', '/logout', signal)
   if (response.status === 401) return
-  if (response.status !== 200) throw failureOf(response.status, response.body)
+  if (response.status !== 200) throw failureOf(response.status, response.body, response.retryAfterSeconds)
   const ok = response.body !== null && typeof response.body === 'object' && (response.body as Rec).ok === true
   if (!ok) throw new AuthRequestError('invalidResponse', response.status)
 }

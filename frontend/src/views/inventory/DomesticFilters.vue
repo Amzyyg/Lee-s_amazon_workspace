@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import { ElTreeSelect as epTreeSelect } from 'element-plus/es/components/tree-select/index'
 import OptionSelect from '../../components/form/OptionSelect.vue'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
+import 'element-plus/theme-chalk/el-text.css'
+import 'element-plus/theme-chalk/el-tree.css'
+import 'element-plus/theme-chalk/el-tree-select.css'
+
+registerLocalElementPlus(epTreeSelect)
 import type { QueryIssue } from '../../composables/useQueryState'
 import { t } from '../../i18n'
 import type { OptionSet } from '../../types/common'
 import type { FbaCategoryOption } from '../../types/inventory'
 import type { DomesticOptions, DomesticQuery } from '../../types/domesticInventory'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { DOMESTIC_STOCK_PRESENCE } from './domesticCodec'
 
 const props = defineProps<{
@@ -27,15 +35,16 @@ const categoryReason = computed(() => {
   if (cap && !cap.available) return cap.unavailableReason ?? t('fba.category.unavailable')
   return categorySet.value.state === 'available' ? null : categorySet.value.unavailableReason ?? t('fba.category.unavailable')
 })
-interface CategoryNode { value: string; label: string; children: CategoryNode[] }
+interface CategoryNode { value: string; label: string; rawLabel: string; children: CategoryNode[] }
 function categoryLabel(option: FbaCategoryOption): string {
-  if (!option.state || option.state === 'Active') return option.label
-  return `${option.label} · ${option.state.toLowerCase() === 'inactive' ? t('fba.category.inactive') : option.state}`
+  const name = categoryDisplayName(option.label)
+  if (!option.state || option.state === 'Active') return name
+  return `${name} · ${option.state.toLowerCase() === 'inactive' ? t('fba.category.inactive') : option.state}`
 }
 const categoryTree = computed<CategoryNode[]>(() => {
   const entries = categorySet.value.options
   const nodes = new Map<string, CategoryNode>()
-  for (const option of entries) nodes.set(option.id, { value: option.id, label: categoryLabel(option), children: [] })
+  for (const option of entries) nodes.set(option.id, { value: option.id, label: categoryLabel(option), rawLabel: option.label, children: [] })
   const roots: CategoryNode[] = []
   for (const option of entries) {
     const node = nodes.get(option.id)!
@@ -88,7 +97,9 @@ function shortcut(event: KeyboardEvent): void {
           <el-tree-select :id="`${uid}-category`" :model-value="draft.categoryIds" :data="categoryTree" node-key="value"
             :props="{ label: 'label', children: 'children' }" multiple show-checkbox check-strictly filterable clearable
             collapse-tags collapse-tags-tooltip :render-after-expand="false" :disabled="categoryReason !== null"
-            :placeholder="t('fba.category.placeholder')" @update:model-value="onCategory" />
+            :placeholder="t('fba.category.placeholder')" @update:model-value="onCategory">
+            <template #default="{ data }"><span :title="data.rawLabel" :aria-label="data.rawLabel">{{ data.label }}</span></template>
+          </el-tree-select>
           <el-tooltip :content="categoryReason ?? t('fba.category.treeHint')" placement="bottom">
             <span class="dw-why" :class="{ 'dw-why--info': categoryReason === null }" tabindex="0" role="note">
               <span aria-hidden="true">{{ categoryReason ? '!' : 'i' }}</span>

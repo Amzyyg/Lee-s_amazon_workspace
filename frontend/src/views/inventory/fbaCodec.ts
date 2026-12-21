@@ -11,6 +11,7 @@ import { t } from '../../i18n'
 import { DATE_PRESETS, DEFAULT_PAGE_SIZE, PAGE_SIZES } from '../../types/common'
 import type { SortDirection, SortSpec } from '../../types/common'
 import type {
+  FbaCurrentOptions,
   FbaCurrentQuery,
   FbaDateLimits,
   FbaExactIdentity,
@@ -352,7 +353,7 @@ function countOrList(options: { options: { id: string; label: string }[] } | und
   return ids.length <= 2 ? optionLabel(options, ids) : t('scope.selectedCount', { count: ids.length })
 }
 
-export function currentChips(a: FbaCurrentQuery, options: FbaOptions): ScopeChip[] {
+export function currentChips(a: FbaCurrentQuery, options: FbaCurrentOptions): ScopeChip[] {
   const mode = options.modes.current
   const chips: ScopeChip[] = []
   if (a.text) chips.push({ label: t('filter.text'), value: a.text })

@@ -4,14 +4,19 @@ import IdText from '../../components/value/IdText.vue'
 import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { t } from '../../i18n'
+import type { ReconciliationRow } from '../../api/inventoryReconciliation'
 import type { DomesticRow } from '../../types/domesticInventory'
 import { formatTimestamp } from '../../utils/format'
-import { DOMESTIC_COLUMNS } from './domesticColumns'
+import { categoryDisplayName } from '../../utils/categoryLabel'
+import { DOMESTIC_COLUMNS, isDomesticObservedColumn, type DomesticObservedKey } from './domesticColumns'
+import { isWarehouseReconSameStockScope } from './domesticSkuRows'
 import { columnValue } from './fbaColumns'
 import DomesticQuantity from './DomesticQuantity.vue'
 
-const props = defineProps<{ row: DomesticRow; published: ReadonlySet<string> }>()
+const props = defineProps<{ row: DomesticRow; published: ReadonlySet<string>; reconciliation?: ReconciliationRow }>()
 const id = computed(() => props.row.identity)
+const sameScope = computed(() => isWarehouseReconSameStockScope(props.row, props.reconciliation))
+const observedFields = computed(() => DOMESTIC_COLUMNS.filter(c => isDomesticObservedColumn(c)))
 const identifiers = [
   ['sourceAccount', 'fba.column.sourceAccount'], ['warehouseId', 'fba.column.warehouseId'], ['sku', 'listing.sku'],
   ['msku', 'listing.msku'], ['asin', 'listing.asin'], ['fnsku', 'listing.fnsku'], ['productId', 'fba.column.productId'],
@@ -19,13 +24,18 @@ const identifiers = [
 const times = [['sourceCreatedAt', 'fba.column.sourceCreatedAt'], ['sourceUpdatedAt', 'fba.column.sourceUpdatedAt']] as const
 // Ignore the table chooser, but never surface a balance absent from the published schema.
 const sections = computed(() => {
-  const balances = DOMESTIC_COLUMNS.filter(c => c.kind === 'quantity' && props.published.has(c.key))
+  const balances = DOMESTIC_COLUMNS.filter(c => c.kind === 'quantity' && !isDomesticObservedColumn(c) && props.published.has(c.key))
   return [
-    { label: 'domestic.ws.purchasing', fields: balances.filter(c => c.key === 'poQuantity' || c.key === 'purchaseQuantity') },
-    { label: 'domestic.ws.stock', fields: balances.filter(c => !['poQuantity', 'purchaseQuantity', 'erpInboundWorking', 'erpInboundWaitShipped'].includes(c.key)) },
+    { label: 'domestic.ws.purchasing', fields: balances.filter(c => c.key === 'plQuantity' || c.key === 'poQuantity' || c.key === 'purchaseQuantity') },
+    { label: 'domestic.ws.stock', fields: balances.filter(c => !['plQuantity', 'poQuantity', 'purchaseQuantity', 'erpInboundWorking', 'erpInboundWaitShipped'].includes(c.key)) },
     { label: 'domestic.ws.erp', fields: balances.filter(c => c.key === 'erpInboundWorking' || c.key === 'erpInboundWaitShipped') },
   ] as const
 })
+function observedVal(key: string): string | null {
+  if (!props.reconciliation) return null
+  if ((key === 'positiveGap' || key === 'excess') && !sameScope.value) return null
+  return props.reconciliation[key as DomesticObservedKey]
+}
 </script>
 
 <template>
@@ -56,11 +66,26 @@ const sections = computed(() => {
       </dl>
       <p v-if="s.label === 'domestic.ws.purchasing'">{{ t('domestic.ws.noOrder') }}</p>
     </section>
+    <section v-if="reconciliation">
+      <h4>{{ t('domestic.ws.groupObserved') }}</h4>
+      <dl class="dw-facts dw-facts--balances">
+        <div v-for="col in observedFields" :key="col.key">
+          <dt>{{ t(col.labelKey) }}</dt>
+          <dd>
+            <span v-if="!id.unit || reconciliation.unit === null" class="dw-tag dw-tag--unknown">{{ t('domestic.ws.unitBlocked') }}</span>
+            <span v-else-if="(col.key === 'positiveGap' || col.key === 'excess') && !sameScope" class="dw-tag dw-tag--warn">{{ t('domestic.ws.sharedKeyNote') }}</span>
+            <DomesticQuantity v-else-if="observedVal(col.key) !== null" :value="observedVal(col.key)" />
+            <span v-else class="dw-tag dw-tag--unknown">{{ t('domestic.ws.unknownVerify') }}</span>
+          </dd>
+        </div>
+      </dl>
+    </section>
     <section v-if="published.has('category') || published.has('productState')">
       <h4>{{ t('fba.group.classification') }}</h4>
       <dl class="dw-facts">
         <div v-if="published.has('category')"><dt>{{ t('fba.column.category') }}</dt><dd class="dw-stack">
-          <ValueText :state="id.categoryName === null ? 'null' : 'present'" :text="id.categoryName" />
+          <span v-if="id.categoryName !== null" :title="id.categoryName" :aria-label="id.categoryName">{{ categoryDisplayName(id.categoryName) }}</span>
+          <ValueText v-else state="null" />
           <IdText :value="id.categoryCode" :label="t('fba.column.category')" icon-copy />
           <TagBadge v-if="id.categoryMatched === false" tone="warning" :label="t('fba.category.unclassified')" :title="t('fba.category.unclassifiedHint')" />
         </dd></div>

@@ -1,0 +1,22 @@
+# sale-orders-backfill-20261210 step 02: create private backfill_runtime.json + dual-boundary 5d probe (020/023/027) + 072 daytime blackout guard check + disk check
+# 目的：在青龙私有目录创建 /opt/yfn-qinglong/data/yfn-new-private/backfill_runtime.json（0600 权限，不动 daily_runtime.json 与 raw_runtime.json），对白天无排班的三个订单接口（020 主订单、023 退款单、027 退货单）执行双边界 5 天实采探路（衔接端 2026-08-22..2026-08-23 + 最远端 2025-01-01..2025-01-03），验证：① 上游 ERP 支持查到 2025 年 1 月 1 日；② 幂等重跑 0 ERP 请求跳过且不改写 .initial-complete/.daily-complete 回执；③ 新采批次正常投影进 mart；④ 验证 072 在白天时段触发 paused_for_blackout 自动礼让保护；⑤ 核查云服务器磁盘可用空间。
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-02.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/02-dual-boundary-5d-probe.stdout.txt
+# 约束：不动 daily_runtime.json / raw_runtime.json；仅探路 5 天（020/023/027 共 15 个单日 scope）；072 在白天黑窗仅验证自动暂停、不抢白天每 15 分钟定时锁；不回显任何凭据或买家隐私。
+
+## 服务器端执行动作（按序）
+1. **核查磁盘空间与日常回执基线**：
+   - 检查云服务器 `/opt/yfn-data` 与 `/opt/yfn-qinglong` 所在分区剩余可用空间（GB）；
+   - 记录 `/opt/yfn-qinglong/data/yfn-new-private/collector-state/raw-*.daily-complete` 与 `*.initial-complete` 的文件数量与修改时间基线。
+2. **创建私有补采运行时配置 `/opt/yfn-qinglong/data/yfn-new-private/backfill_runtime.json`（权限 `0600`）**：
+   - 从现有 `daily_runtime.json` 只读继承 `warehouse_ids` 与 `config_path`（`/ql/data/yfn-new-private/collector.json`），设置 `backfill_enabled: true`、`scope_confirmed: true`、`phase_id: "backfill-20250101-20260823"`、`timezone: "Asia/Shanghai"`、`allowed_interfaces: ["020","023","027","072"]`、`busy_retries: 3`。
+3. **验证 `072` 白天黑窗礼让守卫（`07:45-19:00` 时段内）**：
+   - 执行 `yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 072 --start 2025-01-01 --end 2025-01-01`；
+   - 确认立即以 exit 0 返回 `status = "paused_for_blackout"`、`captured = 0`（不占锁、不发请求）。
+4. **三路订单接口（`020` / `023` / `027`）双边界 5 天实采探路**：
+   - 衔接端 2 天：`--start 2026-08-22 --end 2026-08-23`（验证与 `2026-08-24` 衔接且不回退新订单状态）；
+   - 最远端 3 天：`--start 2025-01-01 --end 2025-01-03`（验证上游 2025 年初历史可查性与单日页数/耗时）；
+   - 幂等复测：对 `020` 再跑一次 `2026-08-22..2026-08-23`，确认 `skipped = 2, captured = 0`（0 次 ERP 请求），并核对 `collector-state` 下 `.daily-complete` / `.initial-complete` 文件未新增、未改写。
+5. **探路批次投影与只读核验**：
+   - 执行一次 `yfn_sale_orders_project.py --config /ql/data/yfn-new-private/reporting_runtime.json --batch-cap 50 --max-passes 5`（`027` 由每分钟 `yfn_project.py` 自动投影）；
+   - 核对探路新增批次全部投影成功（`failed = 0`）。

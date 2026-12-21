@@ -1,0 +1,6 @@
+在 S1 后的夜间和白天分别取样。每次单独运行，保留带时间的回执。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='S2-sample'
+node docs/release/ad-effective-batch-20261209/run.cjs S2-sample
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

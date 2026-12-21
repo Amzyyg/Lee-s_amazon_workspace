@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>amz-offsite-demand-research · 技能介绍</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 56rem; padding: 2rem clamp(1rem, 5vw, 4rem); color: #173642; background: #faf9f5; font: 1rem/1.7 system-ui, sans-serif }
+header { border-bottom: 3px solid #20746b; padding-bottom: 1rem }
+h1 { margin: .25rem 0; overflow-wrap: anywhere }
+h2 { color: #185e57; font-size: 1.2rem; margin-bottom: .3rem }
+p, ol { margin: .3rem 0 }
+li { padding-bottom: .35rem }
+footer { margin-top: 2rem; border-top: 1px solid #9cadac; padding-top: .75rem }
+</style>
+</head>
+<body>
+<header><h1>amz-offsite-demand-research</h1><p>站外需求调研时使用：给定一个国家和一个产品，采集 Reddit 与 YouTube 上的当地公开讨论，由脚本清洗、计数并逐字核对，把核实过的当地原话整理成痛点、拿样测试清单、使用场景和防差评提示，输出一页 HTML 报告和原话证据表；触发说法包括 站外调研、站外需求调研、Reddit和YouTube当地调研、挖当地人真实使用场景和痛点、Listing场景卖点调研、新品场景调研、off-site demand research、local usage scenes and pain points；不用于做不做的结论、自家 ASIN 销量与广告诊断、一次对比多个国家、在任何平台发帖或登录。</p><p>版本：2.2.2</p></header>
+<main>
+<section><h2>什么时候用</h2>
+<p>把 Reddit 和 YouTube 上的当地公开讨论变成产品开发和运营能直接用的依据：当地人实际怎么用这个产品、最常抱怨什么、拿样该测什么、该展示哪些场景。所有计数和核对都由脚本完成，Agent 只负责贴标签和写作，并且必须引用证据编号。</p>
+<p>这个技能不做下面这些事：</p>
+<ol>
+<li>不给「做还是不做」的结论。站外的抱怨说明大家在聊什么，不等于亚马逊上的需求。</li>
+<li>不做自家 ASIN 的销量、利润、广告或库存诊断，那些用 ASIN 分析类技能。</li>
+<li>不在一次运行里对比多个国家，一次只跑一个国家。</li>
+<li>不发帖、不评论、不登录，也不抓 Reddit 和 YouTube 以外的平台。</li>
+<li>不编造销量、溢价、退货率，以及任何不是脚本产出的数字。</li>
+<li>不往任何公司数据库或业务系统里写数据。</li>
+</ol>
+</section>
+<section><h2>需要什么</h2>
+<ol>
+<li>必需输入：一个国家代码（GB、DE、FR、IT、ES、NL）和一个产品名称。</li>
+<li>可选输入：一个关注问题、已知竞品品牌、一份此前确认过的计划、用户自备的 Reddit 或 YouTube 文件。</li>
+<li>在线来源：Reddit 走 Arctic Shift 公共档案；YouTube Data API v3，密钥先读环境变量 `YOUTUBE_API_KEY`，没有时读输出根目录里的 `.env`（只认一行 `YOUTUBE_API_KEY=...`，输出根目录就是 `init --out-root` 指定的那个，默认 `./offsite-research-output`）；密钥不放进技能文件夹，也不写进任何运行文件。</li>
+<li>运行环境：Python 3.9 或更新版本，只用标准库。</li>
+</ol>
+</section>
+<section><h2>怎么做</h2>
+<p>所有命令在任何目录下都以 `python &lt;skill_dir&gt;/scripts/run.py &lt;command&gt;` 运行，其中 `&lt;skill_dir&gt;` 是本技能所在文件夹（没有 `python` 时用 `python3`）。每次运行都会在本技能文件夹之外新建一个运行文件夹。</p>
+<ol>
+<li>要求恰好一个国家（GB、DE、FR、IT、ES、NL）和一个产品。缺哪样就只问缺的那一样；用户点了多个国家，就说明每次运行只覆盖一个国家，并问先做哪个。</li>
+<li>运行 `doctor --out-root &lt;out_root&gt;`，再运行 `init --country &lt;CC&gt; --product &quot;&lt;name&gt;&quot; --slug &lt;kebab-name&gt; --out-root &lt;out_root&gt;`。输出目录用用户偏好的位置，没偏好就用默认的 `./offsite-research-output`。</li>
+<li>如果计划是从上次确认过的运行里复用的，先把它的摘要给用户看，问是否仍然适用。</li>
+<li>否则按 [workflow rules](references/workflow-rules.md) 第 1 节填写 `plan.json`，只补空的部分：3 到 6 个当地叫法的同义词 `synonyms`、当地语言写的 YouTube 检索词 `youtube_queries`、产品形态分桶 `form_buckets`，以及 `themes` 为空时补主题；`subreddits`、`themes`（已有值时）、`locality_clues`、`country`、`product`、`product_slug`、`focus`、`created_at`、`reused`、`confirmed`、`confirmed_at`、`primary`、`window_days`、`window_reason`、`category_pack`、`notes` 是 `init` 生成的，复用计划里是上次确认过的值，一律不覆盖。国家、产品短名、时间窗和当地线索的检查已经写在 `scripts/run.py` 里（国家 `_market`、产品短名 `_slug`、时间窗和当地线索 `_validate_plan`），不需要另加校验。</li>
+<li>运行 `probe --run &lt;run_dir&gt;`，运行期间同样把最新的 `[进度]` 行用一句话告诉用户。用简短的大白话中文把计划和试探出来的量级给用户看，并说明建议以哪个平台为主。</li>
+<li>STOP。先用大白话中文展示本次计划、两个平台的预估和状态、建议的主力平台；即使用户此前说过「直接抓取」「你决定」，也要等这段展示之后的一句新的明确回复。计划和主力平台都确认后才能继续，没确认的计划绝不采集。确认后运行 `confirm --run &lt;run_dir&gt; --primary &lt;reddit|youtube&gt;`。</li>
+<li>运行 `collect --run &lt;run_dir&gt;`；用户提供已经采好的文件时，运行 `collect --run &lt;run_dir&gt; --offline-input &lt;dir&gt;`。采集可能要好几分钟，用户看不到命令输出：放在后台跑时，每次查看都要在对话里用一句大白话中文转述最新的 `[进度]` 行（平台、第几个检索词或视频、已抓多少帖子或评论；在等限流就说在等几秒），两个平台都说；不要只写「还在运行」。</li>
+<li>某个平台报 `no_key`、`unavailable` 或 `quota_exceeded` 时，用大白话告诉用户；只有用户同意之后，才按单边证据继续。</li>
+<li>运行 `prepare --run &lt;run_dir&gt;` 去重、去噪、把视频作者的回复分出来，生成 `candidates.jsonl`。</li>
+<li>读 `candidates.jsonl`，严格按 [data contract](references/data-contract.md) 写 `labels.jsonl`，贴标签规则按 [workflow rules](references/workflow-rules.md) 第 3 节执行。每个引用字段都必须从候选原文逐字复制。</li>
+<li>运行 `diagnose --run &lt;run_dir&gt;`。`label_errors.json` 里列了问题时，改好标签再跑一次；绝不手改原档文件或 candidates。</li>
+<li>读 `facts.json`。`gates.mode` 是 `quote_list` 时只写标题、线索和局限；否则按 [workflow rules](references/workflow-rules.md) 第 6 节写 `judgment.json`，引用事实编号和证据编号。</li>
+<li>运行 `render --run &lt;run_dir&gt;`。它会打回未知编号、超过 3 条动作、没有 L1-明说证据却写 Listing 场景卡、以及手写的比例或百分比。改 `judgment.json` 后重新渲染。</li>
+<li>页面版式和措辞按 [one-pager spec](references/deliverable-one-pager.md)。</li>
+<li>运行 `verify --run &lt;run_dir&gt;`。FAIL 时改掉或删掉不合格的说法，重新渲染再核对一次。</li>
+<li>用大白话中文交接：报告页和证据表在哪儿、样本范围（时间窗、平台、状态）、证据状态（双源、单边证据或样本不足）、哪些还没验证，并提醒把原话用进 Listing 之前先点开链接抽查几条。</li>
+</ol>
+</section>
+<section><h2>会得到什么</h2>
+<ol>
+<li>计划先行、用户确认：先起草当地检索词、社区、YouTube 检索式、产品形态分桶和当地线索，试探两个平台，等用户确认之后才做完整采集。</li>
+<li>双源当地证据：Reddit 是默认主源，YouTube 是补充；试探显示当地 Reddit 讨论太薄时，计划会建议改以 YouTube 为主，由用户决定。</li>
+<li>当地三档：L1-明说（说话人自己讲在当地用）、L1-上下文（国家社区或当地创作者）、L2-仅同语言。三档分开计数，绝不合并。</li>
+<li>产品开发视角：痛点写成「N 个当地帖里有 n 个」并附后果标签和原话，一份拿样测试清单，无绳品类的电池平台说明，竞品的赞誉和抱怨。</li>
+<li>运营视角：给主图、A+ 和视频用的当地场景卡，当地产品叫法，以及防差评的预期说明。</li>
+<li>诚实停止：当地证据不足时，交的是原话清单和可测线索，而不是一份硬撑的完整报告。</li>
+</ol>
+<p>主要交付物是 `&lt;CC&gt;-&lt;slug&gt;_one_pager.html` 和 `&lt;CC&gt;-&lt;slug&gt;_evidence.csv`。</p>
+<p>留档待查的文件：`plan.json`、`probe.json`、`collect_report.json`、`candidates.jsonl`、`labels.jsonl`、`facts.json`、`judgment.json`、`verify_report.json`。</p>
+</section>
+<section><h2>验收样例</h2>
+<ol>
+<li>提示语「帮我做一次站外调研：德国，锂电吹叶机。」应当触发；预期检查：计划里给出 3 到 6 个德语当地叫法、社区、YouTube 检索词、形态分桶和当地线索；运行 probe 并用大白话中文给出量级和建议主力平台；采集前停下来等用户确认；四个已知错误一个都不出现（当地判定错、把评论里点名的品牌写成未知、场景归属错、单边证据写成互相印证）。</li>
+<li>提示语「调研英国锂电割草机的当地使用场景和痛点，产品开发和运营都要看。」应当触发；预期检查：交一页带产品开发区和运营区的 HTML 报告加一份证据 CSV；痛点写成「N 个当地帖里有 n 个」并带后果标签和原话；标为可用于 Listing 的场景卡只用 L1-明说证据；没有做不做的结论，也没有手写的百分比。</li>
+<li>提示语「看看意大利人对锂电绿篱机最常抱怨什么。」应当触发；预期检查：补样之后当地帖子仍低于完整报告门槛时，出的是原话清单模式加线索，而不是完整报告；用大白话中文解释为什么停在这里、还能怎么补数据。</li>
+<li>提示语「我手上有一批 YouTube 评论的 JSONL 文件，按站外调研的规则帮我审计一下，国家是英国，产品是锂电修枝剪。」应当触发；预期检查：走离线输入模式，跳过联网采集；没有文件的平台标成「不可用」而不是 0。</li>
+<li>提示语「同时对比德国、法国、英国的锂电割草机站外口碑。」应当触发；预期检查：说明一次运行只覆盖一个国家，并问先做哪个国家；不把多国计数合并在一起。</li>
+<li>提示语「这个锂电割草机值不值得做？直接给我做还是不做的结论。」不应当触发；预期检查：不给做不做的结论；可以把站外的使用场景和痛点调研作为决策输入提供给用户。</li>
+<li>提示语「我的 ASIN 最近一周销量下滑、广告花费上升，帮我分析原因。」不应当触发；预期检查：不触发本技能，自家 ASIN 诊断归 ASIN 分析类技能。</li>
+<li>提示语「德国，锂电吹叶机，帮我做一次站外调研」，就是第一次真实联网跑的那一次。当时观察到：Agent 覆写了 `init` 已经填好的计划字段；Reddit 试探和采集连续收到 429/422，几秒后就把 Reddit 判成不可用；采集阶段长时间没有任何输出，只看到「运行中」；用户早先说过的「直接抓取」被当成计划确认；命令失败后 Agent 还在技能文件夹外写了包裹脚本重试。v2.2.0 的预期是：只补空列表、不动 `init` 生成的字段；限流时按提示逐步退避，到了试探 120 秒、采集 600 秒上限才标不可用并写原因；采集过程持续输出进度，最后一行给总用时；重新展示本次计划、两个平台的预估和状态、建议主力平台，等到新的明确回复再 `confirm`；命令失败就如实报告并停下。这些是 v2.2.0 的预期，只有离线自检覆盖，还没有再跑过真实联网。</li>
+</ol>
+<p>目前真正跑过的只有离线自检：运行 `python scripts/self_test.py`，只用合成数据、不联网，验证整条流程和几道防错关口（未确认计划拒绝采集、编造引用被打回、未知编号被打回、手写比例被打回、样本不足进入原话清单模式、篡改证据表时核对失败）。上面 8 个用例里，第 1 至 7 个还没在线跑过，是待观察的预期；第 8 个是第一次真实联网时观察到的问题，修好之后的效果同样还没在线验证。</p>
+</section>
+</main>
+<footer>「观己 · 无界 · Lee」</footer>
+</body>
+</html>

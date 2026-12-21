@@ -1,0 +1,84 @@
+# 本地执行 node tmp/库存发布-20261216/phase.cjs 06-source-probe
+# 不执行采集。在青龙原环境加载候选模块并校验 121 依赖，在只读事务里按账号统计关联单号去重后的增量。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/biz-stock-20261215-r1'
+new=root/'releases/stock-stages-20261216-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/stock-stages-20261216-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+ql=Path('/opt/yfn-qinglong/data/scripts/yfn_new')
+ops=new/'ops'
+views=['mart.inventory_purchase_lines','core.fba_inventory_current','mart.fba_inventory_current']
+def vs():return json.loads(psql("BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; SELECT json_object_agg(v,md5(pg_get_viewdef(v::regclass))) FROM unnest(ARRAY['"+"','".join(views)+"']) v; COMMIT;"))
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target and sha(old/api)=='5304b59a99e404a5c3992eccb28202ab18ab50e42d8d77462785fd5609004e11'
+    assert sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e' and not web.is_symlink()
+    assert all(services()) and active(svc) and redis()
+    assert sha(old/'release-manifest.json')=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+
+r={'ok':False}
+try:
+    basecheck(old)
+    assert sha(new/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    files=json.loads((new/'release-manifest.json').read_text())['files'];assert len(files)==256
+    for name,meta in files.items():assert sha(new/name)==meta['sha256']
+    assert sha(ops/'before.service')=='b59bd07d5dcd0df21539d2bb6375de16575df5bcef91e8c2caaaf542947914ad' and sha(ops/'business.service')=='158a56d1b2e053fa13b508e9a72481639a6c689c6e9b346930b2ec1250dee1d1' and sha(ops/'channel-config.py')=='dce61d1f929fab3c8dcd6707f21bee5af33e3407d0ae8106524df29fd66f01bb'
+    assert vs()=={"mart.inventory_purchase_lines":"392b9ec57e78e50702a2a4af0aee0cc9","core.fba_inventory_current":"a02c677da56950098c4e6467bd072111","mart.fba_inventory_current":"b854d0fc5655982b020fa02360ba172b"} and sha(ops/'before-views.json')=='12a128e5768a33ae6fb412ca55dc8be41f077a2448737e0cd86747326d806afe'
+    names=['raw_collect.py','phase_audit.py']
+    previous={"raw_collect.py":"038531fa8c4ad35148700d3149b05de7786fd69bff65d9c4d1eaecd827c50fbd","phase_audit.py":"0df1ded1cfe979faf359ab1af359d7ec1e7d96b882ca4e90ab207a64cf2af68c","yfn_project.py":"dcda9263a2ff434b23a3c720852fb86062f11486fb7d9e624a2573fc3575717a","raw_coordination.py":"b53b635237786ad2167f2ac5e3300ead5b790f57be8a6e075496b38e3d6949b7","raw_plan.py":"9904b6fec98fc7ebc7b331d0678ed7cdad9e5c8adac858316793a27d6dacd516","collect.py":"db6e356407ff686a5cce4ba148ec146eba758e13d23bada0b6e079165a70e042","yfn_raw.py":"f4e155dff003d3911fcff40d5a3ef45dd54632476d6f9e4629d0b6a633559b4b","raw_range.py":"fc5825af5b8256a35c0d5316fbda644f1e56fb1360518adef6a9d91aea5384e8","raw_backfill.py":"c5b06d6f6cef7f2e0844be7389166a386393c9175373d2218b04d50442dd71c3"}
+    assert all(sha(ql/k)==v and not (ql/k).is_symlink() for k,v in previous.items() if k not in names)
+    def idle():
+        rows=run('docker','top','yfn-qinglong','-eo','args').splitlines()
+        return not any(re.search(r'(?:^|[ /])(yfn_raw|phase_audit|raw_collect|raw_backfill)\.py(?:\s|$)',row) for row in rows)
+    def qltest(candidate):
+        cmd="""import sys,types,json,os
+from pathlib import Path
+sys.path.insert(0,'/ql/data/scripts/yfn_new')
+for k,v in json.loads(sys.stdin.read()).items():
+ m=types.ModuleType(k);sys.modules[k]=m;exec(compile(v,k,'exec'),m.__dict__)
+import raw_collect as rc,phase_audit as au
+c=rc.load_contracts();spec=c['121'];assert spec['dependency']=={'parent':'122','bindings':{'poCode':'code'}}
+assert c['122']['update_mode']=='entity' and c['129']['table']=='api_129_relevancepoinfo_query'
+assert au.dependency_rows is rc.dependency_rows
+assert list(rc.dependency_requests(spec,{'code':'DEMO'},{}))==[{'poCode':'DEMO'}]
+print(json.dumps({'imported':True,'parent':'122','alsoReads':'129','target':'121'}))"""
+        source={n[:-3]:(new/'collector'/n).read_text() for n in names} if candidate else {}
+        return json.loads(run('docker','exec','-i','yfn-qinglong','/ql/data/yfn-new-private/venv/bin/python','-B','-c',cmd,input=json.dumps(source),timeout=23))
+    assert all(sha(ql/n)==previous[n] for n in names)
+    r['phase']='imports';r['offline']=qltest(True)
+    r['phase']='union';r['counts']=json.loads(psql("""BEGIN READ ONLY; SET LOCAL statement_timeout='12s';SET LOCAL ROLE yfn_collector;
+WITH h AS (
+  SELECT DISTINCT e.source_account,btrim((p.payload #> e.record_path)->>'code') code FROM raw.entity_head e
+  JOIN raw.api_122_procure_page p USING(batch_id,page_no) WHERE e.dataset='api_122'
+), links AS (
+  SELECT DISTINCT c.source_account,btrim(z->>'poCode') code FROM raw.current_batch c
+  JOIN raw.collection_batch b USING(batch_id,dataset,source_account,scope_key) JOIN raw.api_129_relevancepoinfo_query p USING(batch_id,dataset)
+  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.payload->'data')='array' THEN p.payload->'data' ELSE '[]' END) z
+  WHERE c.dataset='api_129' AND c.status='published' AND b.status='published' AND c.scope_key LIKE 'current:%' AND NOT (b.scope ? 'creation_day') AND nullif(btrim(z->>'poCode'),'') IS NOT NULL
+), extra AS (SELECT * FROM links EXCEPT SELECT * FROM h)
+SELECT json_build_object('listed',(SELECT count(*) FROM h),'linked',(SELECT count(*) FROM links),'extra',(SELECT count(*) FROM extra),
+'additionalWithParent',(SELECT count(*) FROM extra x WHERE EXISTS (SELECT 1 FROM h WHERE h.source_account=x.source_account)),
+'missingCode',(SELECT count(*) FROM h WHERE nullif(code,'') IS NULL));COMMIT;"""))
+    assert r['counts']['missingCode']==0 and r['counts']['extra']==r['counts']['additionalWithParent']
+    r.update(ok=True,phase='source-checked',idle=idle())
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

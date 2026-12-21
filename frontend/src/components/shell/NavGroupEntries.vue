@@ -8,6 +8,7 @@ import { t } from '../../i18n'
 import { useOperationsProjects } from '../../stores/operationsProjects'
 import { useShellStore } from '../../stores/shell'
 import { groupOfNavRoute, navRouteOf } from './navGroups'
+import { prefetchRoute } from '../../auth/guard'
 import NavRailItem from './NavRailItem.vue'
 
 const props = defineProps<{ group: NavGroup; flat?: boolean; idPrefix: string; filterText?: string }>()
@@ -144,6 +145,8 @@ function panelId(key: string): string {
               :aria-current="isProjectActive(project.projectId) ? 'true' : undefined"
               :title="project.name"
               @click="$emit('navigate')"
+              @mouseenter="prefetchRoute('operations')"
+              @focus="prefetchRoute('operations')"
             >{{ project.name }}</RouterLink>
           </li>
         </ul>
@@ -212,8 +215,8 @@ function panelId(key: string): string {
 
 .rail__subgroup-label:focus-visible,
 .rail__project-toggle:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--yfn-shell-accent);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -2px;
 }
 
 .rail__subgroup-label--active {
@@ -319,8 +322,8 @@ function panelId(key: string): string {
 }
 
 .rail__sub-item:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--yfn-shell-accent);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -2px;
 }
 
 .rail__sub-item--active,

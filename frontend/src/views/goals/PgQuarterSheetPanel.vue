@@ -1,13 +1,22 @@
 <script setup lang="ts">
 // Quarterly Target Entry Sheet (季度目标录入): Excel-style sticky matrix in 万 (10k CNY),
 // previous-quarter actual reference, multi-cell TSV paste, live BigInt totals, + 新增人员, and atomic save.
-import { computed, nextTick, onScopeDispose, ref, shallowRef, watch, type ComponentPublicInstance } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch, type ComponentPublicInstance } from 'vue'
 import { toApiError, type ApiError } from '../../api/http'
 import { fetchPgQuarterSheet, savePgQuarterSheet } from '../../api/performanceGoals'
 import DataState from '../../components/state/DataState.vue'
 import type { RequestPhase } from '../../composables/useRequest'
 import { t } from '../../i18n'
-import type { PgConflictInfo, PgContext, PgQuarter, PgQuarterSheet, PgTargetState } from '../../types/performanceGoals'
+import type {
+  PgConflictInfo,
+  PgContext,
+  PgQuarter,
+  PgQuarterRoster,
+  PgQuarterSheet,
+  PgRosterName,
+  PgSheetRow,
+  PgTargetState,
+} from '../../types/performanceGoals'
 import {
   formatMoneyExact,
   formatPercent,
@@ -20,7 +29,6 @@ import {
 import { confirmDiscard } from './pgGuard'
 import {
   MAX_NOTE_LENGTH,
-  MAX_OPERATOR_NAME_LENGTH,
   QUARTERS,
   applySheetPaste,
   buildQuarterSheetSaveBody,
@@ -32,20 +40,22 @@ import {
   describePgError,
   extractPgConflict,
   formatSignedPercent,
+  indexSheetRows,
   monthsOfQuarter,
   stepQuarter,
-  validateNewOperatorName,
   yearOptions,
   type EvaluatedSheetCell,
   type SheetField,
   type SheetRowDraft,
 } from './pgModel'
+import PgQuarterRosterDrawer from './PgQuarterRosterDrawer.vue'
 
 const props = defineProps<{ context: PgContext }>()
 const emit = defineEmits<{
   saved: []
   dirty: [value: boolean]
   saving: [value: boolean]
+  pending: [rosterPeople: number, dirtyCells: number]
 }>()
 
 const initial = defaultSheetQuarter(props.context)
@@ -55,8 +65,12 @@ const quarter = ref<PgQuarter>(initial.quarter)
 const phase = ref<RequestPhase>('idle')
 const loadError = shallowRef<ApiError | null>(null)
 const sheet = shallowRef<PgQuarterSheet | null>(null)
+const indexedRows = shallowRef<ReadonlyMap<string, PgSheetRow>>(new Map())
 const draftRows = ref<SheetRowDraft[]>([])
 const note = ref('')
+const refCompact = ref(false)
+const rosterDrawerOpen = ref(false)
+const quickRemoveOp = ref<string | null>(null)
 
 const saving = ref(false)
 const saveError = ref('')
@@ -65,10 +79,7 @@ const savedBanner = ref('')
 const saveWarnings = shallowRef<string[]>([])
 const pasteOverflowMsg = ref('')
 
-const addingOp = ref(false)
-const newOpInput = ref('')
-const newOpError = ref('')
-const addOpInputEl = ref<{ focus?: () => void } | null>(null)
+let openDrawerAfterLoad = false
 
 const cellRefs = new Map<string, HTMLInputElement>()
 function setCellRef(rowIdx: number, colIdx: number, el: Element | ComponentPublicInstance | null): void {
@@ -99,8 +110,103 @@ onScopeDispose(abortAll)
 
 const years = computed(() => yearOptions(props.context, year.value))
 const months = computed<readonly number[]>(() => sheet.value?.months ?? monthsOfQuarter(quarter.value))
-const rowSummaries = computed(() => draftRows.value.map(computeSheetRowSummary))
-const teamSummary = computed(() => computeSheetTeamSummary(draftRows.value, months.value))
+const visibleRows = computed(() => draftRows.value.filter((r) => !r.removed))
+const visibleRowSummaries = computed(() => visibleRows.value.map(computeSheetRowSummary))
+const teamSummary = computed(() =>
+  computeSheetTeamSummary(draftRows.value, months.value, sheet.value?.roster ?? null),
+)
+const baselineActiveSet = computed(
+  () => new Set((sheet.value?.roster.active ?? []).map((entry) => entry.operator)),
+)
+
+const rosterMetaByOp = computed(() => {
+  const map = new Map<string, PgRosterName>()
+  const base = sheet.value?.roster
+  if (base) {
+    for (const item of [...base.active, ...base.removed, ...base.candidates]) {
+      if (!map.has(item.operator)) map.set(item.operator, item)
+    }
+  }
+  return map
+})
+
+const draftRoster = computed<PgQuarterRoster | null>(() => {
+  const base = sheet.value?.roster
+  if (!base) return null
+  const activeSet = new Set(visibleRows.value.map((r) => r.operator))
+  const active: PgRosterName[] = visibleRows.value.map((r) => ({
+    operator: r.operator,
+    listingCount: rosterMetaByOp.value.get(r.operator)?.listingCount ?? r.listingCount,
+    isNew: false,
+  }))
+  const removed: PgRosterName[] = []
+  const seenRemoved = new Set<string>()
+  for (const item of [...base.removed, ...base.active]) {
+    if (activeSet.has(item.operator) || seenRemoved.has(item.operator)) continue
+    seenRemoved.add(item.operator)
+    removed.push({ operator: item.operator, listingCount: item.listingCount, isNew: false })
+  }
+  const candidates = base.candidates.filter((item) => !activeSet.has(item.operator))
+  return {
+    year: base.year,
+    quarter: base.quarter,
+    rosterRevision: base.rosterRevision,
+    active,
+    removed,
+    candidates,
+  }
+})
+
+const prevQLabel = computed(() =>
+  sheet.value ? `${sheet.value.prevYear} Q${sheet.value.prevQuarter}` : '',
+)
+
+const removedNamesText = computed(() =>
+  (draftRoster.value?.removed ?? []).map((item) => item.operator).join('、'),
+)
+
+const quickRemoveRow = computed(() =>
+  quickRemoveOp.value ? visibleRows.value.find((r) => r.operator === quickRemoveOp.value) ?? null : null,
+)
+
+const quickRemoveListings = computed(() => {
+  if (!quickRemoveOp.value) return 0
+  return rosterMetaByOp.value.get(quickRemoveOp.value)?.listingCount ?? quickRemoveRow.value?.listingCount ?? 0
+})
+
+const dirtyStatusText = computed(() => {
+  const parts: string[] = []
+  if (teamSummary.value.dirtyRows > 0) {
+    parts.push(
+      t('pg.sheet.dirtyTargetsPart', {
+        rows: teamSummary.value.dirtyRows,
+        cells: teamSummary.value.dirtyCells,
+      }),
+    )
+  }
+  if (teamSummary.value.rosterChanges > 0) {
+    parts.push(t('pg.sheet.dirtyRosterPart', { count: teamSummary.value.rosterChanges }))
+  }
+  return parts.length > 0 ? t('pg.sheet.dirtyStatus', { parts: parts.join(' · ') }) : t('pg.sheet.savedClean')
+})
+
+const conflictBannerText = computed(() => {
+  const info = conflictInfo.value
+  if (!info) return ''
+  if (info.code === 'staleRevision') {
+    return t('pg.sheet.conflictBanner.stale', {
+      operator: info.operator ?? '—',
+      revision: info.currentRevision ?? '?',
+    })
+  }
+  if (info.code === 'staleRosterRevision') {
+    return t('pg.sheet.conflictBanner.staleRoster', {
+      year: info.year ?? year.value,
+      quarter: info.quarter ?? quarter.value,
+    })
+  }
+  return t('pg.sheet.conflictBanner.duplicate', { operator: info.operator ?? '—' })
+})
 
 const combinedWarnings = computed(() => {
   const base = sheet.value?.warnings ?? []
@@ -109,8 +215,14 @@ const combinedWarnings = computed(() => {
 })
 
 watch(
-  () => teamSummary.value.dirtyRows > 0,
+  () => teamSummary.value.hasPendingChanges,
   (isDirty) => emit('dirty', isDirty),
+  { immediate: true },
+)
+
+watch(
+  () => [teamSummary.value.rosterChanges, teamSummary.value.dirtyCells] as const,
+  ([rosterPeople, dirtyCells]) => emit('pending', rosterPeople, dirtyCells),
   { immediate: true },
 )
 
@@ -135,6 +247,10 @@ async function loadSheet(preserveSaveFeedback = false): Promise<void> {
 
   phase.value = 'loading'
   loadError.value = null
+  sheet.value = null
+  indexedRows.value = new Map()
+  draftRows.value = []
+  quickRemoveOp.value = null
   if (!preserveSaveFeedback) {
     savedBanner.value = ''
     saveWarnings.value = []
@@ -142,22 +258,26 @@ async function loadSheet(preserveSaveFeedback = false): Promise<void> {
   saveError.value = ''
   conflictInfo.value = null
   pasteOverflowMsg.value = ''
-  addingOp.value = false
-  newOpInput.value = ''
-  newOpError.value = ''
 
   try {
     const res = await fetchPgQuarterSheet({ year: year.value, quarter: quarter.value }, current.signal)
     if (ticket !== loadSeq) return
     sheet.value = res
+    indexedRows.value = indexSheetRows(res)
     draftRows.value = createSheetDrafts(res)
     note.value = ''
     phase.value = 'success'
+    if (openDrawerAfterLoad) {
+      openDrawerAfterLoad = false
+      rosterDrawerOpen.value = true
+    }
   } catch (caught) {
     if (ticket !== loadSeq) return
     const apiErr = toApiError(caught)
     if (apiErr.kind === 'aborted') return
+    openDrawerAfterLoad = false
     sheet.value = null
+    indexedRows.value = new Map()
     draftRows.value = []
     loadError.value = apiErr
     phase.value = 'error'
@@ -168,16 +288,38 @@ async function loadSheet(preserveSaveFeedback = false): Promise<void> {
 
 void loadSheet(false)
 
-async function switchQuarter(nextYear: number, nextQuarter: PgQuarter): Promise<void> {
-  if (saving.value) return
-  if (nextYear === year.value && nextQuarter === quarter.value) return
-  if (nextYear < props.context.minYear || nextYear > props.context.maxYear) return
-  if (teamSummary.value.dirtyRows > 0 && !(await confirmDiscard())) return
-  if (saving.value) return
+async function switchQuarter(nextYear: number, nextQuarter: PgQuarter): Promise<boolean> {
+  if (saving.value) return false
+  if (nextYear === year.value && nextQuarter === quarter.value) return true
+  if (nextYear < props.context.minYear || nextYear > props.context.maxYear) return false
+  if (teamSummary.value.hasPendingChanges && !(await confirmDiscard())) return false
+  if (saving.value) return false
   year.value = nextYear
   quarter.value = nextQuarter
   await loadSheet(false)
+  return true
 }
+
+async function openRosterFor(targetYear: number, targetQuarter: PgQuarter): Promise<void> {
+  if (saving.value) return
+  if (targetYear === year.value && targetQuarter === quarter.value) {
+    if (sheet.value !== null) {
+      rosterDrawerOpen.value = true
+    } else {
+      openDrawerAfterLoad = true
+    }
+    return
+  }
+  if (targetYear < props.context.minYear || targetYear > props.context.maxYear) return
+  if (teamSummary.value.hasPendingChanges && !(await confirmDiscard())) return
+  if (saving.value) return
+  year.value = targetYear
+  quarter.value = targetQuarter
+  openDrawerAfterLoad = true
+  await loadSheet(false)
+}
+
+defineExpose({ openRosterFor })
 
 function onStepQuarter(delta: -1 | 1): void {
   const target = delta < 0 ? prevQuarterTarget.value : nextQuarterTarget.value
@@ -198,7 +340,7 @@ function onSelectQuarter(val: unknown): void {
 
 async function resetDrafts(): Promise<void> {
   if (saving.value || !sheet.value) return
-  if (teamSummary.value.dirtyRows > 0 && !(await confirmDiscard())) return
+  if (teamSummary.value.hasPendingChanges && !(await confirmDiscard())) return
   draftRows.value = createSheetDrafts(sheet.value)
   note.value = ''
   saveError.value = ''
@@ -206,6 +348,7 @@ async function resetDrafts(): Promise<void> {
   savedBanner.value = ''
   saveWarnings.value = []
   pasteOverflowMsg.value = ''
+  quickRemoveOp.value = null
 }
 
 async function reloadAfterConflict(): Promise<void> {
@@ -222,7 +365,7 @@ async function saveSheet(): Promise<void> {
 
   let body
   try {
-    body = buildQuarterSheetSaveBody(draftRows.value, note.value)
+    body = buildQuarterSheetSaveBody(draftRows.value, note.value, sheet.value.roster)
   } catch (err) {
     saveError.value = err instanceof Error ? err.message : t('pg.err.generic')
     return
@@ -236,10 +379,26 @@ async function saveSheet(): Promise<void> {
   try {
     const resp = await savePgQuarterSheet(year.value, quarter.value, body, current.signal)
     saveWarnings.value = resp.warnings
-    savedBanner.value = t('pg.sheet.savedBanner', {
-      operators: resp.savedOperators,
-      months: resp.savedMonths,
-    })
+    if (resp.savedRosterChanges > 0 && resp.savedOperators > 0) {
+      savedBanner.value = t('pg.sheet.savedMixedBanner', {
+        year: resp.year,
+        quarter: resp.quarter,
+        operators: resp.savedOperators,
+        months: resp.savedMonths,
+        rosterChanges: resp.savedRosterChanges,
+      })
+    } else if (resp.savedRosterChanges > 0) {
+      savedBanner.value = t('pg.sheet.savedRosterBanner', {
+        year: resp.year,
+        quarter: resp.quarter,
+        rosterChanges: resp.savedRosterChanges,
+      })
+    } else {
+      savedBanner.value = t('pg.sheet.savedBanner', {
+        operators: resp.savedOperators,
+        months: resp.savedMonths,
+      })
+    }
     emit('saved')
     await loadSheet(true)
   } catch (caught) {
@@ -266,9 +425,8 @@ function onPanelKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onCellInput(rowIdx: number, monthIdx: number, field: SheetField, event: Event): void {
-  const row = draftRows.value[rowIdx]
-  const cell = row?.cells[monthIdx]
+function onCellInput(row: SheetRowDraft, monthIdx: number, field: SheetField, event: Event): void {
+  const cell = row.cells[monthIdx]
   if (!cell) return
   const val = (event.target as HTMLInputElement).value
   if (field === 'sales') cell.salesInput = val
@@ -276,9 +434,8 @@ function onCellInput(rowIdx: number, monthIdx: number, field: SheetField, event:
   savedBanner.value = ''
 }
 
-function onCellBlur(rowIdx: number, monthIdx: number, field: SheetField): void {
-  const row = draftRows.value[rowIdx]
-  const cell = row?.cells[monthIdx]
+function onCellBlur(row: SheetRowDraft, monthIdx: number, field: SheetField): void {
+  const cell = row.cells[monthIdx]
   if (!cell) return
   const raw = field === 'sales' ? cell.salesInput : cell.profitInput
   const parsed = parseWanTargetInput(raw)
@@ -288,31 +445,37 @@ function onCellBlur(rowIdx: number, monthIdx: number, field: SheetField): void {
   }
 }
 
-function onCellKeydown(event: KeyboardEvent, rowIdx: number, monthIdx: number, field: SheetField): void {
+function onCellKeydown(
+  event: KeyboardEvent,
+  visibleRowIdx: number,
+  row: SheetRowDraft,
+  monthIdx: number,
+  field: SheetField,
+): void {
   const colIdx = monthIdx * 2 + (field === 'sales' ? 0 : 1)
   if (event.key === 'Enter' || event.key === 'ArrowDown') {
     event.preventDefault()
-    if (rowIdx + 1 < draftRows.value.length) focusCell(rowIdx + 1, colIdx)
+    if (visibleRowIdx + 1 < visibleRows.value.length) focusCell(visibleRowIdx + 1, colIdx)
     return
   }
   if (event.key === 'ArrowUp') {
     event.preventDefault()
-    if (rowIdx > 0) focusCell(rowIdx - 1, colIdx)
+    if (visibleRowIdx > 0) focusCell(visibleRowIdx - 1, colIdx)
     return
   }
   if (event.key === 'Escape') {
-    const cell = draftRows.value[rowIdx]?.cells[monthIdx]
+    const cell = row.cells[monthIdx]
     if (!cell) return
     if (field === 'sales') cell.salesInput = yuanTargetToWanInput(cell.baseSales)
     else cell.profitInput = yuanTargetToWanInput(cell.baseProfit)
   }
 }
 
-function onCellPaste(event: ClipboardEvent, rowIdx: number, monthIdx: number, field: SheetField): void {
+function onCellPaste(event: ClipboardEvent, visibleRowIdx: number, monthIdx: number, field: SheetField): void {
   const text = event.clipboardData?.getData('text/plain') ?? ''
   if (text === '') return
   const colIdx = monthIdx * 2 + (field === 'sales' ? 0 : 1)
-  const result = applySheetPaste(draftRows.value, months.value, rowIdx, colIdx, text)
+  const result = applySheetPaste(draftRows.value, months.value, visibleRowIdx, colIdx, text)
   savedBanner.value = ''
   if (result.overflowRows > 0 || result.overflowCols > 0) {
     pasteOverflowMsg.value = t('pg.sheet.pasteOverflow', {
@@ -324,45 +487,49 @@ function onCellPaste(event: ClipboardEvent, rowIdx: number, monthIdx: number, fi
   }
 }
 
-function openAddOperator(): void {
+function onRosterAdd(operator: string): void {
   if (saving.value || !sheet.value) return
-  addingOp.value = true
-  newOpInput.value = ''
-  newOpError.value = ''
-  void nextTick(() => addOpInputEl.value?.focus?.())
-}
-
-function cancelAddOperator(): void {
-  addingOp.value = false
-  newOpInput.value = ''
-  newOpError.value = ''
-}
-
-function confirmAddOperator(): void {
-  if (saving.value || !sheet.value) return
-  const existing = draftRows.value.map((r) => r.operator)
-  const res = validateNewOperatorName(newOpInput.value, existing)
-  if (!res.ok) {
-    newOpError.value =
-      res.reason === 'duplicate'
-        ? t('pg.sheet.opErr.duplicate', { name: res.normalized })
-        : t(`pg.sheet.opErr.${res.reason}`)
-    return
+  const existing = draftRows.value.find((r) => r.operator === operator)
+  if (existing) {
+    if (existing.removed) existing.removed = false
+  } else {
+    draftRows.value.push(createNewOperatorDraft(operator, sheet.value, indexedRows.value))
   }
-  draftRows.value.push(createNewOperatorDraft(res.operator, sheet.value))
-  addingOp.value = false
-  newOpInput.value = ''
-  newOpError.value = ''
   savedBanner.value = ''
-  const newIdx = draftRows.value.length - 1
-  void nextTick(() => focusCell(newIdx, 0))
 }
 
-function removeNewRow(rowIdx: number): void {
+function onRosterRemove(operator: string): void {
+  if (saving.value || !sheet.value) return
+  const idx = draftRows.value.findIndex((r) => r.operator === operator)
+  if (idx < 0) return
+  if (baselineActiveSet.value.has(operator)) {
+    draftRows.value[idx]!.removed = true
+  } else {
+    draftRows.value.splice(idx, 1)
+  }
+  if (quickRemoveOp.value === operator) quickRemoveOp.value = null
+  savedBanner.value = ''
+}
+
+function openQuickRemove(operator: string): void {
   if (saving.value) return
-  const row = draftRows.value[rowIdx]
-  if (!row || !row.isNew) return
-  draftRows.value.splice(rowIdx, 1)
+  quickRemoveOp.value = operator
+}
+
+function confirmQuickRemove(): void {
+  if (!quickRemoveOp.value) return
+  onRosterRemove(quickRemoveOp.value)
+}
+
+function prevCompactTip(row: SheetRowDraft): string | undefined {
+  const parts: string[] = []
+  const salesTip = exactTip(row.prevActual.sales ?? row.prevActual.knownSales)
+  const profitTip = exactTip(row.prevActual.profit ?? row.prevActual.knownProfit)
+  if (salesTip) parts.push(`${t('pg.sales')} ${salesTip}`)
+  if (profitTip) parts.push(`${t('pg.profit')} ${profitTip}`)
+  parts.push(t('pg.roster.listingsCount', { count: row.listingCount }))
+  parts.push(`${t('pg.marginShort')} ${formatPercent(row.prevActual.netProfitRate)}`)
+  return parts.join(' · ')
 }
 
 function exactTip(yuan: string | null): string | undefined {
@@ -452,10 +619,45 @@ function prevValText(actual: string | null, known: string | null): string {
           <el-option v-for="q in QUARTERS" :key="q" :value="q" :label="`Q${q}`" />
         </el-select>
 
-        <span v-if="teamSummary.dirtyRows === 0" class="pg-chip pg-chip--ok">{{ t('pg.sheet.savedClean') }}</span>
-        <span v-else class="pg-chip pg-chip--brand">
-          {{ t('pg.sheet.dirtyChip', { rows: teamSummary.dirtyRows, cells: teamSummary.dirtyCells }) }}
-        </span>
+        <button
+          v-if="draftRoster"
+          type="button"
+          class="pgs-btn pgs-btn--sage"
+          :disabled="saving"
+          @click="rosterDrawerOpen = true"
+        >
+          <span>
+            {{
+              draftRoster.removed.length > 0
+                ? t('pg.roster.manageBtnWithRemoved', {
+                    active: draftRoster.active.length,
+                    removed: draftRoster.removed.length,
+                  })
+                : t('pg.roster.manageBtn', { active: draftRoster.active.length })
+            }}
+          </span>
+          <span v-if="draftRoster.candidates.length > 0" class="pg-badge pg-badge--warn">
+            {{ t('pg.roster.candidatesShortBadge', { count: draftRoster.candidates.length }) }}
+          </span>
+          <span v-if="teamSummary.rosterChanges > 0" class="pg-badge pg-badge--new">
+            {{ t('pg.sheet.pendingRosterChip', { count: teamSummary.rosterChanges }) }}
+          </span>
+        </button>
+
+        <button
+          v-if="sheet"
+          type="button"
+          class="pgs-btn"
+          :disabled="saving"
+          @click="refCompact = !refCompact"
+        >
+          ⇄
+          {{
+            refCompact
+              ? t('pg.sheet.refExpandBtn', { label: prevQLabel })
+              : t('pg.sheet.refCompactBtn', { label: prevQLabel })
+          }}
+        </button>
 
         <span v-if="teamSummary.invalidCells > 0" class="pg-chip pg-chip--danger">
           {{ t('pg.sheet.invalidChip', { count: teamSummary.invalidCells }) }}
@@ -466,6 +668,21 @@ function prevValText(actual: string | null, known: string | null): string {
       </div>
 
       <div class="pg-bar__right">
+        <button
+          v-if="draftRoster && draftRoster.removed.length > 0"
+          type="button"
+          class="pg-chip pg-chip--btn pgs-removed-chip"
+          :disabled="saving"
+          @click="rosterDrawerOpen = true"
+        >
+          {{
+            t('pg.roster.removedSummaryChip', {
+              count: draftRoster.removed.length,
+              names: removedNamesText,
+            })
+          }}
+        </button>
+
         <el-popover
           v-if="combinedWarnings.length > 0"
           placement="bottom-end"
@@ -483,29 +700,6 @@ function prevValText(actual: string | null, known: string | null): string {
         </el-popover>
 
         <span class="pg-chip">{{ t('pg.unitWan') }}</span>
-
-        <el-input
-          v-model="note"
-          clearable
-          :disabled="saving"
-          :maxlength="MAX_NOTE_LENGTH"
-          class="pg-note-input"
-          :placeholder="t('pg.sheet.notePlaceholder')"
-          :aria-label="t('pg.sheet.notePlaceholder')"
-        />
-
-        <el-button :disabled="saving || teamSummary.dirtyRows === 0" @click="resetDrafts">
-          {{ t('pg.sheet.reset') }}
-        </el-button>
-
-        <el-button
-          type="primary"
-          :loading="saving"
-          :disabled="!teamSummary.canSave || saving"
-          @click="saveSheet"
-        >
-          {{ t('pg.sheet.save') }}
-        </el-button>
       </div>
     </div>
 
@@ -519,17 +713,8 @@ function prevValText(actual: string | null, known: string | null): string {
     </div>
 
     <div v-if="conflictInfo" class="pg-banner pg-banner--danger" role="alert">
-      <span>
-        {{
-          conflictInfo.code === 'staleRevision'
-            ? t('pg.sheet.conflictBanner.stale', {
-                operator: conflictInfo.operator ?? '—',
-                revision: conflictInfo.currentRevision ?? '?',
-              })
-            : t('pg.sheet.conflictBanner.duplicate', { operator: conflictInfo.operator ?? '—' })
-        }}
-      </span>
-      <el-button @click="reloadAfterConflict">{{ t('pg.reloadLatest') }}</el-button>
+      <span>{{ conflictBannerText }}</span>
+      <el-button @click="reloadAfterConflict">{{ t('pg.sheet.loadLatestBtn') }}</el-button>
     </div>
 
     <div v-if="saveError" class="pg-banner pg-banner--danger" role="alert">
@@ -551,11 +736,14 @@ function prevValText(actual: string | null, known: string | null): string {
       <template v-if="sheet">
         <div class="pg-table-panel">
           <div class="pg-scroll pg-scroll--sheet" tabindex="0">
-            <table class="pg-grid pg-grid--sheet">
+            <table class="pg-grid pg-grid--sheet" :class="{ 'pgs-grid--compact': refCompact }">
               <thead>
                 <tr>
                   <th rowspan="2" class="pg-sticky-left">{{ t('pg.operator') }}</th>
-                  <th colspan="4" class="pg-group-th">
+                  <th v-if="refCompact" rowspan="2" class="pg-group-th pg-num">
+                    {{ t('pg.sheet.refCompactHead', { label: prevQLabel }) }}
+                  </th>
+                  <th v-else colspan="4" class="pg-group-th">
                     {{ t('pg.sheet.prevRefGroup', { year: sheet.prevYear, quarter: sheet.prevQuarter }) }}
                   </th>
                   <th
@@ -571,10 +759,12 @@ function prevValText(actual: string | null, known: string | null): string {
                   </th>
                 </tr>
                 <tr>
-                  <th class="pg-num pg-col-sep">{{ t('pg.sheet.salesWan') }}</th>
-                  <th class="pg-num">{{ t('pg.sheet.profitWan') }}</th>
-                  <th class="pg-num">{{ t('pg.marginShort') }}</th>
-                  <th class="pg-num">{{ t('pg.listings') }}</th>
+                  <template v-if="!refCompact">
+                    <th class="pg-num pg-col-sep">{{ t('pg.sheet.salesWan') }}</th>
+                    <th class="pg-num">{{ t('pg.sheet.profitWan') }}</th>
+                    <th class="pg-num">{{ t('pg.marginShort') }}</th>
+                    <th class="pg-num">{{ t('pg.listings') }}</th>
+                  </template>
 
                   <template v-for="m in months" :key="`sub-m-${m}`">
                     <th class="pg-num pg-col-sep">{{ t('pg.sheet.salesWan') }}</th>
@@ -590,55 +780,67 @@ function prevValText(actual: string | null, known: string | null): string {
               </thead>
 
               <tbody>
-                <tr v-if="draftRows.length === 0">
-                  <td :colspan="1 + 4 + months.length * 3 + 4" class="pg-muted">
+                <tr v-if="visibleRows.length === 0">
+                  <td :colspan="1 + (refCompact ? 1 : 4) + months.length * 3 + 4" class="pg-muted">
                     {{ t('pg.sheet.emptySheet') }}
                   </td>
                 </tr>
 
                 <tr
-                  v-for="(row, rIdx) in draftRows"
+                  v-for="(row, rIdx) in visibleRows"
                   :key="row.operator"
-                  :class="{ 'pg-row-dirty': rowSummaries[rIdx]!.rowDirty }"
+                  :class="{
+                    'pg-row-dirty': visibleRowSummaries[rIdx]!.rowDirty || !baselineActiveSet.has(row.operator),
+                  }"
                 >
                   <th scope="row" class="pg-sticky-left">
                     <div class="pg-op-cell">
                       <span class="pg-op-name">
                         <span>{{ row.operator }}</span>
-                        <span v-if="row.isNew" class="pg-badge pg-badge--new">{{ t('pg.sheet.newBadge') }}</span>
+                        <span v-if="!baselineActiveSet.has(row.operator)" class="pg-badge pg-badge--warn">
+                          {{ t('pg.sheet.pendingJoinBadge') }}
+                        </span>
+                        <span v-if="visibleRowSummaries[rIdx]!.rowDirty" class="pg-badge pg-badge--new">
+                          {{ t('pg.sheet.pendingDirtyBadge') }}
+                        </span>
                       </span>
                       <button
-                        v-if="row.isNew"
                         type="button"
                         class="pg-remove-btn"
                         :disabled="saving"
-                        :title="t('pg.sheet.removeDraftRow')"
-                        :aria-label="t('pg.sheet.removeDraftRow')"
-                        @click="removeNewRow(rIdx)"
+                        :title="t('pg.roster.removeBtn')"
+                        :aria-label="`${t('pg.roster.removeBtn')} ${row.operator}`"
+                        @click="openQuickRemove(row.operator)"
                       >
                         ×
                       </button>
                     </div>
                   </th>
 
-                  <!-- Previous Quarter Actuals (read-only) -->
-                  <td
-                    class="pg-num pg-col-sep pg-sub"
-                    :title="exactTip(row.prevActual.sales ?? row.prevActual.knownSales)"
-                  >
-                    {{ prevValText(row.prevActual.sales, row.prevActual.knownSales) }}
-                  </td>
-                  <td
-                    class="pg-num pg-sub"
-                    :class="{ 'pg-neg': isNegativeDecimal(row.prevActual.profit ?? row.prevActual.knownProfit) }"
-                    :title="exactTip(row.prevActual.profit ?? row.prevActual.knownProfit)"
-                  >
+                  <!-- Previous Quarter Actuals (read-only, 4 <-> 1 cols) -->
+                  <td v-if="refCompact" class="pg-num pg-col-sep pg-sub" :title="prevCompactTip(row)">
+                    {{ prevValText(row.prevActual.sales, row.prevActual.knownSales) }} /
                     {{ prevValText(row.prevActual.profit, row.prevActual.knownProfit) }}
                   </td>
-                  <td class="pg-num pg-sub" :class="{ 'pg-neg': isNegativeDecimal(row.prevActual.netProfitRate) }">
-                    {{ formatPercent(row.prevActual.netProfitRate) }}
-                  </td>
-                  <td class="pg-num pg-sub">{{ groupDigits(String(row.listingCount)) }}</td>
+                  <template v-else>
+                    <td
+                      class="pg-num pg-col-sep pg-sub"
+                      :title="exactTip(row.prevActual.sales ?? row.prevActual.knownSales)"
+                    >
+                      {{ prevValText(row.prevActual.sales, row.prevActual.knownSales) }}
+                    </td>
+                    <td
+                      class="pg-num pg-sub"
+                      :class="{ 'pg-neg': isNegativeDecimal(row.prevActual.profit ?? row.prevActual.knownProfit) }"
+                      :title="exactTip(row.prevActual.profit ?? row.prevActual.knownProfit)"
+                    >
+                      {{ prevValText(row.prevActual.profit, row.prevActual.knownProfit) }}
+                    </td>
+                    <td class="pg-num pg-sub" :class="{ 'pg-neg': isNegativeDecimal(row.prevActual.netProfitRate) }">
+                      {{ formatPercent(row.prevActual.netProfitRate) }}
+                    </td>
+                    <td class="pg-num pg-sub">{{ groupDigits(String(row.listingCount)) }}</td>
+                  </template>
 
                   <!-- Editable Monthly Target Cells (万) -->
                   <template v-for="(cell, mIdx) in row.cells" :key="`${row.operator}-${cell.month}`">
@@ -649,14 +851,14 @@ function prevValText(actual: string | null, known: string | null): string {
                         type="text"
                         inputmode="decimal"
                         class="pg-wan-in"
-                        :class="cellClasses(rowSummaries[rIdx]!.cells[mIdx]!, 'sales')"
+                        :class="cellClasses(visibleRowSummaries[rIdx]!.cells[mIdx]!, 'sales')"
                         :disabled="saving"
                         placeholder="—"
-                        :title="cellTitle(rowSummaries[rIdx]!.cells[mIdx]!, 'sales')"
+                        :title="cellTitle(visibleRowSummaries[rIdx]!.cells[mIdx]!, 'sales')"
                         :aria-label="`${row.operator} ${t('pg.monthN', { month: cell.month })} ${t('pg.sales')}`"
-                        @input="onCellInput(rIdx, mIdx, 'sales', $event)"
-                        @blur="onCellBlur(rIdx, mIdx, 'sales')"
-                        @keydown="onCellKeydown($event, rIdx, mIdx, 'sales')"
+                        @input="onCellInput(row, mIdx, 'sales', $event)"
+                        @blur="onCellBlur(row, mIdx, 'sales')"
+                        @keydown="onCellKeydown($event, rIdx, row, mIdx, 'sales')"
                         @paste.prevent="onCellPaste($event, rIdx, mIdx, 'sales')"
                       />
                     </td>
@@ -667,79 +869,91 @@ function prevValText(actual: string | null, known: string | null): string {
                         type="text"
                         inputmode="decimal"
                         class="pg-wan-in"
-                        :class="cellClasses(rowSummaries[rIdx]!.cells[mIdx]!, 'profit')"
+                        :class="cellClasses(visibleRowSummaries[rIdx]!.cells[mIdx]!, 'profit')"
                         :disabled="saving"
                         placeholder="—"
-                        :title="cellTitle(rowSummaries[rIdx]!.cells[mIdx]!, 'profit')"
+                        :title="cellTitle(visibleRowSummaries[rIdx]!.cells[mIdx]!, 'profit')"
                         :aria-label="`${row.operator} ${t('pg.monthN', { month: cell.month })} ${t('pg.profit')}`"
-                        @input="onCellInput(rIdx, mIdx, 'profit', $event)"
-                        @blur="onCellBlur(rIdx, mIdx, 'profit')"
-                        @keydown="onCellKeydown($event, rIdx, mIdx, 'profit')"
+                        @input="onCellInput(row, mIdx, 'profit', $event)"
+                        @blur="onCellBlur(row, mIdx, 'profit')"
+                        @keydown="onCellKeydown($event, rIdx, row, mIdx, 'profit')"
                         @paste.prevent="onCellPaste($event, rIdx, mIdx, 'profit')"
                       />
                     </td>
                     <td
                       class="pg-num pg-sub"
-                      :class="{ 'pg-neg': isNegativeDecimal(rowSummaries[rIdx]!.cells[mIdx]!.marginRate) }"
+                      :class="{ 'pg-neg': isNegativeDecimal(visibleRowSummaries[rIdx]!.cells[mIdx]!.marginRate) }"
                     >
-                      {{ formatPercent(rowSummaries[rIdx]!.cells[mIdx]!.marginRate) }}
+                      {{ formatPercent(visibleRowSummaries[rIdx]!.cells[mIdx]!.marginRate) }}
                     </td>
                   </template>
 
                   <!-- Row Quarter Sum -->
-                  <td class="pg-num pg-col-sep" :title="exactTip(rowSummaries[rIdx]!.salesSum)">
-                    <span>{{ sumText(rowSummaries[rIdx]!.salesSum, rowSummaries[rIdx]!.salesState) }}</span>
+                  <td class="pg-num pg-col-sep" :title="exactTip(visibleRowSummaries[rIdx]!.salesSum)">
+                    <span>{{ sumText(visibleRowSummaries[rIdx]!.salesSum, visibleRowSummaries[rIdx]!.salesState) }}</span>
                     <span
-                      v-if="rowSummaries[rIdx]!.salesState === 'partial'"
+                      v-if="visibleRowSummaries[rIdx]!.salesState === 'partial'"
                       class="pg-badge pg-badge--warn"
                     >
                       {{ t('pg.sheet.partialBadge') }}
                     </span>
                   </td>
-                  <td class="pg-num" :title="exactTip(rowSummaries[rIdx]!.profitSum)">
-                    <span>{{ sumText(rowSummaries[rIdx]!.profitSum, rowSummaries[rIdx]!.profitState) }}</span>
+                  <td class="pg-num" :title="exactTip(visibleRowSummaries[rIdx]!.profitSum)">
+                    <span>{{ sumText(visibleRowSummaries[rIdx]!.profitSum, visibleRowSummaries[rIdx]!.profitState) }}</span>
                     <span
-                      v-if="rowSummaries[rIdx]!.profitState === 'partial'"
+                      v-if="visibleRowSummaries[rIdx]!.profitState === 'partial'"
                       class="pg-badge pg-badge--warn"
                     >
                       {{ t('pg.sheet.partialBadge') }}
                     </span>
                   </td>
-                  <td class="pg-num" :class="{ 'pg-neg': isNegativeDecimal(rowSummaries[rIdx]!.marginRate) }">
-                    {{ formatPercent(rowSummaries[rIdx]!.marginRate) }}
+                  <td class="pg-num" :class="{ 'pg-neg': isNegativeDecimal(visibleRowSummaries[rIdx]!.marginRate) }">
+                    {{ formatPercent(visibleRowSummaries[rIdx]!.marginRate) }}
                   </td>
                   <td
                     class="pg-num"
                     :class="{
-                      'pg-neg': isNegativeDecimal(rowSummaries[rIdx]!.vsPrevSalesRate),
+                      'pg-neg': isNegativeDecimal(visibleRowSummaries[rIdx]!.vsPrevSalesRate),
                       'pg-pos':
-                        rowSummaries[rIdx]!.vsPrevSalesRate !== null &&
-                        !isNegativeDecimal(rowSummaries[rIdx]!.vsPrevSalesRate),
+                        visibleRowSummaries[rIdx]!.vsPrevSalesRate !== null &&
+                        !isNegativeDecimal(visibleRowSummaries[rIdx]!.vsPrevSalesRate),
                     }"
                   >
-                    {{ formatSignedPercent(rowSummaries[rIdx]!.vsPrevSalesRate) }}
+                    {{ formatSignedPercent(visibleRowSummaries[rIdx]!.vsPrevSalesRate) }}
                   </td>
                 </tr>
               </tbody>
 
               <tfoot>
                 <tr>
-                  <th scope="row" class="pg-sticky-left">{{ t('pg.sheet.teamRow') }}</th>
+                  <th scope="row" class="pg-sticky-left">
+                    {{ t('pg.sheet.teamRow') }} ({{ visibleRows.length }})
+                  </th>
 
-                  <td class="pg-num pg-col-sep" :title="exactTip(teamSummary.prevSalesSum)">
-                    {{ teamSummary.prevSalesSum !== null ? formatWanSmart(teamSummary.prevSalesSum) : '—' }}
-                  </td>
                   <td
-                    class="pg-num"
-                    :class="{ 'pg-neg': isNegativeDecimal(teamSummary.prevProfitSum) }"
-                    :title="exactTip(teamSummary.prevProfitSum)"
+                    v-if="refCompact"
+                    class="pg-num pg-col-sep"
+                    :title="`${exactTip(teamSummary.prevSalesSum) ?? '—'} / ${exactTip(teamSummary.prevProfitSum) ?? '—'}`"
                   >
+                    {{ teamSummary.prevSalesSum !== null ? formatWanSmart(teamSummary.prevSalesSum) : '—' }} /
                     {{ teamSummary.prevProfitSum !== null ? formatWanSmart(teamSummary.prevProfitSum) : '—' }}
                   </td>
-                  <td class="pg-num" :class="{ 'pg-neg': isNegativeDecimal(teamSummary.prevMarginRate) }">
-                    {{ formatPercent(teamSummary.prevMarginRate) }}
-                  </td>
-                  <td class="pg-num">{{ groupDigits(String(teamSummary.prevListingsSum)) }}</td>
+                  <template v-else>
+                    <td class="pg-num pg-col-sep" :title="exactTip(teamSummary.prevSalesSum)">
+                      {{ teamSummary.prevSalesSum !== null ? formatWanSmart(teamSummary.prevSalesSum) : '—' }}
+                    </td>
+                    <td
+                      class="pg-num"
+                      :class="{ 'pg-neg': isNegativeDecimal(teamSummary.prevProfitSum) }"
+                      :title="exactTip(teamSummary.prevProfitSum)"
+                    >
+                      {{ teamSummary.prevProfitSum !== null ? formatWanSmart(teamSummary.prevProfitSum) : '—' }}
+                    </td>
+                    <td class="pg-num" :class="{ 'pg-neg': isNegativeDecimal(teamSummary.prevMarginRate) }">
+                      {{ formatPercent(teamSummary.prevMarginRate) }}
+                    </td>
+                    <td class="pg-num">{{ groupDigits(String(teamSummary.prevListingsSum)) }}</td>
+                  </template>
 
                   <template v-for="mSum in teamSummary.months" :key="`foot-m-${mSum.month}`">
                     <td class="pg-num pg-col-sep" :title="exactTip(mSum.salesSum)">
@@ -789,34 +1003,203 @@ function prevValText(actual: string | null, known: string | null): string {
             </table>
           </div>
 
-          <!-- Inline + 新增人员 Bar -->
+          <!-- Footer hint bar -->
           <div class="pg-add-bar">
             <div class="pg-add-form">
-              <el-button v-if="!addingOp" :disabled="saving" @click="openAddOperator">
-                {{ t('pg.sheet.addOperatorBtn') }}
-              </el-button>
-              <template v-else>
-                <el-input
-                  ref="addOpInputEl"
-                  v-model="newOpInput"
-                  clearable
-                  :maxlength="MAX_OPERATOR_NAME_LENGTH"
-                  class="pg-add-input"
-                  :placeholder="t('pg.sheet.addOperatorPlaceholder')"
-                  :aria-label="t('pg.sheet.addOperatorPlaceholder')"
-                  @keydown.enter.prevent="confirmAddOperator"
-                  @keydown.esc.prevent="cancelAddOperator"
-                />
-                <el-button type="primary" @click="confirmAddOperator">
-                  {{ t('pg.sheet.confirmAddBtn') }}
-                </el-button>
-                <el-button @click="cancelAddOperator">{{ t('pg.sheet.cancelAddBtn') }}</el-button>
-                <span v-if="newOpError" class="pg-neg" role="alert">{{ newOpError }}</span>
-              </template>
+              <button
+                type="button"
+                class="pgs-btn pgs-btn--sage pgs-btn--xs"
+                :disabled="saving || !draftRoster"
+                @click="rosterDrawerOpen = true"
+              >
+                {{ t('pg.sheet.addOrRestoreBtn') }}
+              </button>
+              <span class="pg-muted">{{ t('pg.roster.effectRemovedNote') }}</span>
             </div>
+            <span v-if="draftRoster && draftRoster.removed.length > 0" class="pg-muted pg-mono">
+              {{ t('pg.roster.removedSection', { count: draftRoster.removed.length }) }}: {{ removedNamesText }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Pinned Sticky Bottom Save Bar -->
+        <div class="pgs-sticky-bar" role="region" :aria-label="t('pg.sheet.saveQuarter')">
+          <div class="pgs-sticky-bar__left">
+            <span
+              class="pg-chip"
+              :class="teamSummary.hasPendingChanges ? 'pg-chip--brand' : 'pg-chip--ok'"
+            >
+              {{ dirtyStatusText }}
+            </span>
+            <span class="pg-sub pg-mono">
+              {{ t('pg.sheet.teamRow') }}:
+              <strong :title="exactTip(teamSummary.salesSum)">
+                {{ sumText(teamSummary.salesSum, teamSummary.salesState) }}
+              </strong>
+              ·
+              <strong
+                :class="{ 'pg-neg': isNegativeDecimal(teamSummary.profitSum), 'pg-pos': teamSummary.profitSum !== null && !isNegativeDecimal(teamSummary.profitSum) }"
+                :title="exactTip(teamSummary.profitSum)"
+              >
+                {{ sumText(teamSummary.profitSum, teamSummary.profitState) }}
+              </strong>
+              ·
+              {{ t('pg.marginShort') }}
+              <strong>{{ formatPercent(teamSummary.marginRate) }}</strong>
+            </span>
+          </div>
+
+          <div class="pgs-sticky-bar__right">
+            <el-input
+              v-model="note"
+              clearable
+              :disabled="saving"
+              :maxlength="MAX_NOTE_LENGTH"
+              class="pg-note-input"
+              :placeholder="t('pg.sheet.notePlaceholder')"
+              :aria-label="t('pg.sheet.notePlaceholder')"
+            />
+            <el-button :disabled="saving || !teamSummary.hasPendingChanges" @click="resetDrafts">
+              {{ t('pg.sheet.reset') }}
+            </el-button>
+            <el-button
+              type="primary"
+              :loading="saving"
+              :disabled="!teamSummary.canSave || saving"
+              @click="saveSheet"
+            >
+              {{ t('pg.sheet.saveQuarter') }}
+            </el-button>
           </div>
         </div>
       </template>
     </DataState>
+
+    <!-- Row-End Removal Confirmation Dialog -->
+    <el-dialog
+      :model-value="quickRemoveOp !== null"
+      :title="t('pg.roster.removeConfirmTitle', { year, quarter })"
+      width="440px"
+      @close="quickRemoveOp = null"
+    >
+      <p class="pgs-confirm-body">
+        {{
+          t('pg.roster.removeConfirmBody', {
+            operator: quickRemoveOp ?? '',
+            year,
+            quarter,
+            listings: quickRemoveListings,
+          })
+        }}
+      </p>
+      <template #footer>
+        <el-button :disabled="saving" @click="quickRemoveOp = null">{{ t('pg.sheet.cancelAddBtn') }}</el-button>
+        <el-button type="danger" :disabled="saving" @click="confirmQuickRemove">
+          {{ t('pg.roster.removeConfirmBtn') }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Four-Section Quarter Roster Drawer -->
+    <PgQuarterRosterDrawer
+      v-model="rosterDrawerOpen"
+      :roster="draftRoster"
+      :read-only="false"
+      :disabled="saving"
+      @add="onRosterAdd"
+      @remove="onRosterRemove"
+    />
   </div>
 </template>
+
+<style scoped>
+.pgs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--yfn-border-strong);
+  border-radius: var(--yfn-radius-md);
+  background: var(--yfn-surface-head);
+  color: var(--yfn-text-body);
+  font: inherit;
+  font-size: var(--yfn-fs-sm);
+  font-weight: var(--yfn-fw-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: var(--yfn-transition-colors);
+}
+
+.pgs-btn:hover:not(:disabled) {
+  border-color: var(--yfn-brand-500);
+  color: var(--yfn-text-primary);
+}
+
+.pgs-btn:disabled {
+  background: var(--yfn-disabled-bg);
+  border-color: var(--yfn-disabled-border);
+  color: var(--yfn-text-disabled);
+  cursor: not-allowed;
+}
+
+.pgs-btn--sage {
+  background: var(--yfn-brand-50);
+  border-color: var(--yfn-brand-200);
+  color: var(--yfn-brand-700);
+}
+
+.pgs-btn--sage:hover:not(:disabled) {
+  background: var(--yfn-brand-100);
+  border-color: var(--yfn-brand-500);
+}
+
+.pgs-btn--xs {
+  height: 22px;
+  padding: 0 8px;
+  font-size: var(--yfn-fs-xs);
+}
+
+.pgs-removed-chip {
+  border-style: dashed;
+  border-color: var(--yfn-warning-border);
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
+}
+
+.pgs-grid--compact {
+  min-width: 1080px;
+}
+
+.pgs-sticky-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border-strong);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
+}
+
+.pgs-sticky-bar__left,
+.pgs-sticky-bar__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pgs-confirm-body {
+  margin: 0;
+  font-size: var(--yfn-fs-base);
+  line-height: 1.6;
+  color: var(--yfn-text-body);
+}
+</style>

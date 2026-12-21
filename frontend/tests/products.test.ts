@@ -622,7 +622,7 @@ describe('ProductsView lazy requests, route-leave guard, numeric operator retent
       await nextTick()
       assert.equal(walk(root).some((n) => n.props['data-el-drawer'] === '1'), false, 'InspectorDrawer closed cleanly')
 
-      // 4) ArrowLeft on tablist switches to overview AND moves focus to #pd-tab-overview; numeric operator '99881' & >2^53 ASIN count retained
+      // 4) ArrowLeft on tablist switches to overview AND moves focus to #pd-tab-overview; numeric operator '99881' hidden & >2^53 ASIN count retained
       const tablist = walk(root).find((n) => n.props.role === 'tablist')!
       let keyPrevented = false
       ;(tablist.props.onKeydown as (e: unknown) => void)({
@@ -642,8 +642,8 @@ describe('ProductsView lazy requests, route-leave guard, numeric operator retent
       const overviewText = textOf(overviewPanel)
       assert.ok(overviewText.includes('9,007,199,254,740,993'), 'exact >2^53 asinTotal rendered on overview')
       assert.ok(walk(overviewPanel).some((n) => n.props.title === LARGE_INT), 'raw >2^53 asinTotal title preserved')
-      assert.ok(overviewText.includes('99881'), 'numeric fallback operatorName 99881 retained and displayed')
-      assert.ok(overviewText.includes(t('products.overview.operatorCount', { count: 3 })), 'all 3 returned operators retained')
+      assert.ok(!overviewText.includes('99881'), 'numeric fallback operatorName 99881 is not shown (no readable name)')
+      assert.ok(overviewText.includes(t('products.overview.operatorCount', { count: 2 })), 'only the 2 named operators are listed')
 
       // 5) ArrowRight moves back to listings -> focus moves to #pd-tab-listings and filter state is preserved
       const tablistOnOverview = walk(root).find((n) => n.props.role === 'tablist')!

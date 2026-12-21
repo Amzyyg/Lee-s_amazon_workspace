@@ -71,7 +71,11 @@ function onSelect(value: string | undefined | null): void {
         </button>
       </template>
     </template>
-    <p v-if="!loading && groups.length === 0" class="gnav__empty">{{ t('terms.noGroups') }}</p>
+    <div v-if="loading && groups.length === 0" class="gnav__skel" role="status" aria-busy="true">
+      <span class="yfn-sr-only">{{ t('state.loading') }}</span>
+      <span v-for="n in 6" :key="n" class="gnav__skel-line" aria-hidden="true" />
+    </div>
+    <p v-else-if="!loading && groups.length === 0" class="gnav__empty">{{ t('terms.noGroups') }}</p>
   </nav>
 </template>
 
@@ -98,24 +102,52 @@ function onSelect(value: string | undefined | null): void {
   align-items: center;
   justify-content: space-between;
   gap: var(--yfn-space-2);
-  min-height: 32px;
+  min-height: 29px;
   padding: 2px var(--yfn-space-2);
   border: 0;
   border-radius: var(--yfn-radius-sm);
   background: transparent;
+  color: var(--yfn-text-body);
   font: inherit;
+  font-size: var(--yfn-fs-sm);
   text-align: left;
   cursor: pointer;
 }
 
 .gnav__item:hover {
-  background: var(--yfn-surface-sunken);
+  background: var(--yfn-table-row-hover);
 }
 
 .gnav__item--active {
-  background: var(--yfn-brand-50);
-  color: var(--yfn-brand-600);
+  background: var(--yfn-table-row-selected);
+  color: var(--yfn-brand-700);
   font-weight: var(--yfn-fw-semibold);
+  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
+}
+
+.gnav__skel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px var(--yfn-space-2);
+}
+
+.gnav__skel-line {
+  display: block;
+  height: 18px;
+  border-radius: var(--yfn-radius-sm);
+  background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: gnav-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes gnav-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gnav__skel-line { animation: none; }
 }
 
 .gnav__label {

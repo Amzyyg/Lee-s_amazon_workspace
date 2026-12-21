@@ -1,0 +1,542 @@
+# 本地执行 node tmp/经营库存云端发布-20261215/phase.cjs 04-views
+# 先保存原视图定义。0048–0050 在一个事务内更新库存查询视图并核验只读权限，等锁上限两秒，不改业务记录。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/redis-fresh-20261215-r1'
+new=root/'releases/biz-stock-20261215-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/biz-stock-20261215-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+r={'ok':False}
+try:
+    assert current.is_symlink() and current.resolve(strict=True)==old and sha(old/api)=='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+    assert sha(web)=='e295dfb757a30a878bfd698badec7504ec2b4576c83e6ab398e2229b8eb841ef' and not web.is_symlink()
+    assert services()==[True]*3 and redis() and not os.path.lexists(unit)
+    manifest=new/'release-manifest.json'
+    assert sha(manifest)=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+    files=json.loads(manifest.read_bytes())['files']
+    assert len(files)==253 and (new/'private').resolve(strict=True)==priv.parent
+    for name,meta in files.items():assert sha(new/name)==meta['sha256']
+    r['phase']='saveViewDefinitions'
+    before=psql("select json_object_agg(v,pg_get_viewdef(v::regclass,true)) from unnest(array['core.domestic_inventory_purchase_fields','mart.domestic_inventory_current']) v")
+    assert len(json.loads(before))==2
+    with (new/'ops/before-views.json').open('x') as out:out.write(before)
+    r['phase']='viewsTransaction'
+    sql=r"""BEGIN;
+    SET LOCAL lock_timeout='2s';
+    SET LOCAL statement_timeout='10s';
+    DO $$ BEGIN
+     IF md5(pg_get_viewdef('mart.domestic_inventory_current'::regclass)) <> 'c5fcd62ff8185046805d69860a7a206e'
+      OR to_regclass('mart.inventory_shipment_lines') IS NOT NULL OR to_regclass('mart.inventory_purchase_lines') IS NOT NULL
+      OR EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='core.domestic_inventory_purchase_fields'::regclass AND attname='pl_quantity' AND NOT attisdropped)
+     THEN RAISE EXCEPTION 'view state changed'; END IF;
+    END $$;
+    
+    
+    -- Append only: preserve existing columns, keys and scope; missing/empty plQuantity stays NULL.
+    CREATE OR REPLACE VIEW core.domestic_inventory_purchase_fields AS
+    SELECT p.batch_id, p.page_no, r.ordinality::int AS ordinal,
+           NULLIF(r.value->>'poQuantity', '')::numeric AS po_quantity,
+           NULLIF(r.value->>'purchaseQuantity', '')::numeric AS purchase_quantity,
+           NULLIF(r.value->>'plQuantity', '')::numeric AS pl_quantity
+    FROM raw.api_107_inventory_page p
+    JOIN raw.current_batch b ON b.batch_id = p.batch_id AND b.dataset = p.dataset
+    JOIN raw.collection_batch cb ON cb.batch_id = p.batch_id AND cb.dataset = p.dataset
+    CROSS JOIN LATERAL jsonb_array_elements(p.payload #> '{data,rows}') WITH ORDINALITY AS r(value, ordinality)
+    WHERE p.dataset = 'api_107'
+      AND cb.scope->>'warehouse_scope' = 'domestic_transit';
+    
+    -- Append only: preserve all existing mart columns and their order, category matching and row grain.
+    CREATE OR REPLACE VIEW mart.domestic_inventory_current AS
+    SELECT c.*, cat.category_name, cat.state AS category_state,
+           (cat.category_code IS NOT NULL) AS category_matched,
+           p.po_quantity, p.purchase_quantity, p.pl_quantity
+    FROM core.domestic_inventory_current c
+    LEFT JOIN mart.product_categories cat
+           ON cat.source_account = c.source_account AND cat.category_code = c.category_code
+    LEFT JOIN core.domestic_inventory_purchase_fields p
+           ON p.batch_id = c.batch_id AND p.page_no = c.page_no AND p.ordinal = c.ordinal;
+    
+    COMMENT ON VIEW core.domestic_inventory_purchase_fields IS
+     'Published domestic api_107 poQuantity, purchaseQuantity and plQuantity, separately preserved. Missing/empty source values stay NULL; no PO identity or order-status inference.';
+    COMMENT ON VIEW mart.domestic_inventory_current IS
+     'api_107 current domestic transit rows; category_code joins the published dictionary per source account, unmatched codes stay visible as unmatched.';
+    GRANT SELECT ON mart.domestic_inventory_current TO yfn_reader;
+    
+    
+    
+    CREATE VIEW mart.inventory_shipment_lines AS
+    -- The current entity may live on an older page than its scope's current batch.
+    WITH heads AS (
+        SELECT DISTINCT ON (h.source_account, h.dataset, h.entity_key)
+               h.source_account, h.dataset, h.entity_key, h.batch_id, h.page_no,
+               h.record_path, b.finished_at
+        FROM raw.entity_head h
+        JOIN raw.collection_batch b USING (source_account, dataset, batch_id)
+        WHERE h.dataset IN ('api_151', 'api_142') AND b.status = 'published'
+        ORDER BY h.source_account, h.dataset, h.entity_key, h.batch_id DESC,
+                 h.scope_base, h.page_no, h.record_path
+    ), entities AS (
+        SELECT h.*, p.payload #> h.record_path AS doc
+        FROM heads h JOIN raw.api_151_shipment_page p USING (dataset, batch_id, page_no)
+        UNION ALL
+        SELECT h.*, p.payload #> h.record_path AS doc
+        FROM heads h JOIN raw.api_142_delivery_page p USING (dataset, batch_id, page_no)
+    ), documents AS (
+        SELECT source_account, dataset, batch_id, finished_at, doc,
+               CASE WHEN dataset = 'api_151' THEN doc->'shipmentId' ELSE doc->'code' END AS identity_key
+        FROM entities
+        WHERE jsonb_typeof(doc->'id') IN ('number', 'string') AND btrim(doc->>'id') <> ''
+          AND CASE WHEN pg_input_is_valid(entity_key, 'jsonb')
+                   THEN entity_key::jsonb = jsonb_build_array(doc->'marketId', doc->'id') END
+        UNION ALL
+        -- 143 is a scope publication. Only accept codes requested from its parent.
+        SELECT c.source_account, c.dataset, c.batch_id, b.finished_at, d.doc, d.doc->'code'
+        FROM raw.current_batch c
+        JOIN raw.collection_batch b USING (source_account, dataset, batch_id, scope_key)
+        JOIN raw.api_143_delivery_query p USING (dataset, batch_id)
+        CROSS JOIN LATERAL jsonb_array_elements(
+            CASE WHEN jsonb_typeof(p.payload->'data') = 'array' THEN p.payload->'data' END
+        ) d(doc)
+        WHERE c.dataset = 'api_143' AND c.status = 'published' AND b.status = 'published'
+          AND jsonb_typeof(p.request_parameters->'deliveryCodes') = 'array'
+          AND (p.request_parameters->'deliveryCodes') ? (d.doc->>'code')
+    ), versions AS (
+        SELECT source_account, dataset, identity_key #>> '{}' AS code, finished_at, doc,
+               dense_rank() OVER (PARTITION BY source_account, dataset, identity_key
+                                  ORDER BY batch_id DESC) AS version_rank
+        FROM documents
+        WHERE jsonb_typeof(identity_key) = 'string' AND btrim(identity_key #>> '{}') <> ''
+    ), latest AS (
+        -- Compare only consumed fields within the newest batch. Never revive an older version.
+        SELECT DISTINCT source_account, dataset, code, finished_at,
+               CASE WHEN dataset = 'api_151' THEN doc->>'warehouseId' END AS warehouse_id,
+               CASE WHEN dataset = 'api_151' AND jsonb_typeof(doc->'status') = 'string'
+                    THEN doc->>'status' END AS status,
+               CASE WHEN dataset = 'api_151' THEN doc->'shipmentDetailVos' END AS items,
+               CASE WHEN dataset = 'api_151' THEN doc->'dlCodeList' END AS delivery_codes,
+               CASE WHEN dataset = 'api_151' THEN doc->>'receivingAt' END AS receiving_at,
+               CASE WHEN dataset = 'api_142' THEN doc->'shipmentIdList' END AS shipment_ids,
+               CASE WHEN dataset <> 'api_151' THEN doc->>'confirmShipmentDate' END AS shipped,
+               CASE WHEN dataset <> 'api_151' THEN doc->>'expectArrivalDate' END AS expected,
+               CASE WHEN dataset <> 'api_151' THEN doc->>'actualArrivalDate' END AS arrived
+        FROM versions
+        WHERE version_rank = 1
+    ), current_docs AS (
+        SELECT *, count(*) OVER (PARTITION BY source_account, dataset, code) AS variants
+        FROM latest
+    ), shipments AS (
+        SELECT s.source_account, s.warehouse_id, s.code AS document_code, s.finished_at AS observed_at,
+               s.items, s.status, s.receiving_at,
+               CASE WHEN upper(btrim(s.status)) IN ('WORKING', 'READY_TO_SHIP') THEN 'pending'
+                    WHEN upper(btrim(s.status)) IN ('SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'CHECKED_IN', 'RECEIVING') THEN 'active'
+                    WHEN upper(btrim(s.status)) = 'CLOSED' THEN 'closed'
+                    ELSE 'unknown' END AS bucket,
+               links.delivery_code, links.ambiguous
+        FROM current_docs s
+        CROSS JOIN LATERAL (
+            SELECT CASE WHEN count(DISTINCT value) = 1 AND bool_and(valid)
+                        THEN min(value #>> '{}') END AS delivery_code,
+                   count(DISTINCT value) > 1 OR bool_or(NOT valid) AS ambiguous
+            FROM (
+                SELECT value, jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') <> '' AS valid
+                FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.delivery_codes) = 'array'
+                                               THEN s.delivery_codes END)
+            ) refs
+        ) links
+        WHERE s.dataset = 'api_151' AND s.variants = 1
+          AND s.warehouse_id IN ('21', '22', '37', '38')
+          AND (s.status IS NULL OR upper(btrim(s.status)) NOT IN ('CANCELLED', 'DELETED'))
+    ), linked AS (
+        SELECT s.*, a.code IS NOT NULL OR b.code IS NOT NULL AS matched,
+               s.ambiguous OR a.variants > 1 OR b.variants > 1 OR
+               (a.shipment_ids IS NOT NULL AND a.shipment_ids NOT IN ('null'::jsonb, '[]'::jsonb)
+                AND NOT (a.shipment_ids @> jsonb_build_array(jsonb_build_object('code', s.document_code)))) AS link_conflict,
+               a.shipped AS list_ship, a.expected AS list_eta, a.arrived AS list_arrival,
+               b.shipped AS detail_ship, b.expected AS detail_eta, b.arrived AS detail_arrival
+        FROM shipments s
+        LEFT JOIN (SELECT DISTINCT ON (source_account, code) * FROM current_docs WHERE dataset = 'api_142') a
+          ON a.source_account = s.source_account AND a.code = s.delivery_code
+        LEFT JOIN (SELECT DISTINCT ON (source_account, code) * FROM current_docs WHERE dataset = 'api_143') b
+          ON b.source_account = s.source_account AND b.code = s.delivery_code
+    ), milestones AS (
+        -- Reconcile the two delivery sources per milestone. Never infer one event from another.
+        SELECT l.*, dates.days->>'ship' AS ship_day, dates.days->>'eta' AS eta_day,
+               dates.days->>'arrival' AS arrival_day, dates.days->>'receipt' AS receipt_day,
+               dates.date_conflict
+        FROM linked l
+        CROSS JOIN LATERAL (
+            SELECT jsonb_object_agg(event, day_value) FILTER (WHERE NOT conflict) AS days,
+                   bool_or(conflict) AS date_conflict
+            FROM (
+                SELECT event, min(left(raw_date, 10)) AS day_value,
+                       count(DISTINCT left(raw_date, 10)) > 1 AS conflict
+                FROM (VALUES ('ship', l.list_ship), ('ship', l.detail_ship),
+                             ('eta', l.list_eta), ('eta', l.detail_eta),
+                             ('arrival', l.list_arrival), ('arrival', l.detail_arrival),
+                             ('receipt', l.receiving_at)) AS events(event, raw_date)
+                WHERE (event = 'receipt' OR l.link_conflict IS NOT TRUE)
+                  AND raw_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}($|[ T])'
+                  AND pg_input_is_valid(left(raw_date, 10), 'date')
+                GROUP BY event
+            ) reconciled
+        ) dates
+    ), staged AS (
+        SELECT m.*,
+               CASE WHEN bucket <> 'active' OR link_conflict OR date_conflict
+                      OR arrival_day < ship_day OR receipt_day < ship_day OR receipt_day < arrival_day
+                        THEN 'unknown'
+                    WHEN arrival_day IS NOT NULL OR receipt_day IS NOT NULL THEN 'arrived'
+                    WHEN ship_day IS NOT NULL AND upper(btrim(status)) IN ('SHIPPED', 'IN_TRANSIT')
+                        THEN 'shipped'
+                    ELSE 'unknown' END AS stage
+        FROM milestones m
+    ), lines AS (
+        SELECT s.*, line.line_id, line.sku, line.declared, line.received
+        FROM staged s
+        CROSS JOIN LATERAL (
+            -- Repeated identical rows count once. Conflicting copies of one id are not additive.
+            SELECT *, count(*) OVER (PARTITION BY line_id) AS copies
+            FROM (
+                SELECT DISTINCT item->>'id' AS line_id, item->>'sku' AS sku,
+                       CASE WHEN item->>'quantityShipped' ~ '^[0-9]+([.][0-9]+)?$'
+                             AND pg_input_is_valid(item->>'quantityShipped', 'numeric')
+                            THEN (item->>'quantityShipped')::numeric END AS declared,
+                       CASE WHEN item->>'quantityReceived' ~ '^[0-9]+([.][0-9]+)?$'
+                             AND pg_input_is_valid(item->>'quantityReceived', 'numeric')
+                            THEN (item->>'quantityReceived')::numeric END AS received
+                FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.items) = 'array'
+                                               THEN s.items END) AS entries(item)
+                WHERE jsonb_typeof(item->'id') IN ('number', 'string') AND btrim(item->>'id') <> ''
+                  AND jsonb_typeof(item->'sku') = 'string' AND btrim(item->>'sku') <> ''
+            ) distinct_lines
+        ) line
+        WHERE line.copies = 1
+    )
+    SELECT source_account, warehouse_id, sku, 'shipment'::text AS kind, document_code, line_id, observed_at,
+           jsonb_build_object(
+               'shipmentId', document_code, 'warehouseId', warehouse_id,
+               'id', line_id, 'sku', sku, 'status', status, 'bucket', bucket,
+               'quantityShipped', declared::text, 'quantityReceived', received::text,
+               'inTransit', CASE WHEN bucket = 'active' AND declared IS NOT NULL AND received IS NOT NULL
+                                 THEN greatest(declared - received, 0)::text END,
+               'overReceived', CASE WHEN bucket = 'active' AND declared IS NOT NULL AND received IS NOT NULL
+                                    THEN greatest(received - declared, 0)::text END,
+               'closedShortage', CASE WHEN bucket = 'closed' AND declared IS NOT NULL AND received IS NOT NULL
+                                      THEN greatest(declared - received, 0)::text END,
+               'closedOverReceived', CASE WHEN bucket = 'closed' AND declared IS NOT NULL AND received IS NOT NULL
+                                           THEN greatest(received - declared, 0)::text END,
+               'deliveryCode', delivery_code, 'confirmShipmentDate', ship_day,
+               'expectArrivalDate', eta_day, 'actualArrivalDate', arrival_day,
+               'receivingAt', receipt_day, 'stage', stage,
+               'gaps', array_remove(ARRAY[
+                   CASE WHEN bucket = 'unknown' THEN 'unknownStatus' END,
+                   CASE WHEN declared IS NULL THEN 'missingQuantityShipped' END,
+                   CASE WHEN received IS NULL THEN 'missingQuantityReceived' END,
+                   CASE WHEN link_conflict THEN 'ambiguousDelivery'
+                        WHEN NOT matched THEN 'missingDelivery' END,
+                   CASE WHEN date_conflict THEN 'conflictingDates' END,
+                   CASE WHEN ship_day IS NULL THEN 'missingConfirmShipmentDate' END,
+                   CASE WHEN eta_day IS NULL THEN 'missingExpectArrivalDate' END,
+                   CASE WHEN arrival_day IS NULL THEN 'missingActualArrivalDate' END,
+                   CASE WHEN receipt_day IS NULL THEN 'missingReceivingAt' END,
+                   CASE WHEN bucket = 'active' AND stage = 'unknown' THEN 'unknownStage' END
+               ], NULL)
+           ) AS detail
+    FROM lines;
+    
+    COMMENT ON VIEW mart.inventory_shipment_lines IS
+     'Published api_151 shipmentId / detail id by account, raw header warehouseId. Dates from linked 142/143 deliveries. receivingAt marks receipt start only.';
+    
+    GRANT SELECT ON mart.inventory_shipment_lines TO yfn_reader;
+    
+    
+    
+    CREATE VIEW mart.inventory_purchase_lines AS
+    WITH head_pages AS (
+        SELECT dataset, batch_id, page_no, payload, fetched_at FROM raw.api_120_plan_page
+        WHERE http_status = 200 AND response_code = '200'
+        UNION ALL
+        SELECT dataset, batch_id, page_no, payload, fetched_at FROM raw.api_122_procure_page
+        WHERE http_status = 200 AND response_code = '200'
+        UNION ALL
+        SELECT dataset, batch_id, page_no, payload, fetched_at FROM raw.api_116_lotno_page
+        WHERE http_status = 200 AND response_code = '200'
+    ), head_rows AS (
+        -- An unchanged entity can still point into a previously published page.
+        SELECT e.source_account, e.dataset, e.batch_id, p.fetched_at,
+               false AS history, p.payload #> e.record_path AS head
+        FROM raw.entity_head e
+        JOIN raw.collection_batch b USING (dataset, source_account, batch_id)
+        JOIN head_pages p USING (dataset, batch_id, page_no)
+        WHERE b.status = 'published' AND NOT (b.scope ? 'creation_day')
+        UNION ALL
+        -- Creation runs publish isolated list pages without advancing entity_head.
+        SELECT c.source_account, c.dataset, c.batch_id, p.fetched_at, true, r.head
+        FROM raw.current_batch c
+        JOIN raw.collection_batch b USING (dataset, source_account, batch_id, scope_key)
+        JOIN head_pages p USING (dataset, batch_id)
+        CROSS JOIN LATERAL jsonb_path_query(p.payload, 'strict $.data.rows[*]', '{}'::jsonb, true) AS r(head)
+        WHERE c.status = 'published' AND b.status = 'published'
+          AND b.scope ? 'creation_day' AND c.scope_key LIKE 'purchase-create-v1:%'
+    ), latest_heads AS (
+        SELECT DISTINCT ON (source_account, dataset, head->>'id')
+               source_account, dataset, head->>'id' AS document_id,
+               btrim(head->>'code') AS document_code, head
+        FROM head_rows
+        WHERE json_value(head, '$.id') ~ '^[0-9]+$'
+          AND nullif(btrim(json_value(head, '$.code')), '') IS NOT NULL
+        ORDER BY source_account, dataset, head->>'id', history, fetched_at DESC, batch_id DESC
+    ), heads AS (
+        -- Never pick an arbitrary parent if a code identifies multiple current IDs.
+        SELECT *, count(*) OVER (PARTITION BY source_account, dataset, document_code) AS matches
+        FROM latest_heads
+    ), detail_pages AS (
+        SELECT dataset, batch_id, page_no, fetched_at, request_parameters, payload FROM raw.api_119_plan_detail
+        WHERE http_status = 200 AND response_code = '200'
+        UNION ALL
+        SELECT dataset, batch_id, page_no, fetched_at, request_parameters, payload FROM raw.api_121_procure_detail
+        WHERE http_status = 200 AND response_code = '200'
+        UNION ALL
+        SELECT dataset, batch_id, page_no, fetched_at, request_parameters, payload FROM raw.api_115_lotno_detail
+        WHERE http_status = 200 AND response_code = '200'
+        UNION ALL
+        SELECT dataset, batch_id, page_no, fetched_at, request_parameters, payload FROM raw.api_129_relevancepoinfo_query
+        WHERE http_status = 200 AND response_code = '200'
+    ), versions AS (
+        SELECT c.source_account, c.dataset, c.batch_id, p.page_no, p.fetched_at,
+               b.scope ? 'creation_day' AS history, p.payload->'data' AS doc,
+               nullif(btrim(CASE WHEN c.dataset = 'api_121'
+                                THEN json_value(p.request_parameters, '$.poCode')
+                                ELSE json_value(p.request_parameters, '$.code') END), '') AS document_code
+        FROM raw.current_batch c
+        JOIN raw.collection_batch b USING (dataset, source_account, batch_id, scope_key)
+        JOIN detail_pages p USING (dataset, batch_id)
+        WHERE c.status = 'published' AND b.status = 'published'
+    ), latest AS (
+        -- Single-response contracts. Rank whole documents, never individual SKU rows.
+        SELECT DISTINCT ON (source_account, dataset, document_code)
+               source_account, dataset, document_code, fetched_at, batch_id, doc
+        FROM versions
+        WHERE document_code IS NOT NULL
+        ORDER BY source_account, dataset, document_code, history, fetched_at DESC, batch_id DESC, page_no DESC
+    ), documents AS (
+        SELECT d.source_account, d.document_code, d.fetched_at, d.batch_id, d.doc, h.head, h.document_id,
+               CASE d.dataset WHEN 'api_119' THEN 'plan' WHEN 'api_121' THEN 'order'
+                              WHEN 'api_115' THEN 'delivery' END AS kind
+        FROM latest d
+        JOIN heads h ON h.source_account = d.source_account AND h.document_code = d.document_code
+                    AND h.dataset = CASE d.dataset WHEN 'api_119' THEN 'api_120'
+                                  WHEN 'api_121' THEN 'api_122' WHEN 'api_115' THEN 'api_116' END
+                    AND h.matches = 1
+        WHERE (d.dataset = 'api_121'
+               AND (NOT (d.doc ? 'id') OR d.doc->>'id' = h.document_id)
+               AND (NOT (d.doc ? 'code') OR d.doc->>'code' = d.document_code))
+           OR (d.doc->>'id' = h.document_id AND d.doc->>'code' = d.document_code)
+    ), expanded AS (
+        SELECT d.source_account, d.document_code, d.document_id, d.kind, d.fetched_at, d.head, i.item,
+               nullif(btrim(CASE WHEN d.kind = 'plan' THEN json_value(i.item, '$.sku')
+                                ELSE json_value(i.item, '$.product') END), '') AS sku,
+               CASE WHEN json_value(i.item, '$.arrivalWarehouseId') ~ '^[1-9][0-9]*$'
+                    THEN i.item->>'arrivalWarehouseId' END AS warehouse_id,
+               CASE WHEN i.stable AND json_value(i.item, '$.id') ~ '^[0-9]+$' THEN i.item->>'id'
+                    WHEN d.kind = 'order' THEN concat('batch:', d.batch_id, ':', i.ordinal) END AS line_id
+        FROM documents d
+        CROSS JOIN LATERAL (
+            SELECT v.item, v.ordinal, true AS stable
+            FROM jsonb_path_query(d.doc, CASE d.kind
+                WHEN 'plan' THEN 'strict $.planItemVoList[*]'::jsonpath
+                WHEN 'delivery' THEN 'strict $.lotnoItemVOList[*]'::jsonpath END, '{}'::jsonb, true)
+                WITH ORDINALITY AS v(item, ordinal)
+            WHERE d.kind <> 'order' AND v.item->>'fid' = d.document_id
+            UNION ALL
+            (
+                WITH candidates AS (
+                    SELECT false AS nested, v.item, v.ordinal
+                    FROM jsonb_path_query(d.doc, 'strict $.procureItemVos[*]', '{}'::jsonb, true)
+                        WITH ORDINALITY AS v(item, ordinal)
+                    UNION ALL
+                    -- Keep an invalid warehouse group visible to the whole-order check.
+                    SELECT true, v.item, v.ordinal
+                    FROM jsonb_path_query(d.doc, 'strict $.warehouseProcureItemVos[*]', '{}'::jsonb, true) AS w(grp)
+                    LEFT JOIN LATERAL jsonb_path_query(w.grp, 'strict $.procureItemVos[*]', '{}'::jsonb, true)
+                        WITH ORDINALITY AS v(item, ordinal) ON true
+                ), compared AS (
+                    SELECT *, jsonb_build_array(item->'product', item->'arrivalWarehouseId',
+                               item->'orderQuantity', item->'actualQuantity', item->'inboundQuantity',
+                               item->'unInboundQuantity', item->'balanceQuantity') AS signature
+                    FROM candidates
+                ), choice AS (
+                    -- Sorted arrays compare multiplicities without assuming a common row order.
+                    SELECT count(*) FILTER (WHERE nested) > 0
+                       AND count(*) FILTER (WHERE nested) = count(DISTINCT item->>'id') FILTER (WHERE nested)
+                       AND bool_and((
+                           item->>'id' ~ '^[0-9]+$' AND item->>'fid' = d.document_id
+                           AND item->'code' = to_jsonb(d.document_code)
+                           AND jsonb_typeof(item->'product') = 'string'
+                           AND nullif(btrim(item->>'product'), '') = item->>'product'
+                           AND item->>'arrivalWarehouseId' ~ '^[1-9][0-9]*$'
+                           AND item->>'orderQuantity' ~ '^-?[0-9]+([.][0-9]+)?$'
+                           AND item->>'actualQuantity' ~ '^-?[0-9]+([.][0-9]+)?$'
+                           AND item->>'inboundQuantity' ~ '^-?[0-9]+([.][0-9]+)?$'
+                           AND item->>'unInboundQuantity' ~ '^-?[0-9]+([.][0-9]+)?$'
+                           AND item->>'balanceQuantity' ~ '^-?[0-9]+([.][0-9]+)?$'
+                       ) IS TRUE) FILTER (WHERE nested)
+                       AND NOT EXISTS (
+                           SELECT 1 FROM compared r
+                           WHERE NOT r.nested AND (
+                               (r.item ? 'fid' AND r.item->>'fid' IS DISTINCT FROM d.document_id)
+                               OR (r.item ? 'code' AND r.item->>'code' IS DISTINCT FROM d.document_code)
+                               OR (r.item ? 'id' AND NOT EXISTS (
+                                   SELECT 1 FROM compared n WHERE n.nested
+                                     AND n.item->>'id' = r.item->>'id' AND n.signature = r.signature
+                               ))
+                           )
+                       )
+                       AND (NOT (d.doc ? 'procureItemVos') OR
+                            array_agg(signature ORDER BY signature) FILTER (WHERE nested)
+                            = array_agg(signature ORDER BY signature) FILTER (WHERE NOT nested)) AS stable
+                    FROM compared
+                )
+                SELECT c.item, c.ordinal, c.nested
+                FROM compared c CROSS JOIN choice s
+                WHERE d.kind = 'order' AND c.nested = (s.stable IS TRUE)
+                  AND (NOT (c.item ? 'fid') OR c.item->>'fid' = d.document_id)
+                  AND (NOT (c.item ? 'code') OR c.item->>'code' = d.document_code)
+            )
+        ) AS i
+    ), lines AS (
+        SELECT DISTINCT ON (source_account, kind, document_id, line_id) *
+        FROM expanded
+        WHERE sku IS NOT NULL AND line_id IS NOT NULL
+        ORDER BY source_account, kind, document_id, line_id, item
+    ), fields AS (
+        SELECT l.*,
+               CASE kind WHEN 'plan' THEN json_value(head, '$.invoicesState')
+                         WHEN 'order' THEN json_value(head, '$.invoicesStatus')
+                         WHEN 'delivery' THEN json_value(head, '$.lotNoState') END AS status,
+               CASE kind WHEN 'plan' THEN json_value(head, '$.invoicesStateName')
+                         WHEN 'order' THEN json_value(head, '$.invoicesStatusName')
+                         WHEN 'delivery' THEN json_value(head, '$.lotNoStateName') END AS status_name,
+               CASE kind WHEN 'plan' THEN json_value(item, '$.quantity')
+                         WHEN 'order' THEN json_value(item, '$.planQuantity') END AS planned,
+               CASE WHEN kind = 'order' THEN json_value(item, '$.orderQuantity') END AS ordered,
+               CASE kind WHEN 'order' THEN json_value(item, '$.actualQuantity')
+                         WHEN 'delivery' THEN json_value(item, '$.deliveryQuantity') END AS delivered,
+               CASE kind WHEN 'order' THEN json_value(item, '$.inboundQuantity')
+                         WHEN 'delivery' THEN json_value(item, '$.warehousingQuantity') END AS received,
+               CASE WHEN kind = 'delivery' THEN json_value(item, '$.warehousingDate') END AS receipt_date
+        FROM lines l
+    ), quantities AS (
+        SELECT f.*,
+               CASE WHEN planned ~ '^-?[0-9]+([.][0-9]+)?$' THEN planned END AS plan_qty,
+               CASE WHEN ordered ~ '^-?[0-9]+([.][0-9]+)?$' THEN ordered END AS order_qty,
+               CASE WHEN delivered ~ '^-?[0-9]+([.][0-9]+)?$' THEN delivered END AS delivered_qty,
+               CASE WHEN received ~ '^-?[0-9]+([.][0-9]+)?$' THEN received END AS received_qty
+        FROM fields f
+    ), links AS (
+        -- 129 is evidence of a relationship only, at plan / PO / SKU grain.
+        SELECT DISTINCT d.source_account, d.document_code AS plan_code, d.fetched_at,
+               nullif(btrim(json_value(r.item, '$.poCode')), '') AS po_code,
+               nullif(btrim(json_value(r.item, '$.sku')), '') AS sku
+        FROM latest d
+        CROSS JOIN LATERAL jsonb_path_query(d.doc, 'strict $[*]', '{}'::jsonb, true) AS r(item)
+        WHERE d.dataset = 'api_129'
+    )
+    SELECT source_account, warehouse_id, sku, kind, document_code, line_id, fetched_at AS observed_at,
+           jsonb_build_object(
+               'documentId', document_id,
+               'status', nullif(btrim(status), ''),
+               'statusName', nullif(btrim(status_name), ''),
+               'lineStatus', nullif(json_value(item, '$.state'), ''),
+               'lineStatusName', nullif(json_value(item, '$.stateName'), ''),
+               'supplierCode', nullif(json_value(head, '$.supplierCode'), ''),
+               'supplierName', nullif(json_value(head, '$.supplierName'), ''),
+               'createdAt', nullif(json_value(head, '$.createdAt'), ''),
+               'planCode', CASE kind WHEN 'plan' THEN document_code
+                                     WHEN 'order' THEN nullif(json_value(head, '$.purchasePlanCode'), '')
+                                     WHEN 'delivery' THEN nullif(json_value(item, '$.planCode'), '') END,
+               'poCode', CASE kind WHEN 'order' THEN document_code
+                                   WHEN 'delivery' THEN nullif(json_value(item, '$.poCode'), '') END,
+               'poItemId', nullif(json_value(item, '$.poItemId'), ''),
+               'batchCode', CASE kind WHEN 'delivery' THEN document_code
+                                      WHEN 'order' THEN nullif(json_value(head, '$.lotNoCode'), '') END,
+               'deliveryCode', nullif(json_value(head, '$.deliveryCode'), ''),
+               'planQuantity', plan_qty,
+               'orderedQuantity', order_qty,
+               'deliveredQuantity', delivered_qty,
+               'receivedQuantity', received_qty,
+               'unInboundQuantity', CASE WHEN kind = 'order' AND json_value(item, '$.unInboundQuantity') ~ '^-?[0-9]+([.][0-9]+)?$'
+                                         THEN item->>'unInboundQuantity' END,
+               'balanceQuantity', CASE WHEN kind = 'order' AND json_value(item, '$.balanceQuantity') ~ '^-?[0-9]+([.][0-9]+)?$'
+                                       THEN item->>'balanceQuantity' END,
+               'expectDeliveryDate', nullif(json_value(item, '$.expectDeliveryDate'), ''),
+               'planExpectDeliveryDate', nullif(json_value(item, '$.planExpectDeliveryDate'), ''),
+               'delayExpectDeliveryDate', nullif(json_value(item, '$.delayExpectDeliveryDate'), ''),
+               'deliveryDate', nullif(json_value(head, '$.deliveryDate'), ''),
+               'shipmentDate', nullif(json_value(head, '$.shipmentDate'), ''),
+               'receiptDate', nullif(receipt_date, ''),
+               'unstableLineId', line_id LIKE 'batch:%',
+               'gaps', array_remove(ARRAY[
+                   CASE WHEN warehouse_id IS NULL THEN 'missingWarehouse' END,
+                   CASE WHEN nullif(btrim(status), '') IS NULL THEN 'missingStatus' END,
+                   CASE WHEN line_id LIKE 'batch:%' THEN 'unstableLineId' END,
+                   CASE WHEN kind = 'plan' AND plan_qty IS NULL THEN 'missingPlanQuantity' END,
+                   CASE WHEN kind = 'plan' THEN 'unconvertedQuantityUnknown' END,
+                   CASE WHEN kind = 'order' AND order_qty IS NULL THEN 'missingOrderedQuantity' END,
+                   CASE WHEN kind <> 'plan' AND delivered_qty IS NULL THEN 'missingDeliveredQuantity' END,
+                   CASE WHEN kind <> 'plan' AND received_qty IS NULL THEN 'missingReceivedQuantity' END,
+                   CASE WHEN kind = 'delivery' AND nullif(receipt_date, '') IS NULL THEN 'missingReceiptDate' END
+               ], NULL)
+           ) AS detail
+    FROM quantities
+    UNION ALL
+    SELECT l.source_account, NULL::text, l.sku, 'order', l.po_code,
+           '129:' || jsonb_build_array(l.plan_code, l.sku)::text, l.fetched_at,
+           jsonb_build_object(
+               'status', NULL, 'statusName', NULL, 'planCode', l.plan_code, 'poCode', l.po_code,
+               'planQuantity', NULL, 'orderedQuantity', NULL, 'deliveredQuantity', NULL, 'receivedQuantity', NULL,
+               'linkOnly', true, 'gaps', ARRAY['unresolved129Link', 'missingWarehouse', 'missingStatus']
+           )
+    FROM links l
+    WHERE l.po_code IS NOT NULL AND l.sku IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM lines o
+          WHERE o.source_account = l.source_account AND o.kind = 'order'
+            AND o.document_code = l.po_code AND o.sku = l.sku
+      );
+    
+    GRANT SELECT ON mart.inventory_purchase_lines TO yfn_reader;
+    
+    SET LOCAL ROLE yfn_reader;
+    SELECT pl_quantity FROM mart.domestic_inventory_current LIMIT 0;
+    SELECT kind,document_code,line_id,detail FROM mart.inventory_purchase_lines LIMIT 0;
+    SELECT kind,document_code,line_id,detail FROM mart.inventory_shipment_lines LIMIT 0;
+    RESET ROLE;
+    SELECT 'view-check-ok';
+    COMMIT;"""
+    assert psql(sql,timeout=45)=='view-check-ok'
+    r['phase']='checkCommittedViews'
+    r['views']=psql("""begin read only;set local statement_timeout='6s';select concat_ws('|',count(*) filter (where table_schema='mart' and table_name='domestic_inventory_current' and column_name='pl_quantity'),count(*) filter (where table_schema='core' and table_name='domestic_inventory_purchase_fields' and column_name='pl_quantity'),count(*) filter (where table_schema='mart' and table_name in ('inventory_purchase_lines','inventory_shipment_lines') and column_name='detail')) from information_schema.columns;commit;""")
+    assert r['views']=='1|1|2'
+    r.update(ok=True,active=old.name,migrations=[48,49,50])
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

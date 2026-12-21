@@ -1,0 +1,15 @@
+# reporting-current-20261214 第 06–08 步：统计信息 + 新旧比对 + 测速
+
+## 06–07 本地执行：node .\tmp\当前版表落地-20261214\release\exec-06-07.cjs
+- 回执：tmp/当前版表落地-20261214/release/06-07-analyze-parity.stdout.txt
+- 先只读确认库名 yfn_data、快速对账 ≤50（已补齐；未补齐则什么都不做，直接退出）。
+- ANALYZE 四张新表（只更新统计信息，lock_timeout=1s，不改数据）。
+- 只读快照（REPEATABLE READ READ ONLY）间隔约 75 秒跑两次 database/checks/reporting_current_parity.sql（settle=0 记录模式）：第一次记下有差异的范围，第二次（整理又跑过一轮后）这些范围必须全部消失，只允许新进数据带来的个别新差异；新旧广告、销售、下拉三处逐行比对差异必须为 0，列顺序和类型完全一致。该文件为防误用在生产上的本机守卫，仅本次运行时去掉，其余原样。
+
+## 08 本地执行：node .\tmp\当前版表落地-20261214\release\exec-08.cjs
+- 回执：tmp/当前版表落地-20261214/release/08-candidate-speed.stdout.txt
+- 跑 database/checks/reporting_current_speed.sql：旧视图与新候选视图各两次 EXPLAIN ANALYZE（广告 4 个页面请求 + 销售月表、总览、销售下拉）；只用临时表，单条 120 秒上限。
+- 通过标准（施工图第 8–9 条）：广告 SQL ≤2 秒；销售下拉 ≤0.5 秒；销售月表、总览 ≤2 秒，首跑和复跑都要达标。
+
+## 影响
+页面仍读旧视图；比对和测速期间数据库多一些读负载，单条不超过 2 分钟。不重启、不碰青龙。

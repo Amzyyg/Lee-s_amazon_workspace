@@ -3,10 +3,10 @@ import { describe, it } from 'node:test'
 import { parseDomesticRow, parseDomesticSkuGroup } from '../src/api/domesticInventory'
 import type { DomesticRow, DomesticSkuGroup } from '../src/types/domesticInventory'
 import type { FbaColumnDef } from '../src/views/inventory/fbaColumns'
-import { domesticBody, domesticCodec } from '../src/views/inventory/domesticCodec'
-import { DOMESTIC_COLUMNS, DOMESTIC_SKU_COLUMNS, defaultDomesticGroupKeys, groupOfDomesticColumn } from '../src/views/inventory/domesticColumns'
+import { domesticBody, domesticCodec, domesticDefaults } from '../src/views/inventory/domesticCodec'
+import { DOMESTIC_COLUMNS, DOMESTIC_OBSERVED_KEYS, DOMESTIC_SKU_COLUMNS, defaultDomesticGroupKeys, groupOfDomesticColumn, isDomesticObservedColumn } from '../src/views/inventory/domesticColumns'
 import { FBA_IDENTITY_GROUP } from '../src/views/inventory/fbaColumns'
-import { skuOwnerNames, skuTotalOf, skuTreeRows, skuWarehouseName } from '../src/views/inventory/domesticSkuRows'
+import { dedupeReconciliationKeys, reconciliationKeyOfRow, reconciliationKeyOfSkuGroup, skuOwnerNames, skuTotalOf, skuTreeRows, skuWarehouseName, summarizeDomesticPageByUnit } from '../src/views/inventory/domesticSkuRows'
 
 type Url = Record<string, string | string[]>
 
@@ -57,6 +57,7 @@ function row(rowKey: string, warehouseId: string, warehouseName: string, availab
       defectiveQuantity: '0',
       poQuantity: null,
       purchaseQuantity: null,
+      plQuantity: null,
     },
     sourceCreatedAt: null,
     sourceUpdatedAt: null,
@@ -153,15 +154,29 @@ describe('domestic SKU view (aggregation and filter contract)', () => {
     assert.equal(parsed.productName, null)
   })
 
-  it('both views remove marketplace identifier columns and show owners and purchase quantities by default', () => {
+  it('both views remove marketplace identifier columns and show owners, stock, ERP purchase and observed stage columns by default', () => {
+    assert.deepEqual(defaultDomesticGroupKeys(), ['stock', 'purchase', 'observed'])
     for (const columns of [DOMESTIC_COLUMNS, DOMESTIC_SKU_COLUMNS]) {
       const keys = columns.map((column) => column.key)
       for (const removed of ['asin', 'msku', 'fnsku']) assert.equal(keys.includes(removed), false)
-      for (const added of ['owner', 'poQuantity', 'purchaseQuantity']) {
+      for (const added of [
+        'owner', 'inventoryQuantity', 'availableQuantity', 'reservedQuantity', 'defectiveQuantity',
+        'plQuantity', 'poQuantity', 'purchaseQuantity', ...DOMESTIC_OBSERVED_KEYS,
+      ]) {
         const column = columns.find((entry) => entry.key === added)!
-        assert.ok(column)
+        assert.ok(column, added)
         const group = groupOfDomesticColumn(column)
-        assert.ok(group === FBA_IDENTITY_GROUP || defaultDomesticGroupKeys().includes(group))
+        assert.ok(group === FBA_IDENTITY_GROUP || defaultDomesticGroupKeys().includes(group), added)
+      }
+      for (const observedKey of DOMESTIC_OBSERVED_KEYS) {
+        const column = columns.find((entry) => entry.key === observedKey)!
+        assert.equal(isDomesticObservedColumn(column), true)
+        assert.equal(column.sortField, null)
+      }
+      for (const extra of ['inboundQuantity', 'reservedFCTransfer', 'erpInboundWorking', 'erpInboundWaitShipped']) {
+        const column = columns.find((entry) => entry.key === extra)!
+        assert.equal(groupOfDomesticColumn(column), 'erpExtra')
+        assert.equal(defaultDomesticGroupKeys().includes('erpExtra'), false)
       }
       assert.equal(keys.filter((key) => key === 'owner').length, 1)
     }
@@ -213,5 +228,43 @@ describe('domestic SKU view (aggregation and filter contract)', () => {
       assert.deepEqual(domesticBody(query).sort, { field, direction: 'desc' })
       assert.equal(domesticCodec(50, []).decode({ 't.sort': field }).sort, null)
     }
+  })
+
+  it('builds exact SKU (null warehouse) and warehouse reconciliation keys, deduplicates them, and summarizes units without cross-unit math', () => {
+    const r1 = row('current:1:1:1', 'SYN-W1', 'Warehouse A', '5')
+    r1.quantities.poQuantity = '10'
+    const r2 = row('current:1:1:2', 'SYN-W2', 'Warehouse B', '0')
+    r2.identity.unit = null
+    r2.quantities.poQuantity = '0'
+    assert.deepEqual(reconciliationKeyOfRow(r1), { sourceAccount: 'SYN-A1', warehouseId: 'SYN-W1', sku: 'SYN-SKU-1' })
+    assert.equal(reconciliationKeyOfRow({ ...r1, identity: { ...r1.identity, warehouseId: '  ' } }), null)
+    const skuGroup = group({ totals: { availableQuantity: { sum: '5', reported: 1, missing: 0 }, poQuantity: { sum: '10', reported: 1, missing: 0 } } })
+    const mixedGroup = group({ groupKey: 'sku:SYN-A1\u001fSYN-SKU-2', sku: 'SYN-SKU-2', unit: null, unitConflict: true })
+    assert.deepEqual(reconciliationKeyOfSkuGroup(skuGroup), { sourceAccount: 'SYN-A1', warehouseId: null, sku: 'SYN-SKU-1' })
+    assert.equal(reconciliationKeyOfSkuGroup(group({ sku: null })), null)
+    assert.deepEqual(
+      dedupeReconciliationKeys([reconciliationKeyOfSkuGroup(skuGroup), reconciliationKeyOfSkuGroup(skuGroup), null, reconciliationKeyOfRow(r1)]),
+      [{ sourceAccount: 'SYN-A1', warehouseId: null, sku: 'SYN-SKU-1' }, { sourceAccount: 'SYN-A1', warehouseId: 'SYN-W1', sku: 'SYN-SKU-1' }],
+    )
+    const query = domesticDefaults()
+    const byUnit = summarizeDomesticPageByUnit({ view: 'sku', rows: [skuGroup, mixedGroup] }, () => undefined, query)
+    assert.equal(byUnit.length, 2)
+    assert.equal(byUnit[0]!.kind, 'unit')
+    assert.equal(byUnit[0]!.comparable, true)
+    assert.equal(byUnit[0]!.scopeSuppressed, false)
+    assert.equal(byUnit[0]!.available.sum, '5')
+    assert.equal(byUnit[0]!.undelivered.sum, null)
+    assert.equal(byUnit[1]!.kind, 'mixed')
+    assert.equal(byUnit[1]!.comparable, false)
+    assert.equal(byUnit[1]!.available.sum, null)
+    const filteredByUnit = summarizeDomesticPageByUnit({ view: 'sku', rows: [skuGroup] }, () => undefined, { ...query, warehouseIds: ['SYN-W1'] })
+    assert.equal(filteredByUnit[0]!.scopeSuppressed, true)
+    assert.equal(filteredByUnit[0]!.undelivered.sum, null)
+    const whByUnit = summarizeDomesticPageByUnit({ view: 'warehouse', rows: [r1, r2] }, () => undefined, query)
+    assert.equal(whByUnit.find((b) => b.kind === 'unit')?.available.sum, '5')
+    const missingUnit = whByUnit.find((b) => b.kind === 'missing')!
+    assert.equal(missingUnit.comparable, false)
+    assert.equal(missingUnit.available.sum, null)
+    assert.equal(missingUnit.itemCount, 1)
   })
 })

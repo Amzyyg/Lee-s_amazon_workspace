@@ -1,0 +1,83 @@
+# 本地执行 node tmp/工作台细节发布-20261217/phase.cjs 04-canary
+# 用共享配置在回环端口启动临时 API，只读验证总览和运营筛选，结束即停。
+sudo -n python3 - <<'PY' || printf '%s\n' '{"ok":false,"error":"python"}'
+from pathlib import Path
+import subprocess as sp,os,json,shutil,hashlib,time,traceback,socket
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/stock-stages-20261216-r1'
+new=root/'releases/details-20261217-r1'
+upload=Path('/var/tmp/details-20261217-r1')
+api='backend/Yfn.Workbench.Api.dll'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def services():return {k:run('systemctl','is-active','yfn-workbench-'+k)=='active' for k in ('api','web','business')}
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target
+    assert sha(old/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    assert sha(old/api)=='50257f92619c1bad8f6223115f7b552050c62f3571ae3a1f34730c7fa272a330'
+    r['services']=services()
+    assert all(r['services'].values())
+r={'ok':False}
+try:
+    basecheck(old)
+    assert sha(new/'release-manifest.json')=='3c8f3044b53c4d50c030b1e6dee54839634a61de4cc0ca0d2b0c85ddf62fbe7b'
+    files=json.loads((new/'release-manifest.json').read_bytes())['files']
+    assert len(files)==240 and all(sha(new/k)==m['sha256'] for k,m in files.items())
+    assert (new/'private').resolve(strict=True)==priv.parent
+    import urllib.request as ur, urllib.error as ue,urllib.parse as up
+    http=ur.build_opener(ur.ProxyHandler({}))
+    base='http://127.0.0.1:'
+    def req(port,path,headers=None,timeout=12):
+        h={'Accept':'application/json','Host':'42.194.143.38:18080'} if port==18080 else {'Accept':'application/json'}
+        h.update(headers or {})
+        q=ur.Request(base+str(port)+path,headers=h)
+        try:
+            with http.open(q,timeout=timeout) as response:return response.status,response.read(8*1024*1024)
+        except ue.HTTPError as e:return e.code,e.read(8192)
+    def wait(port):
+        for i in range(75):
+            try:
+                code,b=req(port,'/api/health',timeout=2)
+                if code==200 and json.loads(b)['status']=='ok':return
+            except Exception:pass
+            time.sleep(.25)
+        raise RuntimeError('health')
+    def home(path):
+        code,b=req(18080,'/');return code==200 and hashlib.sha256(b).hexdigest()==sha(path/'frontend/index.html')
+    opt=json.loads(priv.read_text('utf-8-sig'))
+    internal={'X-Yfn-Local-Key':opt['LocalPreview']['Key'],'X-Yfn-Internal-Service':'agent'}
+    def overview(port):
+        args=dict(startDate='2026-11-01',endDate='2026-11-30',category='all',shop='all')
+        for label in ('unfiltered','filtered'):
+            r['phase']=label
+            code,b=req(port,'/api/operations/overview?'+up.urlencode(args),internal,timeout=60)
+            assert code==200
+            j=json.loads(b)
+            assert isinstance(j['owners'],list) and j['filters']['owner']==args.get('owner','')
+            r[label]=dict(status=code,owners=len(j['owners']),echo=True)
+            if label=='unfiltered':
+                args['owner']=j['owners'][0]['name']
+                assert args['owner'] and args['owner']!='-'
+    r['phase']='canary'
+    assert home(old)
+    wait(5080)
+    with socket.socket() as test:test.bind(('127.0.0.1',15088))
+    proc=sp.Popen([str(root/'runtime/dotnet'),str(new/api),'--contentRoot',str(new/'backend'),'--urls',base+'15088'],cwd=new/'backend',env={'ASPNETCORE_ENVIRONMENT':'ServerPreview','DOTNET_CLI_TELEMETRY_OPTOUT':'1','PATH':'/usr/bin:/bin','HOME':'/nonexistent'},user='yfn-workbench',group='yfn-workbench',extra_groups=[],stdout=sp.DEVNULL,stderr=sp.DEVNULL,stdin=sp.DEVNULL)
+    try:
+        wait(15088);assert proc.poll() is None
+        overview(15088)
+        assert proc.poll() is None
+    finally:
+        if proc.poll() is None:proc.terminate()
+        try:proc.wait(8)
+        except sp.TimeoutExpired:proc.kill();proc.wait(5)
+        r['childStopped']=proc.poll() is not None
+    assert current.resolve(strict=True)==old and home(old)
+    r.update(ok=True,phase='canary-done',stillOn=old.name)
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY
+exit 0

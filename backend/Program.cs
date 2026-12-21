@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -83,6 +84,33 @@ builder.Services.AddDbContext<WorkbenchDbContext>(options => options
     .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
 
 var app = builder.Build();
+// Per-request timing. Outermost on purpose: its elapsed time covers routing, the exception handler and both auth gates.
+// The header is the only thing a browser sees; the log line names the matched route template (never a raw path segment or
+// parameter value) and is written once per /api request. docs/DEVELOPMENT.md and the phase-A plan own this contract.
+app.Use(async (context, next) =>
+{
+    var started = Stopwatch.GetTimestamp();
+    context.Response.OnStarting(() =>
+    {
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        context.Response.Headers["Server-Timing"] = FormattableString.Invariant($"total;dur={elapsed.TotalMilliseconds:F1}");
+        return Task.CompletedTask;
+    });
+    try
+    {
+        await next(context);
+    }
+    finally
+    {
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(unmatched)";
+            app.Logger.LogInformation("API {Method} {Route} {Status} {ElapsedMs} ms",
+                context.Request.Method, route, context.Response.StatusCode, Math.Round(elapsed.TotalMilliseconds, 1));
+        }
+    }
+});
 app.UseExceptionHandler();
 // The scheme of an HTTPS reverse proxy is honoured only from the loopback proxy itself (see ForwardedHeadersOptions).
 app.UseForwardedHeaders();
@@ -102,15 +130,18 @@ app.MapAdvertisingTermQueries();
 app.MapCollectionHealthQueries();
 app.MapAdvertisingDetailQueries();
 app.MapSalesQueries();
+app.MapSalesOrderTimeQueries();
 app.MapOverviewQueries();
 app.MapOperationsOverviewQueries();
 app.MapOverviewAnomalyQueries();
 app.MapBusinessDiagnosticsQueries();
 app.MapDailyReviewQueries();
+app.MapBusinessAnalysisQueries();
 app.MapFbaInventoryQueries();
 app.MapFbaDistributionQueries();
 app.MapInventoryAgingQueries();
 app.MapDomesticInventoryQueries();
+app.MapInventoryEvidenceQueries();
 app.MapProductReviewQueries();
 app.MapPerformanceGoalQueries();
 app.MapSalesPersonnelQueries();

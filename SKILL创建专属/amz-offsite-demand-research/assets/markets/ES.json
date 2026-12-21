@@ -1,0 +1,82 @@
+{
+  "country": "ES",
+  "languages": [
+    "es"
+  ],
+  "regionCode": "ES",
+  "relevanceLanguage": "es",
+  "default_subreddits": [
+    "spain",
+    "askspain",
+    "jardineria"
+  ],
+  "peak_months": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "locality_clues": {
+    "places": [
+      "Madrid",
+      "Barcelona",
+      "Valencia",
+      "Sevilla",
+      "Zaragoza",
+      "Málaga",
+      "Bilbao",
+      "Galicia"
+    ],
+    "retailers": [
+      "Leroy Merlin España",
+      "OBRAMAT",
+      "BAUHAUS España",
+      "Brico Depôt",
+      "Bricomart",
+      "Verdecora",
+      "Jardiland",
+      "Agroterra"
+    ],
+    "regulations": [
+      "REBT",
+      "ITC-BT-25",
+      "RAEE",
+      "Real Decreto 110/2015",
+      "AENOR",
+      "OCU",
+      "ECOLEC",
+      "Real Decreto 1055/2022"
+    ],
+    "units": [
+      "mm",
+      "cm",
+      "metro",
+      "litro",
+      "kg",
+      "230 V",
+      "16 A",
+      "€"
+    ],
+    "plugs": [
+      "enchufe Schuko",
+      "tipo F",
+      "clavija europea",
+      "CEE 7/7",
+      "base con toma de tierra",
+      "tipo C",
+      "enchufe de 16 A",
+      "toma de 230 V"
+    ],
+    "strong_phrases": [
+      "vivo en España",
+      "aquí en Madrid",
+      "en mi jardín en Valencia",
+      "lo uso en Sevilla",
+      "en mi casa en Galicia",
+      "vivo en Zaragoza",
+      "en mi taller en Bilbao",
+      "aquí en Málaga"
+    ]
+  },
+  "status": "draft, user confirms in plan"
+}

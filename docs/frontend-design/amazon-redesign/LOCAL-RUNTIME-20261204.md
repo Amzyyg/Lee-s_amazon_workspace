@@ -12,7 +12,7 @@
 | 业务API | 127.0.0.1:5080 | 27980 | 本轮最新已检查DLL的独立运行副本，Development，原backend作为contentRoot |
 | Agent | 127.0.0.1:5091 | 16624 | 当前agent/src/main.mjs，沿用private/agent配置 |
 
-以上PID仅是本次事实，后续停止/重启前仍须核对实时端口、进程身份和创建时间。准确机器可读记录见[启动回执](../../../tmp/amazon-redesign-runtime-20261204/receipt.json)。API运行副本、各服务日志位于本项目 `tmp/amazon-redesign-runtime-20261204/`，只提取20个公开API运行文件，没有复制测试程序或私有配置。
+以上PID仅是本次事实，后续停止/重启前仍须核对实时端口、进程身份和创建时间。准确机器可读记录见[启动回执](../../../artifacts/2026-12/amazon-redesign-runtime-20261204/receipt.json)。API运行副本、各服务日志位于本项目 `tmp/amazon-redesign-runtime-20261204/`，只提取20个公开API运行文件，没有复制测试程序或私有配置。
 
 后台服务作业（为用户验收继续运行，非遗留实现任务）：
 - API：`pwsh-df086658410948c0`

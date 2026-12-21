@@ -1,0 +1,249 @@
+# 本地执行 node tmp/库存发布-20261216/phase.cjs 09-verify
+# 复验正式进程、经营渠道可用配置、登录保护、四类明细、分仓及跨仓、50 行批量打点和快照勾稽。只读，不调用模型或积加。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/biz-stock-20261215-r1'
+new=root/'releases/stock-stages-20261216-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/stock-stages-20261216-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+ql=Path('/opt/yfn-qinglong/data/scripts/yfn_new')
+ops=new/'ops'
+views=['mart.inventory_purchase_lines','core.fba_inventory_current','mart.fba_inventory_current']
+def vs():return json.loads(psql("BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; SELECT json_object_agg(v,md5(pg_get_viewdef(v::regclass))) FROM unnest(ARRAY['"+"','".join(views)+"']) v; COMMIT;"))
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target and sha(old/api)=='5304b59a99e404a5c3992eccb28202ab18ab50e42d8d77462785fd5609004e11'
+    assert sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e' and not web.is_symlink()
+    assert all(services()) and active(svc) and redis()
+    assert sha(old/'release-manifest.json')=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+
+r={'ok':False}
+try:
+    basecheck(new)
+    assert sha(new/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    files=json.loads((new/'release-manifest.json').read_text())['files'];assert len(files)==256
+    for name,meta in files.items():assert sha(new/name)==meta['sha256']
+    assert sha(ops/'before.service')=='b59bd07d5dcd0df21539d2bb6375de16575df5bcef91e8c2caaaf542947914ad' and sha(ops/'business.service')=='158a56d1b2e053fa13b508e9a72481639a6c689c6e9b346930b2ec1250dee1d1' and sha(ops/'channel-config.py')=='dce61d1f929fab3c8dcd6707f21bee5af33e3407d0ae8106524df29fd66f01bb'
+    assert vs()=={"mart.inventory_purchase_lines":"392b9ec57e78e50702a2a4af0aee0cc9","core.fba_inventory_current":"a02c677da56950098c4e6467bd072111","mart.fba_inventory_current":"b854d0fc5655982b020fa02360ba172b"} and sha(ops/'before-views.json')=='12a128e5768a33ae6fb412ca55dc8be41f077a2448737e0cd86747326d806afe'
+    import urllib.request as ur, urllib.error as ue,urllib.parse as up
+    http=ur.build_opener(ur.ProxyHandler({}))
+    base='http://127.0.0.1:'
+    origin='http://42.194.143.38:18080'
+    def req(port,path,headers=None,data=None,timeout=12):
+        h={'Accept':'application/json','Host':'42.194.143.38:18080'} if port==18080 else {'Accept':'application/json'}
+        h.update(headers or {})
+        if data!=None:h['Content-Type']='application/json'
+        q=ur.Request(base+str(port)+path,headers=h,data=json.dumps(data).encode() if data!=None else None)
+        try:
+            with http.open(q,timeout=timeout) as response:return response.status,response.read(8*1024*1024)
+        except ue.HTTPError as e:return e.code,e.read(8192)
+    def wait(port,path='/api/health',status=200):
+        for i in range(75):
+            try:
+                code,b=req(port,path,timeout=2)
+                if code==status and (status!=200 or json.loads(b)['status']=='ok'):return
+            except Exception:pass
+            time.sleep(.25)
+        raise RuntimeError('health')
+    def home(path):
+        code,b=req(18080,'/');return code==200 and hashlib.sha256(b).hexdigest()==sha(path/'frontend/index.html')
+    def switch(src,dest):
+        assert current.is_symlink() and current.resolve(strict=True)==src
+        link=root/('.biz-current-'+str(os.getpid()));link.symlink_to(dest);os.replace(link,current)
+    def restartApi(target):
+        run('systemctl','restart','yfn-workbench-api',timeout=50);wait(5080)
+        pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api')
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==target/'backend'
+    opt=json.loads(priv.read_text('utf-8-sig'))
+    assert str(opt['Cache']['Redis']['Enabled']).lower()=='true'
+    local={'X-Yfn-Local-Key':opt['LocalPreview']['Key']}
+    internal=dict(local,**{'X-Yfn-Internal-Service':'agent'})
+    def chatcheck():
+        wait(5092,'/api/agent/v2/models',401)
+        assert active(svc) and sha(unit)==sha(ops/'business.service')
+        assert json.loads(req(5092,'/api/agent/v2/models')[1])['code']=='loginRequired'
+        pid=run('systemctl','show','-p','MainPID','--value',svc)
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==new/'business'
+        conf=Path('/run/yfn-workbench-business/private/service.json')
+        assert stat.S_IMODE(conf.stat().st_mode)==0o600 and stat.S_IMODE(conf.parent.stat().st_mode)==0o700 and conf.stat().st_uid==priv.stat().st_uid
+        snippet="""import fs from 'node:fs'; import {listModels} from './pi.mjs';import {tools} from './data.mjs';
+        const cfg=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));
+        const m=listModels(cfg.channels);
+        if(!m.length || !m.every(x=>x.ready) || cfg.port!==5092 || cfg.origin!=='http://42.194.143.38:18080')process.exit(2);
+        console.log(JSON.stringify({channels:cfg.channels.length,models:m.length,tools:tools.length}));"""
+        r['business']=json.loads(run(node,'--input-type=module','-e',snippet,str(conf),cwd=new/'business',user='yfn-workbench',group='yfn-workbench',extra_groups=[],timeout=24))
+        assert r['business']['tools']==11 and r['business']['models']>=1
+    def checklive():
+        assert current.resolve(strict=True)==new and sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e'
+        assert all(services()) and active(svc) and redis()
+        r['phase']='gateway'
+        for _ in range(22):
+            code,b=req(18080,'/api/auth/session')
+            if code==200 and json.loads(b).get('configured') and home(new):break
+            time.sleep(.4)
+        else:raise RuntimeError('gateway')
+        assert not json.loads(b)['authenticated']
+        checks=r['gates']={}
+        for label,path in [('devices','auth/devices'),('orders','inventory/evidence'),('stock','inventory/domestic/options'),('reconciliation','inventory/reconciliation?kind=domestic'),('chat','agent/v2/models'),('previous','agent/settings')]:
+            checks[label]=req(18080,'/api/'+path)[0];assert checks[label]==401
+        r['phase']='frontend'
+        routes=r['routes']=[]
+        for path in ['/','/agent/business','/inventory/domestic/warehouse','/inventory/fba/current','/agent','/overview?cur=original','/inventory/domestic/sku']:
+            code,b=req(18080,path);assert code==200 and hashlib.sha256(b).hexdigest()==sha(new/'frontend/index.html');routes.append(path)
+        r['phase']='api-process'
+        pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api');assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==new/'backend'
+        r.update(active=new.name,enabled=run('systemctl','is-enabled',svc)=='enabled',redis=redis(),configured=True)
+        assert r['enabled'] and r['redis']
+    def stockcheck(port,full=True):
+        info=r['inventory']={}
+        def probe(label,route,data=None):
+            r['phase']=label
+            t=time.monotonic()
+            code,b=req(port,'/api/inventory/'+route,internal,data,timeout=27)
+            stats=info[label]=dict(ms=round(1000*(time.monotonic()-t)),status=code)
+            assert code==200
+            j=json.loads(b)
+            if 'rows' in j:stats.update(pageCount=len(j['rows']),total=j.get('total'));assert stats['pageCount']>0
+            return j
+        r['phase']='loginGate'
+        code,b=req(port,'/api/auth/session',local)
+        assert code==200 and json.loads(b)['configured'] and not json.loads(b)['authenticated']
+        assert req(port,'/api/inventory/domestic/options',local)[0]==401 and req(port,'/api/auth/devices',local)[0]==401
+        assert 'plQuantity' in probe('domOptions','domestic/options')['columns']
+        f=probe('fbaOptions','fba/options?mode=current');assert 'erpInboundReceiving' in f['modes']['current']['columns'] and 'erpInboundShipped' in f['modes']['current']['columns'];assert f['scoped'] and f['mode']=='current'
+        body=dict(page=1,pageSize=25,warehouseIds=[],stockPresence='all')
+        d=probe('domestic','domestic/query',body)
+        assert 'plQuantity' in d['rows'][0]['quantities'] and 'poQuantity' in d['rows'][0]['quantities']
+        f=probe('fba','fba/current/query',body);assert len(f['rows'])>0
+        if full:
+            g=probe('grouped','domestic/skus',body);assert len(g['rows'])>0
+            r['phase']='samples'
+            samples=json.loads(psql("""BEGIN READ ONLY;SET LOCAL statement_timeout='15s';SET LOCAL ROLE yfn_reader;
+            WITH s AS (
+            SELECT DISTINCT ON (l.kind) l.kind,l.source_account,l.warehouse_id,l.sku FROM mart.inventory_purchase_lines l
+            JOIN mart.domestic_inventory_current i USING(source_account,warehouse_id,sku) WHERE l.kind IN ('plan','order','delivery')
+            UNION ALL (SELECT l.kind,l.source_account,l.warehouse_id,l.sku FROM mart.inventory_shipment_lines l
+            JOIN mart.fba_inventory_current i USING(source_account,warehouse_id,sku) LIMIT 1))
+            SELECT json_agg(row_to_json(s)) FROM s;COMMIT;""",timeout=22))
+            assert {s['kind'] for s in samples}=={'plan','order','delivery','shipment'}
+            for s in samples:
+                kind=s['kind']
+                args=up.urlencode(dict(kind=kind,sku=s['sku'],warehouseId=s['warehouse_id'],sourceAccount=s['source_account'],page=1,pageSize=25))
+                e=probe(kind,'evidence?'+args);assert e['total']>0 and e['coverage']=='observedOnly' and all(q['kind']==kind for q in e['rows'])
+            for kind,group,sample in [('domestic','warehouse','order'),('domestic','sku','order'),('fba','warehouse','shipment')]:
+                k=kind+'-'+group
+                qr=probe(k,'reconciliation?kind='+kind+'&groupBy='+group+'&page=1&pageSize=25')
+                assert qr['coverage']=='observedOnly' and len(qr['summary']['byUnit'])>0
+                x=next(v for v in samples if v['kind']==sample)
+                key=dict(sourceAccount=x['source_account'],warehouseId=x['warehouse_id'] if group=='warehouse' else None,sku=x['sku'])
+                page=probe(k+'-page','reconciliation/page',dict(kind=kind,groupBy=group,keys=[key,key]))
+                assert page['total']==1 and page['rows'][0]['sku']==key['sku'] and page['rows'][0]['warehouseId']==key['warehouseId']
+            r['phase']='overview';t=time.monotonic()
+            code,b=req(port,'/api/overview/query',internal,dict(startDate='2026-12-15',endDate='2026-12-15',siteIds=[],displayCurrency='original',includeToday=True),timeout=45)
+            z=info['overview']=dict(status=code,ms=round(1000*(time.monotonic()-t)))
+            assert code==200
+            j=json.loads(b)['item']['inventory']
+            for k,sub in [('domestic','poQuantity'),('fba','inbound')]:
+                v=j[k];units=v['byUnit'];z[k]=dict(rows=v['rows'],groups=len(units),missing=sum(q['rows'] for q in units if not q['unit']))
+                assert v['rows']==info[k]['total']==sum(q['rows'] for q in units)
+                assert len(units)>1 and v['totals'][sub]['state']=='missing'
+                for q in units:
+                    if not q['unit']:assert q['totals'][sub]['state']=='missing'
+                    if k=='fba' and q['unit']:
+                        from decimal import Decimal
+                        vals=[q['totals'][a].get('value') for a in ('inbound','erpInboundShipped','erpInboundReceiving')]
+                        if all(a is not None for a in vals):assert Decimal(vals[0])==Decimal(vals[1])+Decimal(vals[2])
+            assert req(port,'/api/inventory/reconciliation?kind=domestic',local)[0]==401
+    names=['raw_collect.py','phase_audit.py']
+    previous={"raw_collect.py":"038531fa8c4ad35148700d3149b05de7786fd69bff65d9c4d1eaecd827c50fbd","phase_audit.py":"0df1ded1cfe979faf359ab1af359d7ec1e7d96b882ca4e90ab207a64cf2af68c","yfn_project.py":"dcda9263a2ff434b23a3c720852fb86062f11486fb7d9e624a2573fc3575717a","raw_coordination.py":"b53b635237786ad2167f2ac5e3300ead5b790f57be8a6e075496b38e3d6949b7","raw_plan.py":"9904b6fec98fc7ebc7b331d0678ed7cdad9e5c8adac858316793a27d6dacd516","collect.py":"db6e356407ff686a5cce4ba148ec146eba758e13d23bada0b6e079165a70e042","yfn_raw.py":"f4e155dff003d3911fcff40d5a3ef45dd54632476d6f9e4629d0b6a633559b4b","raw_range.py":"fc5825af5b8256a35c0d5316fbda644f1e56fb1360518adef6a9d91aea5384e8","raw_backfill.py":"c5b06d6f6cef7f2e0844be7389166a386393c9175373d2218b04d50442dd71c3"}
+    assert all(sha(ql/k)==v and not (ql/k).is_symlink() for k,v in previous.items() if k not in names)
+    def idle():
+        rows=run('docker','top','yfn-qinglong','-eo','pid,args').splitlines()
+        return not any(re.search(r'(?:^|[ /])(yfn_raw|phase_audit|raw_collect|raw_backfill)\.py(?:\s|$)',row) for row in rows)
+    def qltest(candidate):
+        cmd="""import sys,types,json,os
+from pathlib import Path
+sys.path.insert(0,'/ql/data/scripts/yfn_new')
+for k,v in json.loads(sys.stdin.read()).items():
+ m=types.ModuleType(k);sys.modules[k]=m;exec(compile(v,k,'exec'),m.__dict__)
+import raw_collect as rc,phase_audit as au
+c=rc.load_contracts();spec=c['121'];assert spec['dependency']=={'parent':'122','bindings':{'poCode':'code'}}
+assert c['122']['update_mode']=='entity' and c['129']['table']=='api_129_relevancepoinfo_query'
+assert au.dependency_rows is rc.dependency_rows
+assert list(rc.dependency_requests(spec,{'code':'DEMO'},{}))==[{'poCode':'DEMO'}]
+print(json.dumps({'imported':True,'parent':'122','alsoReads':'129','target':'121'}))"""
+        source={n[:-3]:(new/'collector'/n).read_text() for n in names} if candidate else {}
+        return json.loads(run('docker','exec','-i','yfn-qinglong','/ql/data/yfn-new-private/venv/bin/python','-B','-c',cmd,input=json.dumps(source),timeout=23))
+    def jobs():
+        rows=run('docker','top','yfn-qinglong','-eo','pid,etime,args').splitlines()
+        found=[]
+        for row in rows:
+            kind=re.search(r'(?:^|[ /])(yfn_raw|phase_audit|raw_range|raw_collect|raw_backfill)\.py(?:\s|$)',row)
+            if kind:
+                match=re.search(r'--interface[= ]+(\d{3})\b',row)
+                found.append([kind[1],match[1] if match else None,row.split()[1]])
+        return found
+    backup=ops/'before-collector'
+    def safeJobs():
+        running=jobs();r['otherInterfaces']=sorted(set(x[1] or 'unknown' for x in running))
+        assert all(x[0]=='yfn_raw' and x[1]=='099' for x in running)
+    def integrity(loaded):
+        for n in names:
+            assert (ql/n).is_file() and not (ql/n).is_symlink()
+            assert sha(ql/n)==(files['collector/'+n]['sha256'] if loaded else previous[n])
+    def swap(n,src,h):
+        path=ql/n;meta=path.stat();tmp=ql/('.'+n+'.stages-'+str(os.getpid()))
+        assert not path.is_symlink() and sha(path)==h and not os.path.lexists(tmp)
+        with tmp.open('xb') as f:
+            f.write(src.read_bytes());f.flush();os.fsync(f.fileno())
+        os.chown(tmp,meta.st_uid,meta.st_gid);tmp.chmod(stat.S_IMODE(meta.st_mode))
+        assert sha(tmp)==sha(src) and sha(path)==h;os.replace(tmp,path)
+    def restoreScripts():
+        safeJobs()
+        for n in reversed(names):
+            assert sha(backup/n)==previous[n]
+            if sha(ql/n)!=previous[n]:swap(n,backup/n,files['collector/'+n]['sha256'])
+        integrity(False);r['scriptRollback']=True
+    def pageCheck(port):
+        r['phase']='bulkPage'; t=time.monotonic()
+        keys=json.loads(psql("""BEGIN READ ONLY;SET LOCAL ROLE yfn_reader;SET LOCAL statement_timeout='8s';
+         SELECT json_agg(json_build_object('sourceAccount',source_account,'warehouseId',warehouse_id,'sku',sku))
+         FROM (SELECT DISTINCT source_account,warehouse_id,sku FROM mart.domestic_inventory_current
+         WHERE warehouse_id IS NOT NULL AND nullif(btrim(sku),'') IS NOT NULL ORDER BY 1,2,3 LIMIT 50) s;COMMIT;"""))
+        assert len(keys)==50
+        t=time.monotonic();code,b=req(port,'/api/inventory/reconciliation/page',internal,dict(kind='domestic',groupBy='warehouse',keys=keys),timeout=32)
+        stats=r['bulkPage']=dict(ms=round(1000*(time.monotonic()-t)),status=code);assert code==200
+        j=json.loads(b);stats['rows']=len(j['rows']);assert j['total']==stats['rows']==50
+        ids=lambda seq:{(x['sourceAccount'],x['warehouseId'],x['sku']) for x in seq};assert ids(keys)==ids(j['rows'])
+    r['phase']='rowParity'
+    r['parity']=json.loads(psql("""BEGIN READ ONLY;SET LOCAL statement_timeout='15s';SET LOCAL ROLE yfn_reader;
+    WITH f AS (SELECT count(*) AS total,count(*) FILTER(WHERE inbound IS DISTINCT FROM erp_inbound_shipped+erp_inbound_receiving) AS transit_diff,
+    count(*) FILTER(WHERE on_hand IS DISTINCT FROM available+fc_processing+fc_transfer+unsellable) AS hand_diff,
+    count(*) FILTER(WHERE inbound IS NULL OR erp_inbound_receiving IS NULL OR erp_inbound_shipped IS NULL) AS missing_transit FROM mart.fba_inventory_current),
+    p AS (SELECT count(distinct document_code) FILTER(WHERE detail->>'linkOnly'='true') AS linked_only,
+    count(*) FILTER(WHERE detail->>'linkOnly'='true' AND detail->>'orderedQuantity' IS NOT NULL) AS counted_links FROM mart.inventory_purchase_lines WHERE kind='order')
+    SELECT row_to_json(t) FROM (SELECT * FROM f,p)t;COMMIT;""",timeout=22))
+    assert r['parity']['counted_links']==0 and r['parity']['total']>0
+    integrity(True);r['collector']=qltest(False)
+    checklive();chatcheck();stockcheck(5080);pageCheck(5080)
+    r['views']=vs();basecheck(new);r.update(phase='verified',ok=True)
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

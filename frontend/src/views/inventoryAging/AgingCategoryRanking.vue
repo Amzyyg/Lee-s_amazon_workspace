@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { t } from '../../i18n'
 import type { AgingCategory, AgingMetric } from '../../types/inventoryAging'
 import { formatCount } from '../../utils/format'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { categoryLabel, formatPieces, formatShare, metricComplete } from './agingModel'
 import './aging.css'
 
@@ -19,6 +20,7 @@ const props = defineProps<{
 interface CategoryRankRow {
   key: string
   label: string
+  rawLabel: string
   unknown: boolean
   complete: boolean
   numericQuantity: number
@@ -90,10 +92,12 @@ const rows = computed<CategoryRankRow[]>(() => {
     const skuText = category.skuCount === null ? null : (formatCount(category.skuCount) ?? String(category.skuCount))
     const unknown = category.categoryName === null && category.categoryCode === null
 
+    const rawLabel = categoryLabel(category)
     return {
       key: `${category.categoryCode ?? ''}\u0000${category.categoryName ?? ''}\u0000${index}`,
       index,
-      label: categoryLabel(category),
+      label: unknown ? rawLabel : categoryDisplayName(rawLabel),
+      rawLabel,
       unknown,
       complete,
       numericQuantity: num,
@@ -152,7 +156,7 @@ const rows = computed<CategoryRankRow[]>(() => {
             :class="{ 'ag-cat__row--incomplete': !row.complete, 'ag-cat__row--unknown': row.unknown }"
           >
             <th scope="row" class="ag-cat__name">
-              <span class="ag-cat__label" :title="row.label">{{ row.label }}</span>
+              <span class="ag-cat__label" :title="row.rawLabel" :aria-label="row.rawLabel">{{ row.label }}</span>
             </th>
 
             <td class="ag-num ag-cat__qty">

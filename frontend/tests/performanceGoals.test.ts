@@ -59,8 +59,11 @@ import {
 import { decideRouteLeave } from '../src/views/goals/pgGuard'
 import {
   applySheetPaste,
+  auditActionLabel,
+  auditOperatorName,
   buildQuarterSheetSaveBody,
   cleanPastedWanCell,
+  computeRosterDiff,
   computeSheetRowSummary,
   computeSheetTeamSummary,
   createNewOperatorDraft,
@@ -72,6 +75,8 @@ import {
   filterAndSortListings,
   formatSignedPercent,
   groupAuditByDate,
+  indexSheetRows,
+  leaderboardSalesGap,
   nextSortState,
   parseExcelTsvPaste,
   sortLeaderboardRows,
@@ -156,11 +161,28 @@ function synTotals(over: Record<string, unknown> = {}): Record<string, unknown> 
   }
 }
 
+function synQuarterRoster(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    year: 2026,
+    quarter: 4,
+    rosterRevision: 'saved/2026/4/2',
+    active: [
+      { operator: 'SYN-Alice', listingCount: 18, isNew: false },
+      { operator: 'SYN-Bob', listingCount: 6, isNew: false },
+    ],
+    removed: [{ operator: 'SYN-Former', listingCount: 2, isNew: false }],
+    candidates: [{ operator: 'SYN-Cara', listingCount: 4, isNew: true }],
+    ...over,
+  }
+}
+
 function synOverview(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     currency: 'CNY',
     period: synPeriod(),
     team: synTotals(),
+    listingCount: 21,
+    rosters: [synQuarterRoster()],
     months: [
       { month: 10, sales: synMetric({ target: '60000.00', actual: '65000.00' }), profit: synMetric({ target: '9000.00', actual: '10000.00' }) },
       { month: 11, sales: synMetric({ target: '70000.00', actual: '85000.00' }), profit: synMetric({ target: '10000.00', actual: '14000.00' }) },
@@ -203,6 +225,7 @@ function synQuarterSheet(over: Record<string, unknown> = {}): Record<string, unk
     prevQuarter: 3,
     currency: 'CNY',
     months: [10, 11, 12],
+    roster: synQuarterRoster(),
     rows: [
       {
         operator: 'SYN-Alice',
@@ -243,6 +266,29 @@ function synQuarterSheet(over: Record<string, unknown> = {}): Record<string, unk
         months: [
           { month: 10, salesTarget: '0.00', profitTarget: '0.00', conflicted: false },
           { month: 11, salesTarget: null, profitTarget: null, conflicted: true },
+          { month: 12, salesTarget: null, profitTarget: null, conflicted: false },
+        ],
+      },
+    ],
+    availableRows: [
+      {
+        operator: 'SYN-Former',
+        personId: 'pgp_22222222222222222222222222222222',
+        planRevision: '3',
+        listingCount: 2,
+        prevActual: {
+          year: 2026,
+          quarter: 3,
+          sales: '40000.00',
+          profit: '6000.00',
+          knownSales: '40000.00',
+          knownProfit: '6000.00',
+          netProfitRate: '0.150000',
+          actualState: 'complete',
+        },
+        months: [
+          { month: 10, salesTarget: '50000.00', profitTarget: '7500.00', conflicted: false },
+          { month: 11, salesTarget: null, profitTarget: null, conflicted: false },
           { month: 12, salesTarget: null, profitTarget: null, conflicted: false },
         ],
       },
@@ -544,6 +590,240 @@ describe('pgModel quarter navigation, operator validation, Excel TSV paste and s
     assert.equal(await decideRouteLeave(true, false, async () => false), false)
     assert.equal(await decideRouteLeave(true, false, async () => true), true)
   })
+
+  it('handles roster drafts, pre/post-reload remove/restore, candidate/typed add/undo, zero vs null, conflict retention, hidden totals, visible paste and roster-only saves', () => {
+    const sheet = parsePgQuarterSheet(
+      synQuarterSheet({
+        availableRows: [
+          {
+            operator: 'SYN-Former',
+            personId: 'pgp_22222222222222222222222222222222',
+            planRevision: '3',
+            listingCount: 2,
+            prevActual: {
+              year: 2026,
+              quarter: 3,
+              sales: '40000.00',
+              profit: '6000.00',
+              knownSales: '40000.00',
+              knownProfit: '6000.00',
+              netProfitRate: '0.150000',
+              actualState: 'complete',
+            },
+            months: [
+              { month: 10, salesTarget: '50000.00', profitTarget: '0.00', conflicted: true },
+              { month: 11, salesTarget: null, profitTarget: null, conflicted: false },
+              { month: 12, salesTarget: null, profitTarget: null, conflicted: false },
+            ],
+          },
+          {
+            operator: 'SYN-Cara',
+            personId: 'pgp_33333333333333333333333333333333',
+            planRevision: '2',
+            listingCount: 4,
+            prevActual: {
+              year: 2026,
+              quarter: 3,
+              sales: null,
+              profit: null,
+              knownSales: null,
+              knownProfit: null,
+              netProfitRate: null,
+              actualState: 'unknown',
+            },
+            months: [
+              { month: 10, salesTarget: '0.00', profitTarget: null, conflicted: false },
+              { month: 11, salesTarget: null, profitTarget: null, conflicted: false },
+              { month: 12, salesTarget: null, profitTarget: null, conflicted: false },
+            ],
+          },
+        ],
+      }),
+    )
+
+    // 1. Index loaded active + available rows; restore post-reload removed member & typed match retaining bases, planRevision and conflicts
+    const indexed = indexSheetRows(sheet)
+    assert.equal(indexed.size, 4)
+
+    const restoredFormer = createNewOperatorDraft('SYN-Former', sheet, indexed)
+    assert.equal(restoredFormer.planRevision, '3')
+    assert.equal(restoredFormer.isNew, false)
+    assert.equal(restoredFormer.cells[0]!.baseSales, '50000.00')
+    assert.equal(restoredFormer.cells[0]!.baseProfit, '0.00')
+    assert.equal(restoredFormer.cells[0]!.baseConflicted, true)
+    assert.equal(restoredFormer.cells[0]!.salesInput, '5')
+    assert.equal(restoredFormer.cells[0]!.profitInput, '0')
+    assert.equal(computeSheetRowSummary(restoredFormer).rowDirty, false, 'restored row starts clean')
+
+    // Candidate match preserves real planRevision and explicit zero vs null
+    const addedCara = createNewOperatorDraft('SYN-Cara', sheet, indexed)
+    assert.equal(addedCara.planRevision, '2')
+    assert.equal(addedCara.cells[0]!.baseSales, '0.00')
+    assert.equal(addedCara.cells[0]!.salesInput, '0')
+    assert.equal(addedCara.cells[0]!.baseProfit, null)
+    assert.equal(addedCara.cells[0]!.profitInput, '')
+
+    // Genuinely new typed name gets blank cells and planRevision '0'
+    const brandNew = createNewOperatorDraft('SYN-Fresh', sheet, indexed)
+    assert.equal(brandNew.planRevision, '0')
+    assert.equal(brandNew.isNew, true)
+    assert.equal(brandNew.cells[0]!.baseSales, null)
+    assert.equal(brandNew.cells[0]!.salesInput, '')
+
+    // 2. Roster-only save (remove Bob without target edits -> rows: [], canSave: true)
+    const drafts = createSheetDrafts(sheet)
+    drafts[1]!.removed = true
+    const removedSum = computeSheetTeamSummary(drafts, sheet.months, sheet.roster)
+    assert.equal(removedSum.dirtyRows, 0)
+    assert.equal(removedSum.rosterRemoved, 1)
+    assert.equal(removedSum.rosterChanges, 1)
+    assert.equal(removedSum.canSave, true)
+    assert.equal(removedSum.prevListingsSum, 18, 'excluded Bob listings hidden from team total')
+    assert.equal(removedSum.conflictCells, 0, 'excluded Bob conflict cell hidden from visible summary')
+    assert.equal(removedSum.salesSum, '225000.00', 'only visible Alice targets summed')
+    assert.deepEqual(buildQuarterSheetSaveBody(drafts, '', sheet.roster), {
+      note: null,
+      rows: [],
+      roster: { rosterRevision: 'saved/2026/4/2', add: [], remove: ['SYN-Bob'] },
+    })
+
+    // 3. Remove -> restore before save cancels out cleanly
+    drafts[1]!.removed = false
+    const restoredPreReload = computeSheetTeamSummary(drafts, sheet.months, sheet.roster)
+    assert.equal(restoredPreReload.rosterChanges, 0)
+    assert.equal(restoredPreReload.canSave, false)
+
+    // 4. Edit Bob before removing -> pre-removal edit retained in payload, hidden from totals
+    drafts[1]!.cells[0]!.salesInput = '' // explicit zero '0.00' -> null
+    drafts[1]!.cells[0]!.profitInput = '0' // unchanged '0.00'
+    drafts[1]!.removed = true
+    const preEditRemoveSum = computeSheetTeamSummary(drafts, sheet.months, sheet.roster)
+    assert.equal(preEditRemoveSum.dirtyRows, 1)
+    assert.equal(preEditRemoveSum.rosterRemoved, 1)
+    const preEditPayload = buildQuarterSheetSaveBody(drafts, 'remove Bob', sheet.roster)
+    assert.deepEqual(preEditPayload.rows, [
+      { operator: 'SYN-Bob', planRevision: '1', months: [{ month: 10, salesTarget: null, profitTarget: '0.00' }] },
+    ])
+    assert.deepEqual(preEditPayload.roster, { rosterRevision: 'saved/2026/4/2', add: [], remove: ['SYN-Bob'] })
+
+    // 5. Add candidate Cara + typed Fresh, then undo Fresh after editing -> Fresh must NOT appear in payload.rows
+    drafts.push(addedCara, brandNew)
+    brandNew.cells[0]!.salesInput = '10'
+    brandNew.removed = true
+    const afterUndoPayload = buildQuarterSheetSaveBody(drafts, '', sheet.roster)
+    assert.deepEqual(afterUndoPayload.roster, { rosterRevision: 'saved/2026/4/2', add: ['SYN-Cara'], remove: ['SYN-Bob'] })
+    assert.equal(afterUndoPayload.rows.some((r) => r.operator === 'SYN-Fresh'), false)
+    assert.deepEqual(computeRosterDiff(drafts, sheet.roster), afterUndoPayload.roster)
+
+    // 6. Paste by visible row order skips hidden removed rows (visible order is [SYN-Alice, SYN-Cara])
+    const paste = applySheetPaste(drafts, sheet.months, 0, 0, '11\r\n22\r\n')
+    assert.equal(paste.appliedCells, 2)
+    assert.equal(drafts[0]!.cells[0]!.salesInput, '11')
+    assert.equal(drafts[1]!.cells[0]!.salesInput, '', 'hidden Bob untouched by visible paste')
+    assert.equal(addedCara.cells[0]!.salesInput, '22', 'second visible row Cara receives row 1 paste')
+  })
+
+  it('sorts leaderboard by exact salesGap with null last and decodes staleRosterRevision and quarter roster audit actions', () => {
+    const overview = parsePgOverview(
+      synOverview({
+        operators: [
+          {
+            operator: 'Gap-Ahead',
+            displayName: 'Gap-Ahead',
+            personId: null,
+            isUnassigned: false,
+            listingCount: 4,
+            totals: synTotals({ sales: synMetric({ target: '100000.00', actual: '125000.00', targetState: 'complete', actualState: 'complete' }) }),
+          },
+          {
+            operator: 'Gap-Behind',
+            displayName: 'Gap-Behind',
+            personId: null,
+            isUnassigned: false,
+            listingCount: 4,
+            totals: synTotals({ sales: synMetric({ target: '200000.00', actual: '150000.00', targetState: 'complete', actualState: 'complete' }) }),
+          },
+          {
+            operator: 'Gap-PartialActual',
+            displayName: 'Gap-PartialActual',
+            personId: null,
+            isUnassigned: false,
+            listingCount: 4,
+            totals: synTotals({ sales: synMetric({ target: '100000.00', actual: null, targetState: 'complete', actualState: 'partialCoverage' }) }),
+          },
+          {
+            operator: 'Gap-PartialTarget',
+            displayName: 'Gap-PartialTarget',
+            personId: null,
+            isUnassigned: false,
+            listingCount: 4,
+            totals: synTotals({ sales: synMetric({ target: '100000.00', actual: '90000.00', targetState: 'partial', actualState: 'complete' }) }),
+          },
+        ],
+      }),
+    )
+    assert.equal(leaderboardSalesGap(overview.operators[0]!), '25000.00')
+    assert.equal(leaderboardSalesGap(overview.operators[1]!), '-50000.00')
+    assert.equal(leaderboardSalesGap(overview.operators[2]!), null)
+    assert.equal(leaderboardSalesGap(overview.operators[3]!), null)
+    assert.deepEqual(
+      sortLeaderboardRows(overview.operators, { key: 'salesGap', dir: 'desc' }).map((r) => r.operator),
+      ['Gap-Ahead', 'Gap-Behind', 'Gap-PartialActual', 'Gap-PartialTarget'],
+    )
+    assert.deepEqual(
+      sortLeaderboardRows(overview.operators, { key: 'salesGap', dir: 'asc' }).map((r) => r.operator),
+      ['Gap-Behind', 'Gap-Ahead', 'Gap-PartialActual', 'Gap-PartialTarget'],
+    )
+
+    const rosterErr = new ApiError(
+      'http',
+      'HTTP 409',
+      409,
+      'roster stale',
+      'staleRosterRevision',
+      'roster stale',
+      { year: 2026, quarter: 4, currentRosterRevision: 'saved/2026/4/3' },
+    )
+    assert.deepEqual(extractPgConflict(rosterErr), {
+      code: 'staleRosterRevision',
+      operator: null,
+      currentRevision: null,
+      year: 2026,
+      quarter: 4,
+      currentRosterRevision: 'saved/2026/4/3',
+      detail: 'roster stale',
+    })
+    assert.ok(describePgError(rosterErr).includes('2026 Q4'))
+
+    const qAudit: PgAuditRow = {
+      auditId: 11,
+      occurredAt: '2026-11-16T09:00:00+08:00',
+      actor: 'admin',
+      action: 'quarterRosterRemoved',
+      year: 2026,
+      month: null,
+      personId: 'pgp_renamed',
+      personDisplayName: 'Renamed-Name',
+      relatedPersonId: null,
+      relatedPersonDisplayName: null,
+      revision: 2,
+      reason: '离职移出',
+      before: { quarter: 4, operator: 'SYN-Original', status: 'active' },
+      after: { quarter: 4, operator: 'SYN-Original', status: 'removed' },
+    }
+    assert.equal(auditActionLabel('quarterRosterAdded'), '加入本组名单')
+    assert.equal(auditActionLabel('quarterRosterRemoved'), '移出本组名单')
+    assert.equal(auditActionLabel('quarterRosterRestored'), '恢复本组名单')
+    assert.equal(auditOperatorName(qAudit), 'SYN-Original', 'uses stored snapshot operator even when person was renamed')
+    const qDetail = describeAudit(qAudit.action, qAudit.before, qAudit.after)
+    assert.equal(qDetail.kind, 'quarterRoster')
+    if (qDetail.kind === 'quarterRoster') {
+      assert.equal(qDetail.quarter, 4)
+      assert.equal(qDetail.operator, 'SYN-Original')
+      assert.equal(qDetail.beforeStatus, 'active')
+      assert.equal(qDetail.afterStatus, 'removed')
+    }
+  })
 })
 
 // ---------------------------------------------------------------- 3. Strict API wire contracts & query parameter builders
@@ -650,10 +930,14 @@ describe('api/performanceGoals strict query builders and wire parsers', () => {
       quarter: 4,
       savedOperators: 0,
       savedMonths: 0,
+      rosterRevision: 'seed/2026/4',
+      savedRosterChanges: 0,
       revisions: [],
       warnings: ['无实质变更提示'],
     })
     assert.equal(saveNoOp.savedMonths, 0)
+    assert.equal(saveNoOp.rosterRevision, 'seed/2026/4')
+    assert.equal(saveNoOp.savedRosterChanges, 0)
     assert.deepEqual(saveNoOp.warnings, ['无实质变更提示'])
 
     const parsedAudit = parseAudit({
@@ -692,11 +976,26 @@ describe('api/performanceGoals strict query builders and wire parsers', () => {
       if (url.pathname === '/api/performance-goals/operator-listings') return jsonResponse(listingsPayload)
       if (url.pathname === '/api/performance-goals/quarter-sheet') return jsonResponse(synQuarterSheet())
       if (url.pathname === '/api/performance-goals/quarter-sheet/2026/4' && call.method === 'PUT') {
+        const body = (call.body ?? {}) as Record<string, unknown>
+        if ('roster' in body && Array.isArray(body.rows) && body.rows.length === 0) {
+          return jsonResponse({
+            year: 2026,
+            quarter: 4,
+            savedOperators: 0,
+            savedMonths: 0,
+            rosterRevision: 'saved/2026/4/1',
+            savedRosterChanges: 2,
+            revisions: [],
+            warnings: [],
+          })
+        }
         return jsonResponse({
           year: 2026,
           quarter: 4,
           savedOperators: 1,
           savedMonths: 1,
+          rosterRevision: 'saved/2026/4/2',
+          savedRosterChanges: 0,
           revisions: [{ operator: 'SYN-Alice', personId: 'pgp_1', planRevision: '5' }],
           warnings: [],
         })
@@ -711,6 +1010,12 @@ describe('api/performanceGoals strict query builders and wire parsers', () => {
     await fetchPgOperatorListings({ mode: 'quarter', year: 2026, quarter: 4, operator: PG_UNASSIGNED_OPERATOR, limit: 200, offset: 0 }, ctrl.signal)
     await fetchPgQuarterSheet({ year: 2026, quarter: 4 }, ctrl.signal)
     await savePgQuarterSheet(2026, 4, { note: null, rows: [{ operator: 'SYN-Alice', planRevision: '4', months: [{ month: 10, salesTarget: '100000.00', profitTarget: '15000.00' }] }] }, ctrl.signal)
+    const rosterOnlySave = await savePgQuarterSheet(
+      2026,
+      4,
+      { note: null, rows: [], roster: { rosterRevision: 'seed/2026/4', add: ['SYN-Cara'], remove: ['SYN-Bob'] } },
+      ctrl.signal,
+    )
 
     assert.equal(net.calls[0]!.url, '/api/performance-goals/context')
     assert.equal(net.calls[1]!.url, '/api/performance-goals/overview?mode=quarter&year=2026&quarter=4')
@@ -718,6 +1023,114 @@ describe('api/performanceGoals strict query builders and wire parsers', () => {
     assert.equal(net.calls[3]!.url, '/api/performance-goals/quarter-sheet?year=2026&quarter=4')
     assert.equal(net.calls[4]!.url, '/api/performance-goals/quarter-sheet/2026/4')
     assert.deepEqual(Object.keys((net.calls[4]!.body ?? {}) as Record<string, unknown>).sort(), ['note', 'rows'])
+    assert.deepEqual(Object.keys((net.calls[5]!.body ?? {}) as Record<string, unknown>).sort(), ['note', 'roster', 'rows'])
+    assert.equal(rosterOnlySave.savedOperators, 0)
+    assert.equal(rosterOnlySave.savedMonths, 0)
+    assert.equal(rosterOnlySave.rosterRevision, 'saved/2026/4/1')
+    assert.equal(rosterOnlySave.savedRosterChanges, 2)
+  })
+
+  it('decodes complete, empty and inherited rosters, rejects invalid roster fields, and keeps decimal-string checks', () => {
+    const completeSheet = parsePgQuarterSheet(synQuarterSheet())
+    assert.equal(completeSheet.roster.rosterRevision, 'saved/2026/4/2')
+    assert.equal(completeSheet.roster.active.length, 2)
+    assert.equal(completeSheet.roster.removed[0]!.operator, 'SYN-Former')
+    assert.equal(completeSheet.roster.candidates[0]!.isNew, true)
+    assert.equal(completeSheet.availableRows[0]!.planRevision, '3')
+
+    const emptySheet = parsePgQuarterSheet(
+      synQuarterSheet({
+        roster: synQuarterRoster({ rosterRevision: 'saved/2026/4/3', active: [], removed: [], candidates: [] }),
+        rows: [],
+        availableRows: [],
+      }),
+    )
+    assert.deepEqual(emptySheet.roster.active, [])
+    assert.deepEqual(emptySheet.rows, [])
+    assert.deepEqual(emptySheet.availableRows, [])
+
+    const inheritedOverview = parsePgOverview(
+      synOverview({
+        period: synPeriod({ mode: 'year', quarter: null, month: null, startDate: '2026-01-01', endDate: '2026-12-31' }),
+        listingCount: 19,
+        rosters: [
+          synQuarterRoster({ quarter: 1, rosterRevision: 'seed/2026/1', removed: [] }),
+          synQuarterRoster({ quarter: 2, rosterRevision: 'saved/2026/2/1' }),
+          synQuarterRoster({ quarter: 3, rosterRevision: 'inherited/2026/3/2026/2/1', removed: [] }),
+          synQuarterRoster({ quarter: 4, rosterRevision: 'inherited/2026/4/2026/2/1', removed: [] }),
+        ],
+      }),
+    )
+    assert.equal(inheritedOverview.listingCount, 19)
+    assert.equal(inheritedOverview.rosters.length, 4)
+    assert.equal(inheritedOverview.rosters[2]!.rosterRevision, 'inherited/2026/3/2026/2/1')
+
+    assert.throws(() => parsePgOverview(synOverview({ listingCount: -1 })), /listingCount/)
+    assert.throws(() => parsePgOverview(synOverview({ rosters: 'bad' })), /rosters/)
+    assert.throws(
+      () => parsePgQuarterSheet(synQuarterSheet({ roster: synQuarterRoster({ rosterRevision: '  ' }) })),
+      /rosterRevision/,
+    )
+    assert.throws(
+      () => parsePgQuarterSheet(synQuarterSheet({ roster: synQuarterRoster({ quarter: 5 }) })),
+      /quarter/,
+    )
+    assert.throws(
+      () =>
+        parsePgQuarterSheet(
+          synQuarterSheet({ roster: synQuarterRoster({ active: [{ operator: 'SYN-Alice', listingCount: -2, isNew: false }] }) }),
+        ),
+      /listingCount/,
+    )
+    assert.throws(
+      () =>
+        parsePgQuarterSheet(
+          synQuarterSheet({ roster: synQuarterRoster({ candidates: [{ operator: 'SYN-Cara', listingCount: 1, isNew: 'yes' }] }) }),
+        ),
+      /isNew/,
+    )
+    assert.throws(
+      () =>
+        parsePgQuarterSheet(
+          synQuarterSheet({
+            availableRows: [
+              {
+                ...(synQuarterSheet().availableRows as Record<string, unknown>[])[0],
+                months: [{ month: 10, salesTarget: 50000, profitTarget: '7500.00', conflicted: false }],
+              },
+            ],
+          }),
+        ),
+      /expected string/,
+    )
+    assert.throws(
+      () =>
+        parsePgSaveResponse({
+          year: 2026,
+          quarter: 4,
+          savedOperators: 0,
+          savedMonths: 0,
+          rosterRevision: '',
+          savedRosterChanges: 0,
+          revisions: [],
+          warnings: [],
+        }),
+      /rosterRevision/,
+    )
+    assert.throws(
+      () =>
+        parsePgSaveResponse({
+          year: 2026,
+          quarter: 4,
+          savedOperators: 0,
+          savedMonths: 0,
+          rosterRevision: 'saved/2026/4/1',
+          savedRosterChanges: -1,
+          revisions: [],
+          warnings: [],
+        }),
+      /savedRosterChanges/,
+    )
   })
 })
 

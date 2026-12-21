@@ -31,7 +31,7 @@ const tiles = computed<Tile[]>(() => {
     {
       key: 'units', label: t('dr.kpi.units'), value: fmt(y.value.units, 'count'), money: false,
       base: fmt(s.dailyUnits7, 'count'), baseLabel: t('dr.kpi.dailyUnits7'),
-      verdict: { text: salesStateText(sales), tone: sales === 'normal' ? 'good' : sales === 'low' ? 'bad' : 'muted', arrow: '' },
+      verdict: { text: salesStateText(sales), tone: sales === 'normal' ? 'good' : sales === 'low' ? 'bad' : 'muted', arrow: sales === 'normal' ? '▲' : sales === 'low' ? '⚠' : '' },
     },
     { key: 'sales', label: t('dr.kpi.sales'), value: fmt(y.value.sales, 'money'), money: true, base: fmt(b.value.sales, 'money'), baseLabel: t('dr.kpi.sum7'), verdict: null },
     {
@@ -40,7 +40,7 @@ const tiles = computed<Tile[]>(() => {
     },
     {
       key: 'np', label: t('dr.kpi.netProfit'), value: fmt(y.value.netProfit, 'money'), money: true, base: fmt(b.value.netProfit, 'money'), baseLabel: t('dr.kpi.sum7'),
-      verdict: { text: profitStateText(s.profitState), tone: s.profitState === 'profit' ? 'good' : s.profitState === 'loss' ? 'bad' : s.profitState === 'breakeven' ? 'neutral' : 'muted', arrow: '' },
+      verdict: { text: profitStateText(s.profitState), tone: s.profitState === 'profit' ? 'good' : s.profitState === 'loss' ? 'bad' : s.profitState === 'breakeven' ? 'neutral' : 'muted', arrow: s.profitState === 'profit' ? '▲' : s.profitState === 'loss' ? '⚠' : s.profitState === 'breakeven' ? '■' : '' },
     },
     { key: 'ad', label: t('dr.kpi.adSpend'), value: fmt(y.value.adSpend, 'money'), money: true, base: fmt(b.value.adSpend, 'money'), baseLabel: t('dr.kpi.sum7'), verdict: null },
     { key: 'imp', label: t('dr.kpi.impressions'), value: fmt(y.value.impressions, 'count'), money: false, base: fmt(b.value.impressions, 'count'), baseLabel: t('dr.kpi.sum7'), verdict: null },

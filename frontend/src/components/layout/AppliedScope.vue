@@ -69,19 +69,19 @@ const hasComparison = computed(() => Boolean(props.comparison?.enabled))
   align-items: center;
   gap: 4px;
   padding: 1px 7px;
-  border: 1px solid var(--yfn-border-subtle);
+  border: 1px solid var(--yfn-brand-200);
   border-radius: var(--yfn-radius-sm);
-  background: var(--yfn-surface-subtle);
+  background: var(--yfn-brand-50);
   line-height: 17px;
 }
 
 .scope__chip-label {
-  color: var(--yfn-text-muted);
+  color: var(--yfn-text-secondary);
 }
 
 .scope__chip-value {
-  color: var(--yfn-text-primary);
-  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-brand-700);
+  font-weight: var(--yfn-fw-bold);
   overflow-wrap: anywhere;
 }
 

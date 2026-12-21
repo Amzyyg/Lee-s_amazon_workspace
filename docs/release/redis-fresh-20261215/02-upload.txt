@@ -1,0 +1,10 @@
+# 本地命令 node tmp/全站提速与Redis-20261215/upload.cjs
+# 只接收一个新 API 程序集，私有暂存目录必须不存在。核对长度和 SHA-256。当前版本不动。
+set -eu
+umask 077
+mkdir /var/tmp/redis-fresh-20261215-r1
+cd /var/tmp/redis-fresh-20261215-r1
+cat > Yfn.Workbench.Api.dll
+test "$(wc -c < Yfn.Workbench.Api.dll)" = '4951552'
+test "$(sha256sum Yfn.Workbench.Api.dll | cut -d' ' -f1)" = 'f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+printf '%s\n' '{"ok":true,"bytes":4951552,"sha256":"f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f"}'

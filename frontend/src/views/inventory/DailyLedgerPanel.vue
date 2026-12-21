@@ -270,7 +270,7 @@ function reload(): void {
         :empty-detail="t('fba.empty.coveredDetail')"
         @retry="rows.retry"
       >
-        <el-table class="fb-table" :data="displayed?.rows ?? []" row-key="rowKey" size="small" border max-height="var(--yfn-table-max-h)">
+        <el-table class="fb-table" :data="displayed?.rows ?? []" row-key="rowKey" size="small" border highlight-current-row max-height="var(--yfn-table-max-h)">
           <FbaSheetColumn v-for="column in lead" :key="column.key" :column="column" :pinned="fixed && column.pinned"
             :sortable="sortFieldFor(column) !== null" :title="sortTitle(column)" :arrow="sortArrow(column)" :blocked="versionConflict" @sort="toggleSort" />
           <el-table-column v-for="group in measures" :key="group.key" :label="group.key === 'movement' ? t('fbd.ledger.flows') : t(group.labelKey)" align="center" :label-class-name="'fbw-band-' + group.key">

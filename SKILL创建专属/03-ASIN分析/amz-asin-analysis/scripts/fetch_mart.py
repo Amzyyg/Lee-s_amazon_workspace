@@ -1,4 +1,4 @@
-"""通过已安装的适配器取得只读、同快照的 mart 数据。"""
+"""Fetch mart data using a read-only transaction and a single snapshot."""
 from __future__ import annotations
 
 import argparse
@@ -11,11 +11,12 @@ import ssl
 import subprocess
 import sys
 from datetime import datetime
+from time import perf_counter
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 from data import TABLES, TZ, VERSION, add_identity, identity, json_read, json_text, metadata, normalize, preflight, status, write_outputs
-from mart_queries import CORE, DEPENDENCY, PRIVILEGES, QUERIES, RELATIONS, START
+from mart_queries import AD_PARTS, DETAIL_PARTS, CORE, DEPENDENCY, PRIVILEGES, QUERIES, RELATIONS, START
 
 ADAPTERS = ('psycopg', 'psycopg2', 'pg8000', 'psql', 'node-pg')
 ENV_KEYS = frozenset('PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD PGSSLMODE PGSSLROOTCERT'.split())
@@ -153,7 +154,7 @@ def connect(module, adapter, config):
         os.environ.update(pg_env)
 
 
-def run_driver(module, adapter, config, bindings):
+def run_driver(module, adapter, config, bindings, timings=None):
     connection = None
     operation = f'{adapter} connection'
     try:
@@ -178,8 +179,11 @@ def run_driver(module, adapter, config, bindings):
                 cursor.execute('SAVEPOINT optional_mart')
             cmd, values = bind(query, bindings, adapter)
             try:
+                started = perf_counter()
                 cursor.execute(cmd, values)
                 payload, = cursor.fetchone()
+                if timings is not None:
+                    timings[name] = round(perf_counter() - started, 3)
             except Exception as error:
                 if not optional or sqlstate(error) != '42501':
                     raise
@@ -284,15 +288,17 @@ def fetch(scope, adapter, cfg):
     elif name == 'node-pg':
         result = run_node(installed, cfg, bindings)
     else:
-        result = run_driver(installed, name, cfg, bindings)
+        result = run_driver(installed, name, cfg, bindings, meta.setdefault('query_seconds', {}))
     tables, table_status = {}, {}
     for key in TABLES:
-        payload = result[key]
-        tables[key] = [] if payload is None else json.loads(payload)
-        table_status[key] = status('permission_denied' if payload is None else None)
-    bundle = dict(schema_version=VERSION, meta=meta, tables=tables, table_status=table_status,
-                  warehouse_regions=json.loads(result['warehouse_regions'] or '[]'))
-    normalize(bundle, scope)  # Validate the transport without replacing native report kinds.
+        parts = AD_PARTS if key == 'ad_daily' else DETAIL_PARTS if key == 'ad_details' else [key]
+        if any(result.get(part) is None for part in parts):
+            tables[key], table_status[key] = [], status('not_available')
+        else:
+            tables[key] = [row for part in parts for row in json.loads(result[part])]
+            table_status[key] = status(empty=not tables[key])
+    bundle = dict(schema_version=VERSION, meta=meta, tables=tables, table_status=table_status)
+    normalize(bundle, scope)
     return bundle
 
 

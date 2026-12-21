@@ -1,0 +1,23 @@
+# reporting-current-20261214 第 03 步：更新青龙整理脚本（单文件）
+# 目的：备份并原子替换青龙上的 /opt/yfn-qinglong/data/scripts/yfn_new/reporting_project.py（容器内 /ql/data/scripts/yfn_new/reporting_project.py），使每分钟整理在同一事务里刷新当前版表，并做两级对账（每分钟快速核对；每天一次全量）。
+# 本地执行命令：node .\tmp\当前版表落地-20261214\release\exec-03.cjs
+# 回执：tmp/当前版表落地-20261214/release/03-update-projector.stdout.txt
+# 约束：只替换这一个文件；不改 yfn_project.py、任务 107 排班、reporting_runtime.json、reporting_progress.json；不重启容器；不触发 ERP 采集；不输出凭据。
+
+## 执行前已核对（只读，2026-12-14）
+- 远端 reporting_project.py sha256(LF)=5daffdd4…，与本地 Git 基线只差 2 行注释；本地新版=基线+本次改动。
+- 新版读写 reporting_progress.json 时保留原有 last_batch_id，只追加 last_full_check。
+
+## 服务器端动作
+1. 校验远端旧文件 sha 为 5daffdd4…（或已是新版）；不是就停。
+2. 旧文件备份到 /opt/yfn-qinglong/data/yfn-new-private/backups/reporting-current-20261214/reporting_project.py.bak（0600），并校验备份 sha。
+3. 写临时文件 → 保持原属主和权限 → os.replace 原子替换 → 校验新 sha。
+4. 容器内用私有 venv 做 py_compile（不连库、不联网）。
+
+## 生效后的表现
+- 下一分钟的整理照常进行；新数据会同时写进当前版表。
+- 新表此时为空，对账每分钟最多补 500 个范围、最多 15 秒，约 1 小时内把现有范围补齐（相当于自动慢速回填）。补齐前页面仍读原视图，不受影响。
+- 刷新失败只记日志，整理本身照常提交。
+
+## 回滚（RB-projector，另行授权）
+用备份 reporting_project.py.bak 原子替换回去并校验 sha=5daffdd4…。必须在两个视图都已读回旧来源时才可执行（第 09 步之前随时可回）。

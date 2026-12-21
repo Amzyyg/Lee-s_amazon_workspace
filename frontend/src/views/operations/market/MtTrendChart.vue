@@ -17,6 +17,10 @@ const option = computed(() =>
     missing: t('ops.mt.chart.missing'),
     textColor: cssToken('--yfn-chart-text', 'currentColor'),
     gridColor: cssToken('--yfn-chart-grid', 'currentColor'),
+    tipBg: cssToken('--yfn-surface-overlay', ''),
+    tipBorder: cssToken('--yfn-border-strong', ''),
+    tipText: cssToken('--yfn-text-primary', ''),
+    monoFont: cssToken('--yfn-font-mono', ''),
   }, props.metric),
 )
 </script>

@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1440">
+<title>YFN 数据工作台 · 方案 A（暖砂纸账本 · 顶栏双层全宽工作台）</title>
+<style>
+  :root {
+    --bg-paper: #f5f2ea;
+    --bg-sheet: #fcfbf8;
+    --bg-sand: #ece7dc;
+    --bg-subtle: #f3efe6;
+    --bg-hover: #f4ece0;
+    --bg-sel-row: #fbf2e8;
+    --bg-sel-cell: #fde6d6;
+
+    --ink-900: #191816;
+    --ink-700: #3d3934;
+    --ink-500: #6e675e;
+    --ink-400: #958d81;
+
+    --rule-hair: #e2ddd2;
+    --rule-mid: #cbc4b5;
+    --rule-heavy: #191816;
+
+    --accent: #c84b11;
+    --accent-dark: #a33a0a;
+    --accent-soft: #fbe5d7;
+    --accent-border: #e59a76;
+
+    --pine: #146c4e;
+    --pine-soft: #e1f2eb;
+    --steel: #1d5b79;
+    --steel-soft: #e2eef5;
+    --amber: #a8620a;
+    --amber-soft: #faeed8;
+    --crimson: #b82925;
+    --crimson-soft: #fbe5e5;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", monospace;
+
+    --r-none: 0px;
+    --r-xs: 2px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-paper);
+    color: var(--ink-900);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.42;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* ================= SHELL: FULL-WIDTH DUAL TOP BAR (NO LEFT SIDEBAR) ================= */
+  .shell {
+    min-width: 1360px;
+    max-width: 1600px;
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-paper);
+  }
+
+  /* Tier 1: Domain Switcher & Global Command Bar (38px) */
+  .mast {
+    position: sticky;
+    top: 0;
+    z-index: 80;
+    background: var(--bg-sand);
+    border-bottom: 1px solid var(--rule-mid);
+  }
+
+  .mast__row1 {
+    height: 38px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: var(--ink-900);
+    text-decoration: none;
+    padding-right: 12px;
+    border-right: 1px solid var(--rule-mid);
+    white-space: nowrap;
+  }
+
+  .brand__stamp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 21px;
+    padding: 0 6px;
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    border-radius: var(--r-xs);
+  }
+
+  .brand__name {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+
+  .domains {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    gap: 2px;
+  }
+
+  .domain-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 11px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-700);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 90ms linear, color 90ms linear;
+  }
+
+  .domain-btn:hover {
+    background: rgba(25, 24, 22, 0.05);
+    color: var(--ink-900);
+  }
+
+  .domain-btn.is-active {
+    background: var(--bg-sheet);
+    color: var(--accent);
+    font-weight: 700;
+    box-shadow: inset 0 2px 0 var(--accent), 1px 0 0 var(--rule-mid), -1px 0 0 var(--rule-mid);
+  }
+
+  .domain-btn__cnt {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-400);
+    font-weight: 600;
+  }
+
+  .domain-btn.is-active .domain-btn__cnt {
+    color: var(--accent);
+  }
+
+  .allnav-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 25px;
+    padding: 0 9px;
+    border: 1px solid var(--rule-mid);
+    border-radius: var(--r-xs);
+    background: var(--bg-sheet);
+    color: var(--ink-700);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .allnav-trigger:hover,
+  .allnav-trigger[aria-expanded="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--bg-sel-row);
+  }
+
+  .kbd {
+    padding: 0 4px;
+    border: 1px solid var(--rule-mid);
+    border-radius: 2px;
+    background: var(--bg-subtle);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-500);
+    line-height: 15px;
+  }
+
+  .mast__right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+
+  .fx-strip {
+    font-size: 11px;
+    color: var(--ink-500);
+    padding-right: 10px;
+    border-right: 1px solid var(--rule-mid);
+  }
+
+  .sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 23px;
+    padding: 0 8px;
+    background: var(--bg-sheet);
+    border: 1px solid var(--rule-mid);
+    border-radius: var(--r-xs);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-700);
+  }
+
+  .dot-ok {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--pine);
+  }
+
+  .user-chip {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-900);
+  }
+
+  /* Expandable 7-Column All-33-Routes Mega Matrix */
+  .megamenu {
+    display: none;
+    background: var(--bg-sheet);
+    border-top: 1px solid var(--rule-mid);
+    border-bottom: 2px solid var(--rule-heavy);
+    padding: 12px 18px 14px;
+  }
+
+  .megamenu.is-open {
+    display: block;
+  }
+
+  .megamenu__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--rule-hair);
+  }
+
+  .megamenu__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .mm-col__title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-500);
+    letter-spacing: 0.04em;
+    padding-bottom: 5px;
+    margin-bottom: 5px;
+    border-bottom: 1px solid var(--rule-hair);
+  }
+
+  .mm-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .mm-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 6px;
+    color: var(--ink-700);
+    text-decoration: none;
+    font-size: 12px;
+    border-radius: var(--r-xs);
+  }
+
+  .mm-link:hover {
+    background: var(--bg-hover);
+    color: var(--ink-900);
+  }
+
+  .mm-link.is-cur {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Tier 2: Active Domain Sibling Links + Visited Page Tabs (32px) */
+  .subbar {
+    height: 32px;
+    padding: 0 18px;
+    background: var(--bg-sheet);
+    border-bottom: 1px solid var(--rule-mid);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .siblings {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .siblings__tag {
+    font-size: 11px;
+    color: var(--ink-400);
+    font-weight: 600;
+    margin-right: 4px;
+  }
+
+  .sib-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 23px;
+    padding: 0 9px;
+    color: var(--ink-700);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: var(--r-xs);
+  }
+
+  .sib-link:hover {
+    background: var(--bg-subtle);
+    color: var(--ink-900);
+  }
+
+  .sib-link.is-on {
+    background: var(--ink-900);
+    color: var(--bg-sheet);
+  }
+
+  .sib-alert {
+    padding: 0 4px;
+    background: var(--crimson-soft);
+    color: var(--crimson);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    border-radius: 2px;
+  }
+
+  .visited-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .visited-tabs__label {
+    font-size: 11px;
+    color: var(--ink-400);
+    margin-right: 2px;
+  }
+
+  .vtab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 23px;
+    padding: 0 8px;
+    border: 1px solid var(--rule-hair);
+    background: var(--bg-subtle);
+    color: var(--ink-500);
+    font-size: 11.5px;
+    border-radius: var(--r-xs);
+    cursor: pointer;
+  }
+
+  .vtab:hover {
+    border-color: var(--rule-mid);
+    color: var(--ink-900);
+  }
+
+  .vtab.is-on {
+    background: var(--bg-sel-row);
+    border-color: var(--accent-border);
+    color: var(--accent-dark);
+    font-weight: 700;
+  }
+
+  .vtab__x {
+    color: var(--ink-400);
+    font-size: 12px;
+  }
+
+  /* ================= WORKSPACE SHEET ================= */
+  .workspace {
+    padding: 12px 18px 24px;
+    flex: 1;
+  }
+
+  .ledger-sheet {
+    background: var(--bg-sheet);
+    border: 1px solid var(--rule-mid);
+    border-top: 2px solid var(--rule-heavy);
+  }
+
+  /* Unified Page Title + Persistent Filter Command Bar */
+  .cmd-ribbon {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--rule-mid);
+    background: var(--bg-sheet);
+  }
+
+  .cmd-left, .cmd-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .page-h1 {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 7px;
+    margin: 0 6px 0 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .page-h1__idx {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .desk-seg, .seg {
+    display: inline-flex;
+    border: 1px solid var(--rule-mid);
+    background: var(--bg-subtle);
+    border-radius: var(--r-xs);
+    padding: 1px;
+    gap: 1px;
+  }
+
+  .seg-btn {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-700);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 1px;
+    white-space: nowrap;
+  }
+
+  .seg-btn:hover {
+    color: var(--ink-900);
+    background: rgba(25, 24, 22, 0.04);
+  }
+
+  .seg-btn.is-on {
+    background: var(--bg-sheet);
+    color: var(--accent);
+    font-weight: 700;
+    box-shadow: 0 0 0 1px var(--rule-mid);
+  }
+
+  .date-stamp {
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border: 1px solid var(--rule-hair);
+    background: var(--bg-subtle);
+    font-size: 11.5px;
+    color: var(--ink-700);
+    font-weight: 600;
+  }
+
+  .persist-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 7px;
+    border: 1px dashed var(--rule-mid);
+    color: var(--ink-500);
+    font-size: 11px;
+    background: var(--bg-paper);
+  }
+
+  .cny-tag {
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 7px;
+    background: var(--ink-900);
+    color: var(--bg-sheet);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: var(--r-xs);
+  }
+
+  .btn-plain {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--rule-mid);
+    border-radius: var(--r-xs);
+    background: var(--bg-sheet);
+    color: var(--ink-900);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-plain:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* ================= 5-CELL FINANCIAL TICKER BAND ================= */
+  .kpi-band {
+    display: grid;
+    grid-template-columns: 1.25fr 1.1fr 0.95fr 1.1fr 1fr;
+    border-bottom: 1.5px solid var(--rule-heavy);
+    background: var(--bg-sheet);
+  }
+
+  .kpi-cell {
+    padding: 11px 14px 10px;
+    border-right: 1px solid var(--rule-hair);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .kpi-cell:last-child { border-right: 0; }
+
+  .kpi-cell--lead {
+    background: linear-gradient(180deg, #fdf8f3 0%, #fcfbf8 100%);
+  }
+
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .kpi-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-500);
+    letter-spacing: 0.02em;
+  }
+
+  .kpi-unit {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-400);
+    padding: 0 4px;
+    border: 1px solid var(--rule-hair);
+    background: var(--bg-subtle);
+  }
+
+  .kpi-mid {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--ink-900);
+    letter-spacing: -0.02em;
+  }
+
+  .kpi-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: var(--r-xs);
+  }
+
+  .kpi-badge--good { background: var(--pine-soft); color: var(--pine); }
+  .kpi-badge--accent { background: var(--accent-soft); color: var(--accent-dark); }
+  .kpi-badge--warn { background: var(--amber-soft); color: var(--amber); }
+  .kpi-badge--bad { background: var(--crimson-soft); color: var(--crimson); }
+
+  .kpi-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink-500);
+    padding-top: 4px;
+    border-top: 1px dotted var(--rule-hair);
+  }
+
+  .kpi-foot strong {
+    color: var(--ink-900);
+    font-weight: 700;
+  }
+
+  /* ================= UPPER 2-COLUMN LEDGER: CHART (61%) + MONTHLY PROGRESS (39%) ================= */
+  .upper-split {
+    display: grid;
+    grid-template-columns: 1.56fr 1fr;
+    border-bottom: 1.5px solid var(--rule-heavy);
+  }
+
+  .pane-left {
+    border-right: 1px solid var(--rule-mid);
+    padding: 12px 14px 10px;
+    min-width: 0;
+  }
+
+  .pane-right {
+    padding: 12px 14px 10px;
+    min-width: 0;
+    background: #faf8f3;
+  }
+
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 9px;
+    border-bottom: 1px solid var(--rule-hair);
+  }
+
+  .sec-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-900);
+  }
+
+  .sec-title::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    display: inline-block;
+  }
+
+  .legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 11px;
+    color: var(--ink-500);
+    font-weight: 600;
+  }
+
+  .lg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .sw-bar-sales { width: 9px; height: 9px; background: var(--steel); display: inline-block; }
+  .sw-bar-profit { width: 9px; height: 9px; background: var(--pine); display: inline-block; }
+  .sw-line-rate { width: 12px; height: 2.5px; background: var(--accent); display: inline-block; position: relative; }
+
+  .chart-wrap {
+    position: relative;
+  }
+
+  .chart-readout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    margin-bottom: 6px;
+    background: var(--bg-sel-row);
+    border: 1px solid var(--accent-border);
+    border-left: 3px solid var(--accent);
+    font-size: 11.5px;
+  }
+
+  .chart-readout__ metrics {
+    display: flex;
+    gap: 14px;
+  }
+
+  /* Monthly Progress Ledger */
+  .goal-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .goal-box {
+    padding: 8px 10px;
+    background: var(--bg-sheet);
+    border: 1px solid var(--rule-hair);
+  }
+
+  .goal-box__top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .goal-box__nums {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11px;
+    color: var(--ink-500);
+    margin-bottom: 6px;
+  }
+
+  .goal-box__nums strong {
+    font-size: 14px;
+    color: var(--ink-900);
+  }
+
+  .bullet-track {
+    position: relative;
+    height: 7px;
+    background: var(--bg-sand);
+    overflow: visible;
+  }
+
+  .bullet-fill {
+    height: 100%;
+    background: var(--steel);
+  }
+
+  .bullet-fill--profit {
+    background: var(--pine);
+  }
+
+  .bullet-pace {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--ink-900);
+    z-index: 2;
+  }
+
+  .op-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+
+  .op-table th {
+    text-align: left;
+    padding: 4px 6px;
+    font-size: 10.5px;
+    color: var(--ink-500);
+    border-bottom: 1px solid var(--rule-mid);
+    background: var(--bg-subtle);
+    font-weight: 700;
+  }
+
+  .op-table th.r, .op-table td.r { text-align: right; }
+
+  .op-table td {
+    padding: 5.5px 6px;
+    border-bottom: 1px solid var(--rule-hair);
+    background: var(--bg-sheet);
+    vertical-align: middle;
+  }
+
+  .op-name { font-weight: 700; color: var(--ink-900); }
+  .op-team { font-size: 10.5px; color: var(--ink-400); margin-left: 4px; }
+
+  .mini-bar {
+    display: inline-block;
+    width: 46px;
+    height: 5px;
+    background: var(--bg-sand);
+    vertical-align: middle;
+    margin-right: 5px;
+    position: relative;
+  }
+
+  .mini-bar > i {
+    display: block;
+    height: 100%;
+    background: var(--pine);
+  }
+
+  .mini-bar > i.is-lag { background: var(--amber); }
+
+  /* ================= LOADING SKELETON BLOCK (ZERO-CLS PROGRESSIVE LOAD) ================= */
+  @keyframes ledgerPulse {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+
+  .skel-block {
+    margin-top: 8px;
+    padding: 7px 9px;
+    border: 1px dashed var(--rule-mid);
+    background: var(--bg-sheet);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .skel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ink-500);
+  }
+
+  .skel-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .skel-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .skel-row {
+    display: grid;
+    grid-template-columns: 110px 1fr 68px 72px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .skel-bar {
+    height: 10px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, #ebe6db 25%, #ded7c8 50%, #ebe6db 75%);
+    background-size: 200% 100%;
+    animation: ledgerPulse 1.5s ease-in-out infinite;
+  }
+
+  /* ================= LOWER FULL-WIDTH: SITE x CATEGORY CROSS MATRIX ================= */
+  .matrix-sec {
+    padding: 12px 14px 14px;
+  }
+
+  /* Selected Cell / Row Action Ribbon */
+  .drill-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 7px 11px;
+    margin-bottom: 9px;
+    background: var(--bg-sel-row);
+    border: 1px solid var(--accent-border);
+    border-left: 3px solid var(--accent);
+    font-size: 12px;
+  }
+
+  .drill-bar__info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .drill-tag {
+    padding: 1px 6px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    border-radius: 1px;
+  }
+
+  .drill-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .drill-link {
+    padding: 2px 8px;
+    border: 1px solid var(--accent-border);
+    background: var(--bg-sheet);
+    color: var(--accent-dark);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-decoration: none;
+    border-radius: var(--r-xs);
+  }
+
+  .drill-link:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    border-top: 1.5px solid var(--rule-heavy);
+    border-bottom: 1.5px solid var(--rule-heavy);
+  }
+
+  .matrix-table thead th {
+    padding: 7px 8px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--rule-mid);
+    border-right: 1px solid var(--rule-hair);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-700);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .matrix-table thead th:first-child {
+    text-align: left;
+    width: 150px;
+  }
+
+  .matrix-table thead th:last-child { border-right: 0; }
+
+  .th-sub {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--ink-400);
+  }
+
+  .matrix-table tbody td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--rule-hair);
+    border-right: 1px solid var(--rule-hair);
+    text-align: right;
+    vertical-align: middle;
+    cursor: pointer;
+    transition: background-color 80ms linear;
+  }
+
+  .matrix-table tbody td:first-child {
+    text-align: left;
+    cursor: default;
+  }
+
+  .matrix-table tbody td:last-child { border-right: 0; }
+
+  .matrix-table tbody tr:hover td {
+    background: var(--bg-hover);
+  }
+
+  /* Explicit Selected Row & Selected Cell State */
+  .matrix-table tbody tr.is-selected-row td {
+    background: var(--bg-sel-row);
+  }
+
+  .matrix-table tbody tr.is-selected-row td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .matrix-table tbody td.is-selected-cell {
+    background: var(--bg-sel-cell) !important;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    position: relative;
+  }
+
+  .site-cell {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .site-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 18px;
+    background: var(--ink-900);
+    color: var(--bg-sheet);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    border-radius: 1px;
+  }
+
+  .site-name {
+    font-weight: 700;
+    color: var(--ink-900);
+  }
+
+  .site-shop {
+    font-size: 10.5px;
+    color: var(--ink-400);
+    margin-left: auto;
+    font-family: var(--font-mono);
+  }
+
+  .m-val {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-900);
+    line-height: 1.25;
+  }
+
+  .m-sub {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    font-size: 10.5px;
+    color: var(--ink-500);
+    margin-top: 2px;
+  }
+
+  .m-rate--high { color: var(--pine); font-weight: 700; }
+  .m-rate--low { color: var(--amber); font-weight: 600; }
+  .m-rate--neg {
+    color: var(--crimson);
+    background: var(--crimson-soft);
+    padding: 0 3px;
+    font-weight: 700;
+  }
+
+  .cell-bar {
+    display: inline-block;
+    height: 3px;
+    background: var(--steel);
+    opacity: 0.75;
+  }
+
+  .share-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .share-track {
+    width: 56px;
+    height: 4px;
+    background: var(--bg-sand);
+  }
+
+  .share-fill {
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .matrix-table tfoot td {
+    padding: 7px 8px;
+    background: var(--bg-sand);
+    border-top: 1px solid var(--rule-heavy);
+    border-right: 1px solid var(--rule-mid);
+    text-align: right;
+    font-weight: 700;
+  }
+
+  .matrix-table tfoot td:first-child { text-align: left; }
+  .matrix-table tfoot td:last-child { border-right: 0; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- ================= TOP DUAL-BAR NAVIGATION (NO LEFT SIDEBAR) ================= -->
+  <header class="mast">
+    <div class="mast__row1">
+      <a href="#top" class="brand" onclick="return false;">
+        <span class="brand__stamp">YFN</span>
+        <span class="brand__name">锂电运营数据账本</span>
+      </a>
+
+      <nav class="domains" aria-label="一级业务域">
+        <button type="button" class="domain-btn is-active">总览与目标 <span class="domain-btn__cnt">4</span></button>
+        <button type="button" class="domain-btn" onclick="toggleMega()">广告与销售 <span class="domain-btn__cnt">4</span></button>
+        <button type="button" class="domain-btn" onclick="toggleMega()">诊断与复盘 <span class="domain-btn__cnt">4</span></button>
+        <button type="button" class="domain-btn" onclick="toggleMega()">库存与评价 <span class="domain-btn__cnt">5</span></button>
+        <button type="button" class="domain-btn" onclick="toggleMega()">运营与监控 <span class="domain-btn__cnt">6</span></button>
+        <button type="button" class="domain-btn" onclick="toggleMega()">基础与平台 <span class="domain-btn__cnt">8</span></button>
+        <button type="button" class="domain-btn" onclick="toggleMega()">Agent <span class="domain-btn__cnt">2</span></button>
+      </nav>
+
+      <button type="button" id="megaBtn" class="allnav-trigger" aria-expanded="false" onclick="toggleMega()">
+        <span>⊞ 全站 33 板块矩阵</span>
+        <span class="kbd">Ctrl K</span>
+      </button>
+
+      <div class="mast__right">
+        <span class="fx-strip num">折算汇率: EUR 7.68 · USD 7.24 · GBP 9.18</span>
+        <span class="sync-pill"><i class="dot-ok"></i> 采集正常 · 18:30 增量入库</span>
+        <span class="user-chip">林晓峰 (主管)</span>
+      </div>
+    </div>
+
+    <!-- Expandable 7-Column 33-Entry Navigation Matrix -->
+    <div id="megaPanel" class="megamenu" aria-label="全站33个板块速达矩阵">
+      <div class="megamenu__top">
+        <strong>全站 7 大业务域 · 33 个工作板块一屏直达（消除左侧多层折叠树）</strong>
+        <span style="color:var(--ink-500);font-size:11.5px;">支持拼音首字母 / 路由快跳 · 点击任意域标签可收起</span>
+      </div>
+      <div class="megamenu__grid">
+        <div>
+          <div class="mm-col__title">01 总览与目标 (4)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link is-cur" href="#" onclick="return false;">运营总览 <span class="num">/overview</span></a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">产品总览</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">业绩目标管理</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">经营异常看板</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="mm-col__title">02 广告与销售 (4)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link" href="#" onclick="return false;">广告活动管理</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">活动详情与搜索词</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">销售订单明细</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">广告跨站工作台</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="mm-col__title">03 诊断与复盘 (4)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link" href="#" onclick="return false;">生意诊断驾驶舱</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">ASIN 深度诊断</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">每日经营复盘</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">价格档位与基准</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="mm-col__title">04 库存与评价 (5)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link" href="#" onclick="return false;">FBA 库存台账</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">FBA 库龄分析</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">FBA 在途货件</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">国内仓与工厂库存</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">商品评价监控</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="mm-col__title">05 运营与监控 (6)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link" href="#" onclick="return false;">运营项目工作台</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">大促与活动日历</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">亚马逊竞品监控</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">项目 · 吹叶机主力组</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">项目 · 电锤欧洲组</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">项目 · 角磨机北美组</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="mm-col__title">06 基础与平台 (8)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link" href="#" onclick="return false;">商品 Listing 列表</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">店铺与站点管理</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">销售人员分配</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">数据集浏览器</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">数据采集任务</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">MCP 服务凭证</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">MCP 调用监控</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">模型设置与词频工具</a></li>
+          </ul>
+        </div>
+        <div>
+          <div class="mm-col__title">07 智能体 (2)</div>
+          <ul class="mm-list">
+            <li><a class="mm-link" href="#" onclick="return false;">Agent 诊断对话</a></li>
+            <li><a class="mm-link" href="#" onclick="return false;">工作流与任务库</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tier 2: Direct Sibling Routes + Visited Tabs -->
+    <div class="subbar">
+      <div class="siblings">
+        <span class="siblings__tag">本域直达:</span>
+        <a href="#" class="sib-link is-on" onclick="return false;">运营总览</a>
+        <a href="#" class="sib-link" onclick="return false;">产品总览</a>
+        <a href="#" class="sib-link" onclick="return false;">业绩目标</a>
+        <a href="#" class="sib-link" onclick="return false;">经营异常 <span class="sib-alert">2</span></a>
+      </div>
+
+      <div class="visited-tabs" aria-label="已访问页面记忆">
+        <span class="visited-tabs__label">已开工作页:</span>
+        <span class="vtab is-on">运营总览 <span class="vtab__x">×</span></span>
+        <span class="vtab">广告活动 · DE 01店 <span class="vtab__x">×</span></span>
+        <span class="vtab">ASIN诊断 · B0C9X2L8 <span class="vtab__x">×</span></span>
+        <span class="vtab">FBA库龄分析 <span class="vtab__x">×</span></span>
+        <span class="vtab">每日复盘 · 12-08 <span class="vtab__x">×</span></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= MAIN FULL-WIDTH LEDGER WORKSPACE (1440px) ================= -->
+  <main class="workspace">
+    <div class="ledger-sheet">
+
+      <!-- Unified Header + Persistent Filter Bar -->
+      <section class="cmd-ribbon" aria-label="页面标题与全局筛选">
+        <div class="cmd-left">
+          <h1 class="page-h1"><span class="page-h1__idx">01</span>运营总览</h1>
+          <div class="desk-seg" role="group" aria-label="工作台视图">
+            <button type="button" class="seg-btn is-on">周期经营账本</button>
+            <button type="button" class="seg-btn">广告投放台</button>
+            <button type="button" class="seg-btn">实时库存头寸</button>
+          </div>
+          <div class="seg" role="group" aria-label="时间预设">
+            <button type="button" class="seg-btn is-on">本月</button>
+            <button type="button" class="seg-btn">上月</button>
+            <button type="button" class="seg-btn">近7天</button>
+            <button type="button" class="seg-btn">近30天</button>
+            <button type="button" class="seg-btn">自定义</button>
+          </div>
+          <span class="date-stamp num">2026-12-01 ~ 2026-12-08 (8天)</span>
+        </div>
+
+        <div class="cmd-right">
+          <div class="seg" role="group" aria-label="品类筛选">
+            <button type="button" class="seg-btn is-on">全部品类</button>
+            <button type="button" class="seg-btn">锂电主线</button>
+            <button type="button" class="seg-btn">园林链锯</button>
+          </div>
+          <div class="seg" role="group" aria-label="店铺筛选">
+            <button type="button" class="seg-btn is-on">全部店铺</button>
+            <button type="button" class="seg-btn">01 主店</button>
+            <button type="button" class="seg-btn">12 二店</button>
+          </div>
+          <span class="persist-tag" title="切换至产品总览或生意诊断时自动携带当前站点/店铺/日期">筛选跨页保持 · 命中本地快照 42ms</span>
+          <span class="cny-tag">CNY ¥</span>
+          <button type="button" class="btn-plain">刷新数据</button>
+        </div>
+      </section>
+
+      <!-- 5-Column Ruled Financial KPI Band -->
+      <section class="kpi-band" aria-label="核心经营指标汇总">
+        <article class="kpi-cell kpi-cell--lead">
+          <div class="kpi-top">
+            <span class="kpi-label">周期销售额 (含税折算)</span>
+            <span class="kpi-unit">CNY</span>
+          </div>
+          <div class="kpi-mid">
+            <span class="kpi-val num">¥1,842,650</span>
+            <span class="kpi-badge kpi-badge--good num">环比 +11.8%</span>
+          </div>
+          <div class="kpi-foot">
+            <span>12月目标 <strong class="num">¥680.0万</strong></span>
+            <span>达成 <strong class="num" style="color:var(--accent);">27.1%</strong> (超时间进度 +1.3pp)</span>
+          </div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">周期净利润 (扣除头程/佣金/广告)</span>
+            <span class="kpi-unit">CNY</span>
+          </div>
+          <div class="kpi-mid">
+            <span class="kpi-val num" style="color:var(--pine);">¥298,510</span>
+            <span class="kpi-badge kpi-badge--good num">净利率 16.20%</span>
+          </div>
+          <div class="kpi-foot">
+            <span>月净利目标 <strong class="num">¥108.0万</strong></span>
+            <span>达成 <strong class="num">27.6%</strong> · 同比 +1.4pp</span>
+          </div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">周期有效销量</span>
+            <span class="kpi-unit">件</span>
+          </div>
+          <div class="kpi-mid">
+            <span class="kpi-val num">4,186</span>
+            <span class="kpi-badge kpi-badge--accent num">均价 ¥440.2</span>
+          </div>
+          <div class="kpi-foot">
+            <span>日均出单 <strong class="num">523 件</strong></span>
+            <span>整机转化率 <strong class="num">4.28%</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">广告总花费 &amp; 综合 TACOS</span>
+            <span class="kpi-unit">CNY</span>
+          </div>
+          <div class="kpi-mid">
+            <span class="kpi-val num">¥191,635</span>
+            <span class="kpi-badge kpi-badge--warn num">TACOS 10.40%</span>
+          </div>
+          <div class="kpi-foot">
+            <span>直接 ACOS <strong class="num">21.8%</strong></span>
+            <span>大词出单占比 <strong class="num">68.5%</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">退款冲减与毛利预警</span>
+            <span class="kpi-unit">诊断</span>
+          </div>
+          <div class="kpi-mid">
+            <span class="kpi-val num">¥64,490</span>
+            <span class="kpi-badge kpi-badge--bad num">退货率 3.50%</span>
+          </div>
+          <div class="kpi-foot">
+            <span>ES 电链锯新品负毛利 <strong class="num" style="color:var(--crimson);">-2.4%</strong></span>
+            <a href="#" onclick="return false;" style="color:var(--accent);font-weight:700;text-decoration:none;">核查 2 项 ↗</a>
+          </div>
+        </article>
+      </section>
+
+      <!-- Upper 2-Column Split: Daily SVG Chart (Left) + Monthly Progress & Skeleton (Right) -->
+      <section class="upper-split">
+        <!-- Left 61%: Daily Trend Inline SVG -->
+        <div class="pane-left">
+          <div class="sec-head">
+            <h2 class="sec-title">每日营收、净利与净利率走势</h2>
+            <div class="legend">
+              <span class="lg-item"><i class="sw-bar-sales"></i>销售额 (CNY)</span>
+              <span class="lg-item"><i class="sw-bar-profit"></i>净利润 (CNY)</span>
+              <span class="lg-item"><i class="sw-line-rate"></i>净利率 (%)</span>
+            </div>
+            <div class="seg" role="group" aria-label="趋势焦点">
+              <button type="button" class="seg-btn is-on">全部指标</button>
+              <button type="button" class="seg-btn">仅销售额</button>
+              <button type="button" class="seg-btn">仅净利润</button>
+              <button type="button" class="seg-btn">仅净利率</button>
+            </div>
+          </div>
+
+          <div class="chart-wrap">
+            <!-- Active Hover / Selected Day Precision Readout -->
+            <div class="chart-readout">
+              <span><strong>当前焦点日 (Hover 锁定)：</strong><span class="num">2026-12-06 (周日 · 周末峰值)</span></span>
+              <span class="num">
+                销售额 <strong>¥271,400</strong> &nbsp;|&nbsp;
+                净利润 <strong style="color:var(--pine);">¥46,680</strong> &nbsp;|&nbsp;
+                净利率 <strong style="color:var(--accent);">17.20%</strong> &nbsp;|&nbsp;
+                出单 <strong>612 件</strong>
+              </span>
+            </div>
+
+            <!-- Inline SVG Dual-Axis Chart (Zero External Libs, Crisp Hairlines) -->
+            <svg viewBox="0 0 790 222" width="100%" height="222" role="img" aria-label="2026-12-01至12-08每日销售额与净利率趋势图">
+              <!-- Y-Axis Gridlines -->
+              <g stroke="#e2ddd2" stroke-width="1">
+                <line x1="54" y1="22" x2="742" y2="22" />
+                <line x1="54" y1="67" x2="742" y2="67" />
+                <line x1="54" y1="112" x2="742" y2="112" />
+                <line x1="54" y1="157" x2="742" y2="157" />
+              </g>
+              <line x1="54" y1="194" x2="742" y2="194" stroke="#191816" stroke-width="1.2" />
+
+              <!-- 15% Target Profit Rate Benchmark Dashed Line -->
+              <line x1="54" y1="81" x2="742" y2="81" stroke="#a8620a" stroke-width="1" stroke-dasharray="4 3" />
+              <text x="58" y="77" fill="#a8620a" font-size="10" font-family="monospace">保本/目标净利率参考线 15.0%</text>
+
+              <!-- Left Y Labels (CNY) -->
+              <g fill="#6e675e" font-size="10.5" font-family="monospace" text-anchor="end">
+                <text x="48" y="26">30万</text>
+                <text x="48" y="71">20万</text>
+                <text x="48" y="116">10万</text>
+                <text x="48" y="161">5万</text>
+                <text x="48" y="197">0</text>
+              </g>
+
+              <!-- Right Y Labels (Margin %) -->
+              <g fill="#c84b11" font-size="10.5" font-family="monospace" text-anchor="start">
+                <text x="748" y="26">20%</text>
+                <text x="748" y="71">16%</text>
+                <text x="748" y="116">12%</text>
+                <text x="748" y="161">6%</text>
+                <text x="748" y="197">0%</text>
+              </g>
+
+              <!-- Highlighted Column Band for Selected Day 12-06 -->
+              <rect x="485" y="14" width="82" height="180" fill="#fbe5d7" opacity="0.58" />
+              <line x1="526" y1="14" x2="526" y2="194" stroke="#c84b11" stroke-width="1" stroke-dasharray="2 2" />
+
+              <!-- 8 Days Bars: Sales (#1d5b79) + Net Profit (#146c4e) -->
+              <!-- Scale: 300,000 = 172px height (y=22 to y=194) => 10,000 = 5.733px -->
+              <!-- 12-01: 21.24w (h=122, y=72), profit 3.36w (h=19, y=175) -->
+              <g>
+                <rect x="78" y="72" width="22" height="122" fill="#1d5b79" opacity="0.86" />
+                <rect x="102" y="175" width="14" height="19" fill="#146c4e" />
+                <!-- 12-02: 19.86w (h=114, y=80), profit 3.06w (h=18, y=176) -->
+                <rect x="164" y="80" width="22" height="114" fill="#1d5b79" opacity="0.86" />
+                <rect x="188" y="176" width="14" height="18" fill="#146c4e" />
+                <!-- 12-03: 20.68w (h=119, y=75), profit 3.29w (h=19, y=175) -->
+                <rect x="250" y="75" width="22" height="119" fill="#1d5b79" opacity="0.86" />
+                <rect x="274" y="175" width="14" height="19" fill="#146c4e" />
+                <!-- 12-04: 22.45w (h=129, y=65), profit 3.68w (h=21, y=173) -->
+                <rect x="336" y="65" width="22" height="129" fill="#1d5b79" opacity="0.86" />
+                <rect x="360" y="173" width="14" height="21" fill="#146c4e" />
+                <!-- 12-05: 25.82w (h=148, y=46), profit 4.34w (h=25, y=169) -->
+                <rect x="422" y="46" width="22" height="148" fill="#1d5b79" opacity="0.86" />
+                <rect x="446" y="169" width="14" height="25" fill="#146c4e" />
+                <!-- 12-06 (ACTIVE): 27.14w (h=156, y=38), profit 4.67w (h=27, y=167) -->
+                <rect x="508" y="38" width="22" height="156" fill="#134359" stroke="#191816" stroke-width="1" />
+                <rect x="532" y="167" width="14" height="27" fill="#0f563d" stroke="#191816" stroke-width="1" />
+                <!-- 12-07: 23.90w (h=137, y=57), profit 3.82w (h=22, y=172) -->
+                <rect x="594" y="57" width="22" height="137" fill="#1d5b79" opacity="0.86" />
+                <rect x="618" y="172" width="14" height="22" fill="#146c4e" />
+                <!-- 12-08: 23.18w (h=133, y=61), profit 3.64w (h=21, y=173) -->
+                <rect x="680" y="61" width="22" height="133" fill="#1d5b79" opacity="0.86" />
+                <rect x="704" y="173" width="14" height="21" fill="#146c4e" />
+              </g>
+
+              <!-- Net Profit Rate (%) Crisp Polyline: 15.8%, 15.4%, 15.9%, 16.4%, 16.8%, 17.2%, 16.0%, 15.7% -->
+              <polyline
+                fill="none"
+                stroke="#c84b11"
+                stroke-width="2.2"
+                points="97,69 183,74 269,68 355,62 441,57 526,51 613,66 699,70"
+              />
+              <g fill="#fcfbf8" stroke="#c84b11" stroke-width="2">
+                <circle cx="97" cy="69" r="3.2" />
+                <circle cx="183" cy="74" r="3.2" />
+                <circle cx="269" cy="68" r="3.2" />
+                <circle cx="355" cy="62" r="3.2" />
+                <circle cx="441" cy="57" r="3.2" />
+                <circle cx="526" cy="51" r="5" fill="#c84b11" stroke="#191816" stroke-width="1.5" />
+                <circle cx="613" cy="66" r="3.2" />
+                <circle cx="699" cy="70" r="3.2" />
+              </g>
+              <text x="526" y="41" text-anchor="middle" fill="#a33a0a" font-size="11" font-weight="700" font-family="monospace">17.2%</text>
+
+              <!-- X-Axis Dates -->
+              <g fill="#3d3934" font-size="11" font-family="monospace" text-anchor="middle">
+                <text x="97" y="211">12-01</text>
+                <text x="183" y="211">12-02</text>
+                <text x="269" y="211">12-03</text>
+                <text x="355" y="211">12-04</text>
+                <text x="441" y="211">12-05</text>
+                <text x="526" y="211" fill="#c84b11" font-weight="700">12-06 ●</text>
+                <text x="613" y="211">12-07</text>
+                <text x="699" y="211">12-08</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Right 39%: Monthly Overall & Operator Progress + Progressive Loading Skeleton -->
+        <div class="pane-right">
+          <div class="sec-head">
+            <h2 class="sec-title">12月目标进度 (万元)</h2>
+            <span class="num" style="font-size:11px;color:var(--ink-500);">黑竖线 = 时间进度 <strong>25.8%</strong> (8/31天)</span>
+            <a href="#" onclick="return false;" style="color:var(--accent);font-size:11.5px;font-weight:700;text-decoration:none;">目标配置 ↗</a>
+          </div>
+
+          <div class="goal-summary">
+            <div class="goal-box">
+              <div class="goal-box__top">
+                <span>全盘销售额达成</span>
+                <span class="num" style="color:var(--accent);">27.1%</span>
+              </div>
+              <div class="goal-box__nums num">
+                <span>实绩 <strong>184.27</strong> 万</span>
+                <span>目标 680.00 万</span>
+              </div>
+              <div class="bullet-track" title="时间进度基准 25.8%">
+                <div class="bullet-fill" style="width:27.1%;"></div>
+                <div class="bullet-pace" style="left:25.8%;"></div>
+              </div>
+            </div>
+
+            <div class="goal-box">
+              <div class="goal-box__top">
+                <span>全盘净利润达成</span>
+                <span class="num" style="color:var(--pine);">27.6%</span>
+              </div>
+              <div class="goal-box__nums num">
+                <span>实绩 <strong style="color:var(--pine);">29.85</strong> 万</span>
+                <span>目标 108.00 万</span>
+              </div>
+              <div class="bullet-track" title="时间进度基准 25.8%">
+                <div class="bullet-fill bullet-fill--profit" style="width:27.6%;"></div>
+                <div class="bullet-pace" style="left:25.8%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Operator Progress Table -->
+          <table class="op-table" aria-label="运营人员月度达成明细">
+            <thead>
+              <tr>
+                <th>负责人 / 组别</th>
+                <th class="r">销售 / 目标(万)</th>
+                <th class="r">净利(万)</th>
+                <th class="r">达成进度</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="op-name">林晓峰</span><span class="op-team">DE·UK 主力</span></td>
+                <td class="r num"><strong>72.40</strong> / 230.0</td>
+                <td class="r num" style="color:var(--pine);">12.68</td>
+                <td class="r num"><span class="mini-bar"><i style="width:31.5%"></i></span><strong>31.5%</strong></td>
+              </tr>
+              <tr>
+                <td><span class="op-name">陈思远</span><span class="op-team">US 北美组</span></td>
+                <td class="r num"><strong>46.28</strong> / 165.0</td>
+                <td class="r num" style="color:var(--pine);">6.85</td>
+                <td class="r num"><span class="mini-bar"><i style="width:28.0%"></i></span><strong>28.0%</strong></td>
+              </tr>
+              <tr>
+                <td><span class="op-name">王梓涵</span><span class="op-team">FR·IT 综合</span></td>
+                <td class="r num"><strong>38.65</strong> / 155.0</td>
+                <td class="r num" style="color:var(--pine);">6.14</td>
+                <td class="r num"><span class="mini-bar"><i class="is-lag" style="width:24.9%"></i></span>24.9%</td>
+              </tr>
+              <tr>
+                <td><span class="op-name">周明哲</span><span class="op-team">ES·二店拓展</span></td>
+                <td class="r num"><strong>24.12</strong> / 120.0</td>
+                <td class="r num" style="color:var(--amber);">3.74</td>
+                <td class="r num"><span class="mini-bar"><i class="is-lag" style="width:20.1%"></i></span><span style="color:var(--amber);font-weight:700;">20.1%</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Explicit Loading-Skeleton Block (Progressive Reconciliation without Layout Shift) -->
+          <div class="skel-block" aria-busy="true" aria-label="增量数据加载骨架屏示例">
+            <div class="skel-head">
+              <span class="skel-status"><i class="skel-dot"></i>增量流式加载中 (Skeleton 零跳动占位)</span>
+              <span class="num">跨店共享父体归属重算 · 2.82万</span>
+            </div>
+            <div class="skel-row">
+              <div class="skel-bar" style="width:88%;"></div>
+              <div class="skel-bar" style="width:74%;"></div>
+              <div class="skel-bar" style="width:82%;"></div>
+              <div class="skel-bar" style="width:90%;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lower Full-Width Section: Site x Category Cross Matrix Table -->
+      <section class="matrix-sec" aria-label="站点乘品类营收与利润矩阵">
+        <div class="sec-head">
+          <h2 class="sec-title">站点 × 品类 经营交叉矩阵（6 大站点 × 5 大锂电工具线）</h2>
+          <span style="font-size:11.5px;color:var(--ink-500);">单元格上行为<strong>销售额 (CNY)</strong>，下行为<strong>净利率 (%)</strong> 与体量条 · 点击任意单元格即时锁定下钻</span>
+          <div class="seg" role="group" aria-label="矩阵指标切换">
+            <button type="button" class="seg-btn is-on">销售额 + 净利率</button>
+            <button type="button" class="seg-btn">销量 + 客单价</button>
+            <button type="button" class="seg-btn">广告花费 + TACOS</button>
+          </div>
+        </div>
+
+        <!-- Explicit Selected / Hovered Cell Context & Quick Drill Bar -->
+        <div id="drillBar" class="drill-bar">
+          <div class="drill-bar__info">
+            <span class="drill-tag">已选焦点 (Selected)</span>
+            <strong id="drillTitle">DE 德国 × 无刷吹叶机 (暴风机)</strong>
+            <span id="drillMetrics" class="num" style="color:var(--ink-700);">
+              销售额 <strong>¥246,000</strong> (占全盘 13.35%) · 净利润 <strong style="color:var(--pine);">¥46,494 (18.9%)</strong> · TACOS <strong>8.4%</strong> · 在售父体 6 款
+            </span>
+          </div>
+          <div class="drill-actions">
+            <a href="#" class="drill-link" onclick="return false;">查看该格 ASIN 明细 ↗</a>
+            <a href="#" class="drill-link" onclick="return false;">穿透站点广告活动 ↗</a>
+            <a href="#" class="drill-link" onclick="return false;">进入生意诊断 ↗</a>
+          </div>
+        </div>
+
+        <table class="matrix-table" id="matrixTable">
+          <thead>
+            <tr>
+              <th>站点 / 店铺覆盖<span class="th-sub">按站点总销售额 ↓</span></th>
+              <th>无刷吹叶机<span class="th-sub">主力引流 · 18 ASIN</span></th>
+              <th>20V 锂电电锤<span class="th-sub">高客单利润 · 14 ASIN</span></th>
+              <th>无刷角磨机<span class="th-sub">工业常青 · 12 ASIN</span></th>
+              <th>大扭矩冲击扳手<span class="th-sub">汽修专业 · 9 ASIN</span></th>
+              <th>便携锂电链锯<span class="th-sub">冬季修枝 · 8 ASIN</span></th>
+              <th>站点合计 (CNY)<span class="th-sub">销售额 &amp; 全盘占比</span></th>
+              <th>站点净利润<span class="th-sub">净额 &amp; 净利率</span></th>
+              <th>综合广告<span class="th-sub">销量 &amp; TACOS</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Row 1: DE (Pre-selected row + DE x 吹叶机 pre-selected cell) -->
+            <tr class="is-selected-row" data-site="DE 德国">
+              <td>
+                <div class="site-cell">
+                  <span class="site-code">DE</span>
+                  <span class="site-name">德国站</span>
+                  <span class="site-shop">01+12</span>
+                </div>
+              </td>
+              <td class="is-selected-cell" data-cat="无刷吹叶机" data-sales="¥246,000" data-rate="18.9%" data-tacos="8.4%">
+                <span class="m-val num">¥246,000</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:44px"></i><span class="m-rate--high">18.9%</span></span>
+              </td>
+              <td data-cat="20V 锂电电锤" data-sales="¥168,500" data-rate="19.2%" data-tacos="8.8%">
+                <span class="m-val num">¥168,500</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:32px"></i><span class="m-rate--high">19.2%</span></span>
+              </td>
+              <td data-cat="无刷角磨机" data-sales="¥114,200" data-rate="16.1%" data-tacos="9.9%">
+                <span class="m-val num">¥114,200</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:22px"></i><span>16.1%</span></span>
+              </td>
+              <td data-cat="大扭矩冲击扳手" data-sales="¥96,800" data-rate="17.4%" data-tacos="9.6%">
+                <span class="m-val num">¥96,800</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:19px"></i><span class="m-rate--high">17.4%</span></span>
+              </td>
+              <td data-cat="便携锂电链锯" data-sales="¥58,700" data-rate="13.2%" data-tacos="11.5%">
+                <span class="m-val num">¥58,700</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:12px"></i><span>13.2%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">¥684,200</span>
+                <div class="share-wrap num"><div class="share-track"><div class="share-fill" style="width:37.1%"></div></div><span style="font-size:10.5px;color:var(--ink-500);">37.1%</span></div>
+              </td>
+              <td>
+                <span class="m-val num" style="color:var(--pine);">¥121,788</span>
+                <span class="m-sub num"><span class="m-rate--high">17.80%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">1,520 件</span>
+                <span class="m-sub num">TACOS <strong>9.2%</strong></span>
+              </td>
+            </tr>
+
+            <!-- Row 2: US -->
+            <tr data-site="US 美国">
+              <td>
+                <div class="site-cell">
+                  <span class="site-code">US</span>
+                  <span class="site-name">美国站</span>
+                  <span class="site-shop">01+12</span>
+                </div>
+              </td>
+              <td data-cat="无刷吹叶机" data-sales="¥192,400" data-rate="15.6%" data-tacos="11.2%">
+                <span class="m-val num">¥192,400</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:36px"></i><span>15.6%</span></span>
+              </td>
+              <td data-cat="20V 锂电电锤" data-sales="¥84,600" data-rate="14.9%" data-tacos="11.8%">
+                <span class="m-val num">¥84,600</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:17px"></i><span>14.9%</span></span>
+              </td>
+              <td data-cat="无刷角磨机" data-sales="¥68,500" data-rate="13.5%" data-tacos="12.4%">
+                <span class="m-val num">¥68,500</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:14px"></i><span>13.5%</span></span>
+              </td>
+              <td data-cat="大扭矩冲击扳手" data-sales="¥74,300" data-rate="15.8%" data-tacos="10.9%">
+                <span class="m-val num">¥74,300</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:15px"></i><span>15.8%</span></span>
+              </td>
+              <td data-cat="便携锂电链锯" data-sales="¥43,000" data-rate="11.4%" data-tacos="13.1%">
+                <span class="m-val num">¥43,000</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:9px"></i><span class="m-rate--low">11.4%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">¥462,800</span>
+                <div class="share-wrap num"><div class="share-track"><div class="share-fill" style="width:25.1%"></div></div><span style="font-size:10.5px;color:var(--ink-500);">25.1%</span></div>
+              </td>
+              <td>
+                <span class="m-val num" style="color:var(--pine);">¥68,494</span>
+                <span class="m-sub num"><span>14.80%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">1,092 件</span>
+                <span class="m-sub num">TACOS <strong>11.6%</strong></span>
+              </td>
+            </tr>
+
+            <!-- Row 3: UK -->
+            <tr data-site="UK 英国">
+              <td>
+                <div class="site-cell">
+                  <span class="site-code">UK</span>
+                  <span class="site-name">英国站</span>
+                  <span class="site-shop">01店</span>
+                </div>
+              </td>
+              <td data-cat="无刷吹叶机" data-sales="¥94,200" data-rate="17.6%" data-tacos="9.4%">
+                <span class="m-val num">¥94,200</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:19px"></i><span class="m-rate--high">17.6%</span></span>
+              </td>
+              <td data-cat="20V 锂电电锤" data-sales="¥72,800" data-rate="18.1%" data-tacos="9.1%">
+                <span class="m-val num">¥72,800</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:15px"></i><span class="m-rate--high">18.1%</span></span>
+              </td>
+              <td data-cat="无刷角磨机" data-sales="¥48,600" data-rate="15.4%" data-tacos="10.4%">
+                <span class="m-val num">¥48,600</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:10px"></i><span>15.4%</span></span>
+              </td>
+              <td data-cat="大扭矩冲击扳手" data-sales="¥38,400" data-rate="16.5%" data-tacos="10.2%">
+                <span class="m-val num">¥38,400</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:8px"></i><span>16.5%</span></span>
+              </td>
+              <td data-cat="便携锂电链锯" data-sales="¥24,400" data-rate="14.2%" data-tacos="11.0%">
+                <span class="m-val num">¥24,400</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:6px"></i><span>14.2%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">¥278,400</span>
+                <div class="share-wrap num"><div class="share-track"><div class="share-fill" style="width:15.1%"></div></div><span style="font-size:10.5px;color:var(--ink-500);">15.1%</span></div>
+              </td>
+              <td>
+                <span class="m-val num" style="color:var(--pine);">¥47,050</span>
+                <span class="m-sub num"><span class="m-rate--high">16.90%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">618 件</span>
+                <span class="m-sub num">TACOS <strong>9.8%</strong></span>
+              </td>
+            </tr>
+
+            <!-- Row 4: FR -->
+            <tr data-site="FR 法国">
+              <td>
+                <div class="site-cell">
+                  <span class="site-code">FR</span>
+                  <span class="site-name">法国站</span>
+                  <span class="site-shop">01+12</span>
+                </div>
+              </td>
+              <td data-cat="无刷吹叶机" data-sales="¥76,500" data-rate="16.9%" data-tacos="10.1%">
+                <span class="m-val num">¥76,500</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:16px"></i><span>16.9%</span></span>
+              </td>
+              <td data-cat="20V 锂电电锤" data-sales="¥54,200" data-rate="17.1%" data-tacos="9.9%">
+                <span class="m-val num">¥54,200</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:11px"></i><span class="m-rate--high">17.1%</span></span>
+              </td>
+              <td data-cat="无刷角磨机" data-sales="¥36,800" data-rate="15.2%" data-tacos="10.8%">
+                <span class="m-val num">¥36,800</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:8px"></i><span>15.2%</span></span>
+              </td>
+              <td data-cat="大扭矩冲击扳手" data-sales="¥26,400" data-rate="15.6%" data-tacos="10.9%">
+                <span class="m-val num">¥26,400</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:6px"></i><span>15.6%</span></span>
+              </td>
+              <td data-cat="便携锂电链锯" data-sales="¥20,600" data-rate="13.8%" data-tacos="11.7%">
+                <span class="m-val num">¥20,600</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:5px"></i><span>13.8%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">¥214,500</span>
+                <div class="share-wrap num"><div class="share-track"><div class="share-fill" style="width:11.6%"></div></div><span style="font-size:10.5px;color:var(--ink-500);">11.6%</span></div>
+              </td>
+              <td>
+                <span class="m-val num" style="color:var(--pine);">¥34,749</span>
+                <span class="m-sub num"><span>16.20%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">485 件</span>
+                <span class="m-sub num">TACOS <strong>10.5%</strong></span>
+              </td>
+            </tr>
+
+            <!-- Row 5: IT -->
+            <tr data-site="IT 意大利">
+              <td>
+                <div class="site-cell">
+                  <span class="site-code">IT</span>
+                  <span class="site-name">意大利站</span>
+                  <span class="site-shop">01店</span>
+                </div>
+              </td>
+              <td data-cat="无刷吹叶机" data-sales="¥38,600" data-rate="15.3%" data-tacos="11.1%">
+                <span class="m-val num">¥38,600</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:8px"></i><span>15.3%</span></span>
+              </td>
+              <td data-cat="20V 锂电电锤" data-sales="¥32,400" data-rate="15.8%" data-tacos="10.8%">
+                <span class="m-val num">¥32,400</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:7px"></i><span>15.8%</span></span>
+              </td>
+              <td data-cat="无刷角磨机" data-sales="¥22,500" data-rate="13.9%" data-tacos="11.9%">
+                <span class="m-val num">¥22,500</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:5px"></i><span>13.9%</span></span>
+              </td>
+              <td data-cat="大扭矩冲击扳手" data-sales="¥14,800" data-rate="14.1%" data-tacos="11.8%">
+                <span class="m-val num">¥14,800</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:4px"></i><span>14.1%</span></span>
+              </td>
+              <td data-cat="便携锂电链锯" data-sales="¥10,000" data-rate="11.6%" data-tacos="12.9%">
+                <span class="m-val num">¥10,000</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:3px"></i><span class="m-rate--low">11.6%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">¥118,300</span>
+                <div class="share-wrap num"><div class="share-track"><div class="share-fill" style="width:6.4%"></div></div><span style="font-size:10.5px;color:var(--ink-500);">6.4%</span></div>
+              </td>
+              <td>
+                <span class="m-val num" style="color:var(--pine);">¥17,390</span>
+                <span class="m-sub num"><span>14.70%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">274 件</span>
+                <span class="m-sub num">TACOS <strong>11.4%</strong></span>
+              </td>
+            </tr>
+
+            <!-- Row 6: ES (Includes negative margin cell on Chainsaw) -->
+            <tr data-site="ES 西班牙">
+              <td>
+                <div class="site-cell">
+                  <span class="site-code">ES</span>
+                  <span class="site-name">西班牙站</span>
+                  <span class="site-shop">12店</span>
+                </div>
+              </td>
+              <td data-cat="无刷吹叶机" data-sales="¥28,300" data-rate="12.4%" data-tacos="12.6%">
+                <span class="m-val num">¥28,300</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:6px"></i><span>12.4%</span></span>
+              </td>
+              <td data-cat="20V 锂电电锤" data-sales="¥23,500" data-rate="12.8%" data-tacos="12.2%">
+                <span class="m-val num">¥23,500</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:5px"></i><span>12.8%</span></span>
+              </td>
+              <td data-cat="无刷角磨机" data-sales="¥15,400" data-rate="10.5%" data-tacos="13.9%">
+                <span class="m-val num">¥15,400</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:4px"></i><span class="m-rate--low">10.5%</span></span>
+              </td>
+              <td data-cat="大扭矩冲击扳手" data-sales="¥10,950" data-rate="11.2%" data-tacos="13.4%">
+                <span class="m-val num">¥10,950</span>
+                <span class="m-sub num"><i class="cell-bar" style="width:3px"></i><span class="m-rate--low">11.2%</span></span>
+              </td>
+              <td data-cat="便携锂电链锯" data-sales="¥6,300" data-rate="-2.4%" data-tacos="26.8%">
+                <span class="m-val num">¥6,300</span>
+                <span class="m-sub num"><span class="m-rate--neg">-2.4% 亏损</span></span>
+              </td>
+              <td>
+                <span class="m-val num">¥84,450</span>
+                <div class="share-wrap num"><div class="share-track"><div class="share-fill" style="width:4.6%"></div></div><span style="font-size:10.5px;color:var(--ink-500);">4.6%</span></div>
+              </td>
+              <td>
+                <span class="m-val num" style="color:var(--amber);">¥9,039</span>
+                <span class="m-sub num"><span class="m-rate--low">10.70%</span></span>
+              </td>
+              <td>
+                <span class="m-val num">197 件</span>
+                <span class="m-sub num">TACOS <strong style="color:var(--crimson);">13.8%</strong></span>
+              </td>
+            </tr>
+          </tbody>
+
+          <tfoot>
+            <tr>
+              <td>全盘合计 / 加权均值</td>
+              <td class="num">¥676,000 <span class="th-sub">占比 36.7%</span></td>
+              <td class="num">¥436,000 <span class="th-sub">占比 23.7%</span></td>
+              <td class="num">¥306,000 <span class="th-sub">占比 16.6%</span></td>
+              <td class="num">¥261,650 <span class="th-sub">占比 14.2%</span></td>
+              <td class="num">¥163,000 <span class="th-sub">占比 8.8%</span></td>
+              <td class="num" style="color:var(--accent);">¥1,842,650 <span class="th-sub">100.0%</span></td>
+              <td class="num" style="color:var(--pine);">¥298,510 <span class="th-sub">净利率 16.20%</span></td>
+              <td class="num">4,186 件 <span class="th-sub">TACOS 10.40%</span></td>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<script>
+  function toggleMega() {
+    var panel = document.getElementById('megaPanel');
+    var btn = document.getElementById('megaBtn');
+    var open = panel.classList.toggle('is-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  document.getElementById('matrixTable').addEventListener('click', function (e) {
+    var td = e.target.closest('td[data-cat]');
+    if (!td) return;
+    var tr = td.parentElement;
+    document.querySelectorAll('#matrixTable .is-selected-row').forEach(function (r) { r.classList.remove('is-selected-row'); });
+    document.querySelectorAll('#matrixTable .is-selected-cell').forEach(function (c) { c.classList.remove('is-selected-cell'); });
+    tr.classList.add('is-selected-row');
+    td.classList.add('is-selected-cell');
+    document.getElementById('drillTitle').textContent = tr.getAttribute('data-site') + ' × ' + td.getAttribute('data-cat');
+    document.getElementById('drillMetrics').innerHTML =
+      '销售额 <strong>' + td.getAttribute('data-sales') + '</strong> · 净利率 <strong>' +
+      td.getAttribute('data-rate') + '</strong> · 广告 TACOS <strong>' + td.getAttribute('data-tacos') + '</strong>';
+  });
+</script>
+</body>
+</html>

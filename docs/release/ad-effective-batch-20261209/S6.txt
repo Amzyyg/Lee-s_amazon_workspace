@@ -1,0 +1,6 @@
+从 S5 完成时刻起，每满 24 小时取一次，截至第 7 天。每次只执行对应的一天；禁止循环补签。第 1 天前须有 S5-verify 成功回执。
+
+$day = [int](Read-Host '本次获准核对第几天（1 到 7）')
+$env:AD_RELEASE_STEP="S6-$day"
+node docs/release/ad-effective-batch-20261209/run.cjs S6 $day
+if ($LASTEXITCODE) { throw '日检失败，停止并核对回退条件' }

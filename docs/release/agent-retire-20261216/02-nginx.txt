@@ -1,0 +1,80 @@
+# 本地执行 node tmp/旧Agent退役-20261216/phase.cjs 02-nginx
+# 只改网关 /opt/yfn-workbench/nginx.conf：删 internal-gate 引用(31-35)、旧 Agent 注释(75-77)、旧 /api/agent/ 路由→5091(106-131)、
+# 内部 5174 server(182-225)，改 153-154 注释为本地模板措辞；保留 /api/agent/v2/(5092) 与部署注入的 map_hash_bucket_size。
+# 前置：current=stock-stages-20261216-r1，原文 sha=11ec0282…（01-inspect 回执）；候选 sha 必须=706e9243…（=本地 nginx-full.conf + 第7行注入）。
+# 先备份到 shared/backup/agent-retire-20261216/nginx.conf.before（0600），候选 nginx -t 通过才原子替换并 reload（kill -HUP，主进程不换）。
+# reload 后核对：5174 不再监听、18080 首页 200、未登录 /api/agent/v2/ 与 /api/ 均 401、web 主 PID 不变；任一不符即写回备份并 reload。
+# 本步不停 5091（下一步），不动 shared/private 下任何文件。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,hashlib,json,os,shutil,time,traceback,urllib.request as ur
+root=Path('/opt/yfn-workbench');conf=root/'nginx.conf';cand=root/'.nginx.conf.agent-retire'
+bk=root/'shared/backup/agent-retire-20261216';bak=bk/'nginx.conf.before'
+OLD='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e'
+NEW='706e92435b3b7b8d9a514d187f9e3955f1011feadbf6d8c951318fbbe1538ce9'
+DROP=set(range(31,36))|set(range(75,78))|set(range(106,132))|set(range(182,226))|{154}
+FIX={153:'        # for transport are cleared; the private include sets the only local key the API accepts.'}
+EXPECT={34:'    include /opt/yfn-workbench/shared/private/agent/internal-gate.conf;',81:'        location ^~ /api/agent/v2/ {',
+        106:'        location ^~ /api/agent/ {',111:'            proxy_pass http://127.0.0.1:5091;',192:'    server {',
+        193:'        listen 127.0.0.1:5174;',225:'    }',226:'}'}
+def h(b):return hashlib.sha256(b).hexdigest()
+def sh(*a,timeout=60):
+    p=sp.run(a,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=timeout);return p.returncode,p.stdout.strip()
+def ports():
+    loc=[l.split()[3] for l in sh('ss','-ltnH')[1].splitlines() if len(l.split())>3]
+    return sorted({int(x.rsplit(':',1)[1]) for x in loc}&{5080,5091,5092,5174,18080})
+def code(path):
+    req=ur.Request('http://127.0.0.1:18080'+path,headers={'Host':'42.194.143.38'})
+    try:
+        with ur.build_opener(ur.ProxyHandler({})).open(req,timeout=15) as resp:return resp.status
+    except ur.HTTPError as e:return e.code
+    except Exception as e:return type(e).__name__
+def probe():
+    return {'ports':ports(),'root':code('/'),'v2':code('/api/agent/v2/conversations'),'oldAgentPath':code('/api/agent/health'),
+            'api':code('/api/overview/summary'),'web':sh('systemctl','is-active','yfn-workbench-web')[1],
+            'webPid':sh('systemctl','show','-p','MainPID','--value','yfn-workbench-web')[1]}
+r={'ok':False,'step':'02-nginx'}
+try:
+    cur=(root/'current').resolve(strict=True).name;r['current']=cur
+    assert cur=='stock-stages-20261216-r1','CURRENT_CHANGED'
+    data=conf.read_bytes();r['shaBefore']=h(data)
+    if r['shaBefore']==NEW:
+        r.update(ok=True,skipped='already applied',after=probe())
+    else:
+        assert r['shaBefore']==OLD,'NGINX_CHANGED'
+        lines=data.decode().split('\n');assert lines[-1]=='' and len(lines)==227,'LINE_COUNT'
+        body=lines[:-1]
+        for n,t in EXPECT.items():assert body[n-1]==t,'LINE_%d'%n
+        new=('\n'.join(FIX.get(i+1,l) for i,l in enumerate(body) if i+1 not in DROP)+'\n').encode()
+        assert h(new)==NEW,'CANDIDATE_SHA'
+        r['before']=probe()
+        assert r['before']['root']==200 and r['before']['web']=='active','BEFORE_UNHEALTHY'
+        bk.mkdir(parents=True,exist_ok=True);os.chmod(bk,0o700)
+        if bak.exists():assert h(bak.read_bytes())==OLD,'BACKUP_CONFLICT'
+        else:shutil.copy2(conf,bak);os.chmod(bak,0o600)
+        r['backup']=str(bak)
+        st=conf.stat()
+        cand.write_bytes(new);os.chown(cand,st.st_uid,st.st_gid);os.chmod(cand,st.st_mode&0o7777)
+        rc,out=sh('nginx','-t','-c',str(cand));r['candidateTest']=out.splitlines()[-2:]
+        assert rc==0,'CANDIDATE_TEST'
+        os.replace(cand,conf);r['shaAfter']=h(conf.read_bytes())
+        rc,out=sh('systemctl','reload','yfn-workbench-web');assert rc==0,'RELOAD'
+        after=None
+        for _ in range(10):
+            time.sleep(1);after=probe()
+            if 5174 not in after['ports']:break
+        r['after']=after
+        good=(after['ports']==[5080,5091,5092,18080] and after['root']==200 and after['v2']==401 and after['api']==401
+              and after['web']=='active' and after['webPid']==r['before']['webPid'])
+        if not good:
+            conf.write_bytes(bak.read_bytes());sh('systemctl','reload','yfn-workbench-web');time.sleep(2)
+            r['restoredSha']=h(conf.read_bytes());r['rolledBack']=probe();raise AssertionError('VERIFY_FAILED_ROLLED_BACK')
+        r['ok']=True
+except Exception as exc:
+    r.update(error=str(exc) if isinstance(exc,AssertionError) else type(exc).__name__,
+             lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=='<stdin>'])
+finally:
+    if cand.exists():cand.unlink()
+print(json.dumps(r,ensure_ascii=False,default=str))
+PY

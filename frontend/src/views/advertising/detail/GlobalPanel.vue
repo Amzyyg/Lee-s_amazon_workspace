@@ -7,6 +7,7 @@ import { fetchGlobal } from '../../../api/adsWorkflow'
 import DataState from '../../../components/state/DataState.vue'
 import ConversionNote from '../../../components/value/ConversionNote.vue'
 import CopyButton from '../../../components/value/CopyButton.vue'
+import InfoTip from '../../../components/value/InfoTip.vue'
 import { useRequest } from '../../../composables/useRequest'
 import { CAMPAIGN_METRICS, metricDef } from '../../../config/metrics'
 import { t, type MessageKey } from '../../../i18n'
@@ -323,7 +324,7 @@ const termColumns = computed(() => cumulativeOn.value ? 1 + cumulative.shown.val
                     <th v-if="mode === 'campaignTerms' && !cumulativeOn" scope="col" rowspan="2">{{ t('jev.column.data') }}</th>
                     <th v-if="!cumulativeOn" scope="col" rowspan="2">{{ t('ads.global.sameTextTargets') }}</th>
                     <th scope="colgroup" :colspan="cumulativeOn ? cumulative.shown.value.length * CUMULATIVE_METRICS.length : REPORT_METRICS.length" class="ads-grp-head ads-grp--cur ads-grp-start">{{ cumulativeOn ? t('ads.global.currentCampaignLabel') : mode === 'campaignTerms' ? t('ads.global.currentCampaignGroup') : t('ads.global.currentSourceGroup') }}</th>
-                    <th scope="colgroup" :colspan="cumulativeOn ? cumulative.shown.value.length * CUMULATIVE_METRICS.length : REPORT_METRICS.length" class="ads-grp-head ads-grp--glb ads-grp-start" :title="t('ads.global.globalGroupHint')">{{ t('ads.global.globalGroup') }}<span v-if="item.includesMultiAsin" class="ads-chip ads-chip--warn">{{ t('ads.global.multiAsin') }}</span></th>
+                    <th scope="colgroup" :colspan="cumulativeOn ? cumulative.shown.value.length * CUMULATIVE_METRICS.length : REPORT_METRICS.length" class="ads-grp-head ads-grp--glb ads-grp-start">{{ t('ads.global.globalGroup') }}<InfoTip :text="t('ads.global.globalGroupHint')" /><span v-if="item.includesMultiAsin" class="ads-chip ads-chip--warn">{{ t('ads.global.multiAsin') }}</span></th>
                   </tr>
                   <tr v-if="cumulativeOn">
                     <template v-for="population in ['current', 'global'] as const" :key="population">

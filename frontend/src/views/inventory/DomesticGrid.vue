@@ -14,26 +14,36 @@ const emit = defineEmits<{ sort: [value: SortSpec | null] }>()
 defineSlots<{ default(props: { fields: FbaColumnDef[] }): unknown }>()
 const caption = computed(() => t(props.kind === 'sku' ? 'domestic.ws.skuBook' : props.kind === 'warehouse' ? 'domestic.ws.register' : 'domestic.ws.breakout'))
 const bandLabels = {
-  identity: 'domestic.ws.identity', purchase: 'domestic.ws.purchasing', stock: 'domestic.ws.stock',
-  erp: 'domestic.ws.erp', product: 'fba.column.product', classification: 'fba.group.classification', time: 'domestic.ws.sourceTimes',
+  product: 'fba.column.product',
+  identity: 'domestic.ws.identity',
+  stock: 'domestic.ws.groupStock',
+  purchase: 'domestic.ws.groupPurchase',
+  observed: 'domestic.ws.groupObserved',
+  erp: 'domestic.ws.groupErpExtra',
+  classification: 'fba.group.classification',
+  time: 'domestic.ws.sourceTimes',
 } satisfies Record<string, MessageKey>
 type Band = keyof typeof bandLabels
 function bandOf(c: FbaColumnDef): Band {
   if (c.kind === 'image' || c.kind === 'product') return 'product'
-  if (c.key === 'poQuantity' || c.key === 'purchaseQuantity') return 'purchase'
   const g = groupOfDomesticColumn(c)
-  if (g === 'stock' || g === 'stockDetail') return 'stock'
+  if (g === 'stock') return 'stock'
+  if (g === 'purchase') return 'purchase'
+  if (g === 'observed') return 'observed'
+  if (g === 'erpExtra') return 'erp'
   if (g === 'snapshot') return 'time'
-  return g === 'classification' || g === 'erp' ? g : 'identity'
+  return g === 'classification' ? 'classification' : 'identity'
 }
 const bands = computed(() => {
-  const first = props.kind === 'sku' ? ['sku', 'warehouse'] : ['warehouse', 'sku']
-  const order = [...first, 'owner', 'unit']
+  const order = ['sku', 'unit', 'warehouse', 'owner']
   return (Object.keys(bandLabels) as Band[]).map(key => {
     const columns = props.columns.filter(c => bandOf(c) === key)
     if (key === 'identity') columns.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
     return { key, label: t(bandLabels[key]), columns }
-  }).filter(b => b.columns.length && !(props.kind === 'sku' && (b.key === 'time' || b.key === 'classification')))
+  }).filter(b =>
+    b.columns.length
+    && !(props.kind === 'sku' && (b.key === 'time' || b.key === 'classification')),
+  )
 })
 const fields = computed(() => bands.value.flatMap(b => b.columns))
 function width(c: FbaColumnDef): number { return c.key === 'sku' ? 162 : c.width ?? c.minWidth ?? 110 }

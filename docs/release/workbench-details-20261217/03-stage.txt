@@ -1,0 +1,69 @@
+# 本地执行 node tmp/工作台细节发布-20261217/phase.cjs 03-stage
+# 解压并校验前端与 API，继承其余目录与共享配置链接，保持当前版本不变。
+sudo -n python3 - <<'PY' || printf '%s\n' '{"ok":false,"error":"python"}'
+from pathlib import Path
+import subprocess as sp,os,json,shutil,hashlib,time,traceback,socket
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/stock-stages-20261216-r1'
+new=root/'releases/details-20261217-r1'
+upload=Path('/var/tmp/details-20261217-r1')
+api='backend/Yfn.Workbench.Api.dll'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def services():return {k:run('systemctl','is-active','yfn-workbench-'+k)=='active' for k in ('api','web','business')}
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target
+    assert sha(old/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    assert sha(old/api)=='50257f92619c1bad8f6223115f7b552050c62f3571ae3a1f34730c7fa272a330'
+    r['services']=services()
+    assert all(r['services'].values())
+r={'ok':False}
+try:
+    basecheck(old)
+    import io,tarfile
+    assert not os.path.lexists(new) and new.parent.resolve(strict=True)==new.parent
+    assert upload.resolve(strict=True)==upload
+    src=upload/'payload.tar.gz'
+    assert src.is_file() and not src.is_symlink() and src.stat().st_size==8924925
+    raw=src.read_bytes();assert hashlib.sha256(raw).hexdigest()=='f243c8d7f16c592ae7d2e59a2b6e8fe8d8ae044c2fa338864fb9bb1d85318799'
+    os.umask(0o022)
+    stage=new.with_name('.'+new.name+'.'+str(os.getpid()));stage.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as tar:
+        seen=set()
+        for i in tar:
+            f=Path(i.name)
+            assert i.name not in seen and not f.is_absolute() and '..' not in f.parts and f.parts[0] in ('frontend','backend','release-manifest.json')
+            seen.add(i.name)
+            if i.isdir():continue
+            assert i.isfile() and i.size<25000000
+            dest=stage/f;dest.parent.mkdir(parents=True,exist_ok=True)
+            with dest.open('xb') as fd:fd.write(tar.extractfile(i).read())
+    manifest=stage/'release-manifest.json'
+    assert sha(manifest)=='3c8f3044b53c4d50c030b1e6dee54839634a61de4cc0ca0d2b0c85ddf62fbe7b'
+    files=json.loads(manifest.read_bytes())['files']
+    assert set(files)=={str(f.relative_to(stage)) for f in stage.rglob('*') if f.is_file() and f!=manifest} and len(files)==240
+    for n,m in files.items():
+        assert (stage/n).stat().st_size==m['bytes'] and sha(stage/n)==m['sha256']
+        if n.startswith('backend/') and n!=api:assert sha(old/n)==m['sha256']
+    for p in old.iterdir():
+        if p.name in ('frontend','backend','release-manifest.json'):continue
+        if p.is_symlink() or p.name in ('agent','docs','deploy','private'):
+            origin=p.resolve(strict=True);assert origin.is_relative_to(root) and not origin.is_relative_to(new)
+            (stage/p.name).symlink_to(origin)
+        elif p.is_dir():shutil.copytree(p,stage/p.name,symlinks=True)
+        else:shutil.copy2(p,stage/p.name)
+    assert (stage/'private').resolve(strict=True)==priv.parent
+    assert (stage/'business/node_modules').resolve(strict=True)==(old/'business/node_modules').resolve(strict=True)
+    inherited=json.loads((old/'release-manifest.json').read_text())['files']
+    for n,m in inherited.items():
+        if not n.startswith(('frontend/','backend/')):assert sha(stage/n)==m['sha256']
+    assert current.resolve(strict=True)==old and not os.path.lexists(new)
+    stage.rename(new)
+    r.update(ok=True,files=len(files),release=new.name,remainsOn=old.name)
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY
+exit 0

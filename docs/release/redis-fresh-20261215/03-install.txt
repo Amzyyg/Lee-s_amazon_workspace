@@ -1,0 +1,79 @@
+# 本地命令 node tmp/全站提速与Redis-20261215/remote.cjs 03-install
+# 在全新目录复制并验证原发布清单。写入新 DLL，不改 current、旧版本、私有配置或服务。
+set -eu
+sudo -n python3 - <<'PY'
+import os, json, hashlib, subprocess, time, sys, tempfile, shutil
+from pathlib import Path
+assert __debug__
+root=Path('/opt/yfn-workbench')
+old=root/'releases/ba-launch-20261214T1310Z'
+new=root/'releases/redis-fresh-20261215-r1'
+current=root/'current'
+api='backend/Yfn.Workbench.Api.dll'
+index='frontend/index.html'
+before='8e5fbfe7d9e30d78331d06476ab71fd93c961927f9219506051f5822c400bc46'
+after='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+webhash='94f96b97b35877feee5093ade9d2130b6a27ae5e46fc44bb870b13ccfc32b2a3'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def run(*a):return subprocess.check_output(a,text=True,stderr=subprocess.DEVNULL,timeout=20).strip()
+def pin(path):
+    assert path in (old,new) and path.resolve(strict=True)==path
+    assert sha(path/api)==(before if path==old else after) and sha(path/index)==webhash
+    assert (path/'private').resolve(strict=True)==root/'shared/private/api'
+def selected(path):
+    assert current.is_symlink() and current.resolve(strict=True)==path
+    pin(path)
+t0=time.monotonic()
+out={}
+def result(ok,exc=None):
+    if exc:out.update(error=type(exc).__name__,line=exc.__traceback__.tb_lineno)
+    out.update(ok=ok,seconds=round(time.monotonic()-t0,3))
+    print(json.dumps(out),flush=True)
+
+try:
+    selected(old)
+    assert not os.path.lexists(new)
+    source=Path('/var/tmp')/new.name/'Yfn.Workbench.Api.dll'
+    assert source.is_file() and source.resolve(strict=True)==source and source.stat().st_size==4951552
+    data=source.read_bytes()
+    assert hashlib.sha256(data).hexdigest()==after
+    m=old/'release-manifest.json'
+    assert sha(m)=='cef50478603e365f0325164b0a5b613d4a733f5bc2ffadbb065c33122073d32c'
+    manifest=json.loads(m.read_bytes())
+    files=manifest['files']
+    assert manifest['releaseId']==old.name and len(files)==243 and files[api]['sha256']==before
+    for name,meta in files.items():
+        assert name.split('/')[0] in ('frontend','backend') and '..' not in Path(name).parts
+        assert (old/name).resolve(strict=True)==old/name and sha(old/name)==meta['sha256']
+    stage=Path(tempfile.mkdtemp(prefix='.redis-fresh-',dir=new.parent))
+    for folder in ('frontend','backend'):
+        assert not any(f.is_symlink() for f in (old/folder).rglob('*'))
+        shutil.copytree(old/folder,stage/folder,symlinks=True)
+    (stage/api).write_bytes(data)
+    (stage/api).chmod(0o644)
+    for name in ['agent','docs','deploy','private']:
+        link=(old/name).resolve(strict=True)
+        assert link.is_relative_to(root) and (old/name).is_symlink()
+        (stage/name).symlink_to(link,target_is_directory=True)
+    manifest['releaseId']=new.name
+    files[api]={'bytes':len(data),'sha256':after}
+    n=stage/'release-manifest.json'
+    n.write_text(json.dumps(manifest,indent=2)+'\n')
+    n.chmod(0o644)
+    for name,meta in files.items():assert sha(stage/name)==meta['sha256'] and (stage/name).stat().st_size==meta['bytes']
+    assert {str(f.relative_to(stage)) for f in (stage/'backend').rglob('*') if f.is_file()}=={k for k in files if k.startswith('backend/')}
+    assert (stage/'private').resolve(strict=True)==root/'shared/private/api'
+    extras=[f for f in (stage/'frontend').rglob('*') if f.is_file() and str(f.relative_to(stage)) not in files]
+    for f in extras:assert sha(f)==sha(old/f.relative_to(stage))
+    stage.chmod(0o755)
+    for path in (api,index,'private/backend.local.json','agent/src/main.mjs'):
+        run('sudo','-u','yfn-workbench','test','-r',str(stage/path))
+    selected(old)
+    stage.rename(new)
+    pin(new)
+    selected(old)
+    out.update(active=old.name,candidate=new.name,verified=len(files),retained=len(extras),manifest=sha(new/n.name))
+    result(True)
+except Exception as e:
+    result(False,e)
+PY

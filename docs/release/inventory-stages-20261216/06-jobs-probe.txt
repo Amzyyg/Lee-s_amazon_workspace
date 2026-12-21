@@ -1,0 +1,52 @@
+# 本地执行 node tmp/库存发布-20261216/phase.cjs 06-jobs-probe
+# 仅查看在跑的日采脚本类别、接口编号和已运行时间，不返回参数或凭据。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/biz-stock-20261215-r1'
+new=root/'releases/stock-stages-20261216-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/stock-stages-20261216-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+ql=Path('/opt/yfn-qinglong/data/scripts/yfn_new')
+ops=new/'ops'
+views=['mart.inventory_purchase_lines','core.fba_inventory_current','mart.fba_inventory_current']
+def vs():return json.loads(psql("BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; SELECT json_object_agg(v,md5(pg_get_viewdef(v::regclass))) FROM unnest(ARRAY['"+"','".join(views)+"']) v; COMMIT;"))
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target and sha(old/api)=='5304b59a99e404a5c3992eccb28202ab18ab50e42d8d77462785fd5609004e11'
+    assert sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e' and not web.is_symlink()
+    assert all(services()) and active(svc) and redis()
+    assert sha(old/'release-manifest.json')=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+
+r={'ok':False}
+try:
+    basecheck(old)
+    def jobs():
+        rows=run('docker','top','yfn-qinglong','-eo','pid,etime,args').splitlines()
+        found=[]
+        for row in rows:
+            kind=re.search(r'(?:^|[ /])(yfn_raw|phase_audit|raw_range|raw_collect|raw_backfill)\.py(?:\s|$)',row)
+            if kind:
+                match=re.search(r'--interface[= ]+(\d{3})\b',row)
+                found.append([kind[1],match[1] if match else None,row.split()[1]])
+        return found
+    r.update(ok=True,jobs=jobs()[:12],phase='collector-probe')
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

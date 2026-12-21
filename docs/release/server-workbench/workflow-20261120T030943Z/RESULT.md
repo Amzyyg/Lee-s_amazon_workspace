@@ -36,11 +36,11 @@
 ## 分步证据与旧批次
 
 1. [原始只读预检](../workflow-20261120T025845Z/01-preflight.txt)已执行一次，后续新包沿用准确回执；每个变更阶段仍重新校验基线。新批次的01命令未执行，复用事实见`tmp/workflow-20261120T030943Z/preflight-reuse.json`。
-2. [上传暂存](02-upload.txt) → [02回执](../../../../tmp/workflow-20261120T030943Z/02-upload.json)。
-3. [安装候选](03-install.txt) → [03回执](../../../../tmp/workflow-20261120T030943Z/03-install.json)。
-4. [切换并仅重启Agent](04-activate.txt) → [04回执](../../../../tmp/workflow-20261120T030943Z/04-activate.json)。
-5. [只读供应确认](05-verify.txt) → [05回执](../../../../tmp/workflow-20261120T030943Z/05-verify.json)。
-6. [两个公网入口确认](06-public-entry.txt) → [06回执](../../../../tmp/workflow-20261120T030943Z/06-public-entry.json)。
+2. [上传暂存](02-upload.txt) → [02回执](../../../../artifacts/2026-12/workflow-20261120T030943Z/02-upload.json)。
+3. [安装候选](03-install.txt) → [03回执](../../../../artifacts/2026-12/workflow-20261120T030943Z/03-install.json)。
+4. [切换并仅重启Agent](04-activate.txt) → [04回执](../../../../artifacts/2026-12/workflow-20261120T030943Z/04-activate.json)。
+5. [只读供应确认](05-verify.txt) → [05回执](../../../../artifacts/2026-12/workflow-20261120T030943Z/05-verify.json)。
+6. [两个公网入口确认](06-public-entry.txt) → [06回执](../../../../artifacts/2026-12/workflow-20261120T030943Z/06-public-entry.json)。
 
 首批`workflow-20261120T025845Z`在本地上传门禁发现并发源变更，**未进入SSH上传**，线上未变；旧包保留并标superseded，不重试旧批次。新包manifest和计划在`tmp/workflow-20261120T030943Z/`，重新构建日志在session scratch的`workflow-cloud-latest-build.log`。部署控制器复用原严格SSH传输，逐步TXT与源校验固定，无秘密命令行。
 

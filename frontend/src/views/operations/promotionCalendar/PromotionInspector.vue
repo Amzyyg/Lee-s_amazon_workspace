@@ -61,7 +61,6 @@ function discount(event: PromotionEvent): string {
         <h3 class="pi__sec">{{ t('promo.identity') }}</h3>
         <dl class="pi__dl">
           <dt>{{ t('promo.id') }}</dt><dd class="pi__mono">{{ event.activityId ?? '—' }} / {{ event.sourceId }}</dd>
-          <dt>{{ t('promo.sourceAccount') }}</dt><dd>{{ event.sourceAccount }}</dd>
           <dt>{{ t('promo.shop') }}</dt><dd>{{ event.shopName ?? '—' }}</dd>
           <dt>{{ t('promo.marketId') }}</dt><dd class="pi__mono">{{ event.marketId ?? '—' }}</dd>
           <dt>{{ t('promo.country') }}</dt><dd>{{ event.country ?? '—' }}</dd>

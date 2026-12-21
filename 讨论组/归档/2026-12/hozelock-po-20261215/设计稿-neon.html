@@ -1,0 +1,1852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hozelock 采购订单生成器 · UI 设计稿</title>
+<style>
+  :root {
+    --navy: #1F4E79;
+    --navy-dark: #163A5C;
+    --navy-soft: #2B6CB0;
+    --blue-header: #DDEBF7;
+    --blue-label: #BDD7EE;
+    --blue-tint: #EFF6FC;
+    --bg: #F3F6FA;
+    --surface: #FFFFFF;
+    --border: #D4E0EC;
+    --border-strong: #B0C4D8;
+    --text: #162A42;
+    --text-sec: #4A607A;
+    --text-muted: #768CA6;
+    --warn-bg: #FFF8E6;
+    --warn-border: #E6A82E;
+    --warn-text: #946200;
+    --danger-bg: #FFF3F3;
+    --danger-border: #E5A0A0;
+    --danger-text: #B42318;
+    --info-bg: #E8F2FC;
+    --info-border: #8EB8E5;
+    --info-text: #184A7C;
+    --radius: 8px;
+    --radius-sm: 5px;
+    --shadow: 0 1px 3px rgba(22, 42, 66, 0.08), 0 1px 2px rgba(22, 42, 66, 0.04);
+    --shadow-lg: 0 14px 36px rgba(18, 42, 72, 0.18);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 13px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font-family: inherit; font-size: 13px; }
+  .mono { font-variant-numeric: tabular-nums; font-family: Consolas, "Segoe UI", monospace; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .hidden { display: none !important; }
+
+  /* Top Navigation Bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    height: 54px; background: var(--navy); color: #FFFFFF;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; box-shadow: 0 2px 6px rgba(16, 38, 62, 0.22);
+  }
+  .brand-area { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 13px; letter-spacing: 0.5px;
+  }
+  .brand-title { font-size: 15px; font-weight: 600; letter-spacing: 0.2px; }
+  .mock-pill {
+    font-size: 11px; padding: 2px 8px; border-radius: 99px;
+    background: rgba(221, 235, 247, 0.2); border: 1px solid rgba(221, 235, 247, 0.35);
+    color: #DDEBF7;
+  }
+  .nav-tabs { display: flex; align-items: center; gap: 6px; }
+  .nav-btn {
+    border: 0; background: transparent; color: rgba(255, 255, 255, 0.82);
+    padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, color 0.15s;
+  }
+  .nav-btn:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+  .nav-btn.active { background: #FFFFFF; color: var(--navy); font-weight: 600; }
+  .nav-lock-dot {
+    font-size: 11px; padding: 0 5px; border-radius: 4px;
+    background: rgba(221, 235, 247, 0.25); color: inherit;
+  }
+  .nav-btn.active .nav-lock-dot { background: var(--blue-header); color: var(--navy); }
+  .topbar-right { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #DDEBF7; }
+
+  /* Main Container */
+  .page-wrap { max-width: 1560px; margin: 0 auto; padding: 20px 24px 48px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .card + .card { margin-top: 16px; }
+  .section-bar {
+    background: var(--navy); color: #FFFFFF; font-weight: 600; font-size: 13px;
+    padding: 8px 14px; border-radius: var(--radius) var(--radius) 0 0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .section-bar-sub { font-weight: 400; font-size: 12px; color: #DDEBF7; }
+
+  /* Buttons & Inputs */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; padding: 0 14px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong); background: #FFFFFF; color: var(--text);
+    cursor: pointer; font-weight: 500; transition: all 0.14s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--blue-tint); border-color: var(--navy-soft); color: var(--navy); }
+  .btn-primary {
+    background: var(--navy); border-color: var(--navy); color: #FFFFFF; font-weight: 600;
+  }
+  .btn-primary:hover { background: var(--navy-dark); border-color: var(--navy-dark); color: #FFFFFF; }
+  .btn-soft {
+    background: var(--blue-header); border-color: var(--blue-label); color: var(--navy); font-weight: 600;
+  }
+  .btn-soft:hover { background: var(--blue-label); color: var(--navy-dark); }
+  .btn-danger {
+    background: #FFFFFF; border-color: var(--danger-border); color: var(--danger-text);
+  }
+  .btn-danger:hover { background: var(--danger-bg); border-color: var(--danger-text); color: var(--danger-text); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .btn-icon { width: 28px; height: 28px; padding: 0; }
+  .input, .select {
+    height: 32px; padding: 0 10px; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); background: #FFFFFF; color: var(--text);
+    outline: none; transition: border-color 0.14s, box-shadow 0.14s;
+  }
+  .input:focus, .select:focus {
+    border-color: var(--navy-soft); box-shadow: 0 0 0 2px rgba(43, 108, 176, 0.16);
+  }
+  .input-sm { height: 28px; padding: 0 8px; font-size: 12px; }
+  .input-readonly { background: #F5F8FC; color: var(--text-sec); }
+
+  /* Login Screen */
+  .login-stage {
+    min-height: calc(100vh - 96px); display: flex; align-items: center; justify-content: center;
+  }
+  .login-card {
+    width: 420px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: var(--shadow-lg); overflow: hidden;
+  }
+  .login-head {
+    background: linear-gradient(135deg, #1F4E79 0%, #2B6CB0 100%);
+    color: #FFFFFF; padding: 28px 28px 24px;
+  }
+  .login-head h1 { margin: 0 0 6px; font-size: 20px; font-weight: 700; }
+  .login-head p { margin: 0; font-size: 12px; color: #DDEBF7; }
+  .login-body { padding: 24px 28px 28px; }
+  .field-label { display: block; font-weight: 600; color: var(--text); margin-bottom: 6px; font-size: 12px; }
+  .login-body .input { width: 100%; height: 38px; font-size: 14px; }
+  .login-body .btn-primary { width: 100%; height: 38px; margin-top: 14px; font-size: 14px; }
+  .hint-box {
+    margin-top: 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+    background: var(--info-bg); border: 1px solid var(--info-border);
+    color: var(--info-text); font-size: 12px;
+  }
+
+  /* Generator Header Block (mirrors Excel HZ采购模板 rows 1-4) */
+  .po-header-card { padding: 18px 20px 16px; }
+  .po-title-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding-bottom: 14px; border-bottom: 2px solid var(--navy); margin-bottom: 14px;
+  }
+  .po-title-main { font-size: 20px; font-weight: 700; color: var(--navy); margin: 0; }
+  .po-title-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .po-header-grid {
+    display: grid; grid-template-columns: 120px 1.25fr 180px 1fr; gap: 8px 14px; align-items: center;
+  }
+  .po-meta-label {
+    font-size: 12px; font-weight: 700; color: var(--navy);
+    background: var(--blue-tint); padding: 6px 10px; border-radius: 4px;
+  }
+  .po-meta-val {
+    padding: 5px 10px; border-bottom: 1px solid var(--border-strong);
+    color: var(--text); font-size: 13px; min-height: 30px; display: flex; align-items: center;
+  }
+  .po-meta-val.cn-name { font-size: 15px; font-weight: 700; }
+  .po-meta-val.po-no { font-size: 15px; font-weight: 700; color: var(--navy); letter-spacing: 0.4px; }
+
+  /* Tables */
+  .table-scroll { overflow-x: auto; width: 100%; }
+  table.po-table {
+    width: 100%; border-collapse: collapse; min-width: 1300px;
+  }
+  table.po-table th {
+    background: var(--blue-header); color: var(--navy-dark);
+    font-weight: 700; font-size: 12px; line-height: 1.3;
+    padding: 9px 8px; border: 1px solid var(--border-strong); text-align: center;
+    vertical-align: middle;
+  }
+  table.po-table td {
+    padding: 8px 8px; border: 1px solid var(--border);
+    vertical-align: top; background: #FFFFFF; font-size: 12px;
+  }
+  table.po-table tbody tr:hover td { background: #F9FCFF; }
+  table.po-table tbody tr.row-warn td { background: #FFFDF5; }
+  table.po-table tbody tr.row-dup td { background: #FFF7F7; }
+
+  /* Readable long-text cells */
+  .pack-cell { min-width: 210px; max-width: 260px; }
+  .pack-preview {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; word-break: break-word; color: var(--text-sec);
+    font-size: 11.5px; line-height: 1.45;
+  }
+  .pack-preview.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
+  .pack-meta {
+    display: flex; align-items: center; justify-content: space-between; margin-top: 4px; gap: 6px;
+  }
+  .badge-blue {
+    display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 99px;
+    background: var(--blue-header); color: var(--navy); font-size: 11px; font-weight: 600;
+  }
+  .link-btn {
+    border: 0; background: transparent; color: var(--navy-soft); cursor: pointer;
+    padding: 0; font-size: 11.5px; font-weight: 500; text-decoration: underline;
+  }
+  .link-btn:hover { color: var(--navy-dark); }
+  .inst-cell {
+    min-width: 215px; white-space: pre-line; font-size: 11.5px; line-height: 1.45;
+    color: var(--text-sec); font-variant-numeric: tabular-nums;
+  }
+  .qty-wrap { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+  .qty-input { width: 92px; text-align: right; font-weight: 600; }
+  .warn-tag {
+    display: inline-block; padding: 2px 6px; border-radius: 4px;
+    background: var(--warn-bg); border: 1px solid var(--warn-border);
+    color: var(--warn-text); font-size: 11px; line-height: 1.3; text-align: left;
+  }
+  .dup-tag {
+    display: inline-block; padding: 2px 6px; border-radius: 4px; margin-top: 4px;
+    background: var(--danger-bg); border: 1px solid var(--danger-border);
+    color: var(--danger-text); font-size: 11px; line-height: 1.3;
+  }
+  .table-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: #F8FBFE; border-top: 1px solid var(--border);
+  }
+
+  /* Summary & Totals Grid */
+  .summary-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1.05fr; gap: 16px; margin-top: 16px;
+    align-items: start;
+  }
+  table.sum-table { width: 100%; border-collapse: collapse; }
+  table.sum-table th {
+    background: var(--blue-header); color: var(--navy-dark); font-size: 12px; font-weight: 700;
+    padding: 7px 10px; border: 1px solid var(--border-strong); text-align: left;
+  }
+  table.sum-table td {
+    padding: 8px 10px; border: 1px solid var(--border); font-size: 13px; background: #FFFFFF;
+  }
+  table.sum-table td.label-cell {
+    background: var(--blue-label); color: var(--navy-dark); font-weight: 600; width: 46%;
+  }
+  table.sum-table td.total-val { font-size: 15px; font-weight: 700; color: var(--navy); }
+  .action-footer {
+    margin-top: 16px; padding: 14px 18px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .action-note { font-size: 12px; color: var(--text-sec); }
+
+  /* Order Records */
+  .filter-bar {
+    padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px;
+    border-bottom: 1px solid var(--border); background: #F9FBFE;
+  }
+  .filter-item { display: flex; flex-direction: column; gap: 4px; }
+  .filter-item label { font-size: 11.5px; font-weight: 600; color: var(--text-sec); }
+  table.std-table { width: 100%; border-collapse: collapse; }
+  table.std-table th {
+    background: var(--blue-header); color: var(--navy-dark); font-weight: 700; font-size: 12px;
+    padding: 9px 12px; border-bottom: 1px solid var(--border-strong); text-align: left;
+  }
+  table.std-table td {
+    padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 13px;
+  }
+  table.std-table tbody tr:hover td { background: #F7FAFE; }
+  .sku-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sku-chip {
+    background: var(--blue-tint); border: 1px solid var(--blue-label);
+    color: var(--navy-dark); padding: 2px 8px; border-radius: 4px; font-size: 12px;
+  }
+  .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+  /* Price Table (Locked & Unlocked) */
+  .lock-stage {
+    min-height: 460px; display: flex; align-items: center; justify-content: center; padding: 24px;
+  }
+  .lock-card {
+    width: 440px; padding: 28px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: var(--shadow); text-align: center;
+  }
+  .lock-icon {
+    width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 12px;
+    background: var(--blue-header); color: var(--navy);
+    display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700;
+  }
+  .lock-card h2 { margin: 0 0 6px; font-size: 17px; color: var(--navy); }
+  .lock-card p { margin: 0 0 18px; font-size: 12.5px; color: var(--text-sec); }
+  .lock-form { display: flex; gap: 8px; }
+  .lock-form .input { flex: 1; height: 36px; }
+  .sub-tabs {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 16px; background: #F7FAFE; border-bottom: 1px solid var(--border);
+  }
+  .sub-tab-group { display: flex; gap: 6px; }
+  .sub-tab {
+    border: 1px solid var(--border); background: #FFFFFF; color: var(--text-sec);
+    padding: 6px 14px; border-radius: 6px; cursor: pointer; font-weight: 500;
+  }
+  .sub-tab.active { background: var(--navy); border-color: var(--navy); color: #FFFFFF; font-weight: 600; }
+  .thumb-box {
+    width: 44px; height: 44px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--blue-tint); overflow: hidden; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; position: relative;
+  }
+  .thumb-box img, .thumb-box svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+  table.price-table { width: 100%; border-collapse: collapse; min-width: 1420px; }
+  table.price-table th {
+    background: var(--blue-header); color: var(--navy-dark); font-size: 11.5px; font-weight: 700;
+    padding: 8px 6px; border: 1px solid var(--border-strong); text-align: center; vertical-align: middle;
+  }
+  table.price-table td {
+    padding: 7px 6px; border: 1px solid var(--border); vertical-align: middle; font-size: 12px;
+    background: #FFFFFF;
+  }
+  table.price-table td.acc-col { text-align: center; width: 68px; }
+  table.price-table th.acc-th { max-width: 82px; line-height: 1.25; font-size: 11px; }
+  .acc-check { width: 16px; height: 16px; accent-color: var(--navy); cursor: pointer; }
+  .ro-pill {
+    display: inline-block; padding: 2px 6px; border-radius: 4px;
+    background: var(--blue-tint); color: var(--navy); font-weight: 600;
+  }
+  .settings-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(260px, 1fr)); gap: 14px 20px; padding: 18px 20px;
+  }
+  .form-field { display: flex; flex-direction: column; gap: 5px; }
+  .form-field label { font-size: 12px; font-weight: 600; color: var(--navy-dark); }
+  .form-field small { font-size: 11px; color: var(--text-muted); }
+
+  /* Modal & Toast */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 80; background: rgba(16, 36, 58, 0.48);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal {
+    background: #FFFFFF; border-radius: 10px; box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border); max-height: 90vh; display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-sm { width: 420px; }
+  .modal-md { width: 640px; }
+  .modal-xl { width: min(1380px, 95vw); }
+  .modal-head {
+    background: var(--navy); color: #FFFFFF; padding: 12px 18px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .modal-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .modal-close {
+    border: 0; background: rgba(255,255,255,0.16); color: #FFFFFF; width: 28px; height: 28px;
+    border-radius: 5px; cursor: pointer; font-size: 16px; line-height: 1;
+  }
+  .modal-body { padding: 18px; overflow-y: auto; }
+  .modal-foot {
+    padding: 12px 18px; border-top: 1px solid var(--border); background: #F8FBFE;
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+  .toast-stack {
+    position: fixed; right: 22px; bottom: 22px; z-index: 100;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    min-width: 280px; max-width: 440px; padding: 11px 14px; border-radius: 8px;
+    background: var(--navy); color: #FFFFFF; box-shadow: var(--shadow-lg);
+    border-left: 4px solid var(--blue-label); font-size: 13px;
+  }
+  .toast.warn { background: #FFF8E6; color: var(--warn-text); border: 1px solid var(--warn-border); border-left-width: 4px; }
+  .toast.danger { background: #FFF3F3; color: var(--danger-text); border: 1px solid var(--danger-border); border-left-width: 4px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-area">
+    <div class="brand-mark">HZ</div>
+    <div class="brand-title">Hozelock 采购订单生成器</div>
+    <span class="mock-pill">交互设计稿 · 蓝色版式</span>
+  </div>
+  <nav class="nav-tabs" aria-label="页面切换">
+    <button class="nav-btn" data-screen="login">登录页</button>
+    <button class="nav-btn active" data-screen="generator">生成器</button>
+    <button class="nav-btn" data-screen="orders">订单记录</button>
+    <button class="nav-btn" data-screen="prices">价格表 <span class="nav-lock-dot" id="navLockState">已锁定</span></button>
+  </nav>
+  <div class="topbar-right">
+    <span>端口 6985 · 内部工具</span>
+  </div>
+</header>
+
+<main class="page-wrap">
+  <!-- SCREEN 1: LOGIN -->
+  <section id="screen-login" class="hidden">
+    <div class="login-stage">
+      <div class="login-card">
+        <div class="login-head">
+          <h1>Hozelock 采购订单生成器</h1>
+          <p>请输入访问密码以进入采购订单生成与历史记录系统</p>
+        </div>
+        <form class="login-body" id="loginForm">
+          <label class="field-label" for="accessPwdInput">访问密码</label>
+          <input id="accessPwdInput" class="input" type="password" placeholder="请输入访问密码（演示可输入任意非空内容）" autocomplete="off" />
+          <div id="loginError" class="dup-tag hidden" style="margin-top:8px;"></div>
+          <button type="submit" class="btn btn-primary">进入系统</button>
+          <div class="hint-box">
+            演示说明：直接输入任意密码（如 <strong>1234</strong>）点击「进入系统」将跳转到「生成器」。管理员功能（价格表维护、删除订单）需在对应页面单独验证管理员密码。
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: GENERATOR -->
+  <section id="screen-generator">
+    <div class="card po-header-card">
+      <div class="po-title-row">
+        <div>
+          <h2 class="po-title-main">Purchasing Order to Hozelock</h2>
+          <div class="po-title-sub">表头公司信息来自管理员设置（只读），PO No. 将在保存导出时由服务端按当月最大批次 +1 锁定</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge-blue">仅选 SKU 与数量，其余实时计算</span>
+          <button type="button" class="btn btn-soft btn-sm" id="btnResetDemo">恢复示例数据</button>
+        </div>
+      </div>
+      <div class="po-header-grid">
+        <div class="po-meta-label">Company (CN)</div>
+        <div class="po-meta-val cn-name" id="hdrCompanyCn"></div>
+        <div class="po-meta-label">PO No.</div>
+        <div class="po-meta-val po-no mono" id="hdrPoNo">Y2612-02</div>
+
+        <div class="po-meta-label">Company (EN)</div>
+        <div class="po-meta-val" id="hdrCompanyEn"></div>
+        <div class="po-meta-label">Date</div>
+        <div class="po-meta-val mono" id="hdrDate">2026-12-15</div>
+
+        <div class="po-meta-label">Brand</div>
+        <div class="po-meta-val" id="hdrBrand"></div>
+        <div class="po-meta-label">Unified Social Credit Code</div>
+        <div class="po-meta-val mono" id="hdrCreditCode"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-bar">
+        <span>Items &amp; Prices</span>
+        <span class="section-bar-sub" id="genLineStats">共 3 行 · 相同 SKU 不可重复</span>
+      </div>
+      <div class="table-scroll">
+        <table class="po-table">
+          <thead>
+            <tr>
+              <th style="width:230px;">Pack<br/>Configuration</th>
+              <th style="width:150px;">CBX-Item No.</th>
+              <th style="width:155px;">Item Description</th>
+              <th style="width:66px;">Pcs. /<br/>Qrt.</th>
+              <th style="width:136px;">Assortment<br/>Structure</th>
+              <th style="width:88px;">Sales Type</th>
+              <th style="width:128px;">Quantity</th>
+              <th style="width:88px;">Unit<br/>Price</th>
+              <th style="width:102px;">Amount</th>
+              <th style="width:82px;">No. of<br/>Cartons</th>
+              <th style="width:94px;">Price per<br/>Carton</th>
+              <th style="width:225px;">Instructions</th>
+              <th style="width:46px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="genTableBody"></tbody>
+        </table>
+      </div>
+      <div class="table-toolbar">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <button type="button" class="btn btn-soft btn-sm" id="btnAddLine">+ 添加行</button>
+          <span class="action-note">提示：若 Quantity 不是箱规整数倍，行内将出现黄色提醒但不拦截导出；「Pack Configuration」默认折行预览，可点「展开」查看完整反斜杠串。</span>
+        </div>
+        <div id="genWarnSummary" class="action-note"></div>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <div class="card">
+        <div class="section-bar"><span>Quantity Summary</span><span class="section-bar-sub">Country Block 可编辑</span></div>
+        <table class="sum-table">
+          <thead>
+            <tr>
+              <th style="width:42%;">Country Block</th>
+              <th class="num">Quantity</th>
+              <th class="num">No. of Cartons</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="text" id="countryBlockInput" class="input input-sm" style="width:92px; font-weight:600;" value="DE" /></td>
+              <td class="num mono" id="sumQtyCell">4,160</td>
+              <td class="num mono" id="sumCartonsCell">310</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="section-bar"><span>Style Summary</span><span class="section-bar-sub">按首次出现顺序汇总</span></div>
+        <table class="sum-table">
+          <thead>
+            <tr>
+              <th>Style Name</th>
+              <th class="num" style="width:36%;">Quantity</th>
+            </tr>
+          </thead>
+          <tbody id="styleSummaryBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="section-bar"><span>Totals</span><span class="section-bar-sub">单价取小规则（对我方有利）</span></div>
+        <table class="sum-table">
+          <tbody>
+            <tr>
+              <td class="label-cell">Total Amount:</td>
+              <td class="num mono total-val" id="totAmountCell">40,214.32</td>
+            </tr>
+            <tr>
+              <td class="label-cell">Currency:</td>
+              <td class="mono" id="totCurrencyCell" style="font-weight:600;">USD</td>
+            </tr>
+            <tr>
+              <td class="label-cell">Total Quantity:</td>
+              <td class="num mono total-val" id="totQtyCell">4,160</td>
+            </tr>
+            <tr>
+              <td class="label-cell">Total No. of Cartons:</td>
+              <td class="num mono total-val" id="totCartonsCell">310</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="action-footer">
+      <div class="action-note">
+        点击右侧按钮将写入订单记录（保存当前价格快照，后续修改价格表不影响历史单）并下载 <strong class="mono" id="exportFilenamePreview">Hozelock PO Y2612-02.xlsx</strong>。
+      </div>
+      <button type="button" class="btn btn-primary" id="btnSaveExport" style="height:40px; padding:0 22px; font-size:14px;">保存并导出 Excel</button>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: ORDER RECORDS -->
+  <section id="screen-orders" class="hidden">
+    <div class="card">
+      <div class="section-bar">
+        <span>订单记录</span>
+        <span class="section-bar-sub" id="ordersCountBadge">共 3 条记录 · 每张单保存生成时价格快照</span>
+      </div>
+      <div class="filter-bar">
+        <div class="filter-item">
+          <label for="searchPo">PO No.</label>
+          <input id="searchPo" class="input" style="width:160px;" placeholder="如 Y2612-01" />
+        </div>
+        <div class="filter-item">
+          <label for="searchSku">SKU</label>
+          <input id="searchSku" class="input" style="width:170px;" placeholder="如 sku001860-1" />
+        </div>
+        <div class="filter-item">
+          <label for="searchDateFrom">开始日期</label>
+          <input id="searchDateFrom" type="date" class="input" style="width:150px;" />
+        </div>
+        <div class="filter-item">
+          <label for="searchDateTo">结束日期</label>
+          <input id="searchDateTo" type="date" class="input" style="width:150px;" />
+        </div>
+        <div class="filter-item" style="flex-direction:row; gap:8px; align-items:center;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnOrderSearch" style="height:32px; padding:0 14px;">查询</button>
+          <button type="button" class="btn btn-sm" id="btnOrderReset" style="height:32px; padding:0 12px;">重置</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="std-table">
+          <thead>
+            <tr>
+              <th style="width:120px;">日期</th>
+              <th style="width:130px;">PO No.</th>
+              <th>明细数量</th>
+              <th class="num" style="width:110px;">总数量</th>
+              <th class="num" style="width:130px;">总金额 (USD)</th>
+              <th style="width:220px; text-align:right;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: PRICE TABLE -->
+  <section id="screen-prices" class="hidden">
+    <!-- Locked State: NO price data visible -->
+    <div id="priceLockedView" class="card">
+      <div class="lock-stage">
+        <div class="lock-card">
+          <div class="lock-icon">锁</div>
+          <h2>价格表已锁定（仅管理员可见）</h2>
+          <p>请输入管理员密码以查看和维护产品价格表、配件清单及公司表头设置。未解锁前不会加载任何价格数据。</p>
+          <form class="lock-form" id="unlockForm">
+            <input id="adminUnlockInput" type="password" class="input" placeholder="请输入管理员密码（演示：admin）" autocomplete="off" />
+            <button type="submit" class="btn btn-primary">解锁</button>
+          </form>
+          <div id="unlockError" class="dup-tag hidden" style="margin-top:10px;"></div>
+          <div class="hint-box" style="text-align:left;">
+            演示管理员密码：<strong>admin</strong>（也可体验输入错误密码后的拒绝提示）。进入后可随时点击右上角「锁定」重新隐藏全部数据。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unlocked State -->
+    <div id="priceUnlockedView" class="card hidden">
+      <div class="section-bar">
+        <span>价格表与系统维护（管理员模式）</span>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="section-bar-sub" id="priceRateHint">当前授权费比例：27.5%（单价取小规则）</span>
+          <button type="button" class="btn btn-soft btn-sm" id="btnLockPrices">锁定</button>
+        </div>
+      </div>
+      <div class="sub-tabs">
+        <div class="sub-tab-group">
+          <button type="button" class="sub-tab active" data-ptab="products">产品价格表</button>
+          <button type="button" class="sub-tab" data-ptab="accessories">配件清单</button>
+          <button type="button" class="sub-tab" data-ptab="settings">表头与参数设置</button>
+        </div>
+        <div id="ptabActions">
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddProduct">+ 新增产品</button>
+        </div>
+      </div>
+
+      <!-- Sub-tab 1: Products Matrix -->
+      <div id="ptab-products">
+        <div class="table-scroll">
+          <table class="price-table">
+            <thead id="priceTableHead"></thead>
+            <tbody id="priceTableBody"></tbody>
+          </table>
+        </div>
+        <div class="table-toolbar">
+          <span class="action-note">说明：点击缩略图可直接替换产品图；「授权费$」与「总价$」按最新规则实时只读计算；右侧勾选框实时决定生成器中 Pack Configuration 的拼接内容。</span>
+          <input type="file" id="picUploadInput" accept="image/*" class="hidden" />
+        </div>
+      </div>
+
+      <!-- Sub-tab 2: Accessory List Editor -->
+      <div id="ptab-accessories" class="hidden">
+        <div style="padding:14px 16px; display:flex; gap:10px; align-items:flex-end; border-bottom:1px solid var(--border); background:#F9FBFE;">
+          <div class="filter-item">
+            <label for="newAccName">新配件英文名称</label>
+            <input id="newAccName" class="input" style="width:280px;" placeholder="例如：Storage Bag" />
+          </div>
+          <div class="filter-item">
+            <label for="newAccQty">默认数量</label>
+            <input id="newAccQty" type="number" min="1" value="1" class="input" style="width:90px;" />
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddAccessory" style="height:32px; padding:0 14px;">+ 添加配件</button>
+          <span class="action-note" style="margin-left:auto;">标签格式：<code>&lt;name&gt; × &lt;qty&gt;</code>，顺序即 Pack Configuration 拼接顺序</span>
+        </div>
+        <div class="table-scroll">
+          <table class="std-table">
+            <thead>
+              <tr>
+                <th style="width:70px;">顺序</th>
+                <th>配件名称 (Name)</th>
+                <th style="width:110px;">数量 (Qty)</th>
+                <th style="width:260px;">显示标签预览</th>
+                <th style="width:210px; text-align:right;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="accTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Sub-tab 3: Settings Form -->
+      <div id="ptab-settings" class="hidden">
+        <form id="settingsForm">
+          <div class="settings-grid">
+            <div class="form-field">
+              <label for="setCompanyCn">公司中文名 (Company CN · 模板 C2)</label>
+              <input id="setCompanyCn" class="input" required />
+            </div>
+            <div class="form-field">
+              <label for="setCompanyEn">公司英文名 (Company EN · 模板 C3)</label>
+              <input id="setCompanyEn" class="input" required />
+            </div>
+            <div class="form-field">
+              <label for="setBrand">品牌 (Brand · 模板 C4)</label>
+              <input id="setBrand" class="input" required />
+            </div>
+            <div class="form-field">
+              <label for="setCreditCode">统一社会信用代码 (Unified Social Credit Code · 模板 I4)</label>
+              <input id="setCreditCode" class="input mono" required />
+            </div>
+            <div class="form-field">
+              <label for="setDescPrefix">Item Description 前缀</label>
+              <input id="setDescPrefix" class="input" required />
+              <small>拼接示例：Flexible Garden Hose 50FT</small>
+            </div>
+            <div class="form-field">
+              <label for="setLicenseRate">授权费比例 (License Rate)</label>
+              <input id="setLicenseRate" type="number" step="0.001" min="0" max="1" class="input mono" required />
+              <small>默认 0.275（即 27.5%）；修改后自动重算全表授权费与单价，不影响历史订单快照</small>
+            </div>
+            <div class="form-field">
+              <label for="setCountryBlock">默认 Country Block</label>
+              <input id="setCountryBlock" class="input" required />
+            </div>
+            <div class="form-field">
+              <label for="setCurrency">币种 (Currency)</label>
+              <input id="setCurrency" class="input mono" required />
+            </div>
+          </div>
+          <div class="table-toolbar">
+            <span class="action-note">保存后立即同步到「生成器」表头及未导出的预览行。</span>
+            <button type="submit" class="btn btn-primary btn-sm" style="height:34px; padding:0 18px;">保存设置</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL: Read-Only PO Detail -->
+<div id="modalPoView" class="modal-backdrop hidden">
+  <div class="modal modal-xl">
+    <div class="modal-head">
+      <h3 id="modalPoTitle">订单详情（只读快照）</h3>
+      <button type="button" class="modal-close" data-close-modal="modalPoView">×</button>
+    </div>
+    <div class="modal-body" id="modalPoBody"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-soft" id="btnModalReexport">重新导出 Excel</button>
+      <button type="button" class="btn btn-primary" data-close-modal="modalPoView">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Delete Order Admin Password -->
+<div id="modalDeleteOrder" class="modal-backdrop hidden">
+  <div class="modal modal-sm">
+    <div class="modal-head">
+      <h3>删除订单确认</h3>
+      <button type="button" class="modal-close" data-close-modal="modalDeleteOrder">×</button>
+    </div>
+    <form id="deleteOrderForm">
+      <div class="modal-body">
+        <p style="margin:0 0 12px; color:var(--text);">
+          确定要删除订单 <strong class="mono" id="delOrderPoLabel"></strong> 吗？删除后不可恢复，请输入管理员密码确认。
+        </p>
+        <label class="field-label" for="delAdminPwd">管理员密码</label>
+        <input id="delAdminPwd" type="password" class="input" style="width:100%;" placeholder="请输入管理员密码（演示：admin）" autocomplete="off" />
+        <div id="delPwdError" class="dup-tag hidden" style="margin-top:8px;"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-close-modal="modalDeleteOrder">取消</button>
+        <button type="submit" class="btn btn-danger">确认删除</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: Add / Edit Product -->
+<div id="modalProduct" class="modal-backdrop hidden">
+  <div class="modal modal-md">
+    <div class="modal-head">
+      <h3 id="modalProductTitle">新增产品</h3>
+      <button type="button" class="modal-close" data-close-modal="modalProduct">×</button>
+    </div>
+    <form id="productForm">
+      <div class="modal-body">
+        <div class="settings-grid" style="padding:0;">
+          <div class="form-field">
+            <label for="prodSku">SKU</label>
+            <input id="prodSku" class="input mono" required placeholder="例如：sku001860-1" />
+          </div>
+          <div class="form-field">
+            <label for="prodColor">Color</label>
+            <input id="prodColor" class="input" required placeholder="例如：Black/Orange" />
+          </div>
+          <div class="form-field">
+            <label for="prodSize">Size (FT)</label>
+            <input id="prodSize" type="number" min="1" class="input mono" required placeholder="例如：50" />
+          </div>
+          <div class="form-field">
+            <label for="prodCartonQty">箱规 (Pcs./Qrt.)</label>
+            <input id="prodCartonQty" type="number" min="1" class="input mono" required placeholder="例如：16" />
+          </div>
+          <div class="form-field">
+            <label for="prodRmb">采购价 RMB (¥)</label>
+            <input id="prodRmb" type="number" step="0.01" min="0" class="input mono" required />
+          </div>
+          <div class="form-field">
+            <label for="prodUsd">采购价 USD ($)</label>
+            <input id="prodUsd" type="number" step="0.01" min="0" class="input mono" required />
+          </div>
+          <div class="form-field">
+            <label>授权费 USD（只读自动计算）</label>
+            <input id="prodFeePreview" class="input input-readonly mono" readonly />
+          </div>
+          <div class="form-field">
+            <label>总价 USD（只读自动计算）</label>
+            <input id="prodTotalPreview" class="input input-readonly mono" readonly />
+          </div>
+        </div>
+        <div style="margin-top:14px; display:flex; align-items:center; gap:12px;">
+          <div class="thumb-box" id="prodThumbPreview" style="width:56px; height:56px;"></div>
+          <div>
+            <button type="button" class="btn btn-soft btn-sm" id="btnPickModalPic">上传产品图 (Pic)</button>
+            <div class="action-note" style="margin-top:4px;">支持本地图片预览（生产环境上传时将压缩至长边 800 px）</div>
+            <input type="file" id="modalPicInput" accept="image/*" class="hidden" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-close-modal="modalProduct">取消</button>
+        <button type="submit" class="btn btn-primary">保存产品</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* =========================================================
+     1. Exact Decimal Helpers (integer scaled by 1e6, no float drift)
+     ========================================================= */
+  const SCALE = 1000000n;
+
+  function toBigDec(val) {
+    const s = String(val == null ? "0" : val).trim();
+    if (!s) return 0n;
+    const neg = s.startsWith("-");
+    const clean = neg ? s.slice(1) : s;
+    const parts = clean.split(".");
+    const intPart = parts[0] || "0";
+    const fracPart = (parts[1] || "").slice(0, 6).padEnd(6, "0");
+    const res = BigInt(intPart) * SCALE + BigInt(fracPart);
+    return neg ? -res : res;
+  }
+
+  function mulDec(a, b) {
+    return (a * b) / SCALE;
+  }
+
+  function roundHalfUpDec(val, places) {
+    const shift = BigInt(10 ** (6 - places));
+    const half = shift / 2n;
+    if (val >= 0n) return ((val + half) / shift) * shift;
+    return -(((-val) + half) / shift) * shift;
+  }
+
+  function fmtDec(val, minPlaces, maxPlaces, useComma) {
+    const neg = val < 0n;
+    const abs = neg ? -val : val;
+    const rounded = roundHalfUpDec(abs, maxPlaces);
+    const intPart = (rounded / SCALE).toString();
+    let frac = (rounded % SCALE).toString().padStart(6, "0").slice(0, maxPlaces);
+    while (frac.length > minPlaces && frac.endsWith("0")) frac = frac.slice(0, -1);
+    const intFmt = useComma ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : intPart;
+    return (neg ? "-" : "") + intFmt + (frac.length ? "." + frac : "");
+  }
+
+  function computePricing(purchaseUsd, rateStr) {
+    const base = toBigDec(purchaseUsd);
+    const rate = toBigDec(rateStr);
+    const feeExact = mulDec(base, rate);
+    const feeRounded = roundHalfUpDec(feeExact, 2);
+    const feeUsed = feeExact < feeRounded ? feeExact : feeRounded;
+    const unitPrice = base + feeUsed;
+    return { base, feeExact, feeRounded, feeUsed, unitPrice };
+  }
+
+  function fmtInt(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function fmtCartons(qty, cartonQty) {
+    if (!qty || !cartonQty) return "";
+    if (qty % cartonQty === 0) return fmtInt(qty / cartonQty);
+    return (qty / cartonQty).toFixed(2).replace(/\.?0+$/, "");
+  }
+
+  /* Inline SVG product thumbnail (blue/slate neutral palette, zero green) */
+  function makeThumbSvg(colorLabel, sizeFt) {
+    const accent = colorLabel.toLowerCase().includes("orange") ? "#D97706"
+      : colorLabel.toLowerCase().includes("blue") ? "#2B6CB0" : "#4A607A";
+    return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" fill="#EFF6FC"/>
+      <circle cx="32" cy="27" r="16" fill="none" stroke="#1F4E79" stroke-width="5"/>
+      <circle cx="32" cy="27" r="10" fill="none" stroke="${accent}" stroke-width="3.5"/>
+      <rect x="40" y="34" width="12" height="5" rx="2" fill="#1F4E79"/>
+      <text x="32" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="#1F4E79">${sizeFt}FT</text>
+    </svg>`;
+  }
+
+  /* =========================================================
+     2. Mock State & Initial Data
+     ========================================================= */
+  const ADMIN_PWD = "admin";
+
+  const state = {
+    screen: "generator",
+    priceUnlocked: false,
+    priceSubTab: "products",
+    expandedPackRows: new Set(),
+    settings: {
+      companyCn: "永康市优菲德拉工贸有限公司",
+      companyEn: "Yongkang Yofidra Industry & Trade Co., Ltd.",
+      brand: "Yofidra",
+      creditCode: "91330784MA2M8YFN00",
+      descPrefix: "Flexible Garden Hose",
+      licenseRate: "0.275",
+      defaultCountry: "DE",
+      currency: "USD"
+    },
+    accessories: [
+      { id: "acc1", name: "10-Function Plastic Water Gun", qty: 1 },
+      { id: "acc2", name: "Washer", qty: 3 },
+      { id: "acc3", name: "Hook", qty: 1 },
+      { id: "acc4", name: "PTFE Tape", qty: 1 },
+      { id: "acc5", name: "Instruction Manual (5 Languages)", qty: 1 },
+      { id: "acc6", name: "After-Sales Card", qty: 1 },
+      { id: "acc7", name: "Copper-Plated Aluminum Quick Connector", qty: 1 },
+      { id: "acc8", name: "Packing Box", qty: 1 },
+      { id: "acc9", name: "Plastic Quick Connector", qty: 1 }
+    ],
+    products: [],
+    generatorLines: [],
+    countryBlock: "DE",
+    poDate: "2026-12-15",
+    orders: []
+  };
+
+  function accMap(excludedIds) {
+    const m = {};
+    state.accessories.forEach(a => { m[a.id] = !excludedIds.includes(a.id); });
+    return m;
+  }
+
+  state.products = [
+    { sku: "sku001860-1", color: "Black/Orange", size: 50,  cartonQty: 16, rmb: "48.00", usd: "6.98",  picData: "", acc: accMap([]) },
+    { sku: "sku001860-2", color: "Black/Orange", size: 75,  cartonQty: 12, rmb: "61.00", usd: "8.86",  picData: "", acc: accMap([]) },
+    { sku: "sku001860-4", color: "Black/Orange", size: 100, cartonQty: 8,  rmb: "69.50", usd: "10.11", picData: "", acc: accMap(["acc9"]) },
+    { sku: "sku003077-2", color: "Black/Green",  size: 50,  cartonQty: 16, rmb: "48.00", usd: "6.98",  picData: "", acc: accMap([]) },
+    { sku: "sku003077-3", color: "Black/Green",  size: 75,  cartonQty: 12, rmb: "61.00", usd: "8.86",  picData: "", acc: accMap([]) },
+    { sku: "sku003077-4", color: "Black/Green",  size: 100, cartonQty: 8,  rmb: "69.50", usd: "10.11", picData: "", acc: accMap(["acc9"]) },
+    { sku: "sku003077-5", color: "Black/Green",  size: 150, cartonQty: 6,  rmb: "91.00", usd: "13.21", picData: "", acc: accMap([]) },
+    { sku: "sku003049-1", color: "Black/Blue",   size: 50,  cartonQty: 16, rmb: "48.00", usd: "6.98",  picData: "", acc: accMap(["acc7"]) },
+    { sku: "sku003049-2", color: "Black/Blue",   size: 100, cartonQty: 8,  rmb: "69.50", usd: "10.11", picData: "", acc: accMap(["acc7"]) },
+    { sku: "sku003049",   color: "Black/Blue",   size: 150, cartonQty: 6,  rmb: "91.00", usd: "13.21", picData: "", acc: accMap(["acc7"]) }
+  ];
+
+  function resetDemoGenerator() {
+    state.generatorLines = [
+      { id: 1, sku: "sku001860-1", qty: 160 },
+      { id: 2, sku: "sku001860-4", qty: 800 },
+      { id: 3, sku: "sku003077-2", qty: 3200 }
+    ];
+    state.countryBlock = state.settings.defaultCountry || "DE";
+    state.expandedPackRows.clear();
+  }
+  resetDemoGenerator();
+
+  function getAccLabel(acc) {
+    return `${acc.name} \u00D7 ${acc.qty}`;
+  }
+
+  function buildPackConfig(prod) {
+    const labels = state.accessories
+      .filter(a => !!prod.acc[a.id])
+      .map(getAccLabel);
+    return { text: labels.join("\\"), count: labels.length, total: state.accessories.length };
+  }
+
+  function computeLineSnapshot(sku, qty) {
+    const prod = state.products.find(p => p.sku === sku);
+    if (!prod) return null;
+    const p = computePricing(prod.usd, state.settings.licenseRate);
+    const q = Math.max(0, parseInt(qty, 10) || 0);
+    const qBig = BigInt(q);
+    const amount = p.unitPrice * qBig;
+    const mfg = p.base * qBig;
+    const feeTotal = p.feeUsed * qBig;
+    const cartonsFloat = q > 0 ? q / prod.cartonQty : 0;
+    const pricePerCarton = cartonsFloat > 0
+      ? toBigDec((Number(fmtDec(amount, 2, 2, false)) / cartonsFloat).toFixed(6))
+      : 0n;
+    const pack = buildPackConfig(prod);
+    const colorLower = prod.color.toLowerCase();
+    const styleName = `${colorLower}, ${prod.size}FT`;
+    const isNonMultiple = q > 0 && (q % prod.cartonQty !== 0);
+    return {
+      sku: prod.sku,
+      color: prod.color,
+      size: prod.size,
+      cartonQty: prod.cartonQty,
+      packText: pack.text,
+      packCount: pack.count,
+      packTotal: pack.total,
+      itemDesc: `${state.settings.descPrefix} ${prod.size}FT`,
+      assortment: `${styleName}: ${prod.cartonQty}`,
+      styleName,
+      salesType: "Sales Unit",
+      qty: q,
+      unitPriceFmt: fmtDec(p.unitPrice, 2, 5, true),
+      amountBig: amount,
+      amountFmt: fmtDec(amount, 2, 2, true),
+      cartonsFloat,
+      cartonsFmt: fmtCartons(q, prod.cartonQty),
+      pricePerCartonFmt: cartonsFloat > 0 ? fmtDec(pricePerCarton, 2, 2, true) : "-",
+      mfgFmt: fmtDec(mfg, 2, 2, false),
+      feeFmt: fmtDec(feeTotal, 2, 2, false),
+      instructions: q > 0
+        ? `purchasing price of USD includes:\nmanufacturing price: ${fmtDec(mfg, 2, 2, false)} USD\nfee to Hozelock: ${fmtDec(feeTotal, 2, 2, false)} USD`
+        : "",
+      isNonMultiple
+    };
+  }
+
+  function buildOrderSnapshot(poNo, poDate, countryBlock, lineInputs) {
+    const lines = lineInputs.map(l => computeLineSnapshot(l.sku, l.qty)).filter(Boolean);
+    let totalQty = 0;
+    let totalCartons = 0;
+    let totalAmount = 0n;
+    const styleOrder = [];
+    const styleMap = {};
+    lines.forEach(ln => {
+      totalQty += ln.qty;
+      totalCartons += ln.cartonsFloat;
+      totalAmount += ln.amountBig;
+      if (!(ln.styleName in styleMap)) {
+        styleMap[ln.styleName] = 0;
+        styleOrder.push(ln.styleName);
+      }
+      styleMap[ln.styleName] += ln.qty;
+    });
+    return {
+      poNo,
+      date: poDate,
+      countryBlock,
+      header: { ...state.settings },
+      lines,
+      styles: styleOrder.map(name => ({ name, qty: styleMap[name] })),
+      totalQty,
+      totalCartonsFmt: Number.isInteger(totalCartons) ? fmtInt(totalCartons) : totalCartons.toFixed(2).replace(/\.?0+$/, ""),
+      totalAmountFmt: fmtDec(totalAmount, 2, 2, true)
+    };
+  }
+
+  /* Seed 3 historical orders so Y2612-01 already exists and next PO No. is Y2612-02 */
+  state.orders = [
+    buildOrderSnapshot("Y2612-01", "2026-12-08", "DE", [
+      { sku: "sku001860-1", qty: 320 },
+      { sku: "sku003077-2", qty: 1600 }
+    ]),
+    buildOrderSnapshot("Y2611-02", "2026-11-24", "DE", [
+      { sku: "sku001860-2", qty: 600 },
+      { sku: "sku003049-1", qty: 480 },
+      { sku: "sku003049", qty: 180 }
+    ]),
+    buildOrderSnapshot("Y2611-01", "2026-11-06", "FR", [
+      { sku: "sku003077-4", qty: 400 },
+      { sku: "sku001860-4", qty: 400 }
+    ])
+  ];
+
+  function computeNextPoNo() {
+    const [yyyy, mm] = state.poDate.split("-");
+    const prefix = `Y${yyyy.slice(2)}${mm}-`;
+    let maxBatch = 0;
+    state.orders.forEach(o => {
+      if (o.poNo.startsWith(prefix)) {
+        const n = parseInt(o.poNo.slice(prefix.length), 10);
+        if (!isNaN(n) && n > maxBatch) maxBatch = n;
+      }
+    });
+    return prefix + String(maxBatch + 1).padStart(2, "0");
+  }
+
+  function showToast(msg, type) {
+    const stack = document.getElementById("toastStack");
+    const el = document.createElement("div");
+    el.className = "toast" + (type ? " " + type : "");
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => { el.remove(); }, 3400);
+  }
+
+  function escHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  /* =========================================================
+     3. Navigation & Login
+     ========================================================= */
+  function switchScreen(name) {
+    state.screen = name;
+    ["login", "generator", "orders", "prices"].forEach(sc => {
+      document.getElementById("screen-" + sc).classList.toggle("hidden", sc !== name);
+    });
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.screen === name);
+    });
+    if (name === "generator") renderGenerator();
+    if (name === "orders") renderOrders();
+    if (name === "prices") renderPricesScreen();
+  }
+
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    btn.addEventListener("click", () => switchScreen(btn.dataset.screen));
+  });
+
+  document.getElementById("loginForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const val = document.getElementById("accessPwdInput").value.trim();
+    const err = document.getElementById("loginError");
+    if (!val) {
+      err.textContent = "请输入访问密码";
+      err.classList.remove("hidden");
+      return;
+    }
+    err.classList.add("hidden");
+    document.getElementById("accessPwdInput").value = "";
+    showToast("验证通过，已进入 Hozelock 采购订单生成器");
+    switchScreen("generator");
+  });
+
+  /* =========================================================
+     4. Screen 2: Generator
+     ========================================================= */
+  function renderGenerator() {
+    const nextPo = computeNextPoNo();
+    document.getElementById("hdrCompanyCn").textContent = state.settings.companyCn;
+    document.getElementById("hdrCompanyEn").textContent = state.settings.companyEn;
+    document.getElementById("hdrBrand").textContent = state.settings.brand;
+    document.getElementById("hdrCreditCode").textContent = state.settings.creditCode;
+    document.getElementById("hdrPoNo").textContent = nextPo;
+    document.getElementById("hdrDate").textContent = state.poDate;
+    document.getElementById("exportFilenamePreview").textContent = `Hozelock PO ${nextPo}.xlsx`;
+    document.getElementById("countryBlockInput").value = state.countryBlock;
+    document.getElementById("totCurrencyCell").textContent = state.settings.currency;
+
+    // Duplicate SKU detection
+    const skuCounts = {};
+    state.generatorLines.forEach(l => {
+      if (l.sku) skuCounts[l.sku] = (skuCounts[l.sku] || 0) + 1;
+    });
+
+    const tbody = document.getElementById("genTableBody");
+    tbody.innerHTML = "";
+    let nonMultipleCount = 0;
+    let dupCount = 0;
+
+    state.generatorLines.forEach(line => {
+      const snap = computeLineSnapshot(line.sku, line.qty);
+      const isDup = line.sku && skuCounts[line.sku] > 1;
+      if (isDup) dupCount++;
+      if (snap && snap.isNonMultiple) nonMultipleCount++;
+      const expanded = state.expandedPackRows.has(line.id);
+
+      const tr = document.createElement("tr");
+      if (isDup) tr.className = "row-dup";
+      else if (snap && snap.isNonMultiple) tr.className = "row-warn";
+
+      const skuOpts = state.products.map(p =>
+        `<option value="${escHtml(p.sku)}" ${p.sku === line.sku ? "selected" : ""}>${escHtml(p.sku)} (${escHtml(p.color)} ${p.size}FT)</option>`
+      ).join("");
+
+      tr.innerHTML = `
+        <td class="pack-cell">
+          ${snap ? `
+            <div class="pack-preview ${expanded ? "expanded" : ""}" title="${escHtml(snap.packText)}">${escHtml(snap.packText)}</div>
+            <div class="pack-meta">
+              <span class="badge-blue">${snap.packCount}/${snap.packTotal} 配件</span>
+              <button type="button" class="link-btn" data-toggle-pack="${line.id}">${expanded ? "收起" : "展开全部"}</button>
+            </div>
+          ` : `<span style="color:var(--text-muted);">请先选择 SKU</span>`}
+        </td>
+        <td>
+          <select class="select input-sm" style="width:100%;" data-line-sku="${line.id}">
+            <option value="">-- 选择 SKU --</option>
+            ${skuOpts}
+          </select>
+          ${isDup ? `<div class="dup-tag">SKU 重复，请调整</div>` : ""}
+        </td>
+        <td>${snap ? escHtml(snap.itemDesc) : "-"}</td>
+        <td class="num mono" style="text-align:center;">${snap ? snap.cartonQty : "-"}</td>
+        <td>${snap ? escHtml(snap.assortment) : "-"}</td>
+        <td>${snap ? escHtml(snap.salesType) : "-"}</td>
+        <td>
+          <div class="qty-wrap">
+            <input type="number" min="1" step="1" class="input input-sm qty-input mono" data-line-qty="${line.id}" value="${line.qty || ""}" placeholder="数量" />
+            ${snap && snap.isNonMultiple ? `<span class="warn-tag">非箱规(${snap.cartonQty})整数倍，箱数将含小数</span>` : ""}
+          </div>
+        </td>
+        <td class="num mono">${snap ? snap.unitPriceFmt : "-"}</td>
+        <td class="num mono" style="font-weight:600; color:var(--navy);">${snap && snap.qty > 0 ? snap.amountFmt : "-"}</td>
+        <td class="num mono">${snap && snap.qty > 0 ? snap.cartonsFmt : "-"}</td>
+        <td class="num mono">${snap && snap.qty > 0 ? snap.pricePerCartonFmt : "-"}</td>
+        <td class="inst-cell">${snap && snap.instructions ? escHtml(snap.instructions) : "-"}</td>
+        <td style="text-align:center;">
+          <button type="button" class="btn btn-danger btn-icon" title="删除此行" data-del-line="${line.id}">×</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    const fullSnap = buildOrderSnapshot(nextPo, state.poDate, state.countryBlock, state.generatorLines);
+    document.getElementById("sumQtyCell").textContent = fmtInt(fullSnap.totalQty);
+    document.getElementById("sumCartonsCell").textContent = fullSnap.totalCartonsFmt || "0";
+    document.getElementById("totAmountCell").textContent = fullSnap.totalAmountFmt;
+    document.getElementById("totQtyCell").textContent = fmtInt(fullSnap.totalQty);
+    document.getElementById("totCartonsCell").textContent = fullSnap.totalCartonsFmt || "0";
+
+    const styleBody = document.getElementById("styleSummaryBody");
+    styleBody.innerHTML = fullSnap.styles.length
+      ? fullSnap.styles.map(st => `<tr><td>${escHtml(st.name)}</td><td class="num mono">${fmtInt(st.qty)}</td></tr>`).join("")
+      : `<tr><td colspan="2" style="color:var(--text-muted); text-align:center;">暂无有效明细行</td></tr>`;
+
+    document.getElementById("genLineStats").textContent = `共 ${state.generatorLines.length} 行 · 相同 SKU 不可重复`;
+    const warnParts = [];
+    if (dupCount > 0) warnParts.push(`有 ${dupCount} 处重复 SKU（导出前需去重）`);
+    if (nonMultipleCount > 0) warnParts.push(`有 ${nonMultipleCount} 行非整箱提醒（不拦截导出）`);
+    document.getElementById("genWarnSummary").textContent = warnParts.join(" · ");
+  }
+
+  document.getElementById("genTableBody").addEventListener("change", e => {
+    const skuSel = e.target.closest("[data-line-sku]");
+    if (skuSel) {
+      const id = Number(skuSel.dataset.lineSku);
+      const ln = state.generatorLines.find(x => x.id === id);
+      if (ln) { ln.sku = skuSel.value; renderGenerator(); }
+    }
+  });
+
+  document.getElementById("genTableBody").addEventListener("input", e => {
+    const qtyIn = e.target.closest("[data-line-qty]");
+    if (qtyIn) {
+      const id = Number(qtyIn.dataset.lineQty);
+      const ln = state.generatorLines.find(x => x.id === id);
+      if (ln) {
+        ln.qty = parseInt(qtyIn.value, 10) || 0;
+        const pos = qtyIn.selectionStart;
+        renderGenerator();
+        const nextInput = document.querySelector(`[data-line-qty="${id}"]`);
+        if (nextInput) { nextInput.focus(); if (pos != null) nextInput.setSelectionRange(pos, pos); }
+      }
+    }
+  });
+
+  document.getElementById("genTableBody").addEventListener("click", e => {
+    const toggle = e.target.closest("[data-toggle-pack]");
+    if (toggle) {
+      const id = Number(toggle.dataset.togglePack);
+      if (state.expandedPackRows.has(id)) state.expandedPackRows.delete(id);
+      else state.expandedPackRows.add(id);
+      renderGenerator();
+      return;
+    }
+    const del = e.target.closest("[data-del-line]");
+    if (del) {
+      const id = Number(del.dataset.delLine);
+      state.generatorLines = state.generatorLines.filter(x => x.id !== id);
+      state.expandedPackRows.delete(id);
+      renderGenerator();
+    }
+  });
+
+  document.getElementById("countryBlockInput").addEventListener("input", e => {
+    state.countryBlock = e.target.value.trim() || "DE";
+  });
+
+  document.getElementById("btnAddLine").addEventListener("click", () => {
+    const used = new Set(state.generatorLines.map(l => l.sku));
+    const avail = state.products.find(p => !used.has(p.sku));
+    const nextId = state.generatorLines.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+    state.generatorLines.push({ id: nextId, sku: avail ? avail.sku : "", qty: avail ? avail.cartonQty * 10 : 0 });
+    renderGenerator();
+  });
+
+  document.getElementById("btnResetDemo").addEventListener("click", () => {
+    resetDemoGenerator();
+    renderGenerator();
+    showToast("已恢复卡片示例数据（4,160 件 / 310 箱 / 40,214.32 USD）");
+  });
+
+  document.getElementById("btnSaveExport").addEventListener("click", () => {
+    const validLines = state.generatorLines.filter(l => l.sku && l.qty > 0);
+    if (!validLines.length) {
+      showToast("请至少添加一行有效 SKU 和正整数数量", "danger");
+      return;
+    }
+    const seen = new Set();
+    for (const l of validLines) {
+      if (seen.has(l.sku)) {
+        showToast(`SKU ${l.sku} 重复，请先合并或删除重复行`, "danger");
+        return;
+      }
+      seen.add(l.sku);
+    }
+    const poNo = computeNextPoNo();
+    const snap = buildOrderSnapshot(poNo, state.poDate, state.countryBlock || "DE", validLines);
+    state.orders.unshift(snap);
+    renderGenerator();
+    showToast(`已保存订单 ${poNo}（快照已锁定），模拟下载 Hozelock PO ${poNo}.xlsx`);
+  });
+
+  /* =========================================================
+     5. Screen 3: Order Records
+     ========================================================= */
+  let viewingPoNo = null;
+  let deletingPoNo = null;
+
+  function renderOrders() {
+    const qPo = document.getElementById("searchPo").value.trim().toLowerCase();
+    const qSku = document.getElementById("searchSku").value.trim().toLowerCase();
+    const dFrom = document.getElementById("searchDateFrom").value;
+    const dTo = document.getElementById("searchDateTo").value;
+
+    const list = state.orders.filter(o => {
+      if (qPo && !o.poNo.toLowerCase().includes(qPo)) return false;
+      if (qSku && !o.lines.some(l => l.sku.toLowerCase().includes(qSku))) return false;
+      if (dFrom && o.date < dFrom) return false;
+      if (dTo && o.date > dTo) return false;
+      return true;
+    });
+
+    document.getElementById("ordersCountBadge").textContent =
+      `共 ${list.length} 条匹配（总计 ${state.orders.length} 条）· 每张单保存生成时价格快照`;
+
+    const tbody = document.getElementById("ordersTableBody");
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:28px; color:var(--text-muted);">未找到符合条件的订单记录</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = list.map(o => {
+      const chips = o.lines.map(l =>
+        `<span class="sku-chip mono">${escHtml(l.sku)} × ${fmtInt(l.qty)}</span>`
+      ).join("");
+      return `
+        <tr>
+          <td class="mono">${escHtml(o.date)}</td>
+          <td class="mono" style="font-weight:700; color:var(--navy);">${escHtml(o.poNo)}</td>
+          <td><div class="sku-chips">${chips}</div></td>
+          <td class="num mono" style="font-weight:600;">${fmtInt(o.totalQty)}</td>
+          <td class="num mono" style="font-weight:700; color:var(--navy);">${escHtml(o.totalAmountFmt)}</td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="btn btn-soft btn-sm" data-view-po="${escHtml(o.poNo)}">查看</button>
+              <button type="button" class="btn btn-sm" data-reexport-po="${escHtml(o.poNo)}">重新导出</button>
+              <button type="button" class="btn btn-danger btn-sm" data-delete-po="${escHtml(o.poNo)}">删除</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("btnOrderSearch").addEventListener("click", renderOrders);
+  document.getElementById("btnOrderReset").addEventListener("click", () => {
+    document.getElementById("searchPo").value = "";
+    document.getElementById("searchSku").value = "";
+    document.getElementById("searchDateFrom").value = "";
+    document.getElementById("searchDateTo").value = "";
+    renderOrders();
+  });
+
+  function openPoDetailModal(poNo) {
+    const order = state.orders.find(o => o.poNo === poNo);
+    if (!order) return;
+    viewingPoNo = poNo;
+    document.getElementById("modalPoTitle").textContent = `采购订单详情（只读快照）· ${order.poNo}`;
+    const h = order.header;
+    const rowsHtml = order.lines.map(l => `
+      <tr>
+        <td class="pack-cell"><div style="font-size:11.5px; line-height:1.45; word-break:break-word; color:var(--text-sec);">${escHtml(l.packText)}</div></td>
+        <td class="mono" style="font-weight:600;">${escHtml(l.sku)}</td>
+        <td>${escHtml(l.itemDesc)}</td>
+        <td class="num mono" style="text-align:center;">${l.cartonQty}</td>
+        <td>${escHtml(l.assortment)}</td>
+        <td>${escHtml(l.salesType)}</td>
+        <td class="num mono">${fmtInt(l.qty)} Pcs.</td>
+        <td class="num mono">${escHtml(l.unitPriceFmt)}</td>
+        <td class="num mono" style="font-weight:600;">${escHtml(l.amountFmt)}</td>
+        <td class="num mono">${escHtml(l.cartonsFmt)}</td>
+        <td class="num mono">${escHtml(l.pricePerCartonFmt)}</td>
+        <td class="inst-cell">${escHtml(l.instructions)}</td>
+      </tr>
+    `).join("");
+
+    const stylesHtml = order.styles.map(st =>
+      `<tr><td>${escHtml(st.name)}</td><td class="num mono">${fmtInt(st.qty)}</td></tr>`
+    ).join("");
+
+    document.getElementById("modalPoBody").innerHTML = `
+      <div class="po-header-grid" style="margin-bottom:16px;">
+        <div class="po-meta-label">Company (CN)</div><div class="po-meta-val cn-name">${escHtml(h.companyCn)}</div>
+        <div class="po-meta-label">PO No.</div><div class="po-meta-val po-no mono">${escHtml(order.poNo)}</div>
+        <div class="po-meta-label">Company (EN)</div><div class="po-meta-val">${escHtml(h.companyEn)}</div>
+        <div class="po-meta-label">Date</div><div class="po-meta-val mono">${escHtml(order.date)}</div>
+        <div class="po-meta-label">Brand</div><div class="po-meta-val">${escHtml(h.brand)}</div>
+        <div class="po-meta-label">Unified Social Credit Code</div><div class="po-meta-val mono">${escHtml(h.creditCode)}</div>
+      </div>
+      <div class="table-scroll">
+        <table class="po-table">
+          <thead>
+            <tr>
+              <th>Pack Configuration</th><th>CBX-Item No.</th><th>Item Description</th><th>Pcs./Qrt.</th>
+              <th>Assortment Structure</th><th>Sales Type</th><th>Quantity</th><th>Unit Price</th>
+              <th>Amount</th><th>No. of Cartons</th><th>Price per Carton</th><th>Instructions</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="summary-grid" style="margin-top:14px;">
+        <div class="card">
+          <div class="section-bar"><span>Quantity Summary</span></div>
+          <table class="sum-table">
+            <thead><tr><th>Country Block</th><th class="num">Quantity</th><th class="num">No. of Cartons</th></tr></thead>
+            <tbody><tr><td style="font-weight:600;">${escHtml(order.countryBlock)}</td><td class="num mono">${fmtInt(order.totalQty)}</td><td class="num mono">${escHtml(order.totalCartonsFmt)}</td></tr></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="section-bar"><span>Style Summary</span></div>
+          <table class="sum-table">
+            <thead><tr><th>Style Name</th><th class="num">Quantity</th></tr></thead>
+            <tbody>${stylesHtml}</tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="section-bar"><span>Totals</span></div>
+          <table class="sum-table">
+            <tbody>
+              <tr><td class="label-cell">Total Amount:</td><td class="num mono total-val">${escHtml(order.totalAmountFmt)}</td></tr>
+              <tr><td class="label-cell">Currency:</td><td class="mono" style="font-weight:600;">${escHtml(h.currency)}</td></tr>
+              <tr><td class="label-cell">Total Quantity:</td><td class="num mono total-val">${fmtInt(order.totalQty)}</td></tr>
+              <tr><td class="label-cell">Total No. of Cartons:</td><td class="num mono total-val">${escHtml(order.totalCartonsFmt)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    document.getElementById("modalPoView").classList.remove("hidden");
+  }
+
+  document.getElementById("ordersTableBody").addEventListener("click", e => {
+    const viewBtn = e.target.closest("[data-view-po]");
+    if (viewBtn) { openPoDetailModal(viewBtn.dataset.viewPo); return; }
+    const expBtn = e.target.closest("[data-reexport-po]");
+    if (expBtn) { showToast(`已按快照重新导出 Hozelock PO ${expBtn.dataset.reexportPo}.xlsx`); return; }
+    const delBtn = e.target.closest("[data-delete-po]");
+    if (delBtn) {
+      deletingPoNo = delBtn.dataset.deletePo;
+      document.getElementById("delOrderPoLabel").textContent = deletingPoNo;
+      document.getElementById("delAdminPwd").value = "";
+      document.getElementById("delPwdError").classList.add("hidden");
+      document.getElementById("modalDeleteOrder").classList.remove("hidden");
+      setTimeout(() => document.getElementById("delAdminPwd").focus(), 40);
+    }
+  });
+
+  document.getElementById("btnModalReexport").addEventListener("click", () => {
+    if (viewingPoNo) showToast(`已按快照重新导出 Hozelock PO ${viewingPoNo}.xlsx`);
+  });
+
+  document.getElementById("deleteOrderForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const pwd = document.getElementById("delAdminPwd").value;
+    const err = document.getElementById("delPwdError");
+    if (pwd !== ADMIN_PWD) {
+      err.textContent = "管理员密码错误（演示密码为 admin）";
+      err.classList.remove("hidden");
+      return;
+    }
+    state.orders = state.orders.filter(o => o.poNo !== deletingPoNo);
+    document.getElementById("modalDeleteOrder").classList.add("hidden");
+    showToast(`已删除订单 ${deletingPoNo}`);
+    renderOrders();
+    renderGenerator();
+  });
+
+  /* =========================================================
+     6. Screen 4: Price Table (Locked / Unlocked)
+     ========================================================= */
+  let editingSkuOriginal = null;
+  let modalPicDataUrl = "";
+  let quickPicTargetSku = null;
+
+  function updateLockBadge() {
+    document.getElementById("navLockState").textContent = state.priceUnlocked ? "已解锁" : "已锁定";
+  }
+
+  function renderPricesScreen() {
+    updateLockBadge();
+    const lockedEl = document.getElementById("priceLockedView");
+    const unlockedEl = document.getElementById("priceUnlockedView");
+    if (!state.priceUnlocked) {
+      lockedEl.classList.remove("hidden");
+      unlockedEl.classList.add("hidden");
+      document.getElementById("priceTableHead").innerHTML = "";
+      document.getElementById("priceTableBody").innerHTML = "";
+      return;
+    }
+    lockedEl.classList.add("hidden");
+    unlockedEl.classList.remove("hidden");
+    const pct = (parseFloat(state.settings.licenseRate) * 100).toFixed(2).replace(/\.?0+$/, "");
+    document.getElementById("priceRateHint").textContent = `当前授权费比例：${pct}%（单价取小规则）`;
+
+    ["products", "accessories", "settings"].forEach(tab => {
+      document.getElementById("ptab-" + tab).classList.toggle("hidden", state.priceSubTab !== tab);
+    });
+    document.querySelectorAll(".sub-tab").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.ptab === state.priceSubTab);
+    });
+    document.getElementById("ptabActions").classList.toggle("hidden", state.priceSubTab !== "products");
+
+    if (state.priceSubTab === "products") renderPriceProducts();
+    if (state.priceSubTab === "accessories") renderAccessoriesEditor();
+    if (state.priceSubTab === "settings") fillSettingsForm();
+  }
+
+  document.getElementById("unlockForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const pwd = document.getElementById("adminUnlockInput").value;
+    const err = document.getElementById("unlockError");
+    if (pwd !== ADMIN_PWD) {
+      err.textContent = "管理员密码错误（演示密码为 admin）";
+      err.classList.remove("hidden");
+      return;
+    }
+    err.classList.add("hidden");
+    document.getElementById("adminUnlockInput").value = "";
+    state.priceUnlocked = true;
+    showToast("价格表已解锁（管理员模式）");
+    renderPricesScreen();
+  });
+
+  document.getElementById("btnLockPrices").addEventListener("click", () => {
+    state.priceUnlocked = false;
+    showToast("价格表已锁定，页面数据已清除");
+    renderPricesScreen();
+  });
+
+  document.querySelectorAll(".sub-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.priceSubTab = btn.dataset.ptab;
+      renderPricesScreen();
+    });
+  });
+
+  function renderPriceProducts() {
+    const thead = document.getElementById("priceTableHead");
+    const accHeaders = state.accessories.map(a =>
+      `<th class="acc-th" title="${escHtml(getAccLabel(a))}">${escHtml(a.name)}<br/><span class="mono">× ${a.qty}</span></th>`
+    ).join("");
+    thead.innerHTML = `
+      <tr>
+        <th style="width:56px;">Pic</th>
+        <th style="width:98px;">Color</th>
+        <th style="width:110px;">SKU</th>
+        <th style="width:60px;">Size<br/>(FT)</th>
+        <th style="width:56px;">箱规</th>
+        <th style="width:74px;">采购价<br/>RMB ¥</th>
+        <th style="width:74px;">采购价<br/>USD $</th>
+        <th style="width:82px;">授权费 $<br/><span style="font-weight:400;">(只读)</span></th>
+        <th style="width:86px;">总价 $<br/><span style="font-weight:400;">(只读)</span></th>
+        ${accHeaders}
+        <th style="width:110px;">操作</th>
+      </tr>
+    `;
+
+    const tbody = document.getElementById("priceTableBody");
+    tbody.innerHTML = state.products.map(p => {
+      const calc = computePricing(p.usd, state.settings.licenseRate);
+      const thumb = p.picData
+        ? `<img src="${p.picData}" alt="${escHtml(p.sku)}" />`
+        : makeThumbSvg(p.color, p.size);
+      const accCells = state.accessories.map(a => `
+        <td class="acc-col">
+          <input type="checkbox" class="acc-check" data-prod-acc="${escHtml(p.sku)}" data-acc-id="${escHtml(a.id)}" ${p.acc[a.id] ? "checked" : ""} />
+        </td>
+      `).join("");
+
+      return `
+        <tr>
+          <td><div class="thumb-box" title="点击上传/替换产品图" data-upload-pic="${escHtml(p.sku)}">${thumb}</div></td>
+          <td>${escHtml(p.color)}</td>
+          <td class="mono" style="font-weight:700; color:var(--navy);">${escHtml(p.sku)}</td>
+          <td class="num mono" style="text-align:center;">${p.size}</td>
+          <td class="num mono" style="text-align:center;">${p.cartonQty}</td>
+          <td class="num mono">${escHtml(p.rmb)}</td>
+          <td class="num mono">${escHtml(p.usd)}</td>
+          <td class="num mono"><span class="ro-pill">${fmtDec(calc.feeUsed, 2, 5, false)}</span></td>
+          <td class="num mono"><span class="ro-pill">${fmtDec(calc.unitPrice, 2, 5, false)}</span></td>
+          ${accCells}
+          <td>
+            <div style="display:flex; gap:4px; justify-content:center;">
+              <button type="button" class="btn btn-soft btn-sm" data-edit-prod="${escHtml(p.sku)}">编辑</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-prod="${escHtml(p.sku)}">删</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("priceTableBody").addEventListener("change", e => {
+    const cb = e.target.closest("[data-prod-acc]");
+    if (cb) {
+      const prod = state.products.find(p => p.sku === cb.dataset.prodAcc);
+      if (prod) {
+        prod.acc[cb.dataset.accId] = cb.checked;
+        showToast(`已更新 ${prod.sku} 配件勾选`);
+      }
+    }
+  });
+
+  document.getElementById("priceTableBody").addEventListener("click", e => {
+    const picBox = e.target.closest("[data-upload-pic]");
+    if (picBox) {
+      quickPicTargetSku = picBox.dataset.uploadPic;
+      document.getElementById("picUploadInput").click();
+      return;
+    }
+    const editBtn = e.target.closest("[data-edit-prod]");
+    if (editBtn) { openProductModal(editBtn.dataset.editProd); return; }
+    const delBtn = e.target.closest("[data-del-prod]");
+    if (delBtn) {
+      const sku = delBtn.dataset.delProd;
+      state.products = state.products.filter(p => p.sku !== sku);
+      renderPriceProducts();
+      showToast(`已删除产品 ${sku}`);
+    }
+  });
+
+  document.getElementById("picUploadInput").addEventListener("change", e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !quickPicTargetSku) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const prod = state.products.find(p => p.sku === quickPicTargetSku);
+      if (prod) {
+        prod.picData = reader.result;
+        renderPriceProducts();
+        showToast(`已更新 ${prod.sku} 产品图（本地预览）`);
+      }
+      e.target.value = "";
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function refreshModalPricePreview() {
+    const usd = document.getElementById("prodUsd").value || "0";
+    const calc = computePricing(usd, state.settings.licenseRate);
+    document.getElementById("prodFeePreview").value = fmtDec(calc.feeUsed, 2, 5, false);
+    document.getElementById("prodTotalPreview").value = fmtDec(calc.unitPrice, 2, 5, false);
+  }
+
+  function openProductModal(sku) {
+    const prod = sku ? state.products.find(p => p.sku === sku) : null;
+    editingSkuOriginal = prod ? prod.sku : null;
+    modalPicDataUrl = prod ? (prod.picData || "") : "";
+    document.getElementById("modalProductTitle").textContent = prod ? `编辑产品 · ${prod.sku}` : "新增产品";
+    document.getElementById("prodSku").value = prod ? prod.sku : "";
+    document.getElementById("prodColor").value = prod ? prod.color : "Black/Orange";
+    document.getElementById("prodSize").value = prod ? prod.size : 50;
+    document.getElementById("prodCartonQty").value = prod ? prod.cartonQty : 16;
+    document.getElementById("prodRmb").value = prod ? prod.rmb : "48.00";
+    document.getElementById("prodUsd").value = prod ? prod.usd : "6.98";
+    document.getElementById("prodThumbPreview").innerHTML = modalPicDataUrl
+      ? `<img src="${modalPicDataUrl}" alt="preview" />`
+      : makeThumbSvg(document.getElementById("prodColor").value, document.getElementById("prodSize").value);
+    refreshModalPricePreview();
+    document.getElementById("modalProduct").classList.remove("hidden");
+  }
+
+  document.getElementById("btnAddProduct").addEventListener("click", () => openProductModal(null));
+  document.getElementById("prodUsd").addEventListener("input", refreshModalPricePreview);
+  document.getElementById("btnPickModalPic").addEventListener("click", () => document.getElementById("modalPicInput").click());
+  document.getElementById("modalPicInput").addEventListener("change", e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      modalPicDataUrl = reader.result;
+      document.getElementById("prodThumbPreview").innerHTML = `<img src="${modalPicDataUrl}" alt="preview" />`;
+      e.target.value = "";
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("productForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const sku = document.getElementById("prodSku").value.trim();
+    const color = document.getElementById("prodColor").value.trim();
+    const size = parseInt(document.getElementById("prodSize").value, 10);
+    const cartonQty = parseInt(document.getElementById("prodCartonQty").value, 10);
+    const rmb = Number(document.getElementById("prodRmb").value).toFixed(2);
+    const usd = Number(document.getElementById("prodUsd").value).toFixed(2);
+
+    if (editingSkuOriginal) {
+      const prod = state.products.find(p => p.sku === editingSkuOriginal);
+      if (prod) {
+        prod.sku = sku; prod.color = color; prod.size = size;
+        prod.cartonQty = cartonQty; prod.rmb = rmb; prod.usd = usd;
+        prod.picData = modalPicDataUrl;
+      }
+      showToast(`已保存产品 ${sku}`);
+    } else {
+      if (state.products.some(p => p.sku === sku)) {
+        showToast(`SKU ${sku} 已存在`, "danger");
+        return;
+      }
+      state.products.push({
+        sku, color, size, cartonQty, rmb, usd, picData: modalPicDataUrl, acc: accMap([])
+      });
+      showToast(`已新增产品 ${sku}`);
+    }
+    document.getElementById("modalProduct").classList.add("hidden");
+    renderPriceProducts();
+  });
+
+  /* Sub-tab 2: Accessories Editor */
+  function renderAccessoriesEditor() {
+    const tbody = document.getElementById("accTableBody");
+    tbody.innerHTML = state.accessories.map((a, idx) => `
+      <tr>
+        <td class="mono" style="font-weight:600;">#${idx + 1}</td>
+        <td><input type="text" class="input input-sm" style="width:100%;" data-acc-name="${a.id}" value="${escHtml(a.name)}" /></td>
+        <td><input type="number" min="1" class="input input-sm mono" style="width:82px;" data-acc-qty="${a.id}" value="${a.qty}" /></td>
+        <td class="mono" style="color:var(--navy);">${escHtml(getAccLabel(a))}</td>
+        <td>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm" data-acc-move="${idx}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>上移</button>
+            <button type="button" class="btn btn-sm" data-acc-move="${idx}" data-dir="1" ${idx === state.accessories.length - 1 ? "disabled" : ""}>下移</button>
+            <button type="button" class="btn btn-danger btn-sm" data-acc-del="${a.id}">删除</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("btnAddAccessory").addEventListener("click", () => {
+    const name = document.getElementById("newAccName").value.trim();
+    const qty = parseInt(document.getElementById("newAccQty").value, 10) || 1;
+    if (!name) { showToast("请输入配件英文名称", "warn"); return; }
+    const id = "acc_" + Date.now();
+    state.accessories.push({ id, name, qty });
+    state.products.forEach(p => { p.acc[id] = false; });
+    document.getElementById("newAccName").value = "";
+    document.getElementById("newAccQty").value = "1";
+    renderAccessoriesEditor();
+    showToast(`已新增配件：${name} × ${qty}`);
+  });
+
+  document.getElementById("accTableBody").addEventListener("change", e => {
+    const nameIn = e.target.closest("[data-acc-name]");
+    if (nameIn) {
+      const acc = state.accessories.find(a => a.id === nameIn.dataset.accName);
+      if (acc && nameIn.value.trim()) { acc.name = nameIn.value.trim(); renderAccessoriesEditor(); }
+      return;
+    }
+    const qtyIn = e.target.closest("[data-acc-qty]");
+    if (qtyIn) {
+      const acc = state.accessories.find(a => a.id === qtyIn.dataset.accQty);
+      if (acc) { acc.qty = Math.max(1, parseInt(qtyIn.value, 10) || 1); renderAccessoriesEditor(); }
+    }
+  });
+
+  document.getElementById("accTableBody").addEventListener("click", e => {
+    const mv = e.target.closest("[data-acc-move]");
+    if (mv) {
+      const idx = Number(mv.dataset.accMove);
+      const dir = Number(mv.dataset.dir);
+      const target = idx + dir;
+      if (target >= 0 && target < state.accessories.length) {
+        const tmp = state.accessories[idx];
+        state.accessories[idx] = state.accessories[target];
+        state.accessories[target] = tmp;
+        renderAccessoriesEditor();
+      }
+      return;
+    }
+    const del = e.target.closest("[data-acc-del]");
+    if (del) {
+      const id = del.dataset.accDel;
+      state.accessories = state.accessories.filter(a => a.id !== id);
+      state.products.forEach(p => { delete p.acc[id]; });
+      renderAccessoriesEditor();
+      showToast("已删除配件项");
+    }
+  });
+
+  /* Sub-tab 3: Settings Form */
+  function fillSettingsForm() {
+    document.getElementById("setCompanyCn").value = state.settings.companyCn;
+    document.getElementById("setCompanyEn").value = state.settings.companyEn;
+    document.getElementById("setBrand").value = state.settings.brand;
+    document.getElementById("setCreditCode").value = state.settings.creditCode;
+    document.getElementById("setDescPrefix").value = state.settings.descPrefix;
+    document.getElementById("setLicenseRate").value = state.settings.licenseRate;
+    document.getElementById("setCountryBlock").value = state.settings.defaultCountry;
+    document.getElementById("setCurrency").value = state.settings.currency;
+  }
+
+  document.getElementById("settingsForm").addEventListener("submit", e => {
+    e.preventDefault();
+    state.settings.companyCn = document.getElementById("setCompanyCn").value.trim();
+    state.settings.companyEn = document.getElementById("setCompanyEn").value.trim();
+    state.settings.brand = document.getElementById("setBrand").value.trim();
+    state.settings.creditCode = document.getElementById("setCreditCode").value.trim();
+    state.settings.descPrefix = document.getElementById("setDescPrefix").value.trim();
+    state.settings.licenseRate = document.getElementById("setLicenseRate").value.trim() || "0.275";
+    state.settings.defaultCountry = document.getElementById("setCountryBlock").value.trim() || "DE";
+    state.settings.currency = document.getElementById("setCurrency").value.trim() || "USD";
+    renderPricesScreen();
+    showToast("表头与系统参数设置已保存");
+  });
+
+  /* Modal Close Handlers */
+  document.querySelectorAll("[data-close-modal]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.getElementById(btn.dataset.closeModal).classList.add("hidden");
+    });
+  });
+
+  /* Initial Render */
+  renderGenerator();
+  updateLockBadge();
+})();
+</script>
+</body>
+</html>

@@ -19,5 +19,5 @@ const emit = defineEmits<{ open: [action: AmzTargetAction, target: AmzTarget]; t
 .target-actions button:hover:not(:disabled) { border-color: var(--yfn-brand-500); background: var(--yfn-brand-50); color: var(--yfn-brand-700); }
 .target-actions button[data-amz='target-delete']:hover:not(:disabled) { border-color: var(--yfn-danger-600); background: var(--yfn-danger-50); color: var(--yfn-danger-600); }
 .target-actions button:focus-visible { outline: none; box-shadow: var(--yfn-focus-ring); }
-.target-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+.target-actions button:disabled { background: var(--yfn-disabled-bg); border-color: var(--yfn-disabled-border); color: var(--yfn-text-disabled); cursor: not-allowed; }
 </style>

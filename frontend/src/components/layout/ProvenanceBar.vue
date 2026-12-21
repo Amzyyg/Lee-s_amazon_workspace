@@ -74,10 +74,18 @@ const completenessLabel = computed(() => {
   gap: 4px;
   align-items: baseline;
   min-width: 0;
+  padding: 1px 7px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-surface-pure);
+  color: var(--yfn-text-body);
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 17px;
 }
 
 .prov__k {
   color: var(--yfn-text-muted);
+  font-weight: var(--yfn-fw-medium);
 }
 
 .prov__warn {

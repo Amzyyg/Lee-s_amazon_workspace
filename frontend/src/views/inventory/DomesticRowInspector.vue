@@ -4,11 +4,17 @@ import InspectorDrawer from '../../components/inspector/InspectorDrawer.vue'
 import StateNotice from '../../components/state/StateNotice.vue'
 import { useBreakpoint } from '../../composables/useBreakpoint'
 import { t } from '../../i18n'
+import type { ReconciliationRow } from '../../api/inventoryReconciliation'
 import type { DomesticRow } from '../../types/domesticInventory'
 import DomesticRecordEvidence from './DomesticRecordEvidence.vue'
 
 // Exact page-local evidence only. A group key, or a record on another page, cannot open a substitute.
-const props = defineProps<{ rowKey: string | null; row: DomesticRow | null; published: ReadonlySet<string> }>()
+const props = defineProps<{
+  rowKey: string | null
+  row: DomesticRow | null
+  published: ReadonlySet<string>
+  reconciliation?: ReconciliationRow
+}>()
 const emit = defineEmits<{ close: [] }>()
 const bp = useBreakpoint()
 const docked = computed(() => bp.atLeast('lg'))
@@ -33,11 +39,11 @@ watch([() => props.rowKey, docked], async ([key, dock]) => {
     <header class="dw-dock__head"><h3>{{ t('domestic.ws.evidence') }}</h3>
       <button ref="closeButton" type="button" class="dw-link" :aria-label="t('domestic.ws.closeEvidence')" :title="t('domestic.ws.closeEvidence')" @click="emit('close')">×</button>
     </header>
-    <DomesticRecordEvidence v-if="row" :row="row" :published="published" />
+    <DomesticRecordEvidence v-if="row" :row="row" :published="published" :reconciliation="reconciliation" />
     <StateNotice v-else kind="unavailable" :title="t('fba.row.notFound')" :detail="t('fba.row.notFoundDetail')" />
   </aside>
   <InspectorDrawer v-else-if="!docked" :model-value="rowKey !== null" :title="t('domestic.ws.evidence')" @update:model-value="open => { if (!open) emit('close') }">
-    <DomesticRecordEvidence v-if="row" :row="row" :published="published" />
+    <DomesticRecordEvidence v-if="row" :row="row" :published="published" :reconciliation="reconciliation" />
     <StateNotice v-else kind="unavailable" :title="t('fba.row.notFound')" :detail="t('fba.row.notFoundDetail')" />
   </InspectorDrawer>
 </template>

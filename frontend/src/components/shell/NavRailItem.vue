@@ -1,10 +1,14 @@
 <script setup lang="ts">
-// Navigation link inside the Deep Midnight/Slate rail and mobile drawer: icon + concise label + indigo active state.
+// Navigation link inside the Dim Slate dock flyout and mobile drawer: icon + concise label + sage active state.
+import { computed } from 'vue'
 import type { NavItem } from '../../config/navigation'
 import { t } from '../../i18n'
+import { prefetchRoute } from '../../auth/guard'
 
-defineProps<{ item: NavItem; active: boolean }>()
+const props = defineProps<{ item: NavItem; active: boolean }>()
 defineEmits<{ navigate: [] }>()
+
+const displayLabel = computed(() => (props.item.routeName === 'business-agent' ? t('nav.short.agent') : t(props.item.labelKey)))
 </script>
 
 <template>
@@ -15,9 +19,11 @@ defineEmits<{ navigate: [] }>()
     :aria-current="active ? 'page' : undefined"
     :title="t(item.labelKey)"
     @click="$emit('navigate')"
+    @mouseenter="prefetchRoute(item.routeName)"
+    @focus="prefetchRoute(item.routeName)"
   >
     <span class="rail__icon" aria-hidden="true"><component :is="item.icon" /></span>
-    <span class="rail__label">{{ t(item.labelKey) }}</span>
+    <span class="rail__label">{{ displayLabel }}</span>
   </RouterLink>
 </template>
 
@@ -27,8 +33,8 @@ defineEmits<{ navigate: [] }>()
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
-  padding: 4px 8px;
+  min-height: var(--yfn-row-h);
+  padding: 3px 8px;
   border-radius: var(--yfn-radius-md);
   border: 1px solid transparent;
   color: var(--yfn-rail-text);
@@ -45,8 +51,8 @@ defineEmits<{ navigate: [] }>()
 }
 
 .rail__item:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--yfn-shell-accent);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -2px;
 }
 
 .rail__item--active,

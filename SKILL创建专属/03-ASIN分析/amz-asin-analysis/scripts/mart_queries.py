@@ -1,4 +1,4 @@
-"""固定业务 SQL；占位符只由适配器转换。"""
+"""Fixed report SQL with driver-specific placeholder binding."""
 from __future__ import annotations
 
 from data import AD, DETAILS, DOMESTIC, FBA, IDENTIFIERS, METRICS, NUMBERS
@@ -7,10 +7,10 @@ RELATIONS = dict(sales='reporting_sales_daily', ad_daily='reporting_ad_daily', a
                  coverage='reporting_coverage', inventory='fba_inventory_current', fba_publications='fba_publications',
                  ledger='fba_daily_ledger', transit='fba_transit', transit_publication='fba_transit_publication',
                  domestic='domestic_inventory_current', domestic_publications='domestic_inventory_publications',
-                 promotions='promotion_calendar_event', shops='shops', listings='listings', exchange_rates='exchange_rates')
+                 promotions='promotion_calendar_event', shops='shops', listings='listings', rates='exchange_rates', returns='product_return_orders', reviews='product_reviews')
 CORE = frozenset(('sales', 'coverage'))
 START = ('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', 'SET LOCAL statement_timeout = 30000',
-         'SET LOCAL search_path = mart, pg_catalog', "SET LOCAL TIME ZONE 'Asia/Shanghai'")
+         'SET LOCAL jit = off', 'SET LOCAL search_path = mart, pg_catalog', "SET LOCAL TIME ZONE 'Asia/Shanghai'")
 PRIVILEGES = 'SELECT ' + ', '.join(f"pg_catalog.has_table_privilege(current_user, 'mart.{rel}', 'SELECT') AS {k}"
                                    for k, rel in RELATIONS.items())
 STAMP = 'source_account scope_key published_at batch_id page_no row_no'
@@ -35,58 +35,80 @@ def select(name, fields, where, numerical=(), prefix='', rel=None):
     return pack(f"{prefix} SELECT {columns} FROM mart.{rel or RELATIONS[name]} t WHERE {where}".strip())
 
 
-# These JSON parameters come from earlier fixed reads within the same snapshot.
-SHOP_LIST = 'jsonb_to_recordset(CAST(@shops AS jsonb)) AS s(source_account text, market_id text, warehouse_id text)'
-REGION_LIST = 'jsonb_to_recordset(CAST(@warehouse_regions AS jsonb)) AS f(source_account text, warehouse_id text, region text)'
-REGIONS = f"""WITH market_regions AS (
-  SELECT s.market_id, min(f.region) AS region
-  FROM {SHOP_LIST} JOIN {REGION_LIST}
-    ON f.source_account = s.source_account AND f.warehouse_id = s.warehouse_id
-  WHERE s.source_account = @account AND s.market_id IS NOT NULL
-  GROUP BY s.market_id HAVING count(DISTINCT f.region) = 1
-), pool AS (SELECT region FROM market_regions WHERE market_id = @market)"""
-SIBLINGS = 't.market_id IN (SELECT m.market_id FROM market_regions m JOIN pool p ON m.region = p.region)'
-POOL_REGION = 'upper(btrim(t.region)) = (SELECT region FROM pool)'
 AD_BASE = f'{EXACT_ACCOUNT} AND {EXACT_MARKET} AND {BOUND}'
-AD_CTE = f"""WITH links_in_window AS (
- SELECT DISTINCT t.ad_type, t.campaign_id, nullif(btrim(t.group_id), '') AS group_id, t.report_kind
- FROM mart.reporting_ad_daily t WHERE {AD_BASE} AND {EXACT_ASIN} AND t.campaign_id IS NOT NULL
- ), links AS (
- SELECT DISTINCT l.ad_type, l.campaign_id, l.group_id FROM links_in_window l
- WHERE l.report_kind = 'product' OR NOT EXISTS (SELECT 1 FROM links_in_window WHERE report_kind = 'product'))"""
-AD_SCOPE = f"""{AD_BASE} AND (nullif(btrim(t.asin), '') IS NULL OR {EXACT_ASIN})
- AND EXISTS (SELECT 1 FROM links l WHERE l.ad_type = t.ad_type AND l.campaign_id = t.campaign_id
- AND (t.report_kind IN ('campaign','placement') OR nullif(btrim(t.group_id), '') IS NULL OR l.group_id IS NULL OR l.group_id = nullif(btrim(t.group_id), '')))"""
-AD_DETAIL_SCOPE = f"""{AD_BASE} AND t.report_kind IN ('placement','target','keyword')
- AND EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(@ad_daily AS jsonb)) AS a(batch_id text, page_no text, row_no text)
- WHERE t.batch_id = CAST(a.batch_id AS bigint) AND t.page_no = CAST(a.page_no AS integer) AND t.row_no = CAST(a.row_no AS integer))"""
-
+# The current views already expose the latest publication. Pool scope uses the site warehouse.
+SHOP = "SELECT warehouse_id FROM mart.shops WHERE source_account=@account AND market_id=@market"
+MARKETS = f"SELECT market_id FROM mart.shops WHERE source_account=@account AND warehouse_id IN ({SHOP})"
+POOL = f"t.warehouse_id IN ({SHOP})"
+SITE = f"{EXACT_ACCOUNT} AND {EXACT_MARKET}"
+DAY = 'CAST(@end AS date)'
+START_DAY = 'CAST(@start AS date)'
+PRODUCT_SCOPE = f"{AD_BASE} AND t.report_kind='product' AND {EXACT_ASIN}"
+CAMPAIGNS = "(SELECT c.campaign_id FROM jsonb_to_recordset(CAST(@campaign_keys AS jsonb)) c(campaign_id text, ad_type text) WHERE c.ad_type=t.ad_type)"
 QUERIES = {
- 'sales': select('sales', SALES_ID + ' currency ' + ' '.join(METRICS), f'{CORE_SALES_FILTER} AND {EXACT_MARKET}', METRICS),
- 'shops': select('shops', STAMP + ' market_id warehouse_id store_name market_name country_code country_name', EXACT_ACCOUNT),
- 'ledger': select('ledger', STOCK_ID + ' country disposition report_date ' + ' '.join(NUMBERS['ledger']),
-                  f'{EXACT_ACCOUNT} AND {EXACT_ASIN} AND t.report_date BETWEEN CAST(@start AS date) AND CAST(@end AS date)', NUMBERS['ledger']),
- 'warehouse_regions': pack(f"""SELECT DISTINCT t.source_account, t.warehouse_id, upper(btrim(t.region)) AS region
- FROM mart.fba_inventory_current t WHERE {EXACT_ACCOUNT} AND nullif(btrim(t.region), '') IS NOT NULL
- AND t.warehouse_id IN (SELECT s.warehouse_id FROM {SHOP_LIST} UNION
- SELECT l.warehouse_id FROM jsonb_to_recordset(CAST(@ledger AS jsonb)) AS l(warehouse_id text))"""),
- 'coverage': select('coverage', 'interface_code interface_name update_policy dataset source_account scope_key business_date market_id dimension currency_mode published_at batch_id row_count projected_at projected_rows warnings',
-                    f"{EXACT_ACCOUNT} AND {BOUND} AND ({EXACT_MARKET} OR (t.interface_code = '072' AND lower(btrim(t.dimension)) = 'asin' AND {SIBLINGS}))", prefix=REGIONS),
- 'regional_sales': select('regional_sales', SALES_ID + ' units', f'{CORE_SALES_FILTER} AND {SIBLINGS}', ('units',), REGIONS, RELATIONS['sales']),
- 'inventory': select('inventory', STOCK_ID + ' region ' + ' '.join(FBA), f'{EXACT_ACCOUNT} AND {EXACT_ASIN} AND {POOL_REGION}', FBA, REGIONS),
- 'domestic': select('domestic', STOCK_ID + ' warehouse_country ' + ' '.join(DOMESTIC), f'{EXACT_ACCOUNT} AND {EXACT_ASIN}', DOMESTIC),
- 'ad_daily': select('ad_daily', AD_ID + ' ' + ' '.join(AD), AD_SCOPE, AD, AD_CTE),
- 'ad_details': select('ad_details', AD_ID + ' ' + ' '.join(AD + DETAILS), AD_DETAIL_SCOPE, AD),
- 'transit': select('transit', 'source_account shipment_id shipment_name country region mode delivery_codes transport_name shipped_date received_date transit_days exclusion_reason shipment_batch_id delivery_batch_id processed_at',
-                   f"{EXACT_ACCOUNT} AND {POOL_REGION} AND t.mode IN ('truck','rail','sea') AND t.received_date BETWEEN CAST(@start AS date) AND CAST(@end AS date) AND t.exclusion_reason IS NULL", ('transit_days',), REGIONS),
- 'transit_publication': select('transit_publication', 'source_account processed_at shipment_source_at delivery_source_at shipment_count delivery_count warnings', EXACT_ACCOUNT),
- 'promotions': select('promotions', 'kind source_account scope_base entity_key source_id activity_id activity_name market_id source_status starts_at ends_at observed_at discount discount_type discount_currency deal_type mapping_confirmed batch_id page_no product_ordinal asin msku',
-                       f"{EXACT_ACCOUNT} AND {EXACT_ASIN} AND {EXACT_MARKET} AND ((t.starts_at < CAST(@end AS date) + 1 AND t.ends_at >= CAST(@start AS date)) OR ((t.starts_at IS NULL OR t.ends_at IS NULL) AND t.observed_at >= CAST(@start AS date) AND t.observed_at < CAST(@end AS date) + 1))", ('discount',)),
- 'listings': select('listings', STAMP + ' market_id asin listing_id sku msku fulfillment currency sale_price sales_state title warehouse_id',
-                    f'{EXACT_ACCOUNT} AND {EXACT_MARKET} AND {EXACT_ASIN}', ('sale_price',)),
- 'fba_publications': select('fba_publications', 'dataset source_account batch_id published_at business_date row_count page_count warehouse_ids',
-                            f"{EXACT_ACCOUNT} AND t.dataset IN ('api_107','api_177') AND (t.business_date BETWEEN CAST(@start AS date) AND CAST(@end AS date) OR t.business_date IS NULL) AND (EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(@inventory AS jsonb)) AS i(batch_id text) WHERE CAST(i.batch_id AS bigint) = t.batch_id) OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(@ledger AS jsonb)) AS l(batch_id text) WHERE CAST(l.batch_id AS bigint) = t.batch_id))"),
- 'domestic_publications': select('domestic_publications', 'dataset source_account scope_key batch_id published_at row_count page_count warehouse_ids',
-                                 f"{EXACT_ACCOUNT} AND t.dataset = 'api_107' AND EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(@domestic AS jsonb)) AS i(batch_id text) WHERE CAST(i.batch_id AS bigint) = t.batch_id)"),
+    'sales': select('sales', SALES_ID + ' parent_asin currency ' + ' '.join(METRICS), f'{CORE_SALES_FILTER} AND {EXACT_MARKET}', METRICS),
+    'shops': select('shops', STAMP+' market_id warehouse_id store_name country_code', f'{EXACT_ACCOUNT} AND {POOL}'),
+    'coverage': select('coverage', 'source_account interface_code market_id business_date dimension scope_key projected_at row_count projected_rows warnings published_at batch_id', f"{EXACT_ACCOUNT} AND {BOUND} AND t.interface_code='072' AND t.dimension='asin'"),
+    'market_sales_days': pack(f'SELECT DISTINCT CAST(t.source_account AS text) AS source_account, CAST(t.market_id AS text) AS market_id, t.business_date FROM mart.reporting_sales_daily t WHERE {EXACT_ACCOUNT} AND {EXACT_MARKET} AND {BOUND} AND {SALES_ONLY}'),
+    'regional_sales': select('regional_sales', SALES_ID+' units orders', f'{CORE_SALES_FILTER} AND t.market_id IN ({MARKETS})', ('units','orders'), rel=RELATIONS['sales']),
+    'prior_year': pack(f"SELECT t.source_account,t.market_id,t.asin,avg(t.orders) AS velocity FROM mart.reporting_sales_daily t WHERE {EXACT_ACCOUNT} AND t.market_id IN ({MARKETS}) AND {SALES_ONLY} AND {EXACT_ASIN} AND t.business_date BETWEEN {DAY}-371 AND {DAY}-365 GROUP BY 1,2,3"),
+    'parent_sales': pack(f"""SELECT t.source_account,t.market_id,t.asin,t.parent_asin,t.business_date,t.orders,t.net_profit,t.ad_spend,t.refund_amount,t.currency
+FROM mart.reporting_sales_daily t WHERE {SITE} AND {SALES_ONLY} AND {BOUND}
+AND upper(btrim(t.currency)) = (SELECT min(upper(btrim(s.currency))) FROM jsonb_to_recordset(CAST(@sales AS jsonb)) s(currency text)
+                               HAVING count(DISTINCT upper(btrim(s.currency)))=1 AND count(*)=count(nullif(btrim(s.currency),'')))
+AND regexp_split_to_array(t.parent_asin, ', *') && ARRAY(SELECT DISTINCT trim(unnest(string_to_array(s.parent_asin,','))) FROM jsonb_to_recordset(CAST(@sales AS jsonb)) s(parent_asin text))"""),
+    'inventory': select('inventory', STOCK_ID+' region '+' '.join(FBA), f'{EXACT_ACCOUNT} AND {EXACT_ASIN} AND {POOL}', FBA),
+    'domestic': select('domestic', STOCK_ID+' warehouse_country '+' '.join(DOMESTIC), f"{EXACT_ACCOUNT} AND {EXACT_ASIN} AND EXISTS ({SHOP}) AND t.warehouse_country IS NOT NULL", DOMESTIC),
+    'ledger': select('ledger', STOCK_ID+' country disposition report_date ending_balance', f"{EXACT_ACCOUNT} AND {EXACT_ASIN} AND {POOL} AND t.disposition='SELLABLE' AND t.report_date BETWEEN {START_DAY} AND {DAY}"),
+    'promotions': select('promotions','source_account market_id asin kind source_status activity_name starts_at ends_at discount observed_at', f'{SITE} AND {EXACT_ASIN} AND t.kind IS NOT NULL AND left(t.starts_at,10) <= to_char({DAY},\'YYYY-MM-DD\') AND left(t.ends_at,10) >= to_char({START_DAY},\'YYYY-MM-DD\')'),
+    'listings': select('listings', STAMP+' market_id asin listing_id sku msku fulfillment currency sale_price sales_state title warehouse_id',f'{SITE} AND {EXACT_ASIN}'),
+    'returns': pack(f"SELECT t.source_account,t.market_id,t.asin,t.return_day,substring(t.purchase_date,1,7) AS purchase_month,t.reason,sum(t.quantity) AS quantity FROM mart.product_return_orders t WHERE {SITE} AND {EXACT_ASIN} AND t.return_day BETWEEN {START_DAY} AND {DAY} GROUP BY 1,2,3,4,5,6"),
+    'reviews': pack(f"SELECT t.source_account,t.market_id,t.asin,t.review_day,count(*) AS count FROM mart.product_reviews t WHERE {SITE} AND {EXACT_ASIN} AND coalesce(nullif(trim(t.star_final),''),trim(t.star)) ~ '^(1([.][0-9]+)?|2([.]0+)?)$' AND t.review_day BETWEEN {START_DAY} AND {DAY} GROUP BY 1,2,3,4"),
+    'rates': pack(f"SELECT t.source_account,t.currency,t.rate_month,t.rate FROM mart.exchange_rates t WHERE {EXACT_ACCOUNT} AND EXISTS ({SHOP}) AND t.currency IN ('EUR','SEK','PLN','GBP') AND t.rate_month BETWEEN date_trunc('month',{START_DAY}) AND {DAY}"),
+    'campaign_keys': pack(f'SELECT DISTINCT t.ad_type,t.campaign_id FROM mart.reporting_ad_daily t WHERE {PRODUCT_SCOPE}'),
 }
-DEPENDENCY = dict(warehouse_regions='inventory', regional_sales='sales')
+DEPENDENCY = dict(market_sales_days='sales', regional_sales='sales', parent_sales='sales',prior_year='sales',campaign_keys='ad_daily',store_targets='ad_daily')
+AD_PARTS = []
+DETAIL_PARTS = []
+for kind in ('campaign','product','keyword','target','placement','search_keyword','search_target'):
+    # Aggregate to one daily record per entity. Keep the 90-day product slice for the CPA window.
+    fields = 'source_account market_id business_date ad_type report_kind campaign_id currency'.split()
+    fields += {'product':['asin','group_id'], 'keyword':['group_id','keyword_id','keyword_text','match_type'], 'target':['group_id','target_id','expression'], 'placement':['placement'], 'search_keyword':['group_id','keyword_id','search_term'], 'search_target':['group_id','target_id','search_term'], 'campaign':[]}[kind]
+    keys = ','.join('t.'+f for f in fields)
+    metrics = ','.join(f'CASE WHEN count(t.{m})=count(*) THEN sum(t.{m}) END AS {m}' for m in ('cost','impressions','clicks','ad_orders','ad_sales'))
+    labels = ','.join(f'max(t.{m}) AS {m}' for m in ('campaign_name','group_name','daily_budget','bid','state','serving_status'))
+    for offset in range(0,91,7):
+        name = f'ad_{kind}_{offset}'
+        dates = f't.business_date BETWEEN greatest({START_DAY},{DAY}-{offset+6}) AND {DAY}-{offset}'
+        where = f"{SITE} AND {dates} AND t.report_kind='{kind}' AND t.campaign_id IN {CAMPAIGNS}"
+        QUERIES[name] = pack(f'SELECT {keys},{metrics},{labels} FROM mart.reporting_ad_daily t WHERE {where} GROUP BY {keys}')
+        DEPENDENCY[name] = 'ad_daily'
+        AD_PARTS.append(name)
+    # Daily facts already contain serving state and bid. Only placement adjustments need the detail view.
+    if kind == 'placement':
+        for offset in range(0,33,7):
+            name = f'details_{kind}_{offset}'
+            dates = f't.business_date BETWEEN {DAY}-{min(offset+6,32)} AND {DAY}-{offset}'
+            # An uncorrelated array lets PostgreSQL apply the campaign filter on the daily relation.
+            ids = 'ARRAY(SELECT c.campaign_id FROM jsonb_to_recordset(CAST(@campaign_keys AS jsonb)) c(campaign_id text))'
+            QUERIES[name] = pack(f"SELECT {keys},CASE WHEN min(t.bid_adjustment)=max(t.bid_adjustment) THEN max(t.bid_adjustment) END AS bid_adjustment FROM mart.reporting_ad_details t WHERE {SITE} AND {dates} AND t.report_kind='placement' AND t.campaign_id=ANY({ids}) GROUP BY {keys}")
+            DETAIL_PARTS.append(name)
+            DEPENDENCY[name]='ad_details'
+QUERIES['store_targets'] = pack(f"""SELECT t.source_account,t.market_id,t.keyword_text,t.match_type,count(distinct t.campaign_id) AS campaigns
+FROM mart.reporting_ad_daily t WHERE {SITE} AND {BOUND} AND t.ad_type='SP' AND t.report_kind='keyword'
+AND t.campaign_id NOT IN {CAMPAIGNS} AND lower(t.keyword_text) IN (
+    SELECT lower(z.search_term) FROM mart.reporting_ad_daily z WHERE z.source_account=@account AND z.market_id=@market
+    AND z.business_date BETWEEN {DAY}-32 AND {DAY}-3 AND z.ad_type='SP'
+    AND z.report_kind IN ('search_keyword','search_target')
+    AND z.campaign_id IN (SELECT c.campaign_id FROM jsonb_to_recordset(CAST(@campaign_keys AS jsonb)) c(campaign_id text, ad_type text) WHERE c.ad_type='SP'))
+GROUP BY 1,2,3,4""")
+# Historical membership is bounded by the report day, independently of the 90-day scoring window.
+HISTORY = "t.business_date BETWEEN DATE '1970-01-01' AND CAST(@end AS date)"
+QUERIES['history_keys'] = pack(f"SELECT DISTINCT t.campaign_id,t.ad_type FROM mart.reporting_ad_daily t WHERE {SITE} AND {HISTORY} AND t.report_kind='product' AND {EXACT_ASIN}")
+DEPENDENCY['history_keys']='ad_daily'
+QUERIES['target_registry'] = pack(f"SELECT t.source_account,t.market_id,t.keyword_text,t.match_type FROM mart.reporting_ad_daily t WHERE {SITE} AND {HISTORY} AND t.report_kind='keyword' AND t.campaign_id IN (SELECT c.campaign_id FROM jsonb_to_recordset(CAST(@history_keys AS jsonb)) c(campaign_id text, ad_type text) WHERE c.ad_type=t.ad_type) GROUP BY 1,2,3,4")
+DEPENDENCY['target_registry']='ad_daily'
+
+# Resolve placement history immediately after campaign discovery, before the larger drill-down export.
+QUERIES = {**{k:v for k,v in QUERIES.items() if k not in AD_PARTS+DETAIL_PARTS},
+           **{k:QUERIES[k] for k in DETAIL_PARTS+AD_PARTS}}

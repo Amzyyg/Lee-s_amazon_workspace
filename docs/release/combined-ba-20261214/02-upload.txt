@@ -1,0 +1,9 @@
+node tmp/合并发布-20261214/pkg/upload.cjs
+
+Remote command (archive bytes on SSH stdin):
+set -eu
+umask 077
+mkdir /var/tmp/ba-launch-20261214T1310Z
+cd /var/tmp/ba-launch-20261214T1310Z
+cat > application.tar.gz
+printf '%s\n' 'ab103f71a60ff47dc5c4be289ec7203b97e5ab809b47e3d2dc949f1f9582b84c  application.tar.gz' | sha256sum -c -

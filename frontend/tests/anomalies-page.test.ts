@@ -224,7 +224,6 @@ describe('anomalies page: first load', () => {
     assert.ok(text.includes(t('anomalies.ctx.endDate', { date: '2026-10-30' })))
     assert.ok(text.includes(t('anomalies.ctx.d7', { start: '2026-10-24', end: '2026-10-30' })))
     assert.ok(text.includes(t('anomalies.ctx.d14', { start: '2026-10-17', end: '2026-10-30' })))
-    assert.ok(text.includes(t('anomalies.ctx.stockNote')) || byClass(root, 'an-ctx__k').some((n) => n.props.title === t('anomalies.ctx.stockNote')))
     assert.ok(text.includes(t('anomalies.rule.slowStock')) && text.includes(t('anomalies.rule.lowStock')), 'several rules on one row')
     assert.ok(text.includes(t('anomalies.sellable.infiniteTitle')), 'infinite sellable days')
     assert.ok(text.includes(t('anomalies.streak.capped', { days: 14 })), 'capped streak')

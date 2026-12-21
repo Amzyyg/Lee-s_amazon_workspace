@@ -156,7 +156,6 @@ function onWeeks(value: string | number | boolean | undefined): void {
 
       <div class="mtp__sub">
         <MtMetricFamilies :families="families" />
-        <span v-if="seriesProviders.length > 1" class="od-note">{{ t('ops.mt.chart.providerNote') }}</span>
         <span v-if="totalActiveKeywords > maxActiveKeywords" class="od-pill od-pill--warn">
           {{ t('ops.mt.limit', { total: totalActiveKeywords, max: maxActiveKeywords }) }}
         </span>

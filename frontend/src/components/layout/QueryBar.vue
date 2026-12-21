@@ -57,8 +57,8 @@ function onKeydown(event: KeyboardEvent): void {
 .qb {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px;
+  gap: 5px;
+  padding: 6px 10px;
   background: var(--yfn-surface-panel);
   border: 1px solid var(--yfn-border);
   border-radius: var(--yfn-radius-panel);
@@ -72,7 +72,7 @@ function onKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 6px 9px;
   min-width: 0;
 }
 
@@ -91,11 +91,11 @@ function onKeydown(event: KeyboardEvent): void {
 
 .qb__more-toggle {
   height: 26px;
-  padding: 0 8px;
+  padding: 0 9px;
   border: 1px solid var(--yfn-brand-200);
   border-radius: var(--yfn-radius-sm);
   background: var(--yfn-brand-50);
-  color: var(--yfn-brand-600);
+  color: var(--yfn-brand-700);
   font: inherit;
   font-size: var(--yfn-fs-xs);
   font-weight: var(--yfn-fw-semibold);
@@ -108,8 +108,8 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .qb__more-toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--yfn-focus-ring-inset);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: 1px;
 }
 
 .qb__dirty {

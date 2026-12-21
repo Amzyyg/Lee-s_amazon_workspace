@@ -39,6 +39,7 @@ internal static class OperationsOverviewSql
               f.asin, f.currency, f.sales::numeric AS raw_sales, f.net_profit::numeric AS raw_net_profit,
               f.ad_spend::numeric AS raw_ad_spend, f.units::numeric AS raw_units,
               s.store_name, s.country_code, s.metadata_conflict,
+              CASE WHEN btrim(coalesce(f.owner, '')) IN ('', '-') THEN NULL ELSE btrim(f.owner) END AS owner,
               CASE WHEN strpos(coalesce(f.category, ''), '水管类') > 0 THEN 'hose' ELSE 'tools' END AS category_group,
               CASE
                 WHEN strpos(coalesce(f.category, ''), '水管类') > 0 THEN 'hose'
@@ -56,6 +57,7 @@ internal static class OperationsOverviewSql
               AND f.business_date::date BETWEEN @p1::date AND @p2::date
               AND (@p3::text = 'all' OR @p3::text =
                 CASE WHEN strpos(coalesce(f.category, ''), '水管类') > 0 THEN 'hose' ELSE 'tools' END)
+              AND (@p5::text = '' OR btrim(f.owner) = @p5::text)
               AND EXISTS (
                 SELECT 1 FROM coverage c
                 WHERE c.source_account = f.source_account AND c.scope_key = f.scope_key
@@ -166,6 +168,10 @@ internal static class OperationsOverviewSql
             'salesShare', CASE WHEN (c.sales / nullif(s.sales, 0)) = 0 THEN '0' ELSE (c.sales / nullif(s.sales, 0))::text END,
             'netProfitShare', CASE WHEN (c.net_profit / nullif(s.net_profit, 0)) = 0 THEN '0' ELSE (c.net_profit / nullif(s.net_profit, 0))::text END)
             ) ORDER BY c.sales DESC NULLS LAST, c.category_id) FROM category_metrics c), '[]'::json) AS categories,
+            coalesce((SELECT json_agg(json_build_object(
+              'name', o.owner, 'sales', CASE WHEN (o.sales) = 0 THEN '0' ELSE (o.sales)::text END)
+              ORDER BY o.sales DESC NULLS LAST, o.owner)
+              FROM (SELECT owner, {{Aggregate}} FROM valued_facts WHERE owner IS NOT NULL GROUP BY owner) o), '[]'::json) AS owners,
             cov.value AS coverage, row_to_json(q) AS quality
           FROM summary s CROSS JOIN coverage_summary cov CROSS JOIN quality q
         """;

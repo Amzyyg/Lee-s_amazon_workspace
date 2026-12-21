@@ -251,6 +251,7 @@ function reload(): void {
           :sort="applied.sort"
           :allowed-sort="sourceOptions.sortableFields"
           :pinned="bp.atLeast('sm')"
+          :selected-row-key="inspectedKey"
           :disabled="rows.phase.value === 'loading'"
           @inspect="inspect"
           @sort="onSort"

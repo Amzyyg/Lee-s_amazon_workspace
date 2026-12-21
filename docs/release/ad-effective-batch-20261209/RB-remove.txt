@@ -1,0 +1,6 @@
+确认公共视图已独立后，按授权 NOWAIT 原子移除 0037 触发器和派生对象。发生争锁时另择窗口。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='RB-remove'
+node docs/release/ad-effective-batch-20261209/run.cjs RB-remove
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

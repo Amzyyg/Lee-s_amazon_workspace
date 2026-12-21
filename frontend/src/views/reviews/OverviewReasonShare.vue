@@ -7,7 +7,9 @@
 // as the detail tab's reason filter, so a null or empty reason drills to its period alone.
 import { computed, ref, watch } from 'vue'
 import EChart from '../../components/metrics/EChart.vue'
+import InfoTip from '../../components/value/InfoTip.vue'
 import { cssToken, type ChartPick, type TrendChartOption } from '../../components/metrics/chartTypes'
+import { resolvedTheme } from '../../composables/useTheme'
 import { t } from '../../i18n'
 import type { ReviewsAggregateBlock, ReviewsBucketUnit } from '../../types/reviews'
 import { formatTimestamp } from '../../utils/format'
@@ -203,10 +205,15 @@ function tooltipHtml(params: unknown): string {
 
 const option = computed<TrendChartOption | null>(() => {
   if (chartState.value !== null) return null
+  void resolvedTheme.value
   const axis = matrix.value.labels
-  const textColor = cssToken('--yfn-chart-text', '#4d5562')
-  const gridColor = cssToken('--yfn-chart-grid', '#e1e4e9')
-  const denominatorColor = cssToken('--yfn-chart-4', '#4d5562')
+  const textColor = cssToken('--yfn-chart-text', 'slategray')
+  const gridColor = cssToken('--yfn-chart-grid', 'lightgray')
+  const axisLineColor = cssToken('--yfn-border-control', 'darkgray')
+  const tipBg = cssToken('--yfn-surface-overlay', 'Canvas')
+  const tipText = cssToken('--yfn-text-primary', 'CanvasText')
+  const monoFont = cssToken('--yfn-font-mono', 'ui-monospace, monospace')
+  const denominatorColor = cssToken('--yfn-chart-4', 'slategray')
   return {
     aria: { enabled: true },
     animation: false,
@@ -214,7 +221,11 @@ const option = computed<TrendChartOption | null>(() => {
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'line' },
+      backgroundColor: tipBg,
+      borderColor: axisLineColor,
+      borderWidth: 1,
+      textStyle: { color: tipText, fontSize: 12, fontFamily: monoFont },
+      axisPointer: { type: 'line', lineStyle: { color: axisLineColor } },
       formatter: (params: unknown) => tooltipHtml(params),
     },
     grid: [
@@ -228,14 +239,14 @@ const option = computed<TrendChartOption | null>(() => {
         data: axis,
         axisTick: { show: false },
         axisLabel: { show: false },
-        axisLine: { lineStyle: { color: gridColor } },
+        axisLine: { lineStyle: { color: axisLineColor } },
       },
       {
         type: 'category',
         gridIndex: 1,
         data: axis,
-        axisLabel: { color: textColor, hideOverlap: true },
-        axisLine: { lineStyle: { color: gridColor } },
+        axisLabel: { color: textColor, fontSize: 10.5, fontFamily: monoFont, hideOverlap: true },
+        axisLine: { lineStyle: { color: axisLineColor } },
       },
     ],
     yAxis: [
@@ -243,15 +254,15 @@ const option = computed<TrendChartOption | null>(() => {
         type: 'value',
         gridIndex: 0,
         min: 0,
-        axisLabel: { color: textColor, formatter: '{value}%' },
-        splitLine: { lineStyle: { color: gridColor } },
+        axisLabel: { color: textColor, fontSize: 10, fontFamily: monoFont, formatter: '{value}%' },
+        splitLine: { lineStyle: { color: gridColor, type: 'dashed' } },
       },
       {
         type: 'value',
         gridIndex: 1,
         minInterval: 1,
-        axisLabel: { color: textColor },
-        splitLine: { lineStyle: { color: gridColor } },
+        axisLabel: { color: textColor, fontSize: 10, fontFamily: monoFont },
+        splitLine: { lineStyle: { color: gridColor, type: 'dashed' } },
       },
     ],
     series: [
@@ -316,6 +327,7 @@ const ignoredKeys = computed(() => props.block?.filtersIgnored ?? [])
   <section class="yfn-panel rv-ovp rv-rs" :aria-label="t('reviews.share.title')">
     <header class="rv-rs__head">
       <h3 class="rv-ovp__title">{{ t('reviews.share.title') }}</h3>
+      <InfoTip :text="t('reviews.share.denominator')" />
 
       <el-radio-group
         class="rv-rs__units"
@@ -342,9 +354,8 @@ const ignoredKeys = computed(() => props.block?.filtersIgnored ?? [])
       </span>
     </header>
 
-    <div class="rv-rs__subbar">
-      <p class="rv-rs__denom">{{ t('reviews.share.denominator') }}</p>
-      <ul v-if="stateText === null" class="rv-rs__stats">
+    <div v-if="stateText === null" class="rv-rs__subbar">
+      <ul class="rv-rs__stats">
         <li>{{ t('reviews.share.stat.records', { count: formatRecords(matchedRows) ?? t('value.missing') }) }}</li>
         <li>{{ t('reviews.share.stat.dated', { count: formatRecords(datedRows) ?? t('value.missing') }) }}</li>
         <li>{{ t('reviews.share.stat.undated', { count: formatRecords(undatedRows) ?? t('value.missing') }) }}</li>
@@ -354,15 +365,17 @@ const ignoredKeys = computed(() => props.block?.filtersIgnored ?? [])
     </div>
 
     <div class="rv-rs__content">
-      <p v-if="stateText !== null" class="rv-ovp__state">{{ stateText }}</p>
+      <div v-if="loading && stateText !== null" class="rv-skel" role="status">
+        <span class="rv-skel__bar" style="width: 92%" />
+        <span class="rv-skel__bar" style="width: 78%" />
+        <span class="rv-skel__bar" style="width: 64%" />
+        <span class="yfn-sr-only">{{ stateText }}</span>
+      </div>
+      <p v-else-if="stateText !== null" class="rv-ovp__state">{{ stateText }}</p>
       <template v-else>
         <div class="rv-rs__body">
           <section class="rv-rs__chart" :aria-label="t('reviews.share.shareCaption')">
             <div class="rv-rs__chartframe">
-              <div class="rv-rs__caps">
-                <p class="rv-rs__cap">{{ t('reviews.share.shareCaption') }}</p>
-                <p class="rv-rs__cap">{{ t('reviews.share.denominatorCaption') }}</p>
-              </div>
               <div class="rv-rs__chartbox">
                 <EChart
                   v-if="option !== null"
@@ -405,7 +418,6 @@ const ignoredKeys = computed(() => props.block?.filtersIgnored ?? [])
             <div class="rv-rs__shortcuts">
               <button type="button" class="rv-chip" @click="selectTop">{{ t('reviews.share.top') }}</button>
               <button type="button" class="rv-chip" @click="selectNone">{{ t('reviews.share.none') }}</button>
-              <span class="rv-ovp__note">{{ t('reviews.share.hiding') }}</span>
             </div>
 
             <div class="rv-rs__rankbox">

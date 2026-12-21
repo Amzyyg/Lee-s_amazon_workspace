@@ -13,8 +13,10 @@ import { useRequest } from '../../composables/useRequest'
 import { t } from '../../i18n'
 import type { DiagnosticsAsinQuery } from '../../types/businessDiagnostics'
 import type { DisplayCurrency } from '../../types/currency'
-import { asinPageLocation, readAsinPageParams } from './asinRoute'
+import { isIsoDate } from '../../utils/dates'
+import { asinPageLocation, cockpitLocation, readAsinPageParams } from './asinRoute'
 import BdAsinWorkspace from './BdAsinWorkspace.vue'
+import { shopLabel } from './diagnosticsFormat'
 import './diagnostics.css'
 
 const route = useRoute()
@@ -41,6 +43,26 @@ const notices = computed(() => {
 })
 const currencyModes = computed<readonly DisplayCurrency[]>(() => opts.value?.currencies.modes ?? [params.value.currency])
 const ratesAvailable = computed(() => opts.value?.currencies.state === 'available')
+const shopText = computed(() => {
+  const p = params.value
+  const match = opts.value?.shops.find((entry) => entry.sourceAccount === p.sourceAccount && entry.marketId === p.marketId)
+  return match ? shopLabel(match) : p.marketId
+})
+const pickerDate = computed({
+  get: () => params.value.endDate ?? opts.value?.defaultEndDate ?? '',
+  set: (value: string | null) => {
+    const def = opts.value?.defaultEndDate ?? null
+    if (value === null || value === '' || !isIsoDate(value) || value === def) replaceScope({ endDate: null })
+    else replaceScope({ endDate: value })
+  },
+})
+const disabledDate = (date: Date): boolean => {
+  const last = opts.value?.lastCompleteDay
+  if (!last) return false
+  const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  return iso > last
+}
+const currencyLabel = (mode: string): string => (mode === 'original' ? t('bd.currency.original') : mode)
 
 function replaceScope(patch: { endDate?: string | null; currency?: DisplayCurrency }): void {
   const p = params.value
@@ -60,6 +82,37 @@ function replaceScope(patch: { endDate?: string | null; currency?: DisplayCurren
 <template>
   <el-config-provider size="small">
     <PageFrame dense layout="analysis" :title="t('bd.asin.pageTitle')">
+      <template v-if="scope" #context>
+        <span class="bd-chip bd-chip--scope bd-mono">{{ scope.asin }}</span>
+        <span class="bd-chip bd-chip--ghost" :title="shopText">{{ shopText }}</span>
+      </template>
+      <template v-if="scope" #query>
+        <form class="bd-toolbar" :aria-label="t('bd.toolbar.label')" @submit.prevent>
+          <label class="bd-field">
+            <span id="bd-asin-cmd-date" class="bd-field__label">{{ t('bd.asin.date') }}</span>
+            <el-date-picker
+              v-model="pickerDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              format="YYYY-MM-DD"
+              :clearable="false"
+              :disabled-date="disabledDate"
+              :disabled="!opts && scope.endDate === null"
+              aria-labelledby="bd-asin-cmd-date"
+              class="bd-date bd-date--compact"
+            />
+          </label>
+          <div class="bd-field">
+            <span class="bd-field__label">{{ t('bd.toolbar.currency') }}</span>
+            <el-radio-group class="yfn-seg" :model-value="scope.displayCurrency" size="small" :aria-label="t('bd.toolbar.currency')" @update:model-value="replaceScope({ currency: $event as DisplayCurrency })">
+              <el-radio-button v-for="mode in currencyModes" :key="mode" :value="mode" :disabled="mode !== 'original' && !ratesAvailable">{{ currencyLabel(mode) }}</el-radio-button>
+            </el-radio-group>
+          </div>
+          <div class="bd-toolbar__right">
+            <router-link class="bd-ws__back" :to="cockpitLocation(scope)">{{ t('bd.ws.back') }}</router-link>
+          </div>
+        </form>
+      </template>
       <template v-if="notices.length > 0" #notices>
         <StateNotice v-for="(notice, index) in notices" :key="index" kind="partial" variant="banner" :title="notice" />
       </template>

@@ -1,0 +1,142 @@
+# 本地执行 node tmp/旧Agent退役-20261216/phase.cjs 01-inspect
+# 只读摸底，不改任何东西：旧 Agent(5091) 与其他 yfn 服务状态和启动路径、监听端口、nginx.conf（长串打码）与引用文件（只列指令名）、
+# 发布目录（大小、时间、当前版）、跨目录软链与外部引用、运行进程用到的版本目录、青龙 ID53 与采集能力是否引用它。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,json,hashlib,re,traceback,time,shutil,urllib.request as ur,urllib.parse as up
+root=Path('/opt/yfn-workbench');rels=root/'releases';web=root/'nginx.conf'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*a,timeout=30):return sp.run(a,stdout=sp.PIPE,stderr=sp.DEVNULL,text=True,timeout=timeout).stdout.strip()
+TOK=re.compile(r'''^(["']?)([A-Za-z0-9+=_\-][A-Za-z0-9+/=_\-]{15,})(["']?;?)$''')
+SENS=re.compile(r'(key|token|secret|passw|bearer)',re.I)
+def red(line):
+    s=line.rstrip('\n')
+    if SENS.search(s) and not s.strip().startswith(('include','#')) and '""' not in s:
+        parts=s.split();return re.match(r'\s*',s).group(0)+' '.join(parts[:2]+(['<redacted>'] if len(parts)>2 else []))
+    out=[]
+    for t in s.split(' '):
+        m=TOK.match(t)
+        out.append(m.group(1)+'<redacted>'+m.group(3) if m and re.search(r'\d',m.group(2)) and re.search(r'[A-Za-z]',m.group(2)) else t)
+    return ' '.join(out)
+def names(p):
+    out=[]
+    for l in Path(p).read_text(errors='replace').splitlines():
+        s=l.strip()
+        if s and not s.startswith('#'):
+            w=s.split()[0];out.append(w if re.fullmatch(r'[a-z_]+|[{}]|default',w) else '<entry>')
+    return out
+r={'ok':False}
+try:
+    cur=(root/'current').resolve(strict=True);r['current']=cur.name
+    # services
+    r['unitFiles']=run('systemctl','list-unit-files','yfn*','hozelock*','--no-legend','--plain').splitlines()
+    r['unitsLoaded']=run('systemctl','list-units','yfn*','--all','--no-legend','--plain').splitlines()
+    units={}
+    for u in ('api','web','agent','business'):
+        name='yfn-workbench-'+u
+        show=dict(x.split('=',1) for x in run('systemctl','show',name,'-p','ActiveState,UnitFileState,MainPID,FragmentPath,DropInPaths,ExecMainStartTimestamp').splitlines() if '=' in x)
+        lines=[]
+        for f in [show.get('FragmentPath','')]+show.get('DropInPaths','').split():
+            if f and Path(f).exists():
+                for l in Path(f).read_text().splitlines():
+                    k=l.split('=',1)[0].strip()
+                    if k=='Environment':
+                        v=l.split('=',1)[1];lines.append(('Environment names: '+' '.join(re.findall(r'([A-Za-z_][A-Za-z0-9_]*)=',v)))+(' [mentions 5091/5174]' if re.search(r'5091|5174',v) else ''))
+                    elif k in ('ExecStart','ExecStartPre','ExecStartPost','ExecReload','WorkingDirectory','User','Group','EnvironmentFile','ReadWritePaths','ReadOnlyPaths','After','Wants','Requires','BindsTo','PartOf','Restart','WantedBy','Description'):
+                        lines.append(red(l))
+        show['unit']=lines
+        show['reverseDeps']=run('systemctl','list-dependencies','--reverse','--plain','--no-legend',name).splitlines()[:20]
+        units[name]=show
+    r['units']=units
+    # ports
+    ss=run('ss','-ltnpH').splitlines()
+    r['listen']=[re.sub(r'\s+',' ',l) for l in ss if re.search(r':(5080|5091|5092|5174|18080|6985|15700)\b',l)]
+    # nginx
+    text=web.read_text()
+    r['nginx']={'sha':sha(web),'lines':len(text.splitlines()),'isLink':web.is_symlink(),'body':[f'{i+1:03d} '+red(l) for i,l in enumerate(text.splitlines())]}
+    inc={}
+    for p in re.findall(r'^\s*include\s+([^;]+);',text,re.M):
+        p=p.strip();q=Path(p)
+        inc[p]={'exists':q.exists(),'bytes':q.stat().st_size if q.exists() else None,'sha':sha(q) if q.exists() and q.is_file() else None,'directives':names(q) if q.exists() and q.is_file() and 'mime.types' not in p else None}
+    r['includes']=inc
+    pw=root/'shared/private/web';r['privateWeb']=sorted(x.name for x in pw.iterdir()) if pw.exists() else None
+    r['nginxTest']=sp.run(['nginx','-t','-c',str(web)],stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=30).stdout.strip().splitlines()[-2:]
+    # releases
+    items=[]
+    du={}
+    for l in run('du','-sm','--max-depth=1',str(rels),timeout=200).splitlines():
+        a,b=l.split('\t',1);du[Path(b).name]=int(a)
+    for p in sorted(rels.iterdir(),key=lambda x:x.lstat().st_mtime):
+        st=p.lstat()
+        items.append({'name':p.name,'MB':du.get(p.name),'mtime':time.strftime('%Y-%m-%d %H:%M',time.localtime(st.st_mtime)),'link':p.is_symlink(),'current':p.resolve()==cur})
+    r['releases']=items;r['releasesTotalMB']=du.get('releases')
+    cross=[]
+    for p in rels.iterdir():
+        if p.is_symlink() or not p.is_dir():continue
+        base=p.resolve()
+        for d,ds,fs in os.walk(p):
+            depth=len(Path(d).relative_to(p).parts)
+            for n in ds+fs:
+                q=Path(d)/n
+                if q.is_symlink():
+                    t=Path(os.path.realpath(q))
+                    if base not in t.parents and t!=base:cross.append({'release':p.name,'path':str(q.relative_to(p)),'target':str(t),'targetExists':t.exists()})
+            ds[:]=[x for x in ds if x!='node_modules' and not (Path(d)/x).is_symlink()] if depth<4 else []
+    r['crossLinks']=cross[:200]
+    refs={}
+    def note(src,txt):
+        for m in set(re.findall(r'/opt/yfn-workbench/releases/([^/\s\'";]+)',txt)):refs.setdefault(m,[]).append(src)
+    for f in list(Path('/etc/systemd/system').glob('yfn*'))+list(Path('/etc/systemd/system').glob('yfn*/*')):
+        if f.is_file():note(str(f),f.read_text(errors='replace'))
+    note('nginx.conf',text)
+    for u in ('root','ubuntu'):note('crontab:'+u,run('crontab','-l','-u',u))
+    for p in [root,root/'shared']:
+        for q in p.iterdir():
+            if q.is_symlink():note('link:'+str(q),os.path.realpath(q))
+    procs={}
+    for pd in Path('/proc').iterdir():
+        if not pd.name.isdigit():continue
+        try:
+            cmd=(pd/'cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace')
+            cwd=os.readlink(pd/'cwd');exe=os.readlink(pd/'exe')
+        except Exception:continue
+        for txt in (cmd,cwd,exe):
+            for m in set(re.findall(r'/opt/yfn-workbench/releases/([^/\s]+)',txt)):procs.setdefault(m,set()).add(pd.name+':'+Path(exe).name)
+            if '/opt/yfn-workbench/current' in txt:procs.setdefault('(current)',set()).add(pd.name+':'+Path(exe).name)
+    r['externalRefs']=refs;r['processRefs']={k:sorted(v)[:10] for k,v in procs.items()}
+    vt=[{'name':p.name,'MB':None} for p in Path('/var/tmp').iterdir() if re.search(r'\d{8}',p.name)] if Path('/var/tmp').exists() else []
+    r['varTmp']=[x['name'] for x in vt][:40]
+    du_=shutil.disk_usage(root);r['diskFreeMB']=du_.free//1048576;r['diskTotalMB']=du_.total//1048576
+    r['sharedPrivate']=sorted(x.name for x in (root/'shared/private').iterdir())
+    # qinglong
+    target=json.loads((root/'shared/private/api/backend.local.json').read_text(encoding='utf-8-sig'))['Collection']['Target']
+    http=ur.build_opener(ur.ProxyHandler({}))
+    def ql(route,token=None):
+        h={'Authorization':'Bearer '+token} if token else {}
+        with http.open(ur.Request('http://127.0.0.1:15700'+route,headers=h),timeout=20) as resp:data=json.load(resp)
+        assert data.get('code')==200,'ql';return data['data']
+    def arr(v):return v if isinstance(v,list) else v.get('data')
+    token=ql('/open/auth/token?'+up.urlencode({'client_id':target['ClientId'],'client_secret':target['ClientSecret']}))['token']
+    crons=arr(ql('/open/crons',token))
+    keep=('id','name','command','schedule','isDisabled','status','last_execution_time','last_running_time','labels','task_before','task_after','sub_id','isSystem','allow_multiple_instances')
+    t53=[{k:(red(v) if isinstance(v,str) else v) for k,v in t.items() if k in keep} for t in crons if t.get('id')==53]
+    r['ql']={'total':len(crons),'id53':t53}
+    if t53:
+        cmd=t53[0].get('command') or ''
+        script=(re.findall(r'(\S+\.(?:py|sh|js))',cmd) or [''])[0]
+        r['ql']['sameScript']=[{'id':t['id'],'name':t.get('name'),'isDisabled':t.get('isDisabled')} for t in crons if script and script in (t.get('command') or '') and t.get('id')!=53]
+        try:r['ql']['activeInstances']=sum(1 for i in arr(ql('/open/crons/53/instances',token)) if i.get('finished_at') is None)
+        except Exception as e:r['ql']['activeInstances']='unavailable:'+type(e).__name__
+    r['ql']['agentLike']=[{'id':t['id'],'name':t.get('name'),'command':red(t.get('command') or ''),'isDisabled':t.get('isDisabled')} for t in crons if re.search(r'agent|5091|5174',(t.get('command') or '')+(t.get('name') or ''),re.I)]
+    hits=[]
+    def walk(v,p):
+        if isinstance(v,dict):[walk(x,p+'.'+k) for k,x in v.items()]
+        elif isinstance(v,list):[walk(x,p+f'[{i}]') for i,x in enumerate(v)]
+        elif str(v)=='53':hits.append(p)
+    walk(target.get('Capabilities',{}),'Capabilities');r['ql']['capabilityRefs53']=hits
+    r['ok']=True
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=='<stdin>'])
+print(json.dumps(r,ensure_ascii=False,default=str))
+PY

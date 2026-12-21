@@ -9,7 +9,7 @@ import { t } from '../../i18n'
 import type { DrTable, DrTableRow } from '../../types/dailyReview'
 import DrStateChip from './DrStateChip.vue'
 import { associationText, cell, fmtCell, fmtUnit, isNumericUnit, isSharedAssociation, ratioWidth } from './drFormat'
-
+import InfoTip from '../../components/value/InfoTip.vue'
 const props = withDefaults(
   defineProps<{
     table: DrTable
@@ -32,6 +32,7 @@ const showDrill = computed(() => props.drillLabel !== null && props.table.rows.s
 const bars = computed(() => props.variant === 'list')
 /** The first column names the row; it is dropped when no row has a name, a note or a search term to show. */
 const showLabel = computed(() => props.table.rows.some((row) => row.label.trim() !== '' || (row.note ?? '') !== '' || (row.identity?.searchTerm ?? '') !== ''))
+const hasSharedAssociation = computed(() => props.table.rows.some((row) => row.identity !== null && isSharedAssociation(row.identity.association)))
 
 function drillable(row: DrTableRow): boolean {
   if (row.drill === null) return false
@@ -44,8 +45,8 @@ const overOne = (value: string | null): boolean => value !== null && Number(valu
 <template>
   <section :id="anchorId ?? undefined" :tabindex="anchorId ? -1 : undefined" class="dr-etable" :class="{ 'dr-etable--compact': compact }" :aria-label="table.title">
     <header class="dr-etable__head">
-      <h4 class="dr-etable__title">{{ table.title }}</h4>
-      <span class="bd-chip bd-chip--ghost" :title="t('dr.table.grainHint')">{{ t('dr.table.grain', { grain: table.grain }) }}</span>
+      <h4 class="dr-etable__title">{{ table.title }} <InfoTip v-if="hasSharedAssociation" :text="t('dr.assoc.hint')" /></h4>
+      <span class="bd-chip bd-chip--ghost">{{ t('dr.table.grain', { grain: table.grain }) }}</span>
       <span class="bd-muted">{{ t('dr.table.rows', { count: table.rows.length }) }}</span>
     </header>
     <p v-if="table.note" class="dr-etable__note">{{ table.note }}</p>
@@ -76,7 +77,7 @@ const overOne = (value: string | null): boolean => value !== null && Number(valu
               <span class="dr-table__name" :title="row.label">{{ row.label }}</span>
               <span v-if="emphasisLabel && emphasize && emphasize(row)" class="bd-chip bd-chip--warn">{{ emphasisLabel }}</span>
               <span v-if="row.identity && isSharedAssociation(row.identity.association)" class="dr-table__ids">
-                <span class="bd-chip bd-chip--warn" :title="t('dr.assoc.hint')">{{ associationText(row.identity.association) }}</span>
+                <span class="bd-chip bd-chip--warn">{{ associationText(row.identity.association) }}</span>
               </span>
               <span v-if="row.identity?.searchTerm" class="dr-table__term" :title="row.identity.searchTerm">{{ row.identity.searchTerm }}</span>
               <span v-if="row.note" class="dr-table__rownote">{{ row.note }}</span>

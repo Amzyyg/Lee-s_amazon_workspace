@@ -86,7 +86,9 @@ public static class FbaInventoryQueries
     [
         "image", "brand", "productName", "sku", "asin", "msku", "fnsku", "region", "warehouse",
         "available", "inbound", "reserved", "fcTransfer", "erpAwaitingOut", "erpAwaitingShipment",
-        "onHand", "unsellable", "age0To30", "age31To60", "age61To90", "age91To180", "ageOver180",
+        "onHand", "unsellable", "erpInboundShipped", "erpInboundReceiving", "fcProcessing",
+        "customerOrders", "goodAvailable",
+        "age0To30", "age31To60", "age61To90", "age91To180", "ageOver180",
         "category", "owner", "productState", "sourceCreatedAt", "sourceUpdatedAt"
     ];
 
@@ -113,7 +115,10 @@ public static class FbaInventoryQueries
         ["owner"] = "f.owner_name", ["productState"] = "f.product_state", ["available"] = "f.available",
         ["inbound"] = "f.inbound", ["reserved"] = "f.reserved", ["fcTransfer"] = "f.fc_transfer",
         ["erpAwaitingOut"] = "f.erp_awaiting_out", ["erpAwaitingShipment"] = "f.erp_awaiting_shipment",
-        ["onHand"] = "f.on_hand", ["unsellable"] = "f.unsellable", ["sourceUpdatedAt"] = "f.source_updated_at",
+        ["onHand"] = "f.on_hand", ["unsellable"] = "f.unsellable",
+        ["erpInboundShipped"] = "f.erp_inbound_shipped", ["erpInboundReceiving"] = "f.erp_inbound_receiving",
+        ["fcProcessing"] = "f.fc_processing", ["customerOrders"] = "f.customer_orders",
+        ["goodAvailable"] = "f.good_available", ["sourceUpdatedAt"] = "f.source_updated_at",
         ["age0To30"] = "f.age_0_30", ["age31To60"] = "f.age_31_60", ["age61To90"] = "f.age_61_90",
         ["age91To180"] = "f.age_91_180", ["ageOver180"] = "f.age_over_180"
     };
@@ -276,6 +281,39 @@ public static class FbaInventoryQueries
         ) merged
         ORDER BY kind, id
         """;
+    // The statements the /options endpoint chooses between. mode=current reads only the current mart and the
+    // api_107 publication rows; no mode or any other value keeps the legacy three-mart, three-dataset path.
+    private const string OptionsCurrentSql = """
+        WITH current_scan AS MATERIALIZED (
+            SELECT region, warehouse_id, warehouse_name, owner_id, owner_name
+            FROM mart.fba_inventory_current
+        )
+        SELECT kind, id, label, flag FROM (
+            SELECT 'current_region'::text AS kind, region AS id, region AS label, NULL::boolean AS flag
+            FROM current_scan WHERE region IS NOT NULL GROUP BY region
+            UNION ALL
+            SELECT 'current_warehouse', warehouse_id, warehouse_name, NULL::boolean
+            FROM current_scan WHERE warehouse_id IS NOT NULL GROUP BY warehouse_id, warehouse_name
+            UNION ALL
+            SELECT 'current_owner', owner_id, owner_name, NULL::boolean
+            FROM current_scan WHERE owner_id IS NOT NULL GROUP BY owner_id, owner_name
+        ) merged
+        ORDER BY kind, id
+        """;
+
+    private const string OptionsPublicationSql =
+        "SELECT dataset, source_account, batch_id, published_at, business_date, warehouse_ids FROM mart.fba_publications WHERE dataset IN ('api_107', 'api_177', 'api_180')";
+
+    private const string OptionsCurrentPublicationSql =
+        "SELECT dataset, source_account, batch_id, published_at, business_date, warehouse_ids FROM mart.fba_publications WHERE dataset = 'api_107'";
+
+    // Chosen statements for the requested options call: exact "current" takes the fast path; no mode or any other
+    // value preserves the legacy contract.
+    public static string OptionsDimensionsSql(string? mode) =>
+        string.Equals(mode, CurrentMode, StringComparison.Ordinal) ? OptionsCurrentSql : OptionsSql;
+
+    public static string OptionsPublicationSqlFor(string? mode) =>
+        string.Equals(mode, CurrentMode, StringComparison.Ordinal) ? OptionsCurrentPublicationSql : OptionsPublicationSql;
 
     // The exact per-mode option sets the options payload is built from. A supplied name is kept as the source
     // gave it, including a missing name: the label rules stay in the payload builder, not here.
@@ -335,15 +373,15 @@ public static class FbaInventoryQueries
         return options;
     }
 
-    private static async Task<IResult> Options(WorkbenchDbContext db, CancellationToken ct)
+    private static async Task<IResult> Options(string? mode, WorkbenchDbContext db, CancellationToken ct)
     {
+        var currentOnly = string.Equals(mode, CurrentMode, StringComparison.Ordinal);
         var today = BusinessToday();
         var agingInstalled = await InventoryAgingQueries.IsInstalled(db, ct);
-        var merged = MergeOptionRows(await Rows(db, OptionsSql, null, ct));
+        var merged = MergeOptionRows(await Rows(db, OptionsDimensionsSql(mode), null, ct));
         var categories = await Rows(db,
             "SELECT category_code, category_name, parent_code, state FROM mart.product_categories ORDER BY category_code", null, ct);
-        var publications = await Rows(db,
-            "SELECT dataset, source_account, batch_id, published_at, business_date, warehouse_ids FROM mart.fba_publications", null, ct);
+        var publications = await Rows(db, OptionsPublicationSqlFor(mode), null, ct);
 
         var currentPublished = publications.Any(p => p.S("dataset") == CurrentDataset);
         var dailyPublished = publications.Any(p => p.S("dataset") == DailyDataset);
@@ -367,29 +405,42 @@ public static class FbaInventoryQueries
             defaultEndDate = today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
         };
 
+        object CurrentPayload() => new
+        {
+            asOf = Iso(MaxPublished(publications, CurrentDataset)),
+            regions = OptionValues(regions, CurrentView, currentPublished, "No published FBA current snapshot."),
+            warehouses = WarehouseValues(merged.CurrentWarehouses, currentPublished,
+                PublishedWarehouseIds(publications, CurrentDataset), CurrentView, "No published FBA current snapshot."),
+            owners = OptionValues(owners, CurrentView, currentPublished, "No published FBA current snapshot."),
+            categories = CategoryValues(categories),
+            columns = CurrentColumns,
+            sortableFields = SortColumns(CurrentMode).Keys
+                .Where(field => agingInstalled || !field.StartsWith("age", StringComparison.Ordinal)).ToArray(),
+            capabilities = new object[]
+            {
+                Capability("category", dictionaryPublished,
+                    "No published category dictionary for this source account."),
+                Capability("owner", merged.CurrentOwners.Count > 0, "Published current rows carry no product manager ID."),
+                Capability("costs", false, "Unit costs belong to the inventory aging valuation, not this quantity table.")
+            }
+        };
+
+        if (currentOnly)
+            return Results.Ok(new
+            {
+                mode = CurrentMode,
+                scoped = true,
+                modes = new { current = CurrentPayload() },
+                dateLimits,
+                paging = new { sizes = PageSizes, defaultSize = 50 },
+                asOf = Iso(MaxPublished(publications, CurrentDataset))
+            });
+
         return Results.Ok(new
         {
             modes = new
             {
-                current = new
-                {
-                    asOf = Iso(MaxPublished(publications, CurrentDataset)),
-                    regions = OptionValues(regions, CurrentView, currentPublished, "No published FBA current snapshot."),
-                    warehouses = WarehouseValues(merged.CurrentWarehouses, currentPublished,
-                        PublishedWarehouseIds(publications, CurrentDataset), CurrentView, "No published FBA current snapshot."),
-                    owners = OptionValues(owners, CurrentView, currentPublished, "No published FBA current snapshot."),
-                    categories = CategoryValues(categories),
-                    columns = CurrentColumns,
-                    sortableFields = SortColumns(CurrentMode).Keys
-                        .Where(field => agingInstalled || !field.StartsWith("age", StringComparison.Ordinal)).ToArray(),
-                    capabilities = new object[]
-                    {
-                        Capability("category", dictionaryPublished,
-                            "No published category dictionary for this source account."),
-                        Capability("owner", merged.CurrentOwners.Count > 0, "Published current rows carry no product manager ID."),
-                        Capability("costs", false, "Unit costs belong to the inventory aging valuation, not this quantity table.")
-                    }
-                },
+                current = CurrentPayload(),
                 daily = new
                 {
                     asOf = Iso(MaxPublished(publications, DailyDataset)),
@@ -937,6 +988,11 @@ public static class FbaInventoryQueries
                     erpAwaitingShipment = Decimal(r.N("erp_awaiting_shipment")),
                     onHand = Decimal(r.N("on_hand")),
                     unsellable = Decimal(r.N("unsellable")),
+                    erpInboundShipped = Decimal(r.N("erp_inbound_shipped")),
+                    erpInboundReceiving = Decimal(r.N("erp_inbound_receiving")),
+                    fcProcessing = Decimal(r.N("fc_processing")),
+                    customerOrders = Decimal(r.N("customer_orders")),
+                    goodAvailable = Decimal(r.N("good_available")),
                     age0To30 = Decimal(r.N("age_0_30")),
                     age31To60 = Decimal(r.N("age_31_60")),
                     age61To90 = Decimal(r.N("age_61_90")),

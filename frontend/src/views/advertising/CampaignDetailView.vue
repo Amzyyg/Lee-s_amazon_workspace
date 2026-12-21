@@ -12,6 +12,7 @@ import type { DisplayCurrency } from '../../types/currency'
 import { fetchAdsOptions, fetchCampaignDetail } from '../../api/advertising'
 import { fetchReport, fetchWindows } from '../../api/adsWorkflow'
 import PageFrame from '../../components/layout/PageFrame.vue'
+import KpiBand from '../../components/metrics/KpiBand.vue'
 import DataState from '../../components/state/DataState.vue'
 import TablePager from '../../components/table/TablePager.vue'
 import { vTableViewport } from '../../components/table/tableViewport'
@@ -20,6 +21,7 @@ import ConversionNote from '../../components/value/ConversionNote.vue'
 import { provideDisplayCurrency } from '../../composables/useDisplayCurrency'
 import { useQueryState } from '../../composables/useQueryState'
 import { useRequest } from '../../composables/useRequest'
+import { CAMPAIGN_METRICS, metricDef } from '../../config/metrics'
 import { t, type MessageKey } from '../../i18n'
 import { useAdsSelectionStore } from '../../stores/adsSelection'
 import {
@@ -86,6 +88,9 @@ function setCurrency(value: DisplayCurrency): void {
 const detailStale = computed(() => qs.isDirty.value || isResultStale(detail.phase.value, detail.dataParams.value, address.value))
 const identity = computed(() => detail.data.value?.item?.identity ?? null)
 const automatic = computed(() => identity.value?.targetingMode === 'automatic')
+const DETAIL_KPI_KEYS = ['cost', 'adSales', 'acos', 'adOrders', 'clicks', 'ctr'] as const
+const detailKpiDefs = DETAIL_KPI_KEYS.map((key) => metricDef(CAMPAIGN_METRICS, key))
+const detailTotals = computed(() => detail.data.value?.item?.overview?.totals ?? null)
 
 // ---- local (not URL) table state ----
 const DEFAULT_SORT: SortSpec<string> = { field: 'cost', direction: 'desc' }
@@ -436,7 +441,14 @@ const activeInfo = computed<{ sources: SourceLatest[]; notes: string[] } | null>
       @retry="detail.retry"
     >
       <div v-if="identity" class="cd">
-        <!-- Order: context + dates (query slot) -> module tabs -> campaign-wide placements -> the active report panel. -->
+        <!-- Order: context + dates (query slot) -> telemetry KPIs -> module tabs -> campaign-wide placements -> the active report panel. -->
+        <KpiBand
+          v-if="(detailTotals?.length ?? 0) > 0"
+          :totals="detailTotals"
+          :defs="detailKpiDefs"
+          :comparison-enabled="false"
+          :label="identity.name"
+        />
         <nav class="cd__tabbar" :aria-label="t('ads.detail.reports')">
           <el-tabs :model-value="tab" class="cd__tabs" @update:model-value="setTab">
             <el-tab-pane v-for="entry in tabs" :key="entry" :name="entry" :label="tabLabel(entry)" />

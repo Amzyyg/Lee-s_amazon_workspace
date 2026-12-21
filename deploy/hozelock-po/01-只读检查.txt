@@ -1,0 +1,12 @@
+Hozelock 采购订单生成器 · 服务器第 1 步：只读检查（不改服务器任何东西）
+
+在项目根目录执行：
+
+1) 本机探测端口 6985 能否从外网连到（不登录服务器）
+   node deploy/hozelock-po/run.cjs probe
+
+2) 登录服务器只读查看（Python 版本、能否装依赖、6985 是否被占用、防火墙、Docker 容器、内存磁盘、时区）
+   node deploy/hozelock-po/run.cjs preflight
+
+结果保存在 tmp/hozelock-po-20261215/server/01-probe.json 和 02-preflight.json。
+密码从 private/new-server/ssh.local.json 读取，不出现在命令行和结果里。

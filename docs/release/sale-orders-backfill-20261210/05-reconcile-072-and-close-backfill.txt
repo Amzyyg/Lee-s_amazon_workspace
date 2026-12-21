@@ -1,0 +1,19 @@
+# sale-orders-backfill-20261210 step 05: verify 072 sales performance 2025-01-01..present full continuity + ANALYZE core tables + disable temporary 072 backfill crons & gate
+# 目的：待云端青龙夜间双空窗（ID 127 `19:02-01:30`、ID 128 `02:32-07:45`）将 072 销售表现 600 天（2025-01-01..2026-08-23，共 4,800 个 日×维度 单元）全部补采并由每分钟 yfn_project.py 自动投影进 mart.reporting_sales_daily 后，做全量连续性只读对账、刷新 PostgreSQL 统计信息（ANALYZE），并停用临时补采定时任务、关闭 backfill_runtime.json 总开关。
+# 前置时机：等 1~2 个夜晚跑完后（可随时只读查 mart.reporting_sales_daily 中 interface_code='072' 的 distinct business_date 是否已达 709+ 天且 min(business_date) == '2025-01-01'），获用户明确授权本步后再执行。
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-05.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/05-reconcile-072-and-close.stdout.txt
+# 约束：只停用本次新增的 2 条临时补采任务（ID 127、128），保留常驻订单/退款投影任务（ID 126）与全部既有日常采集/投影任务不动；不回显任何凭据。
+
+## 服务器端执行动作（按序）
+1. **核验 `072` 销售表现 `2025-01-01` 至今 8 维度全量闭环（0 缺漏）**：
+   - 检查 `raw.current_batch` 中 `api_072` 在 `2025-01-01..2026-08-23` 区间 `600 × 8 = 4,800` 个 `scope_key` 全部 `published`，且 `yfn_project.py` 投影队列无 `072` 积压；
+   - 检查 `mart.reporting_sales_daily`（`interface_code = '072'`）从 `2025-01-01` 至昨日在全部 8 个 `dimension`（`asin` / `variation_asin` / `seller_sku` / `sku` / `spu` / `market` / `country` / `date`）上 `0` 缺日。
+2. **停用青龙临时补采任务、确认白天实时刷新已恢复并关闭补采门禁**：
+   - 通过本机回环青龙 OpenAPI（`PUT /open/crons/disable`）禁用临时任务 ID `127`（`YFN 临时补采-072销售表现（晚间空窗 19:02-01:30）`）与 ID `128`（`YFN 临时补采-072销售表现（凌晨空窗 02:32-07:45）`），确认无在途补采实例；
+   - 确认白天实时刷新任务 ID `115`（`YFN 销售今昨 08-19点 每15分钟`，云端守护结束时已自动恢复）与常驻订单加工任务 ID `126`（`YFN 订单与退款加工（每15分钟错峰）`）均处于启用状态（`isDisabled == 0`）；
+   - 将 `/opt/yfn-qinglong/data/yfn-new-private/backfill_runtime.json` 中 `backfill_enabled` 原子置回 `false`（保持 `0600` 权限）。
+3. **刷新核心表统计信息（`ANALYZE`）**：
+   - 在 `yfn-postgres` 对 `core.reporting_sales_daily`、`core.sale_order_processed`、`core.sale_order_item_processed`、`core.sale_refund_order_processed`、`core.product_return_order_processed` 执行 `ANALYZE`，确保后续前台报表大跨度日期聚合查询走最优执行计划。
+4. **Flash 只读终验**：
+   - 派 Flash 用只读账号（`yfn_data_viewer`）核对 `2025-01` 至今逐月 `mart.reporting_sales_daily`、`mart.sale_orders`、`mart.sale_order_items`、`mart.sale_refund_orders`、`mart.product_return_orders` 完整度。

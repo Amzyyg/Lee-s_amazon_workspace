@@ -353,15 +353,13 @@ describe('F6: advertising evidence', () => {
 })
 
 describe('F1/F2: page wiring', () => {
-  it('requests only the ASIN (and options), requests no dashboard, and offers the Agent link only for the exactly loaded response', () => {
+  it('requests only the ASIN (and options), requests no dashboard', () => {
     const page = src('src/views/diagnostics/AsinDiagnosticsView.vue')
     assert.doesNotMatch(page, /fetchDiagnosticsDashboard/)
     assert.match(page, /fetchDiagnosticsOptions/)
     const workspace = src('src/views/diagnostics/BdAsinWorkspace.vue')
     assert.match(workspace, /request\.dataParams\.value/)
-    assert.match(workspace, /candidateFromDiagnostics\(data\.value, props\.scope\)/)
-    assert.equal((workspace.match(/data-agent="investigate"/g) ?? []).length, 1)
-    assert.match(workspace, /class="bd-ws__actions" role="group"[\s\S]*BdQuality[\s\S]*data-agent="investigate"[\s\S]*bd-ws__back/)
+    assert.match(workspace, /class="bd-ws__actions" role="group"[\s\S]*BdQuality[\s\S]*bd-ws__back/)
     assert.doesNotMatch(workspace, /截止 .*Asia\/Shanghai|bd\.ws\.scope/)
     assert.doesNotMatch(workspace, /fetchAgent|createAgentSession|streamAgentMessage/)
     assert.equal(routeReply(new URL('http://x/api/business-diagnostics/dashboard')), null, 'the fixture server does not even answer the dashboard')

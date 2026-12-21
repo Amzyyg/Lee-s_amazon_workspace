@@ -24,10 +24,15 @@ public static class OperationsMonthlyOverview
             if (!store.Available) return Error(503, "GOALS_UNAVAILABLE", "目标数据暂不可用，未以空目标替代。");
             try
             {
-                var snapshot = await store.ReadQuarterTargetsAsync(scope!.Year, ct);
+                // One repeatable-read snapshot supplies both halves of the read: this year's target rows and every stored
+                // roster source, so the month's membership can never come from a different snapshot than its cells.
+                var snapshot = await store.ReadQuarterSnapshotAsync(scope!.Year, ct);
+                var quarter = PerformanceGoals.QuarterOf(scope.PeriodStart.Month);
+                var roster = PerformanceQuarterRules.ResolveQuarterRoster(scope.Year, quarter, snapshot.Rosters, snapshot.Seeds);
+                var scopes = new PerformanceCurrentListingRead.QuarterScopes([(scope.Year, quarter, roster.Active)]);
                 var current = await PerformanceCurrentListingRead.Load(db, scope.ActualFrom, scope.ActualTo, ct,
-                    home: true, shop: filter!.Shop, category: filter.Category);
-                return Results.Ok(BuildCurrent(filter, scope, snapshot.People, snapshot.Plans, snapshot.Targets, current));
+                    home: true, shop: filter!.Shop, category: filter.Category, scopes: scopes);
+                return Results.Ok(BuildCurrent(filter, scope, snapshot.People, snapshot.Plans, snapshot.Targets, current, roster));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
@@ -210,15 +215,25 @@ public static class OperationsMonthlyOverview
 
     public static Dictionary<string, object?> BuildCurrent(OperationsMonthlyFilter filter, GoalScope scope,
         IReadOnlyList<GoalPersonRow> people, IReadOnlyList<GoalPlanRow> plans, IReadOnlyList<GoalTargetRow> targets,
-        PerformanceCurrentListingRead.Data data)
+        PerformanceCurrentListingRead.Data data, QuarterRosterEffective? roster = null)
     {
         var month = scope.PeriodStart.Month;
         var ledger = new PerformanceGoalQueries.QuarterTargets(people, plans, targets);
-        var cells = ledger.Cells.Where(c => c.Month == month).ToDictionary(c => c.Operator, StringComparer.Ordinal);
+        var monthCells = ledger.Cells.Where(c => c.Month == month).ToDictionary(c => c.Operator, StringComparer.Ordinal);
         var unassigned = PerformanceQuarterRules.UnassignedOperator;
-        var names = data.Listings.Select(l => l.Owner).OfType<string>().Concat(cells.Keys)
-            .Where(n => n != unassigned).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        var warnings = data.Warnings.Concat(ledger.Warnings([month])).ToHashSet(StringComparer.Ordinal);
+        // Membership of the month is the effective roster of its quarter: every active name gets a personal card, including
+        // a hand-added member that has no listing and no saved cell, and no name outside the roster does. Without a
+        // supplied roster the membership stays the current listing owners plus the saved month cells, exactly as before.
+        var names = roster is null
+            ? data.Listings.Select(l => l.Owner).OfType<string>().Concat(monthCells.Keys)
+                .Where(n => n != unassigned).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
+            : [.. roster.Active];
+        // Only the cell of an eligible name is a monthly cell of this team: an excluded member keeps its stored targets
+        // and monetary cells untouched but contributes no team target and no completeness here.
+        var cells = roster is null ? monthCells
+            : monthCells.Where(c => names.Contains(c.Key, StringComparer.Ordinal))
+                .ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
+        var warnings = data.Warnings.Concat(ledger.Warnings([month], names: roster is null ? null : roster.Active.ToHashSet(StringComparer.Ordinal))).ToHashSet(StringComparer.Ordinal);
         var window = new PerformanceCurrentListingRead.Window(data, scope.ActualFrom, scope.ActualTo);
         var outside = (data.OutsideOwners ?? []).ToHashSet(StringComparer.Ordinal);
         var comparable = filter.Category == "all" && filter.Shop == "all" && data.UnknownShops == 0;

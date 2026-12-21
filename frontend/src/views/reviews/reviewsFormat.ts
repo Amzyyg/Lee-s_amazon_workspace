@@ -90,6 +90,21 @@ export function healthTone(value: string | null): BadgeTone {
   }
 }
 
+/** The documented health enum in the reader's language; any other value stays as published. */
+const HEALTH_LABELS: Record<string, MessageKey> = {
+  excellent: 'reviews.health.excellent',
+  good: 'reviews.health.good',
+  fair: 'reviews.health.fair',
+  poor: 'reviews.health.poor',
+  verypoor: 'reviews.health.verypoor',
+}
+
+export function healthLabel(value: string | null): string | null {
+  if (value === null) return null
+  const key = HEALTH_LABELS[value.trim().toLowerCase().replace(/[\s_]+/g, '')]
+  return key === undefined ? value : t(key)
+}
+
 /** One normalised detail entry: the four arrays have different shapes but only three renderable parts. */
 export interface VocSectionEntry {
   /** Review title or return reason. */
@@ -210,8 +225,9 @@ const DISPOSITION_LABELS: Record<string, MessageKey> = {
 /** A documented value gets its documented label; a null stays null and an unknown value stays as published. */
 function mappedLabel(value: string | null, labels: Record<string, MessageKey>): string | null {
   if (value === null) return null
-  const key = labels[value]
-  return key === undefined ? value : t(key)
+  const wanted = value.trim().toLowerCase()
+  const match = Object.entries(labels).find(([code]) => code.toLowerCase() === wanted)
+  return match === undefined ? value : t(match[1])
 }
 
 export function returnStatusLabel(value: string | null): string | null {

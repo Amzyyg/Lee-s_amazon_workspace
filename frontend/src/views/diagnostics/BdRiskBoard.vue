@@ -48,57 +48,72 @@ const lossOf = (value: string | null): boolean => (toNum(value) ?? 0) < 0
         <span v-if="tooLong" class="bd-field-error" role="alert">{{ t('bd.search.tooLong') }}</span>
       </form>
     </header>
-    <div class="bd-risks__meta">
-      <span class="bd-muted">{{ t('bd.risks.hint') }}</span>
+    <div v-if="risks.truncated || cohortTruncated" class="bd-risks__meta">
       <span v-if="risks.truncated" class="bd-chip bd-chip--warn">{{ t('bd.risks.truncated', { shown: risks.top.length }) }}</span>
       <span v-if="cohortTruncated" class="bd-chip bd-chip--warn">{{ t('bd.risks.cohortTruncated') }}</span>
     </div>
     <p v-if="risks.top.length === 0" class="bd-empty">{{ t('bd.risks.empty') }}</p>
-    <ol v-else class="bd-risk-grid">
-      <li v-for="(risk, index) in risks.top" :key="risk.asin">
-        <component :is="asinLink(risk.asin) === null ? 'div' : 'router-link'" :to="asinLink(risk.asin) ?? undefined" class="bd-risk" :class="`bd-risk--${risk.severity}`" :aria-label="t('bd.risks.openAria', { asin: risk.asin })" data-asin-link>
-          <span class="bd-risk__rank" aria-hidden="true">{{ index + 1 }}</span>
-          <BdThumb :url="risk.imageUrl" :asin="risk.asin" />
-          <span class="bd-risk__main">
-            <span class="bd-risk__id">
-              <span class="bd-risk__asin">{{ risk.asin }}</span>
-              <span class="bd-sevtag" :class="`bd-sevtag--${risk.severity}`">{{ severityText(risk.severity) }}</span>
-              <span class="bd-ev" :class="`bd-ev--${risk.evidenceState}`">{{ evidenceText(risk.evidenceState) }}</span>
-            </span>
-            <span class="bd-risk__title" :title="risk.title ?? undefined">{{ risk.title ?? t('bd.ws.noTitle') }}</span>
-            <span class="bd-risk__score" :title="t('bd.risks.score', { score: risk.score })">
-              <span class="bd-risk__scorebar" aria-hidden="true"><span :style="{ width: `${(risk.score / maxScore) * 100}%` }" /></span>
-              <span class="bd-risk__scoretext">{{ t('bd.risks.score', { score: risk.score }) }}</span>
-            </span>
-            <span class="bd-risk__codes">
-              <span v-for="code in risk.findingCodes.slice(0, 3)" :key="code" class="bd-chip">{{ findingTitle(code, code) }}</span>
-              <span v-if="risk.findingCodes.length > 3" class="bd-chip bd-chip--ghost">+{{ risk.findingCodes.length - 3 }}</span>
-            </span>
-            <span class="bd-risk__facts">
-              <span class="bd-fact">
-                <span class="bd-fact__k">{{ t('bd.risks.netProfit7') }}</span>
-                <span class="bd-fact__v" :class="{ 'bd-loss': lossOf(risk.netProfit7) }">{{ fmt(risk.netProfit7, 'money') }}<small v-if="unit && risk.netProfit7 !== null"> {{ unit }}</small></span>
+    <div v-else class="bd-evtable-wrap bd-risk-wrap">
+      <table class="bd-evtable bd-risk-table">
+        <thead>
+          <tr>
+            <th scope="col" class="bd-risk-col--rank">#</th>
+            <th scope="col" class="bd-risk-col--prod">{{ t('detail.product') }}</th>
+            <th scope="col" class="bd-risk-col--sev">{{ t('bd.rules.badge') }}</th>
+            <th scope="col" class="bd-risk-col--rules">{{ t('bd.tabs.rules') }}</th>
+            <th scope="col" class="num">{{ t('bd.risks.netProfit7') }}</th>
+            <th scope="col" class="num">{{ t('bd.risks.netMargin7') }}</th>
+            <th scope="col" class="num">{{ t('bd.risks.units7') }}</th>
+            <th scope="col" class="num">{{ t('bd.risks.stock') }}</th>
+            <th scope="col" class="num">{{ t('bd.risks.sellable') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(risk, index) in risks.top" :key="risk.asin" class="bd-risk-row" :class="`bd-risk-row--${risk.severity}`">
+            <td class="num bd-risk-col--rank"><span class="bd-risk__rank">{{ index + 1 }}</span></td>
+            <th scope="row" class="bd-risk-col--prod">
+              <span class="bd-risk__prod">
+                <BdThumb :url="risk.imageUrl" :asin="risk.asin" />
+                <span class="bd-risk__prod-text">
+                  <component
+                    :is="asinLink(risk.asin) === null ? 'span' : 'router-link'"
+                    :to="asinLink(risk.asin) ?? undefined"
+                    class="bd-link bd-risk__asin"
+                    :aria-label="t('bd.risks.openAria', { asin: risk.asin })"
+                    data-asin-link
+                  >{{ risk.asin }}</component>
+                  <span class="bd-risk__title" :title="risk.title ?? undefined">{{ risk.title ?? t('bd.ws.noTitle') }}</span>
+                </span>
               </span>
-              <span class="bd-fact">
-                <span class="bd-fact__k">{{ t('bd.risks.netMargin7') }}</span>
-                <span class="bd-fact__v" :class="{ 'bd-loss': (risk.netMargin7 ?? 0) < 0 }">{{ fmtPct(risk.netMargin7) }}</span>
+            </th>
+            <td class="bd-risk-col--sev">
+              <span class="bd-risk__sevcell">
+                <span class="bd-sevtag" :class="`bd-sevtag--${risk.severity}`"><span v-if="risk.severity === 'critical' || risk.severity === 'high'" aria-hidden="true">⚠ </span>{{ severityText(risk.severity) }}</span>
+                <span class="bd-ev" :class="`bd-ev--${risk.evidenceState}`">{{ evidenceText(risk.evidenceState) }}</span>
+                <span class="bd-risk__score" :title="t('bd.risks.score', { score: risk.score })">
+                  <span class="bd-risk__scorebar" aria-hidden="true"><span :style="{ width: `${(risk.score / maxScore) * 100}%` }" /></span>
+                  <span class="bd-risk__scoretext">{{ risk.score }}</span>
+                </span>
               </span>
-              <span class="bd-fact">
-                <span class="bd-fact__k">{{ t('bd.risks.units7') }}</span>
-                <span class="bd-fact__v">{{ fmt(risk.units7, 'count') }}</span>
+            </td>
+            <td class="bd-risk-col--rules">
+              <span class="bd-risk__codes">
+                <span v-for="code in risk.findingCodes.slice(0, 3)" :key="code" class="bd-chip">{{ findingTitle(code, code) }}</span>
+                <span v-if="risk.findingCodes.length > 3" class="bd-chip bd-chip--ghost">+{{ risk.findingCodes.length - 3 }}</span>
               </span>
-              <span class="bd-fact">
-                <span class="bd-fact__k">{{ t('bd.risks.stock') }}</span>
-                <span class="bd-fact__v">{{ fmt(risk.available, 'count') }}</span>
-              </span>
-              <span class="bd-fact">
-                <span class="bd-fact__k">{{ t('bd.risks.sellable') }}</span>
-                <span class="bd-fact__v">{{ sellable(risk.sellableDaysState, risk.sellableDays) }}</span>
-              </span>
-            </span>
-          </span>
-        </component>
-      </li>
-    </ol>
+            </td>
+            <td class="num" :class="{ 'bd-loss': lossOf(risk.netProfit7) }">
+              <span v-if="lossOf(risk.netProfit7)" aria-hidden="true" class="bd-loss-glyph">▼</span>{{ fmt(risk.netProfit7, 'money') }}<small v-if="unit && risk.netProfit7 !== null" class="bd-risk__unit"> {{ unit }}</small>
+            </td>
+            <td class="num" :class="{ 'bd-loss': (risk.netMargin7 ?? 0) < 0 }">
+              <span v-if="(risk.netMargin7 ?? 0) < 0" aria-hidden="true" class="bd-loss-glyph">▼</span>{{ fmtPct(risk.netMargin7) }}
+            </td>
+            <td class="num">{{ fmt(risk.units7, 'count') }}</td>
+            <td class="num">{{ fmt(risk.available, 'count') }}</td>
+            <td class="num">{{ sellable(risk.sellableDaysState, risk.sellableDays) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </template>

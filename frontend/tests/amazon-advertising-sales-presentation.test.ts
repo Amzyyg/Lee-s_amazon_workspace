@@ -55,7 +55,7 @@ function mountHead(source: 'salesAnalysis' | 'productAnalyzeMultiIndex', data: S
 }
 
 describe('sales results panel head (client host)', () => {
-  it('names the applied source and keeps count + partial completeness in the head, and warnings in the context line', async () => {
+  it('names the applied source and keeps count + partial completeness + warnings in the head', async () => {
     for (const source of ['salesAnalysis', 'productAnalyzeMultiIndex'] as const) {
       const { root, unmount } = mountHead(source, response())
       await nextTick()
@@ -69,7 +69,7 @@ describe('sales results panel head (client host)', () => {
       assert.ok(headText.includes(t('provenance.partial')), 'partial completeness stays visible')
       assert.ok(!headText.includes(t('provenance.asOfUnknown')))
       const contextText = text(context)
-      assert.ok(contextText.includes(t('provenance.warnings', { count: 1 })), 'warnings are not hidden')
+      assert.ok(headText.includes(t('provenance.warnings', { count: 1 })), 'warnings are not hidden')
       assert.ok(!contextText.includes('2026-11-01'), 'duplicate date range is omitted from context line')
       assert.ok(!headText.includes('2026-11-01'), 'range is not duplicated in the head')
       unmount()

@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import psycopg
@@ -53,6 +54,35 @@ PENDING_SQL = ('SELECT count(DISTINCT b.batch_id) FROM raw.current_batch p '
     'JOIN raw.collection_batch b USING(batch_id) JOIN raw.interface_catalog i ON i.dataset=b.dataset '
     'LEFT JOIN core.reporting_batch r USING(batch_id) '
     "WHERE i.interface_code=ANY(%s) AND b.source_account=%s AND b.status='published' AND r.batch_id IS NULL")
+
+
+# Reconciliation bounds one schedule slot: at most RECONCILE_KEYS per-scope repairs inside
+# RECONCILE_SECONDS. The comparison is core.reporting_current_drift_fast, cheap enough for every pass. The
+# full core.reporting_current_drift takes 20-35 s on production, so it runs at most once per
+# FULL_CHECK_SECONDS, only inside the quiet FULL_CHECK_HOURS window (container local time) and only on a pass
+# whose fast comparison found nothing; a timeout is logged and retried no sooner than FULL_CHECK_RETRY_SECONDS
+# later (on 2026-12-14 a timed-out check retried on every pass and stretched passes to 58-137 s). Keys a bound
+# leaves behind stay in the comparison view and are repaired by the next pass.
+RECONCILE_SECONDS = 15
+RECONCILE_KEYS = 500
+FULL_CHECK_SECONDS = 24*60*60
+FULL_CHECK_RETRY_SECONDS = 60*60
+FULL_CHECK_HOURS = (2, 6)
+# The cheap and the full comparison expose the same three columns; the full one also covers scopes whose
+# difference only a history-wide comparison can see. For one key, the pointer probe tells whether the
+# repair is empty-pointer work: `fallback` counts advertising scopes whose pointer batch is not positively
+# projected (the expensive fallback lookup) and `empty` the sales scopes whose pointer batch has no ledger
+# row. Together they separate a steady-state pass from one that serviced empty pointers.
+DRIFT_SQL = ('SELECT dataset,source_account,scope_key FROM core.{} WHERE source_account=%s '
+    'ORDER BY dataset,source_account,scope_key')
+DRIFT_FAST_SQL = DRIFT_SQL.format('reporting_current_drift_fast')
+DRIFT_FULL_SQL = DRIFT_SQL.format('reporting_current_drift')
+POINTER_SQL = ('SELECT i.interface_code,b.row_count FROM raw.current_batch p '
+    'JOIN raw.interface_catalog i ON i.dataset=p.dataset '
+    'LEFT JOIN core.reporting_batch b ON b.batch_id=p.batch_id '
+    'WHERE (p.dataset,p.source_account,p.scope_key)=(%s,%s,%s)')
+PUBLISHED_SQL = ('SELECT dataset,source_account,scope_key FROM raw.current_batch '
+    'WHERE batch_id=ANY(%s::bigint[])')
 
 
 def error_code(exc):
@@ -107,7 +137,27 @@ def load_cursor(path):
 
 def save_cursor(path, value):
     path=Path(path); temp=path.with_name(path.name+'.tmp')
-    temp.write_text(json.dumps({'last_batch_id':value}),encoding='utf-8')
+    state=json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    temp.write_text(json.dumps({**state,'last_batch_id':value}),encoding='utf-8')
+    os.replace(temp,path)
+
+
+def load_full_check(path):
+    """Epoch seconds of the last completed full drift comparison; 0 when it never completed."""
+    path=Path(path)
+    if not path.is_file():
+        return 0
+    state=json.loads(path.read_text(encoding='utf-8'))
+    value=state.get('last_full_check',0) if isinstance(state,dict) else None
+    if type(value) is not int or value<0:
+        raise PlanError('PROGRESS_FULL_CHECK_INVALID')
+    return value
+
+
+def save_full_check(path, value):
+    path=Path(path); temp=path.with_name(path.name+'.tmp')
+    state=json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    temp.write_text(json.dumps({**state,'last_full_check':value}),encoding='utf-8')
     os.replace(temp,path)
 
 
@@ -220,7 +270,7 @@ def project_one(conn, spec, batch, day, account, markets, countries):
     table='reporting_ad_daily' if interface in AD_SOURCES else 'reporting_sales_daily'
     with conn.transaction():
         # Lock the publication pointer while reading its pages, preventing snapshot deletion mid-read.
-        current=conn.execute('SELECT scope_key FROM raw.current_batch WHERE batch_id=%s FOR SHARE',(batch,)).fetchone()
+        current=conn.execute('SELECT dataset,source_account,scope_key FROM raw.current_batch WHERE batch_id=%s FOR SHARE',(batch,)).fetchone()
         if not current or conn.execute('SELECT 1 FROM core.reporting_batch WHERE batch_id=%s',(batch,)).fetchone():
             return None
         count=0; warnings=set()
@@ -246,11 +296,85 @@ def project_one(conn, spec, batch, day, account, markets, countries):
                     with conn.cursor() as writer:
                         writer.executemany(statement,page_values)
         conn.execute('INSERT INTO core.reporting_batch(batch_id,interface_code,row_count,warnings) VALUES(%s,%s,%s,%s)',(batch,interface,count,sorted(warnings)))
+        # The projected batch is the live pointer of exactly one scope, so that scope's current-version
+        # rows are rewritten here, in this same transaction and after the ledger row, so readers never see
+        # a ledger row without its facts. The nested savepoint keeps a refresh failure (a lock wait, a bad
+        # row) from rolling back the projection: this pass's reconciliation repairs that scope instead.
+        try:
+            with conn.transaction():
+                conn.execute('SELECT core.reporting_current_refresh(%s,%s,%s)',current)
+        except psycopg.Error as exc:
+            print(json.dumps({'dataset':current[0],'scope_key':current[2],'batch':batch,'status':'refresh_failed','error':error_code(exc)}))
     return count
+
+
+def reconcile(conn, account, published, progress, log=lambda event: None):
+    """Repair every scope whose current-version tables differ from the live expectation.
+
+    The fast comparison runs on every pass, including a pass that projected nothing, and covers deleted or
+    reversed pointers, re-points to an already projected batch and empty-pointer changes. The full
+    comparison adds the differences only a history-wide scan can see, so it runs at most once a day and
+    only when the fast one found nothing. Each repaired scope commits in its own short READ COMMITTED
+    transaction, so a lock wait or a bad scope costs that scope only. Keys a bound leaves behind stay in
+    the comparison view and the next pass picks them up again.
+    """
+    started=time.monotonic()
+    keys=[tuple(row) for row in conn.execute(DRIFT_FAST_SQL,(account,)).fetchall()]
+    full=0
+    if not keys and FULL_CHECK_HOURS[0]<=time.localtime().tm_hour<FULL_CHECK_HOURS[1] \
+            and time.time()-load_full_check(progress)>=FULL_CHECK_SECONDS:
+        try:
+            with conn.transaction():
+                conn.execute("SET LOCAL statement_timeout = '50s'")
+                keys=[tuple(row) for row in conn.execute(DRIFT_FULL_SQL,(account,)).fetchall()]
+        except psycopg.errors.QueryCanceled as exc:
+            log({'status':'full_check_timeout','error':error_code(exc)})
+            keys=[]
+            # Back off: retry no sooner than FULL_CHECK_RETRY_SECONDS later instead of on every following pass.
+            save_full_check(progress,int(time.time())-FULL_CHECK_SECONDS+FULL_CHECK_RETRY_SECONDS)
+        else:
+            full=1
+            save_full_check(progress,int(time.time()))
+    compared=time.monotonic()
+    first={tuple(row) for row in conn.execute(PUBLISHED_SQL,(published,))}
+    queue=[key for key in keys if key in first]+[key for key in keys if key not in first]
+    checked=repaired=failed=fallback=empty=0
+    attempted=set()
+    deferred=0
+    repair_started=time.monotonic()
+    for key in queue:
+        if checked>=RECONCILE_KEYS or time.monotonic()-repair_started>=RECONCILE_SECONDS:
+            deferred=len(queue)-checked
+            break
+        checked+=1
+        attempted.add(key)
+        try:
+            with conn.transaction():
+                conn.execute("SET LOCAL lock_timeout = '1s'")
+                pointer=conn.execute(POINTER_SQL,key).fetchone()
+                conn.execute('SELECT core.reporting_current_refresh(%s,%s,%s)',key)
+        except psycopg.Error as exc:
+            failed+=1
+            log({'dataset':key[0],'scope_key':key[2],'status':'repair_failed','error':error_code(exc)})
+            continue
+        repaired+=1
+        if pointer and pointer[0] in AD_SOURCES and not pointer[1]:
+            fallback+=1
+        elif pointer and pointer[0] in ('070','072') and pointer[1] is None:
+            empty+=1
+    # A repair is done when the comparison no longer lists the scope; the cheap comparison answers that for
+    # this pass's keys without a history-wide scan.
+    changed=0
+    if repaired:
+        changed=len(attempted-{tuple(row) for row in conn.execute(DRIFT_FAST_SQL,(account,)).fetchall()})
+    return {'drift':len(keys),'checked':checked,'changed':changed,'repaired':repaired,'deferred':deferred,
+            'failed':failed,'fallback':fallback,'empty':empty,'full_check':full,
+            'compare_ms':round((compared-started)*1000),'repair_ms':round((time.monotonic()-repair_started)*1000)}
 
 
 def main(argv=None):
     os.umask(0o077)
+    started=time.monotonic()
     runtime=resolve_authorization(cli_config(argv))
     config_path=runtime['config_path']; cap=runtime['batch_cap']
     progress=Path(__file__).resolve().parent/PROGRESS_FILE
@@ -285,7 +409,15 @@ def main(argv=None):
                     countries=dict(conn.execute(COUNTRIES_SQL,(config['source_account'],)))
                 return count
             return project_one(conn,contracts[code],batch,day,config['source_account'],config['market_ids'],countries)
-        summary=run_pass(candidates,project,cap,log=lambda event: print(json.dumps(event)))
+        projected=[]
+        def pass_log(event):
+            print(json.dumps(event))
+            if event['status']=='projected':
+                # These batches are the live pointer of their scopes, so their scopes are reconciled first:
+                # the projection may have refreshed the current tables inside its own transaction, or failed
+                # and left the repair to this pass's reconciliation.
+                projected.append(event['batch'])
+        summary=run_pass(candidates,project,cap,log=pass_log)
         following=next_cursor(summary,cursor)
         if summary['attempts']:
             save_cursor(progress,following)
@@ -311,6 +443,14 @@ def main(argv=None):
 
         transit=run_fba_transit(conn, config['source_account'], cap, log=lambda event: print(json.dumps(event)))
         print(json.dumps(transit))
+        # Reconciliation: the fast account comparison and its repairs run on every pass, including a pass
+        # that projected nothing, so a deleted pointer, a reversal to an older batch, a re-point to an
+        # already projected batch or an empty-pointer change is corrected by the next minute. The full
+        # comparison, which alone sees history-wide differences, is limited to once a day inside reconcile.
+        # It runs after the independent module passes, so a repair problem can never stop them.
+        reconciled=reconcile(conn,config['source_account'],projected,progress,log=lambda event: print(json.dumps(event)))
+        print(json.dumps({'status':'reconcile_complete',**reconciled,
+            'run_ms':round((time.monotonic()-started)*1000)}))
         return 1 if summary['failed'] or reviews['failed'] or transit['failed'] else 0
 
 

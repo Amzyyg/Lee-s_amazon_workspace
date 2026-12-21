@@ -1,0 +1,13 @@
+{
+  "country": "GB", "languages": ["en"], "regionCode": "GB", "relevanceLanguage": "en",
+  "default_subreddits": ["DIYUK", "GardeningUK", "AskUK"], "peak_months": [3, 4, 5, 6, 7],
+  "locality_clues": {
+    "places": ["London", "Manchester", "Leeds", "Birmingham", "Bristol", "Cardiff", "Glasgow", "Belfast"],
+    "retailers": ["Screwfix", "Toolstation", "B&Q", "Wickes", "Homebase", "Argos", "Robert Dyas", "Machine Mart"],
+    "regulations": ["UKCA", "BS 1363", "UK GDPR", "Trading Standards", "HSE", "WEEE UK", "Part P", "UK REACH"],
+    "units": ["mm", "cm", "metre", "litre", "kg", "230 V", "13 A", "£"],
+    "plugs": ["Type G", "BS 1363", "UK plug", "British plug", "three-pin plug", "fused plug", "13A plug", "UK mains"],
+    "strong_phrases": ["I live in the UK", "I am based in England", "here in Scotland", "here in Wales", "my garden in London", "my shed in Leeds", "I use it in Belfast", "at my home in Bristol"]
+  },
+  "status": "draft, user confirms in plan"
+}

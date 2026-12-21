@@ -99,6 +99,7 @@ export interface DomesticQuantities {
   /** Independent purchase-related source quantities; not added to physical stock or each other. */
   poQuantity: DecimalString | null
   purchaseQuantity: DecimalString | null
+  plQuantity: DecimalString | null
 }
 
 /**
@@ -116,6 +117,7 @@ export const DOMESTIC_QUANTITY_KEYS: readonly (keyof DomesticQuantities)[] = [
   'defectiveQuantity',
   'poQuantity',
   'purchaseQuantity',
+  'plQuantity',
 ]
 
 export interface DomesticRow {

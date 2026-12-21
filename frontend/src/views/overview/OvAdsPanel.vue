@@ -146,7 +146,6 @@ const campaignLink = computed(() => ({
               <dd><MetricValue :metric="line?.metrics[stat.key]" :format="stat.format" /> <small v-if="stat.money && currency">{{ currency }}</small></dd>
             </div>
           </dl>
-          <p class="ov-note">{{ t('overview.ads.note') }}</p>
         </section>
       </div>
     </DataState>

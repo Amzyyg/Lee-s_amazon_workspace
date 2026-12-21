@@ -275,6 +275,19 @@ function toggleLabel(row: Top100DisplayRow, open: boolean): string {
   white-space: nowrap;
 }
 
+.t100t__table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
+}
+
+.t100t__table thead th:first-child {
+  z-index: 2;
+  background: var(--yfn-table-head-bg);
+}
+
 .t100t__rank strong {
   color: var(--yfn-text-primary);
   font-size: var(--yfn-fs-base);
@@ -421,7 +434,7 @@ function toggleLabel(row: Top100DisplayRow, open: boolean): string {
 }
 
 .t100t__family td:first-child {
-  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow), inset 3px 0 0 var(--yfn-table-row-accent);
 }
 
 .t100t__child {
@@ -429,7 +442,7 @@ function toggleLabel(row: Top100DisplayRow, open: boolean): string {
 }
 
 .t100t__child td:first-child {
-  box-shadow: inset 3px 0 0 var(--yfn-brand-200);
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow), inset 3px 0 0 var(--yfn-brand-200);
 }
 
 .t100t__sales {

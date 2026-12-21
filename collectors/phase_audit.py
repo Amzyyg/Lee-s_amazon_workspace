@@ -5,7 +5,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-from raw_collect import parent_records
+from raw_collect import dependency_rows
 from raw_plan import PlanError, base_requests, dependency_requests, load_contracts, scope_key, windows
 from tunnel import postgres_tunnel
 
@@ -13,8 +13,7 @@ from tunnel import postgres_tunnel
 def expected_requests(conn,spec,contracts,runtime,config):
     if spec['dependency']:
         seen=set()
-        parent=contracts[spec['dependency']['parent']]
-        for row in parent_records(conn,parent,config['source_account']):
+        for row in dependency_rows(conn,spec,contracts,config['source_account'],runtime,None):
             for body in dependency_requests(spec,row,runtime):
                 key=scope_key(spec,body,None)[1]
                 if key not in seen:

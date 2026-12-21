@@ -1,6 +1,6 @@
 // Modern SaaS ERP shell regression (offline, no browser, no DOM, no new dependency). SYNTHETIC values only.
 // 1) The pure navGroups helpers agree with NAVIGATION (order, subgroup flattening, shared and detail routes).
-// 2) The REAL TopBar / ModuleDock / NavRail / PageFrame components are server-rendered (`vue/server-renderer`) with a
+// 2) The REAL TopBar / NavRail / PageFrame components are server-rendered (`vue/server-renderer`) with a
 //    memory-history router and a fresh pinia: no request is made (onMounted hooks, where polling and project loading
 //    start, do not run during SSR), so this proves markup contracts only - not visuals.
 // 3) Raw-text layout contracts: the available-width container thresholds and the kept breakpoints.
@@ -14,12 +14,12 @@ import { NAVIGATION, isNavSubgroup } from '../src/config/navigation'
 import { t } from '../src/i18n'
 import { useOperationsProjects } from '../src/stores/operationsProjects'
 import { useShellStore } from '../src/stores/shell'
-import ModuleDock from '../src/components/shell/ModuleDock.vue'
 import NavRail from '../src/components/shell/NavRail.vue'
 import TopBar from '../src/components/shell/TopBar.vue'
 import PageFrame from '../src/components/layout/PageFrame.vue'
 import { groupItems, groupOfNavRoute, itemOfNavRoute, navRouteOf } from '../src/components/shell/navGroups'
 import PageTabs from '../src/components/shell/PageTabs.vue'
+import { parseThemeMode, resolveTheme, setThemeMode, useTheme } from '../src/composables/useTheme'
 import { MAX_PAGE_TABS, usePageTabsStore } from '../src/stores/pageTabs'
 
 const Stub = defineComponent({ render: () => h('div') })
@@ -102,7 +102,7 @@ describe('navGroups helpers (pure)', () => {
     assert.deepEqual(NAVIGATION.map((group) => groupItems(group).map((item) => item.routeName)), [
       // The Amazon-reference redesign added the product workspace (/overview/products) between Overview and Anomalies.
       ['overview', 'products', 'overview-anomalies'],
-      ['operations', 'sales', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'agent-chat', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'],
+      ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'],
       ['performance-goals'],
       ['listings', 'shops', 'sales-personnel'],
       ['tools-word-repeater'],
@@ -110,9 +110,13 @@ describe('navGroups helpers (pure)', () => {
     ])
     const routes = NAVIGATION.flatMap((group) => groupItems(group).map((item) => item.routeName))
     assert.deepEqual([...new Set(routes.filter((name, at) => routes.indexOf(name) !== at))], ['overview-anomalies'], 'the anomaly shortcut is the only duplicated route')
-    assert.deepEqual(routes.filter((name) => name.startsWith('agent')), ['agent-chat'], 'the workbench rail has exactly one Agent entry; settings is reached from inside the Agent workspace')
+    assert.deepEqual(routes.filter((name) => name.includes('agent')), ['business-agent'], 'the workbench rail has exactly one Agent entry, the business Agent')
     const operations = NAVIGATION[1]!
-    assert.deepEqual(operations.entries.filter(isNavSubgroup).map((entry) => entry.labelKey), ['nav.group.inventory'], 'inventory is nested inside the operations group')
+    assert.deepEqual(operations.entries.filter(isNavSubgroup).map((entry) => entry.labelKey), ['nav.salesGroup', 'nav.group.inventory'], 'sales and inventory are nested inside the operations group')
+    assert.equal(t('nav.salesGroup'), '销售')
+    assert.equal(t('nav.orderTime'), '出单时间分布')
+    assert.equal(groupOfNavRoute('sales-order-time')?.labelKey, 'nav.group.operations')
+    assert.equal(itemOfNavRoute('sales-order-time')?.labelKey, 'nav.orderTime')
     const settings = NAVIGATION[5]!
     assert.deepEqual(settings.entries.filter(isNavSubgroup).map((entry) => entry.labelKey), ['nav.group.platform', 'nav.group.mcpServices'])
   })
@@ -129,7 +133,7 @@ describe('TopBar (SSR)', () => {
   it('keeps the full brand with its destination and exactly one collection pill', async () => {
     const html = await render(TopBar, TOPBAR_PROPS, '/overview')
     assert.ok(html.includes(escapeHtml(t('app.name'))), 'full brand text')
-    assert.match(html, /<a[^>]*href="\/adv-campaigns"[^>]*class="topbar__brand"/)
+    assert.match(html, /<a[^>]*href="\/"[^>]*class="topbar__brand"/)
     assert.equal(count(html, /class="pill\b/g), 1, 'one CollectionStatusPill instance')
     assert.match(html, /<a[^>]*href="\/collection"[^>]*class="pill\b/)
     assert.equal(count(html, /class="topbar__toggle"/g), 1, 'desktop: the rail collapse toggle lives in the top bar (the dock is gone)')
@@ -197,32 +201,6 @@ describe('TopBar (SSR)', () => {
   })
 })
 
-describe('ModuleDock (SSR)', () => {
-  const props = (over: Record<string, unknown> = {}) => ({ activeGroupKey: 'nav.group.operations', shownGroupKey: 'nav.group.catalog', collapsed: false, panelId: 'SYN-PANEL', ...over })
-
-  it('lists every NAVIGATION group in order as a button: no group is a standalone link any more (the legacy dock is not used by the shell)', async () => {
-    const html = await render(ModuleDock, props(), '/fba-inventory')
-    assert.equal(count(html, /class="dock__g/g), NAVIGATION.length)
-    assert.equal(count(html, /<button type="button" class="dock__g/g), NAVIGATION.length)
-    assert.equal(count(html, /<a\b[^>]*class="dock__g/g), 0)
-    let last = -1
-    for (const group of NAVIGATION) {
-      const at = html.indexOf(`>${escapeHtml(t(group.labelKey))}<`)
-      assert.ok(at > last, `${group.labelKey} in config order`)
-      last = at
-    }
-  })
-
-  it('distinguishes the route group (aria-current) from the browsed group (aria-pressed)', async () => {
-    const html = await render(ModuleDock, props(), '/fba-inventory')
-    assert.equal(count(html, /aria-current="location"/g), 1)
-    assert.equal(count(html, /aria-pressed="true"/g), 1)
-    assert.match(html, /aria-pressed="true"[^>]*aria-controls="SYN-PANEL"/)
-    const collapsed = await render(ModuleDock, props({ collapsed: true }), '/fba-inventory')
-    assert.equal(count(collapsed, /aria-pressed="true"/g), 0, 'nothing is shown while the panel is collapsed')
-    assert.match(collapsed, /class="dock__toggle"[^>]*aria-expanded="false"/)
-  })
-})
 
 describe('NavRail section panel (SSR)', () => {
   it('shows one group, named after it, and the full tree without a group key', async () => {
@@ -316,6 +294,25 @@ describe('NavRail as the single compact rail (SSR)', () => {
     }
   })
 
+  it('opens both ancestors and marks the active link for the nested sales order-time route', async () => {
+    const html = await render(NavRail, { collapsed: false, variant: 'tree' }, '/sales-order-time')
+    const links = anchors(html, '/sales-order-time')
+    assert.equal(links.length, 1)
+    assert.ok(links[0]!.includes('aria-current="page"'))
+    assert.equal(count(html, /aria-current="page"/g), 1)
+    assert.ok(html.includes(`aria-label="${escapeHtml(t('nav.salesGroup'))}"`))
+    const buttons = html.match(/<button\b[^>]*>/g) ?? []
+    for (const key of ['nav.group.operations', 'nav.salesGroup'] as const) {
+      const button = buttons.find((tag) => tag.includes(`title="${escapeHtml(t(key))}"`))!
+      assert.ok(button && button.includes('aria-expanded="true"'), key)
+      const id = /aria-controls="([^"]+)"/.exec(button)![1]!
+      const panel = (html.match(/<div\b[^>]*>/g) ?? []).find((tag) => tag.includes(`id="${id}"`))!
+      assert.ok(panel && !panel.includes('display:none'), `expanded panel: ${key}`)
+    }
+    const inventoryBtn = buttons.find((tag) => tag.includes(`title="${escapeHtml(t('nav.group.inventory'))}"`))!
+    assert.ok(inventoryBtn && inventoryBtn.includes('aria-expanded="false"'), 'sibling subgroup stays closed')
+  })
+
   it('shares the clicked anomaly group between rail highlight and top bar', async () => {
     useShellStore().navGroupKey = 'nav.group.operations'
     const html = await render(NavRail, { collapsed: false }, '/overview-anomalies')
@@ -379,7 +376,7 @@ describe('NavRail disclosure events (DOM-free client renderer)', () => {
     app.mount(root)
     try {
       const buttons = all(root).filter((el) => el.tag === 'button' && el.props['aria-controls'])
-      assert.equal(buttons.length, 10, 'six groups, three subgroups and the project list')
+      assert.equal(buttons.length, 11, 'six groups, four subgroups and the project list')
       for (const button of buttons) {
         const initial = button.props['aria-expanded']
         const panel = all(root).find((el) => el.props.id === button.props['aria-controls'])!
@@ -405,6 +402,23 @@ describe('NavRail disclosure events (DOM-free client renderer)', () => {
       await nextTick()
       assert.equal(groupButton.props['aria-expanded'], true)
       assert.equal(useShellStore().navGroupKey, 'nav.group.operations')
+      assert.equal(useShellStore().expandedNavKeys['nav.salesGroup'], true)
+      const salesSubButton = all(root).find((el) => el.tag === 'button' && el.props.title === t('nav.salesGroup'))!
+      ;(salesSubButton.props.onClick as () => void)()
+      ;(groupButton.props.onClick as () => void)()
+      await nextTick()
+      assert.equal(groupButton.props['aria-expanded'], false)
+      assert.equal(salesSubButton.props['aria-expanded'], false)
+      const orderTimeTarget = router.resolve({ name: 'sales-order-time' })
+      assert.equal(orderTimeTarget.name, 'sales-order-time')
+      assert.equal(orderTimeTarget.href, '/sales-order-time')
+      await router.push(orderTimeTarget)
+      await nextTick()
+      assert.equal(useShellStore().navGroupKey, 'nav.group.operations')
+      assert.equal(useShellStore().expandedNavKeys['nav.group.operations'], true)
+      assert.equal(useShellStore().expandedNavKeys['nav.salesGroup'], true)
+      assert.equal(groupButton.props['aria-expanded'], true)
+      assert.equal(salesSubButton.props['aria-expanded'], true)
       await router.push('/overview-anomalies')
       await nextTick()
       assert.equal(useShellStore().navGroupKey, 'nav.group.operations')
@@ -651,11 +665,10 @@ describe('layout contracts (raw source text)', () => {
     assert.match(shell, /<TopBar[\s\S]*@toggle="onToggle"/)
     const tokens = src('tokens.css')
     const px = (name: string): number => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokens)?.[1])
-    // Superseded 72px/48px narrow rail: the approved Amazon-reference shell is a full-width deep-slate rail with group
-    // headings and labels, compacting to an icon-only rail.
-    assert.equal(px('--yfn-rail-w'), 232, 'full deep-slate rail with labels')
-    assert.equal(px('--yfn-rail-w-collapsed'), 56, 'compact icon-only rail')
-    assert.ok(px('--yfn-rail-w-collapsed') < px('--yfn-rail-w') / 2, 'collapsing gives real width back to the canvas')
+    // Dim Slate redesign (carbon-C): 58px icon + 2-character label dock with grouped flyout, compacting to 46px icon-only.
+    assert.equal(px('--yfn-rail-w'), 58, '58px icon + 2-character label dock')
+    assert.equal(px('--yfn-rail-w-collapsed'), 46, 'compact icon-only dock')
+    assert.ok(px('--yfn-rail-w-collapsed') < px('--yfn-rail-w'), 'collapsing trims the dock to icon-only')
   })
 
   // The only allowed table-element selector is the zero-specificity native table font rule that erp-presentation.test.ts
@@ -675,5 +688,37 @@ describe('layout contracts (raw source text)', () => {
     }
     assert.equal(nativeFontRules, 1, 'exactly one zero-specificity native table font rule')
     assert.match(src('base.css'), /table:where\(:not\(\[class\^="el-"\]\):not\(\[class\*=" el-"\]\)\)\s*\{\s*font-family:\s*var\(--yfn-font-table\);\s*\}/)
+  })
+})
+
+describe('theme resolver and TopBar theme switch', () => {
+  it('defaults to light, follows system media query in system mode, and lets persisted values win', () => {
+    assert.equal(parseThemeMode(null), 'light')
+    assert.equal(parseThemeMode(undefined), 'light')
+    assert.equal(parseThemeMode('unknown'), 'light')
+    assert.equal(resolveTheme(null, true), 'light', 'default is light even when OS prefers dark')
+    assert.equal(resolveTheme(null, false), 'light')
+    assert.equal(resolveTheme('system', false), 'light', 'system follows light media query')
+    assert.equal(resolveTheme('system', true), 'dark', 'system follows dark media query')
+    assert.equal(resolveTheme('dark', false), 'dark', 'persisted dark wins over light media query')
+    assert.equal(resolveTheme('light', true), 'light', 'persisted light wins over dark media query')
+  })
+
+  it('renders the accessible 3-state theme segmented switch in TopBar and updates reactive state', async () => {
+    setThemeMode('light')
+    const html = await render(TopBar, TOPBAR_PROPS, '/overview')
+    assert.match(html, /class="topbar__theme"[^>]*role="group"/)
+    assert.match(html, /data-theme-mode="light"[^>]*aria-pressed="true"|<button[^>]*aria-pressed="true"[^>]*data-theme-mode="light"/)
+    assert.match(html, /data-theme-mode="dark"/)
+    assert.match(html, /data-theme-mode="system"/)
+    assert.equal(count(html, /aria-current="page"/g), 1)
+
+    const theme = useTheme()
+    theme.setMode('dark')
+    assert.equal(theme.mode.value, 'dark')
+    assert.equal(theme.resolved.value, 'dark')
+    theme.setMode('light')
+    assert.equal(theme.mode.value, 'light')
+    assert.equal(theme.resolved.value, 'light')
   })
 })

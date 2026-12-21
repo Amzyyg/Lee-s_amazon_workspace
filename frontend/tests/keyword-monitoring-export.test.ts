@@ -186,7 +186,7 @@ it('drawing merges keyword labels once per block, keeps dates/ASINs aligned and 
   assert.equal(ctx.borders.filter(r => r[2] === EXPORT_LAYOUT.keywordWidth && r[3] === 72).length, 2)
   assert.equal(ctx.texts.filter(x => x.text === A1).length, 2)
   assert.ok(ctx.texts.some(x => x.text === '10/08'))
-  assert.ok(ctx.texts.some(x => x.text === 'P1-50 ↑' && x.color === '#237544'))
+  assert.ok(ctx.texts.some(x => x.text === 'P1-50 ↑' && x.color === '#1c4fc0'))
   assert.ok(!ctx.texts.some(x => /9999|sorftime|xydc/i.test(x.text)))
 })
 

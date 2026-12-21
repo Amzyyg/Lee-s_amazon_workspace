@@ -4,6 +4,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { FBA_ROW_PARSERS, fetchFbaRow } from '../../api/inventory'
+import { isValidReconciliationKey, type ReconciliationRow } from '../../api/inventoryReconciliation'
 import InspectorDrawer from '../../components/inspector/InspectorDrawer.vue'
 import DataState from '../../components/state/DataState.vue'
 import StateNotice from '../../components/state/StateNotice.vue'
@@ -11,9 +12,10 @@ import IdText from '../../components/value/IdText.vue'
 import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { useRequest } from '../../composables/useRequest'
-import { t } from '../../i18n'
-import type { FbaMode, FbaRow, FbaRowRequest } from '../../types/inventory'
+import { t, type MessageKey } from '../../i18n'
+import type { FbaCurrentRow, FbaMode, FbaRow, FbaRowRequest } from '../../types/inventory'
 import { formatTimestamp } from '../../utils/format'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { prefixOf, withoutModeKeys } from './fbaCodec'
 import { columnValue, FBA_COLUMNS, FBA_GROUPS, groupOfColumn } from './fbaColumns'
 import QuantityCell from './QuantityCell.vue'
@@ -25,8 +27,14 @@ const props = defineProps<{
   dataVersion: string | null
   columns: string[]
   actionsDisabled: boolean
+  reconciliation?: ReconciliationRow
+  reconLoading?: boolean
+  reconError?: string | null
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+  close: []
+  openShipment: [row: FbaCurrentRow]
+}>()
 const route = useRoute()
 const router = useRouter()
 const detail = useRequest((params: FbaRowRequest, signal: AbortSignal) =>
@@ -95,9 +103,46 @@ function drill(target: 'daily' | 'movements'): void {
   void router.push({ name: 'fba-inventory', params: { mode: target }, query })
 }
 
+const CURRENT_GRP_LABELS: Partial<Record<string, MessageKey>> = {
+  stock: 'fbw.grp.stock',
+  stockDetail: 'fbw.grp.stockDetail',
+  erp: 'fbw.grp.erp',
+  shipment: 'fbw.grp.shipment',
+}
+const CURRENT_COL_LABELS: Partial<Record<string, MessageKey>> = {
+  onHand: 'fbw.col.onHand',
+  available: 'fbw.col.available',
+  goodAvailable: 'fbw.col.goodAvailable',
+  fcProcessing: 'fbw.col.fcProcessing',
+  fcTransfer: 'fbw.col.fcTransfer',
+  unsellable: 'fbw.col.unsellable',
+  reserved: 'fbw.col.reserved',
+  customerOrders: 'fbw.col.customerOrders',
+  erpAwaitingOut: 'fbw.col.erpAwaitingOut',
+  erpAwaitingShipment: 'fbw.col.erpAwaitingShipment',
+  erpInboundShipped: 'fbw.col.erpInboundShipped',
+  erpInboundReceiving: 'fbw.col.erpInboundReceiving',
+  inbound: 'fbw.col.inbound',
+}
+const SHIPMENT_WAREHOUSES: ReadonlySet<string> = new Set(['21', '22', '37', '38'])
+const canInspectShipment = computed(() => {
+  const r = row.value
+  if (!r || r.mode !== 'current') return false
+  const { sourceAccount, warehouseId, sku } = r.identity
+  return Boolean(
+    sourceAccount && warehouseId && sku
+    && SHIPMENT_WAREHOUSES.has(warehouseId)
+    && isValidReconciliationKey('fba', 'warehouse', { sourceAccount, warehouseId, sku }),
+  )
+})
+
 const published = computed(() => new Set(props.fromRow ? props.columns : detail.data.value?.columns ?? props.columns))
 const quantityGroups = computed(() => FBA_GROUPS[props.mode].map((group) => ({
-  ...group, fields: FBA_COLUMNS[props.mode].filter((col) => col.kind === 'quantity' && published.value.has(col.key) && groupOfColumn(props.mode, col) === group.key),
+  ...group,
+  labelKey: (props.mode === 'current' ? CURRENT_GRP_LABELS[group.key] : undefined) ?? group.labelKey,
+  fields: FBA_COLUMNS[props.mode]
+    .filter((col) => col.kind === 'quantity' && !col.reconStage && published.value.has(col.key) && groupOfColumn(props.mode, col) === group.key)
+    .map((col) => ({ ...col, labelKey: (props.mode === 'current' ? CURRENT_COL_LABELS[col.key] : undefined) ?? col.labelKey })),
 })).filter((group) => group.fields.length > 0))
 const eventContext = computed(() => FBA_COLUMNS.movements.filter((col) => groupOfColumn('movements', col) === 'context' && published.value.has(col.key)))
 const idKeys = ['sku', 'msku', 'asin', 'fnsku'] as const
@@ -122,7 +167,11 @@ function time(value: string | null): string | null { return formatTimestamp(valu
             <h2>{{ row.identity.productName ?? row.identity.sku ?? t('fba.inspector.noName') }}</h2>
             <div class="fba-slip__where">
               <span>{{ t('fba.column.warehouse') }}: {{ row.identity.warehouseName ?? '—' }}</span>
-              <span v-if="row.mode === 'current'">{{ t('fba.column.region') }}: {{ row.identity.region ?? '—' }}</span>
+              <template v-if="row.mode === 'current'">
+                <span>{{ t('fba.column.region') }}: {{ row.identity.region ?? '—' }}</span>
+                <TagBadge v-if="row.identity.unit?.trim()" :label="row.identity.unit.trim()" tone="info" />
+                <TagBadge v-else :label="t('fbw.unit.missing')" tone="warning" :title="t('fbw.unit.missingHint')" />
+              </template>
               <template v-else>
                 <span>{{ t('fba.column.country') }}: {{ row.identity.country ?? '—' }}</span>
                 <span>{{ t('fba.column.disposition') }}: {{ row.identity.disposition ?? '—' }}</span>
@@ -139,8 +188,29 @@ function time(value: string | null): string | null { return formatTimestamp(valu
           <dl class="fba-slip__measures">
             <div v-for="field in group.fields" :key="field.key"><dt>{{ t(field.labelKey) }}</dt><dd><QuantityCell :value="columnValue(row, field)" /></dd></div>
           </dl>
+          <p v-if="row.mode === 'current' && group.key === 'stock'">{{ t('fbw.insp.stockNote') }}</p>
+          <p v-if="row.mode === 'current' && group.key === 'erp'">{{ t('fbw.insp.erpNote') }}</p>
           <p v-if="group.key === 'aging'">{{ t('fba.aging.note') }}</p>
           <p v-if="group.key === 'stockDetail'">{{ t('fba.stockDetail.note') }}</p>
+        </section>
+        <section v-if="row.mode === 'current'" class="fba-slip__section">
+          <h3>{{ t('fbw.grp.shipment') }}</h3>
+          <p v-if="!canInspectShipment">{{ t('fbw.stage.unsupportedHint') }}</p>
+          <p v-else-if="reconLoading && !reconciliation">{{ t('fbw.sum.reconLoading') }}</p>
+          <p v-else-if="reconError && !reconciliation">{{ t('fbw.sum.reconError', { error: reconError }) }}</p>
+          <p v-else-if="!row.identity.unit?.trim()">{{ t('fbw.unit.missingHint') }}</p>
+          <p v-else-if="!reconciliation || reconciliation.evidenceRows === 0">{{ t('fbw.stage.noEvidenceHint') }}</p>
+          <dl v-else class="fba-slip__measures">
+            <div><dt>{{ t('fbw.sum.activeUnrecLabel') }}</dt><dd><QuantityCell :value="reconciliation.observedQuantity" /></dd></div>
+            <div><dt>{{ t('fbw.col.pendingShipment') }}</dt><dd><QuantityCell :value="reconciliation.pendingShipment" /></dd></div>
+            <div><dt>{{ t('fbw.col.shippedNotArrived') }}</dt><dd><QuantityCell :value="reconciliation.shippedNotArrived" /></dd></div>
+            <div><dt>{{ t('fbw.col.arrivedNotReceived') }}</dt><dd><QuantityCell :value="reconciliation.arrivedNotReceived" /></dd></div>
+            <div><dt>{{ t('fbw.col.unknownStage') }}</dt><dd><QuantityCell :value="reconciliation.unknownStage" /></dd></div>
+            <div><dt>{{ t('fbw.stage.over') }}</dt><dd><QuantityCell :value="reconciliation.overReceived" /></dd></div>
+            <div><dt>{{ t('fbw.stage.shortage') }}</dt><dd><QuantityCell :value="reconciliation.closedShortage" /></dd></div>
+            <div><dt>{{ t('fbw.stage.closedOver') }}</dt><dd><QuantityCell :value="reconciliation.closedOverReceived" /></dd></div>
+          </dl>
+          <p>{{ t('fbw.sum.transitFormula') }}</p>
         </section>
         <section v-if="row.mode === 'movements' && eventContext.length" class="fba-slip__section">
           <h3>{{ t('fba.group.context') }}</h3>
@@ -155,7 +225,6 @@ function time(value: string | null): string | null { return formatTimestamp(valu
         <details class="fba-slip__fold" open>
           <summary>{{ t('fba.inspector.identifiers') }}</summary>
           <dl class="fba-slip__facts">
-            <div><dt>{{ t('fba.column.sourceAccount') }}</dt><dd><IdText :value="row.identity.sourceAccount" :label="t('fba.column.sourceAccount')" :max="32" icon-copy /></dd></div>
             <div><dt>{{ t('fba.column.warehouseId') }}</dt><dd><IdText :value="row.identity.warehouseId" :label="t('fba.column.warehouseId')" :max="24" icon-copy /></dd></div>
             <div v-for="key in idKeys" :key="key"><dt>{{ t(`listing.${key}`) }}</dt><dd><IdText :value="row.identity[key]" :label="t(`listing.${key}`)" icon-copy /></dd></div>
             <template v-if="row.mode === 'current'">
@@ -169,7 +238,7 @@ function time(value: string | null): string | null { return formatTimestamp(valu
           <summary>{{ t('fba.group.classification') }}</summary>
           <dl class="fba-slip__facts">
             <div v-if="published.has('category')"><dt>{{ t('fba.column.category') }}</dt><dd>
-              <span v-if="row.identity.categoryName">{{ row.identity.categoryName }}</span><ValueText v-else state="null" />
+              <span v-if="row.identity.categoryName" :title="row.identity.categoryName" :aria-label="row.identity.categoryName">{{ categoryDisplayName(row.identity.categoryName) }}</span><ValueText v-else state="null" />
               <IdText :value="row.identity.categoryCode" :label="t('fba.column.category')" icon-copy />
               <TagBadge v-if="row.identity.categoryMatched === false" :label="t('fba.category.unclassified')" tone="warning" :title="t('fba.category.unclassifiedHint')" />
             </dd></div>
@@ -190,7 +259,8 @@ function time(value: string | null): string | null { return formatTimestamp(valu
     </DataState>
     <template v-if="canShowActions" #footer>
       <section class="fba-slip__drill" :aria-label="t('fba.inspector.drill')">
-        <p>{{ drillMissing ? t('fba.drill.disabled') : t('fba.drill.note') }}</p>
+        <p v-if="drillMissing">{{ t('fba.drill.disabled') }}</p>
+        <el-button v-if="row?.mode === 'current' && canInspectShipment" size="small" :disabled="actionsDisabled" @click="emit('openShipment', row)">{{ t('fbw.insp.openShipments') }}</el-button>
         <el-button v-if="mode !== 'daily'" size="small" :disabled="drillBlocked" @click="drill('daily')">{{ t('fba.drill.daily') }}</el-button>
         <el-button v-if="mode !== 'movements'" size="small" :disabled="drillBlocked" @click="drill('movements')">{{ t('fba.drill.movements') }}</el-button>
       </section>

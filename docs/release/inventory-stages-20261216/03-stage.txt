@@ -1,0 +1,91 @@
+# 本地执行 node tmp/库存发布-20261216/phase.cjs 03-stage
+# 解压到独立目录，核验所有程序文件、已有依赖和经营服务模块。比对采购采集脚本，保留在用版本。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/biz-stock-20261215-r1'
+new=root/'releases/stock-stages-20261216-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/stock-stages-20261216-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+ql=Path('/opt/yfn-qinglong/data/scripts/yfn_new')
+ops=new/'ops'
+views=['mart.inventory_purchase_lines','core.fba_inventory_current','mart.fba_inventory_current']
+def vs():return json.loads(psql("BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; SELECT json_object_agg(v,md5(pg_get_viewdef(v::regclass))) FROM unnest(ARRAY['"+"','".join(views)+"']) v; COMMIT;"))
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target and sha(old/api)=='5304b59a99e404a5c3992eccb28202ab18ab50e42d8d77462785fd5609004e11'
+    assert sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e' and not web.is_symlink()
+    assert all(services()) and active(svc) and redis()
+    assert sha(old/'release-manifest.json')=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+
+r={'ok':False}
+try:
+    basecheck(old)
+    assert sha(unit)=='b59bd07d5dcd0df21539d2bb6375de16575df5bcef91e8c2caaaf542947914ad' and sha(old/'ops/channel-config.py')=='dce61d1f929fab3c8dcd6707f21bee5af33e3407d0ae8106524df29fd66f01bb'
+    import io,tarfile
+    assert not os.path.lexists(new) and new.parent.resolve(strict=True)==new.parent
+    assert upload.resolve(strict=True)==upload
+    src=upload/'payload.tar.gz'
+    assert src.is_file() and not src.is_symlink() and src.stat().st_size==9244901
+    raw=src.read_bytes();assert hashlib.sha256(raw).hexdigest()=='b97a5d05fde50f0ce74ba8d52626b6b350dddc3a7fe2dc65131de1f60ae5ee10'
+    os.umask(0o022)
+    stage=new.with_name('.'+new.name+'.'+str(os.getpid()));stage.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as tar:
+        seen=set()
+        for i in tar:
+            f=Path(i.name)
+            assert i.name not in seen and not f.is_absolute() and '..' not in f.parts and f.parts[0] in ('frontend','backend','business','collector','release-manifest.json')
+            seen.add(i.name)
+            if i.isdir():continue
+            assert i.isfile() and i.size<25000000
+            dest=stage/f;dest.parent.mkdir(parents=True,exist_ok=True)
+            with dest.open('xb') as fd:fd.write(tar.extractfile(i).read())
+    manifest=stage/'release-manifest.json'
+    assert sha(manifest)=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    files=json.loads(manifest.read_bytes())['files']
+    assert set(files)=={str(f.relative_to(stage)) for f in stage.rglob('*') if f.is_file() and f!=manifest} and len(files)==256
+    for n,m in files.items():
+        assert sha(stage/n)==m['sha256']
+        if n.startswith('backend/') and n!=api:assert sha(old/n)==m['sha256']
+    assert sha(old/'agent/package-lock.json')=='f13d62642ba93e577ec84dc811098f0f7976734d1356d41c4edeb0b2d6fbaeb2'
+    for name in ('agent','docs','deploy','private'):
+        origin=(old/name).resolve(strict=True);assert origin.is_relative_to(root) and not origin.is_relative_to(new)
+        (stage/name).symlink_to(origin)
+    assert (stage/'private').resolve()==priv.parent
+    (stage/'business/node_modules').symlink_to((old/'agent/node_modules').resolve(strict=True))
+    ops=stage/'ops';ops.mkdir()
+    assert {k for k in files if k.startswith('collector/')}=={'collector/raw_collect.py','collector/phase_audit.py'}
+    shutil.copyfile(old/'ops/channel-config.py',ops/'channel-config.py')
+    shutil.copyfile(unit,ops/'before.service')
+    (ops/'business.service').write_text(unit.read_text().replace(str(old),str(new)))
+    assert (ops/'business.service').read_text().count(str(new))==3
+    run(node,'--input-type=module','-e',"await import('./server.mjs');await import('./pi.mjs');const {tools}=await import('./data.mjs');if(tools.length!==11||!tools.some(t=>t.name==='inventory_reconciliation'))process.exit(1)",cwd=stage/'business',user='yfn-workbench',group='yfn-workbench',extra_groups=[],timeout=30)
+    import ast,difflib
+    delta=r['collectorChanges']={}
+    for name in ['raw_collect.py','phase_audit.py']:
+        a=(ql/name).read_text();b=(stage/'collector'/name).read_text();compile(b,name,'exec')
+        def structs(s):return {getattr(n,'name',str(i) if isinstance(n,ast.Expr) else ast.dump(n)[:95]):ast.dump(n) for i,n in enumerate(ast.parse(s).body) if isinstance(n,ast.FunctionDef)}
+        m,n=structs(a),structs(b)
+        delta[name]=dict(functions=sorted(k for k in m.keys()|n.keys() if m.get(k)!=n.get(k)),changedRanges=[list(t) for t in difflib.SequenceMatcher(None,a.splitlines(),b.splitlines(),autojunk=False).get_opcodes() if t[0]!='equal'][:40])
+    assert current.resolve(strict=True)==old and not os.path.lexists(new)
+    stage.rename(new)
+    r.update(ok=True,files=len(files),release=new.name,newUnit=sha(new/'ops/business.service'),agentModules=True,remainsOn=old.name)
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

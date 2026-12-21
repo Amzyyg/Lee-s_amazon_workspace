@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Keywords of exactly one project + site (DESIGN.md 7.1). Literal text is sent as typed (the server trims the ends
 // only); removal is soft and keeps history. There is no copy-from-another-scope feature.
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../plugins/elementPlus'
 import { computed, ref } from 'vue'
 import { addKeywords, removeKeyword } from '../../api/operations'
 import { t, type MessageKey } from '../../i18n'
@@ -32,7 +32,8 @@ async function submit(): Promise<void> {
 
 async function remove(keyword: TrafficKeyword): Promise<void> {
   try {
-    await ElMessageBox.confirm(t('ops.kw.removeConfirm', { keyword: keyword.keyword }), t('ops.kw.remove'), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('ops.kw.removeConfirm', { keyword: keyword.keyword }), t('ops.kw.remove'), {
       confirmButtonText: t('ops.confirm'),
       cancelButtonText: t('ops.cancel'),
       type: 'warning',

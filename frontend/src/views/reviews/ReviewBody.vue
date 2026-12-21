@@ -8,6 +8,7 @@ import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { t } from '../../i18n'
 import type { ReviewRow } from '../../types/reviews'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { isSourceFlag, reviewResultLabel, reviewStateLabel, safeHttpsUrl, valueStateOf } from './reviewsFormat'
 
 const props = defineProps<{ row: ReviewRow }>()
@@ -88,7 +89,7 @@ const resultLabel = computed(() => reviewResultLabel(props.row.result))
         <div>
           <dt>{{ t('reviews.field.category') }}</dt>
           <dd>
-            <span v-if="row.categoryName">{{ row.categoryName }}</span>
+            <span v-if="row.categoryName" :title="row.categoryName" :aria-label="row.categoryName">{{ categoryDisplayName(row.categoryName) }}</span>
             <ValueText v-else :state="valueStateOf(row.categoryName)" />
           </dd>
         </div>

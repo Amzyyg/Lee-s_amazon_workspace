@@ -1,7 +1,3 @@
-/// <reference path="./node-runtime.d.ts" />
-import { timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-
 // Local-only browser gate for the Vite development server (127.0.0.1:5174). It is the one place where the browser meets
 // the workbench, so every /api request passes through it BEFORE any private transport key is added:
 //
@@ -10,34 +6,20 @@ import { readFileSync } from 'node:fs'
 //   * everything else, browser caller       -> requires the HttpOnly session cookie; the cookie is verified by the API
 //     (GET /api/auth/verify) on every request with the local transport key. No cookie, an invalid one, a timeout or an
 //     API error answers 401 {code:'loginRequired'} and nothing is proxied.
-//   * everything else, Agent caller         -> requires loopback peer, the exact Agent runtime secret in
-//     X-Yfn-Service-Key, and no browser-only metadata (Origin, Sec-Fetch-Site, Sec-Fetch-Dest, Sec-Fetch-User). The one
-//     fetch-metadata value Node's own fetch adds server-to-server (Sec-Fetch-Mode: cors) is tolerated and nothing else.
-//     Only then is the request marked as an internal service call and forwarded; /api/agent and the auth endpoints never
-//     accept this bypass.
 //
 // Every incoming X-Yfn-*/X-Forwarded-* transport header is removed first, so a browser cannot inject a caller identity,
-// a key or a forwarded scheme. Keys are compared in constant time and never leave this process. The contract and the
+// a key or a forwarded scheme. The contract and the
 // trust boundaries are documented in docs/admin-login.md.
 
 export const API_ORIGIN = 'http://127.0.0.1:5080'
 export const SESSION_COOKIE = 'yfn_admin_session'
-export const SERVICE_KEY_HEADER = 'x-yfn-service-key'
-export const INTERNAL_SERVICE_HEADER = 'x-yfn-internal-service'
 export const LOCAL_KEY_HEADER = 'x-yfn-local-key'
 export const VERIFY_PATH = '/api/auth/verify'
 export const PREVIEW_HOSTS = ['127.0.0.1:5174', 'localhost:5174'] as const
 export const AUTH_BYPASS_PATHS = ['/api/auth/session', '/api/auth/login', '/api/auth/logout', '/api/auth/verify'] as const
 
-const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 const SESSION_TOKEN = /^[0-9a-f]{64}$/i
 const MAXIMUM_COOKIE_HEADER = 8192
-const MAXIMUM_SECRET = 512
-const AGENT_PREFIX = '/api/agent/'
-// The single fetch-metadata value Node's own fetch (undici) adds to a server-to-server request. Measured on this host:
-// a plain native GET arrives with no Origin, no Sec-Fetch-Site and Sec-Fetch-Mode: "cors" only.
-export const NATIVE_FETCH_MODE = 'cors'
-const encoder = new TextEncoder()
 
 // The small part of the Node request/response surface this gate needs. Keeping it structural (instead of importing the
 // connect/http types) means the gate can be driven by an offline fake without a server or a socket.
@@ -57,7 +39,6 @@ export type NextFunction = (error?: unknown) => void
 
 export interface AuthGateOptions {
   localKey: string
-  readServiceKey: () => string | null
   verifySession: (cookie: string) => Promise<boolean>
   hosts?: readonly string[]
 }
@@ -82,25 +63,6 @@ function deny(res: GateResponse, status: number, code: string, message: string):
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.end(JSON.stringify({ code, message }))
-}
-
-function sameSecret(expected: string, supplied: string): boolean {
-  const left = encoder.encode(expected)
-  const right = encoder.encode(supplied)
-  return left.byteLength > 0 && left.byteLength === right.byteLength && timingSafeEqual(left, right)
-}
-
-// Reads the Agent's internal transport secret from its private runtime file on the Node side only. Anything unexpected
-// reads as "no secret", which makes the internal path refuse every call instead of accepting a guessed key.
-export function readAgentServiceKey(runtimePath: string): string | null {
-  try {
-    const runtime: unknown = JSON.parse(readFileSync(runtimePath, 'utf8'))
-    if (runtime === null || typeof runtime !== 'object' || Array.isArray(runtime)) return null
-    const key = (runtime as Record<string, unknown>).internalKey
-    return typeof key === 'string' && key.length >= 32 && key.length <= MAXIMUM_SECRET ? key : null
-  } catch {
-    return null
-  }
 }
 
 export function hasSessionToken(cookieHeader: string): boolean {
@@ -149,34 +111,7 @@ export function createAuthGate(options: AuthGateOptions): AuthGate {
     if (fetchSite === 'cross-site') return deny(res, 403, 'originRejected', '不允许跨站请求。')
     if (origin && origin !== `http://${host}`) return deny(res, 403, 'originRejected', '不允许跨站请求。')
 
-    const serviceKey = header(req, SERVICE_KEY_HEADER)
     stripTransportHeaders(req)
-
-    if (serviceKey) {
-      // Internal Agent caller. The Agent UI path and the login endpoints are never reachable this way, the peer must be
-      // loopback, and the secret must match exactly.
-      if (path.startsWith(AGENT_PREFIX) || path === '/api/agent' || bypass.includes(path)) {
-        return deny(res, 401, 'unauthorized', '内部服务不能访问该接口。')
-      }
-      // Browser-only indicators. A browser fetch always sends Sec-Fetch-Site and Sec-Fetch-Dest (and an Origin for a
-      // cross-origin POST), so those three plus Sec-Fetch-User refuse the call. Sec-Fetch-Mode alone is NOT a browser
-      // indicator: Node's own fetch (undici) sets exactly "cors" on a server-to-server GET and nothing else, measured on
-      // this host (Origin absent, Sec-Fetch-Site absent, Sec-Fetch-Mode "cors"). That single value is therefore tolerated,
-      // every other value is not, and nothing else about the requirement is relaxed: loopback peer, exact secret, and no
-      // bypass for /api/agent or /api/auth stay mandatory. (Stripping the header on the Agent side is not an option:
-      // undici would add it back after any Headers.delete.)
-      const mode = header(req, 'sec-fetch-mode')
-      if (origin || fetchSite || header(req, 'sec-fetch-dest') || header(req, 'sec-fetch-user') ||
-          (mode && mode !== NATIVE_FETCH_MODE)) {
-        return deny(res, 401, 'unauthorized', '内部服务调用未授权。')
-      }
-      if (!LOOPBACK.has(req.socket?.remoteAddress ?? '')) return deny(res, 401, 'unauthorized', '内部服务调用未授权。')
-      const expected = options.readServiceKey()
-      if (!expected || !sameSecret(expected, serviceKey)) return deny(res, 401, 'unauthorized', '内部服务调用未授权。')
-      req.headers[INTERNAL_SERVICE_HEADER] = 'agent'
-      req.headers[LOCAL_KEY_HEADER] = options.localKey
-      return next()
-    }
 
     if (bypass.includes(path)) {
       req.headers[LOCAL_KEY_HEADER] = options.localKey

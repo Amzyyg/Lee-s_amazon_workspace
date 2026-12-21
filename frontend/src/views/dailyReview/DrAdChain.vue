@@ -19,7 +19,7 @@ import DrEvidenceTable from './DrEvidenceTable.vue'
 import DrSearchTermPanel from './DrSearchTermPanel.vue'
 import DrJevTermsPanel from './DrJevTermsPanel.vue'
 import { isRemainderRow, tableAnchor } from './drFormat'
-
+import InfoTip from '../../components/value/InfoTip.vue'
 const props = defineProps<{ detail: DrDetail; headingId: string }>()
 
 const scope = computed(() => props.detail.scope.value)
@@ -70,7 +70,6 @@ const chainLoading = computed(() => phase(props.detail.campaign) === 'loading' |
       <h3 :id="headingId" class="bd-panel__title">{{ t('dr.ads.title') }}</h3>
       <span class="bd-chip bd-chip--rule">{{ t('dr.ads.badge') }}</span>
     </header>
-    <p class="bd-muted dr-chain__intro">{{ t('dr.ads.chainNote') }}</p>
     <ol class="dr-chain__crumbs" :aria-label="t('dr.ads.crumbs')">
       <li :class="{ 'is-on': campaignBundle !== null }">{{ t('dr.ads.levelCampaign') }}</li>
       <li :class="{ 'is-on': tq !== null }">{{ tq && campaignName ? t('dr.ads.levelTargetOf', { name: campaignName }) : t('dr.ads.levelTarget') }}</li>
@@ -80,7 +79,6 @@ const chainLoading = computed(() => phase(props.detail.campaign) === 'loading' |
     <!-- campaign level -->
     <div class="dr-chain__level">
       <h4 class="dr-detail__sub">{{ t('dr.ads.budgetTitle') }}</h4>
-      <p class="bd-muted">{{ t('dr.ads.budgetNote') }}</p>
       <template v-if="campaignBundle === null">
         <BdErrorState v-if="detail.campaign.error.value" :error="detail.campaign.error.value" @retry="detail.loadChain()" />
         <div v-else-if="phase(detail.campaign) === 'loading'" class="bd-skeleton bd-skeleton--ws" aria-busy="true"><span v-for="index in 3" :key="index" class="bd-skeleton__row" /><span class="bd-sr">{{ t('dr.state.loading') }}</span></div>
@@ -107,7 +105,7 @@ const chainLoading = computed(() => phase(props.detail.campaign) === 'loading' |
 
     <!-- target level (one exact campaign) -->
     <div class="dr-chain__level">
-      <h4 class="dr-detail__sub">{{ t('dr.ads.targetTitle') }}</h4>
+      <h4 class="dr-detail__sub">{{ t('dr.ads.targetTitle') }} <InfoTip :text="t('dr.ads.dailyNote')" /></h4>
       <p class="bd-muted">{{ t('dr.ads.targetNote') }}</p>
       <p v-if="tq === null" class="dr-chain__notloaded">
         <span class="dr-state dr-state--pending">{{ t('dr.node.notLoaded') }}</span>
@@ -130,16 +128,12 @@ const chainLoading = computed(() => phase(props.detail.campaign) === 'loading' |
             @drill="(row) => detail.loadTerms(row.drill)"
           />
           <p v-else class="bd-empty">{{ t('dr.ads.noTargets') }}</p>
-          <p class="bd-note">{{ t('dr.ads.shareCaveat') }}</p>
           <DrEvidenceTable v-if="targetDaily" :table="targetDaily" :anchor-id="anchor(targetBundle.key, 'target-daily')" />
           <p v-else class="bd-empty">{{ t('dr.ads.noTargetDaily') }}</p>
-          <p class="bd-muted">{{ t('dr.ads.dailyNote') }}</p>
           <DrEvidenceTable v-if="placements" :table="placements" :anchor-id="anchor(targetBundle.key, 'placements')" />
           <p v-else class="bd-empty">{{ t('dr.ads.noPlacements') }}</p>
-          <p class="bd-muted">{{ t('dr.ads.placementNote') }}</p>
           <div class="dr-chain__campaignterms">
             <h5 class="dr-detail__sub">{{ t('dr.ads.campaignTermsTitle') }}</h5>
-            <p class="bd-muted">{{ t('dr.ads.campaignTermsNote') }}</p>
             <DrEvidenceTable v-if="campaignTerms" :table="campaignTerms" :anchor-id="anchor(targetBundle.key, 'campaign-search-terms')" />
             <p v-else class="bd-empty">{{ t('dr.ads.noCampaignTerms') }}</p>
             <DrJevTermsPanel

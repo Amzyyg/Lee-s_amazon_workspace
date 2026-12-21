@@ -1,0 +1,6 @@
+按回退授权，恢复原 0036 视图和指纹，并核对读取角色。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='RB-0036'
+node docs/release/ad-effective-batch-20261209/run.cjs RB-0036
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

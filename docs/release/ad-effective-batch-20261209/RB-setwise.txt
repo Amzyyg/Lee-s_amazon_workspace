@@ -1,0 +1,6 @@
+按回退授权，恢复已核对的独立集合式公共视图，并核对读取角色。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='RB-setwise'
+node docs/release/ad-effective-batch-20261209/run.cjs RB-setwise
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

@@ -6,7 +6,7 @@ import { t } from '../../i18n'
 import type { PreviewCell, PreviewRow } from '../../types/data'
 import { dataFieldLabel } from '../../utils/dataFieldLabels'
 
-defineProps<{ datasetId: string | null; fields: string[]; rows: PreviewRow[] }>()
+defineProps<{ datasetId: string | null; fields: string[]; rows: PreviewRow[]; selectedCell?: PreviewCell | null }>()
 const emit = defineEmits<{ inspect: [fieldName: string, cell: PreviewCell] }>()
 </script>
 
@@ -24,6 +24,7 @@ const emit = defineEmits<{ inspect: [fieldName: string, cell: PreviewCell] }>()
           v-if="row[field]"
           type="button"
           class="grid__cell"
+          :class="{ 'grid__cell--selected': selectedCell === row[field] }"
           :aria-label="t('data.inspectCell', { field: dataFieldLabel(datasetId, field) })"
           @click="emit('inspect', field, row[field])"
         >
@@ -75,8 +76,14 @@ const emit = defineEmits<{ inspect: [fieldName: string, cell: PreviewCell] }>()
 }
 
 .grid__cell:hover {
-  background: var(--yfn-brand-50);
+  background: var(--yfn-table-row-hover);
   color: var(--yfn-brand-600);
+}
+
+.grid__cell--selected,
+.grid__cell--selected:hover {
+  background: var(--yfn-table-row-selected);
+  color: var(--yfn-brand-700);
 }
 
 .grid__cell:focus-visible {

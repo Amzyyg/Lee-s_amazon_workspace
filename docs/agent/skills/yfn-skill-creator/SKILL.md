@@ -24,7 +24,7 @@ description: 在 YFN 项目中协作设计、创建或改进经营 Agent Skill�
 
 确认实际项目根，读取项目约定；实施时只读相关当前进度。不存在本项目契约或工具时报告缺口，不从参考稿猜 DSH、Claude 或其他环境的工具已可用。
 
-先判断本轮是讨论、本地制作、修改还是明确交付。收集用户已给材料，不扫描私有库或其他会话。已有答案直接提取，只追问会影响目标、方法、权限或验收的缺口。默认路线 A 由当前助手与用户讨论完成；用户说“头脑风暴”时按[多Agent协作规则](../../../多Agent协作规则.md)走路线 B。找数据、读现有 Skill 一律派 Flash / Luna，英文通信。
+先判断本轮是讨论、本地制作、修改还是明确交付。收集用户已给材料，不扫描私有库或其他会话。已有答案直接提取，只追问会影响目标、方法、权限或验收的缺口。默认路线 A 由当前助手与用户讨论完成；用户说“头脑风暴”时按 [AGENTS.md](../../../../AGENTS.md) 走路线 B。找数据、读现有 Skill：小的自己看，大范围派 Flash（用不了换 Luna），英文通信。
 
 ### 2. 理解需求，并给出独立判断
 
@@ -44,12 +44,7 @@ description: 在 YFN 项目中协作设计、创建或改进经营 Agent Skill�
 
 ### 4. 制作本地业务包
 
-读取[YFN 包适配](references/YFN包适配.md)，复用现有 CLI。以下命令从项目根 Windows PowerShell 运行，`my-skill` 换为已确认稳定 ID；已有源目录不可再次 init：
-
-```powershell
-node .\agent\scripts\skill-workflow.mjs init --source .\agent\skill-sources\my-skill --id my-skill --title '我的 Skill'
-node .\agent\scripts\skill-workflow.mjs validate --source .\agent\skill-sources\my-skill
-```
+读取[YFN 包适配](references/YFN包适配.md)。原 init/validate 命令已于 12-16 随旧 Agent 删除，经营 Agent 现在不加载 Skill：只在用户指定的本地目录写草稿，不覆盖已有源目录。
 
 用 Edit/Write 填写实际内容；七段正文可参考[业务入口模板](templates/业务入口.md)，审阅字段参考[未批准审阅模板](templates/review.json)。未审阅不能设 approved，未试用不填 trials。制作许可不是内容审阅结论。
 
@@ -61,7 +56,7 @@ node .\agent\scripts\skill-workflow.mjs validate --source .\agent\skill-sources\
 
 ### 6. 交付与继续
 
-本地完成时交代路径、检查证据与未验项。云端交付只在当前明确授权后按[交付衔接](references/交付衔接.md)进入原流程，不重新实现传输或整应用发布。后续修改保留基线、用户决策和真实案例，避免多份规则独立漂移。
+本地完成时交代路径、检查证据与未验项。云端交付暂停，等新 Agent 建好 Skill 库后重写（见[交付衔接](references/交付衔接.md)）；用户要求上线时说明暂停并停在本地草稿，不自行实现传输或整应用发布。后续修改保留基线、用户决策和真实案例，避免多份规则独立漂移。
 
 ## 按需资源导航
 
@@ -89,4 +84,4 @@ node .\docs\agent\skills\yfn-skill-creator\scripts\check.mjs
 node --test .\docs\agent\skills\yfn-skill-creator\scripts\check.test.mjs
 ```
 
-这些检查验证文件、相对引用、案例/模板结构及临时业务包与现有宿主的往返，不验证模型是否真正提出好见解。创建器的真实对话表现需要按创作案例在授权会话中观察；未执行则保持未验。实际完成事实只记项目 Agent 进度，不在此维护第二份状态。
+这些检查只验证创建器自身的文件、相对引用和案例/模板结构，不校验业务包，也不验证模型是否真正提出好见解。创建器的真实对话表现需要按创作案例在授权会话中观察；未执行则保持未验。实际完成事实只记项目 Agent 进度，不在此维护第二份状态。

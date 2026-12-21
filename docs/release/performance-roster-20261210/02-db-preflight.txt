@@ -1,0 +1,7 @@
+STEP 02 只读预检（服务器）
+目的：确认目标库身份、0041 未执行、0029 表与 mart.listings 在、修改记录操作类型约束恰好是 0029 的 8 种、记录种子预估人数与迁移文件哈希。
+命令：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-roster\02-db-preflight.cjs
+通过：退出码 0，回执 ok=true 且 migrationState=absent。
+停止：already-present -> 跳过 03 直接 04；partial / AUDIT_ACTIONS_UNEXPECTED / 目标不符 -> 停止报告。

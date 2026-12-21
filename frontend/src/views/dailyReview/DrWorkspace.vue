@@ -209,7 +209,6 @@ function jump(id: string): void {
           <header class="bd-panel__head"><h3 id="dr-ws-stock-title" class="bd-panel__title">{{ t('dr.ws.stock') }}</h3></header>
           <BdStockPanel v-if="response.stock" :stock="response.stock" :end-date="response.queryEcho.endDate" :asin="scope.asin" />
           <p v-else class="bd-empty">{{ t('dr.ws.noStock') }}</p>
-          <p class="bd-muted">{{ t('dr.ws.stockNote') }}</p>
         </section>
       </div>
 

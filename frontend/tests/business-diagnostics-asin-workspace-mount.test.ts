@@ -177,7 +177,6 @@ describe('BdAsinWorkspace: real setup and mount', () => {
     const text = textOf(root)
     assert.ok(text.includes('-375.25') && text.includes('(-9.9%)'), 'the four KPI cards rendered from the response')
     assert.equal(findAll(root, (node) => hasClass(node, 'bd-akpi')).length, 4)
-    assert.ok(findAll(root, (node) => node.props['data-agent'] === 'investigate').length === 1, 'the Agent link is offered for the exactly loaded response')
   })
 
   it('shows a visible status while the initial read is pending, with no previous business result', async () => {
@@ -207,7 +206,6 @@ describe('BdAsinWorkspace: real setup and mount', () => {
     click(refresh)
     await flush()
     assert.ok(!textOf(root).includes('-375.25'))
-    assert.equal(findAll(root, (node) => node.props['data-agent'] === 'investigate').length, 0)
     assert.ok(textOf(root).includes(t('bd.ws.loading')))
     release()
     await flush()
@@ -263,14 +261,10 @@ describe('BdAsinWorkspace: real setup and mount', () => {
     await flush()
     assert.equal(net.calls.length, 3, 'a new scope is one new request')
     assert.ok(!textOf(root).includes('-375.25'), 'the previous scope result is not shown while the new one loads')
-    assert.equal(findAll(root, (node) => node.props['data-agent'] === 'investigate').length, 0, 'no Agent link for a scope whose response is not loaded')
     release()
     await flush()
     assert.ok(textOf(root).includes('-375.25'))
     assert.deepEqual(evidence(root).visible, ['ads'], 'the primary investigation is applied again for the new accepted scope')
-    const link = findAll(root, (node) => node.props['data-agent'] === 'investigate')[0]
-    assert.ok(link)
-    assert.deepEqual((link.props.to as { query: Record<string, string> }).query.cur, 'EUR')
   })
 
   it('prints the stock title and the Shanghai snapshot date ONCE, in the same header row', async () => {

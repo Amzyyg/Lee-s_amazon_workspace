@@ -1,0 +1,4102 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-design="a" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>观己 · 无界 — 工作台三大板块与导航重规划方案（A / B / C）</title>
+<style>
+/* ==========================================================================
+   观己 · 无界 · 蓝色工作台双主题令牌
+   严禁绿/青/薄荷色；深海军蓝墨 #0f1d33 + 蓝灰画布 #edf2f8 + 焦点蓝 #2059CF
+   ========================================================================== */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-app: #edf2f8;
+  --bg-rail: #e2eaf5;
+  --bg-panel: #fafbfd;
+  --bg-panel-pure: #ffffff;
+  --bg-head: #f0f5fb;
+  --bg-sunken: #e6eef7;
+  --bg-hover: #e8f0fa;
+  --bg-selected: #e1ecfd;
+  --bg-overlay: #ffffff;
+  --scrim: rgba(15, 29, 51, 0.34);
+
+  --line-subtle: #dfe7f2;
+  --line-base: #cbd7e6;
+  --line-strong: #aabbd2;
+
+  --fg-primary: #0f1d33;
+  --fg-body: #23354f;
+  --fg-secondary: #465b78;
+  --fg-muted: #586c87;
+  --fg-disabled: #8395ad;
+
+  --blue: #2059cf;
+  --blue-hover: #1948ae;
+  --blue-text: #1c4fc0;
+  --blue-focal-bg: #2059cf;
+  --blue-focal-border: #1846a8;
+  --blue-focal-fg: #ffffff;
+  --blue-focal-sub: rgba(255, 255, 255, 0.84);
+  --blue-focal-chip: rgba(255, 255, 255, 0.16);
+  --blue-soft: rgba(32, 89, 207, 0.09);
+  --blue-soft-strong: rgba(32, 89, 207, 0.16);
+  --blue-border: rgba(32, 89, 207, 0.34);
+
+  --steel: #375785;
+  --steel-soft: rgba(55, 87, 133, 0.10);
+  --steel-border: rgba(55, 87, 133, 0.30);
+  --bar-fill: rgba(32, 89, 207, 0.24);
+  --bar-fill-hi: #2059cf;
+  --profit-stroke: #133982;
+  --rate-stroke: #b45309;
+  --chart-grid: #dce5f1;
+  --chart-axis: #586c87;
+  --track-off: #d7e1ee;
+
+  --amber: #b45309;
+  --amber-text: #92400e;
+  --amber-soft: rgba(180, 83, 9, 0.10);
+  --amber-border: rgba(180, 83, 9, 0.34);
+
+  --red: #c53030;
+  --red-text: #a62626;
+  --red-soft: rgba(197, 48, 48, 0.10);
+  --red-border: rgba(197, 48, 48, 0.36);
+
+  --shadow-panel: 0 1px 2px rgba(15, 29, 51, 0.04);
+  --shadow-pop: 0 12px 28px rgba(15, 29, 51, 0.16), 0 2px 6px rgba(15, 29, 51, 0.08);
+  --focus-ring: #2059cf;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "Microsoft YaHei UI", monospace;
+  --r-sm: 4px;
+  --r-md: 6px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-app: #0d1522;
+  --bg-rail: #0a101b;
+  --bg-panel: #131e30;
+  --bg-panel-pure: #162338;
+  --bg-head: #19263c;
+  --bg-sunken: #0f1827;
+  --bg-hover: #1d2c46;
+  --bg-selected: #193158;
+  --bg-overlay: #18253a;
+  --scrim: rgba(4, 9, 18, 0.62);
+
+  --line-subtle: #1f2f48;
+  --line-base: #2a3d5c;
+  --line-strong: #3b537a;
+
+  --fg-primary: #e8f0fc;
+  --fg-body: #c5d4e9;
+  --fg-secondary: #93a8c7;
+  --fg-muted: #7f95b5;
+  --fg-disabled: #5c7292;
+
+  --blue: #3b7af5;
+  --blue-hover: #538df8;
+  --blue-text: #74a9ff;
+  --blue-focal-bg: #2059cf;
+  --blue-focal-border: #3b7af5;
+  --blue-focal-fg: #ffffff;
+  --blue-focal-sub: rgba(255, 255, 255, 0.86);
+  --blue-focal-chip: rgba(255, 255, 255, 0.16);
+  --blue-soft: rgba(59, 122, 245, 0.16);
+  --blue-soft-strong: rgba(59, 122, 245, 0.26);
+  --blue-border: rgba(116, 169, 255, 0.38);
+
+  --steel: #8ca8d4;
+  --steel-soft: rgba(140, 168, 212, 0.14);
+  --steel-border: rgba(140, 168, 212, 0.30);
+  --bar-fill: rgba(75, 130, 232, 0.34);
+  --bar-fill-hi: #538df8;
+  --profit-stroke: #a5c7ff;
+  --rate-stroke: #f59e0b;
+  --chart-grid: #22324c;
+  --chart-axis: #8da2c2;
+  --track-off: #22314a;
+
+  --amber: #f59e0b;
+  --amber-text: #fbbf24;
+  --amber-soft: rgba(245, 158, 11, 0.15);
+  --amber-border: rgba(251, 191, 36, 0.38);
+
+  --red: #ef4444;
+  --red-text: #f87171;
+  --red-soft: rgba(239, 68, 68, 0.16);
+  --red-border: rgba(248, 113, 113, 0.42);
+
+  --shadow-panel: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 14px 32px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.34);
+  --focus-ring: #74a9ff;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html[data-kettu-frame="1"] #design-switch,
+#design-switch[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  background: var(--bg-app);
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+button, input, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  padding: 0;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   顶部独立方案切换器 (#design-switch) — Kettu Frame 下自动完全隐藏零留白
+   ========================================================================== */
+#design-switch {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  background: var(--bg-rail);
+  border-bottom: 1px solid var(--line-base);
+  z-index: 60;
+}
+
+.ds-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ds-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  background: var(--blue-focal-bg);
+  color: var(--blue-focal-fg);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.ds-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--fg-primary);
+  white-space: nowrap;
+}
+
+.ds-sub {
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-base);
+  border-radius: var(--r-md);
+  flex-shrink: 0;
+}
+
+.ds-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-secondary);
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.ds-tab:hover {
+  color: var(--fg-primary);
+  background: var(--bg-hover);
+}
+
+html[data-design="a"] .ds-tab[data-set-design="a"],
+html[data-design="b"] .ds-tab[data-set-design="b"],
+html[data-design="c"] .ds-tab[data-set-design="c"] {
+  background: var(--blue-focal-bg);
+  color: var(--blue-focal-fg);
+  box-shadow: 0 1px 2px rgba(15, 29, 51, 0.14);
+}
+
+.ds-hint {
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   主视口与三套架构切换容器
+   ========================================================================== */
+.app-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+.design-root {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+html[data-design="a"] .design-root[data-for="a"] { display: flex; }
+html[data-design="b"] .design-root[data-for="b"] { display: flex; flex-direction: column; }
+html[data-design="c"] .design-root[data-for="c"] { display: flex; }
+
+/* ==========================================================================
+   通用原子组件（严格蓝/钢蓝/琥珀/红，零绿/青色）
+   ========================================================================== */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1.5px 7px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.pill-sample {
+  background: var(--steel-soft);
+  border-color: var(--steel-border);
+  color: var(--steel);
+  font-weight: 600;
+}
+
+.pill-blue {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue-text);
+}
+
+.pill-blue-solid {
+  background: var(--blue-focal-bg);
+  border-color: var(--blue-focal-border);
+  color: var(--blue-focal-fg);
+}
+
+.pill-steel {
+  background: var(--steel-soft);
+  border-color: var(--steel-border);
+  color: var(--steel);
+}
+
+.pill-amber {
+  background: var(--amber-soft);
+  border-color: var(--amber-border);
+  color: var(--amber-text);
+}
+
+.pill-red {
+  background: var(--red-soft);
+  border-color: var(--red-border);
+  color: var(--red-text);
+}
+
+.trend-up { color: var(--blue-text); font-weight: 700; }
+.trend-down { color: var(--red-text); font-weight: 700; }
+.trend-warn { color: var(--amber-text); font-weight: 700; }
+.trend-muted { color: var(--fg-muted); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--line-base);
+  background: var(--bg-panel-pure);
+  color: var(--fg-body);
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+  color: var(--fg-primary);
+}
+
+.btn-primary {
+  background: var(--blue-focal-bg);
+  border-color: var(--blue-focal-border);
+  color: var(--blue-focal-fg);
+}
+
+.btn-primary:hover {
+  background: var(--blue-hover);
+  border-color: var(--blue-hover);
+  color: var(--blue-focal-fg);
+}
+
+.btn-soft-blue {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue-text);
+}
+
+.btn-soft-blue:hover {
+  background: var(--blue-soft-strong);
+}
+
+.btn-xs {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--line-base);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-panel);
+  min-width: 0;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-head);
+  border-bottom: 1px solid var(--line-subtle);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  flex-wrap: wrap;
+}
+
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fg-primary);
+}
+
+.panel-sub {
+  font-size: 11px;
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  min-width: 0;
+}
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+table.data-table th {
+  text-align: left;
+  padding: 7px 10px;
+  background: var(--bg-head);
+  color: var(--fg-secondary);
+  font-weight: 600;
+  font-size: 11px;
+  border-bottom: 1px solid var(--line-base);
+  white-space: nowrap;
+}
+
+table.data-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--fg-body);
+  vertical-align: middle;
+}
+
+table.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+table.data-table tbody tr.clickable-row {
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+table.data-table tbody tr.clickable-row:hover {
+  background: var(--bg-hover);
+}
+
+table.data-table tbody tr.is-selected {
+  background: var(--bg-selected);
+}
+
+table.data-table th.num,
+table.data-table td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.progress-track {
+  width: 100%;
+  height: 7px;
+  background: var(--track-off);
+  border-radius: 4px;
+  position: relative;
+  overflow: visible;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--blue);
+}
+
+.progress-fill.is-behind {
+  background: var(--red);
+}
+
+.progress-fill.is-warn {
+  background: var(--amber);
+}
+
+.progress-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--fg-primary);
+  border-radius: 1px;
+  opacity: 0.75;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-base);
+  background: var(--bg-panel-pure);
+  color: var(--fg-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.chip:hover {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+
+.chip.is-active {
+  background: var(--bg-selected);
+  border-color: var(--blue);
+  color: var(--blue-text);
+}
+
+.chip.is-alert.is-active {
+  background: var(--red-soft);
+  border-color: var(--red);
+  color: var(--red-text);
+}
+
+/* ==========================================================================
+   58px 左侧双字一级导航栏（方案 A 与方案 C 共用基础骨架，内容与组织各异）
+   ========================================================================== */
+.dock-58 {
+  flex: 0 0 58px;
+  width: 58px;
+  background: var(--bg-rail);
+  border-right: 1px solid var(--line-base);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  gap: 4px;
+  position: relative;
+  z-index: 30;
+  user-select: none;
+}
+
+.dock-logo {
+  width: 36px;
+  height: 34px;
+  border-radius: var(--r-md);
+  background: var(--blue-focal-bg);
+  color: var(--blue-focal-fg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1.05;
+  margin-bottom: 6px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 3px rgba(15, 29, 51, 0.18);
+}
+
+.dock-btn {
+  width: 48px;
+  padding: 6px 2px 5px;
+  border-radius: var(--r-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--fg-secondary);
+  position: relative;
+  transition: background 0.12s, color 0.12s;
+}
+
+.dock-btn:hover {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+
+.dock-btn.is-active {
+  background: var(--bg-selected);
+  color: var(--blue-text);
+  border-color: var(--blue-border);
+  font-weight: 700;
+}
+
+.dock-btn.is-active::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--blue);
+}
+
+.dock-btn svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dock-lbl {
+  font-size: 11px;
+  line-height: 1.1;
+  letter-spacing: 0.2px;
+}
+
+.dock-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+}
+
+.dock-badge.is-red {
+  background: var(--red);
+  color: #ffffff;
+}
+
+.dock-badge.is-blue {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.dock-badge.is-amber {
+  background: var(--amber);
+  color: #ffffff;
+}
+
+.dock-spacer {
+  flex: 1 1 auto;
+}
+
+.dock-agent {
+  width: 48px;
+  padding: 6px 2px;
+  border-radius: var(--r-md);
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  color: var(--blue-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
+}
+
+.dock-agent:hover {
+  background: var(--blue-focal-bg);
+  color: var(--blue-focal-fg);
+}
+
+/* 左侧 58px 栏展开子菜单浮层（紧贴 58px 边线 + 左侧命中桥防止滑出断触） */
+.rail-flyout {
+  position: absolute;
+  left: 58px;
+  top: 46px;
+  width: 292px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--line-strong);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  box-shadow: var(--shadow-pop);
+  padding: 10px;
+  z-index: 55;
+}
+
+.rail-flyout::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+}
+
+.rf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 7px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.rf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 410px;
+  overflow-y: auto;
+}
+
+.rf-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  border: 1px solid transparent;
+  background: var(--bg-panel);
+}
+
+.rf-item:hover {
+  background: var(--bg-hover);
+  border-color: var(--blue-border);
+}
+
+.rf-route {
+  font-size: 10.5px;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+}
+
+/* ==========================================================================
+   顶栏与主工作区通用骨架
+   ========================================================================== */
+.shell-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 6px 14px;
+  background: var(--bg-panel-pure);
+  border-bottom: 1px solid var(--line-base);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.page-heading {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--fg-primary);
+  white-space: nowrap;
+}
+
+.workspace-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   方案 A 专属样式：六域三支柱版（30秒三支柱决策条 + 左右分栏单 ASIN 调查台）
+   ========================================================================== */
+.a-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.a-pillar-card {
+  background: var(--bg-panel-pure);
+  border: 1px solid var(--line-base);
+  border-top: 3px solid var(--blue);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-panel);
+  min-width: 0;
+}
+
+.a-pillar-card.is-danger { border-top-color: var(--red); }
+.a-pillar-card.is-amber { border-top-color: var(--amber); }
+
+.a-pillar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.a-pillar-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--bg-head);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--r-sm);
+}
+
+.kpi-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--fg-primary);
+}
+
+.kpi-num.is-red { color: var(--red-text); }
+.kpi-num.is-blue { color: var(--blue-text); }
+.kpi-num.is-amber { color: var(--amber-text); }
+
+.kpi-lbl {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.a-overview-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+/* 产品异常 + 单 ASIN 合并调查分屏工作台 */
+.a-investigate-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(340px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.asin-dossier {
+  background: var(--bg-panel-pure);
+  border: 1px solid var(--blue-border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-panel);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dossier-head {
+  padding: 10px 12px;
+  background: var(--bg-selected);
+  border-bottom: 1px solid var(--blue-border);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dossier-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-subtle);
+  background: var(--bg-head);
+}
+
+.dossier-sec {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dossier-sec:last-child {
+  border-bottom: none;
+}
+
+.sop-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-subtle);
+  font-size: 11.5px;
+}
+
+.a-inv-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* ==========================================================================
+   方案 B 专属样式：管理 / 运营双视角切换版（顶栏大号双视角切换 + 172px 左栏 + 三支柱联动台）
+   ========================================================================== */
+.b-cmdbar {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 6px 14px;
+  background: var(--bg-panel-pure);
+  border-bottom: 1px solid var(--line-base);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.b-cmd-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lens-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  gap: 4px;
+}
+
+.lens-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fg-secondary);
+  transition: all 0.14s;
+}
+
+.lens-btn:hover {
+  color: var(--fg-primary);
+  background: var(--bg-hover);
+}
+
+.lens-btn.is-active {
+  background: var(--blue-focal-bg);
+  color: var(--blue-focal-fg);
+  box-shadow: 0 1px 3px rgba(15, 29, 51, 0.2);
+}
+
+.lens-btn.is-active .pill {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.b-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+.b-sidebar {
+  flex: 0 0 172px;
+  width: 172px;
+  background: var(--bg-rail);
+  border-right: 1px solid var(--line-base);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px;
+  gap: 4px;
+  transition: width 0.16s, flex-basis 0.16s;
+  overflow-y: auto;
+}
+
+.b-sidebar.is-collapsed {
+  flex: 0 0 54px;
+  width: 54px;
+  padding: 10px 5px;
+}
+
+.b-nav-caption {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  padding: 2px 8px 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.b-sidebar.is-collapsed .b-nav-caption span,
+.b-sidebar.is-collapsed .b-nav-text,
+.b-sidebar.is-collapsed .b-nav-note,
+.b-sidebar.is-collapsed .b-nav-cnt {
+  display: none;
+}
+
+.b-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: var(--r-md);
+  color: var(--fg-body);
+  font-weight: 600;
+  font-size: 12px;
+  text-align: left;
+  border: 1px solid transparent;
+}
+
+.b-sidebar.is-collapsed .b-nav-item {
+  justify-content: center;
+  padding: 8px 4px;
+}
+
+.b-nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+
+.b-nav-item.is-active {
+  background: var(--bg-selected);
+  border-color: var(--blue-border);
+  color: var(--blue-text);
+  font-weight: 700;
+}
+
+.b-nav-item-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.b-nav-item svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  flex-shrink: 0;
+}
+
+.b-nav-note {
+  margin-top: auto;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--line-base);
+  font-size: 11px;
+  color: var(--fg-muted);
+  line-height: 1.4;
+}
+
+/* 方案 B 管理视角：三支柱同屏联动网格 */
+.b-owner-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-panel-pure);
+  border: 1px solid var(--blue-border);
+  border-radius: var(--r-md);
+  flex-wrap: wrap;
+}
+
+.b-tri-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.b-col-card {
+  background: var(--bg-panel-pure);
+  border: 1px solid var(--line-base);
+  border-radius: var(--r-md);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  box-shadow: var(--shadow-panel);
+}
+
+.b-row-item {
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--line-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.b-row-item:last-child { border-bottom: none; }
+.b-row-item:hover { background: var(--bg-hover); }
+.b-row-item.is-selected { background: var(--bg-selected); }
+
+/* ==========================================================================
+   方案 C 专属样式：现行骨架渐进精简版（顶部今日异常速览条 + 区域→单店诊断浮层 + 26页对照图）
+   ========================================================================== */
+.c-anomaly-ribbon {
+  background: var(--bg-panel-pure);
+  border: 1px solid var(--line-base);
+  border-left: 4px solid var(--blue);
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow-panel);
+}
+
+.c-ribbon-items {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.c-anom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--r-sm);
+  background: var(--bg-head);
+  border: 1px solid var(--line-base);
+  font-size: 11.5px;
+  transition: all 0.12s;
+}
+
+.c-anom-pill:hover,
+.c-anom-pill.is-open {
+  background: var(--bg-selected);
+  border-color: var(--blue);
+}
+
+.c-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.c-kpi-box {
+  background: var(--bg-panel-pure);
+  border: 1px solid var(--line-base);
+  border-radius: var(--r-md);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.c-kpi-box.is-focal {
+  background: var(--blue-focal-bg);
+  border-color: var(--blue-focal-border);
+  color: var(--blue-focal-fg);
+}
+
+.c-kpi-box.is-focal .kpi-lbl,
+.c-kpi-box.is-focal .c-kpi-foot {
+  color: var(--blue-focal-sub);
+}
+
+.c-kpi-box.is-focal .kpi-num {
+  color: var(--blue-focal-fg);
+}
+
+/* EU 区域异常 -> 选择具体店铺站点直达单店诊断 桥接浮层 */
+.shop-bridge-pop {
+  position: fixed;
+  z-index: 80;
+  width: min(440px, calc(100vw - 28px));
+  background: var(--bg-overlay);
+  border: 1px solid var(--blue);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  padding: 12px;
+}
+
+.sb-shop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-base);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  margin-top: 6px;
+}
+
+.sb-shop-row:hover {
+  border-color: var(--blue);
+  background: var(--bg-hover);
+}
+
+/* 全站 26 页菜单归位对照模态浮层 */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-card {
+  width: min(980px, 100%);
+  max-height: calc(100vh - 36px);
+  background: var(--bg-overlay);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.map-group-card {
+  border: 1px solid var(--line-base);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* 轻量提示条 (Agent 跳转提示等) */
+.toast-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 95;
+  max-width: 420px;
+  padding: 9px 13px;
+  border-radius: var(--r-md);
+  background: var(--bg-overlay);
+  border: 1px solid var(--blue);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   响应式适配（1440×900 / 1280×800 / 980px 全屏无横向溢出，表格内部滚动）
+   ========================================================================== */
+@media (max-width: 1220px) {
+  .b-tri-deck {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .b-tri-deck > .b-col-card:first-child {
+    grid-column: 1 / -1;
+  }
+  .a-investigate-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1060px) {
+  .ds-sub, .ds-hint { display: none; }
+  .b-sidebar {
+    flex: 0 0 148px;
+    width: 148px;
+  }
+  .b-cmdbar {
+    grid-template-columns: auto 1fr auto;
+  }
+  .a-overview-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-compare-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .a-pillars-grid,
+  .a-inv-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .c-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .b-tri-deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- 独立方案切换条：Kettu 多画框模式下通过 html[data-kettu-frame="1"] 自动完全隐藏且零留白 -->
+<header id="design-switch">
+  <div class="ds-brand">
+    <span class="ds-mark">观己</span>
+    <span class="ds-title">三大板块与导航重规划比选</span>
+    <span class="ds-sub">围绕「管产品 · 管库存 · 管人」重构入口动线，不改经营 Agent 内部</span>
+  </div>
+  <nav class="ds-tabs" aria-label="方案切换">
+    <button type="button" class="ds-tab" data-set-design="a">方案 A · 六域三支柱版</button>
+    <button type="button" class="ds-tab" data-set-design="b">方案 B · 管理/运营双视角版</button>
+    <button type="button" class="ds-tab" data-set-design="c">方案 C · 现行骨架渐进精简版</button>
+  </nav>
+  <span class="ds-hint">按 Esc 关闭任意浮层 / 抽屉</span>
+</header>
+
+<div class="app-viewport">
+
+  <!-- ======================================================================
+       VERSION A: 方案 A · 六域三支柱版（总览 / 产品 / 库存 / 团队 / 运营 / 后台）
+       ====================================================================== -->
+  <section class="design-root" data-for="a" id="root-a" aria-label="方案 A 六域三支柱版">
+    <aside class="dock-58" id="a-rail" aria-label="方案 A 六域一级导航">
+      <div class="dock-logo" title="观己 · 无界"><span>观己</span><span>无界</span></div>
+      <div id="a-rail-items" style="display:flex;flex-direction:column;gap:4px;width:100%;align-items:center;"></div>
+      <div class="dock-spacer"></div>
+      <button type="button" class="dock-btn" id="a-open-map-rail" title="查看全部 26 页归位全景">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span class="dock-lbl">菜单</span>
+      </button>
+      <button type="button" class="dock-agent" data-launch-agent title="打开独立全屏经营 Agent (/agent/business)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4L12 3z"/></svg>
+        <span class="dock-lbl">Agent</span>
+      </button>
+      <div class="rail-flyout" id="a-rail-flyout" hidden></div>
+    </aside>
+
+    <div class="shell-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="page-heading" id="a-page-title">总览 · 30秒三支柱晨检</span>
+          <span class="pill pill-sample">示例数据 · 板块规划预览</span>
+          <div class="filter-bar" id="a-quick-screens" aria-label="方案 A 核心板块快切"></div>
+        </div>
+        <div class="topbar-right">
+          <button type="button" class="btn btn-xs" id="a-open-map-top">六域 26 页菜单归位表</button>
+          <button type="button" class="btn btn-xs" data-toggle-theme>
+            <span class="theme-label">深色模式</span>
+          </button>
+        </div>
+      </header>
+      <main class="workspace-scroll" id="a-canvas"></main>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       VERSION B: 方案 B · 管理 / 运营双视角切换版（角色分流 · 零干扰）
+       ====================================================================== -->
+  <section class="design-root" data-for="b" id="root-b" aria-label="方案 B 管理与运营双视角切换版">
+    <header class="b-cmdbar">
+      <div class="topbar-left">
+        <span class="ds-mark">观己</span>
+        <span class="page-heading">双视角工作台</span>
+        <span class="pill pill-sample">示例数据 · 板块规划预览</span>
+      </div>
+
+      <div class="lens-switch" role="tablist" aria-label="角色视角切换">
+        <button type="button" class="lens-btn is-active" data-b-lens="manager">
+          <span>管理视角（日常三件事）</span>
+          <span class="pill pill-steel" style="font-size:10px;padding:0 5px;">仅4项</span>
+        </button>
+        <button type="button" class="lens-btn" data-b-lens="operator">
+          <span>运营视角（执行全工具）</span>
+          <span class="pill pill-steel" style="font-size:10px;padding:0 5px;">全量22页</span>
+        </button>
+      </div>
+
+      <div class="b-cmd-right">
+        <button type="button" class="btn btn-xs" data-toggle-theme>
+          <span class="theme-label">深色模式</span>
+        </button>
+        <button type="button" class="btn btn-soft-blue btn-xs" data-launch-agent>
+          <span>经营 Agent ↗</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="b-body">
+      <aside class="b-sidebar" id="b-sidebar" aria-label="方案 B 视角导航栏"></aside>
+      <main class="workspace-scroll" id="b-canvas"></main>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       VERSION C: 方案 C · 现行骨架渐进精简版（最小改动 · 打通区域到单店断链）
+       ====================================================================== -->
+  <section class="design-root" data-for="c" id="root-c" aria-label="方案 C 现行骨架渐进精简版">
+    <aside class="dock-58" id="c-rail" aria-label="方案 C 渐进精简一级导航">
+      <div class="dock-logo" title="观己 · 无界"><span>观己</span><span>无界</span></div>
+      <div id="c-rail-items" style="display:flex;flex-direction:column;gap:4px;width:100%;align-items:center;"></div>
+      <div class="dock-spacer"></div>
+      <button type="button" class="dock-btn" id="c-open-map-rail" title="全站菜单前后归位对照图">
+        <svg viewBox="0 0 24 24"><path d="M9 3H4v6h5V3zM20 3h-5v6h5V3zM9 15H4v6h5v-6zM20 15h-5v6h5v-6z"/><path d="M9 6h6M9 18h6"/></svg>
+        <span class="dock-lbl">对照</span>
+      </button>
+      <button type="button" class="dock-agent" data-launch-agent title="打开独立全屏经营 Agent (/agent/business)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4L12 3z"/></svg>
+        <span class="dock-lbl">Agent</span>
+      </button>
+      <div class="rail-flyout" id="c-rail-flyout" hidden></div>
+    </aside>
+
+    <div class="shell-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="page-heading" id="c-page-title">运营总览（/ 新默认首页 · 含顶部今日异常速览条）</span>
+          <span class="pill pill-sample">示例数据 · 板块规划预览</span>
+          <div class="filter-bar" id="c-subview-pills"></div>
+        </div>
+        <div class="topbar-right">
+          <button type="button" class="btn btn-soft-blue btn-xs" id="c-open-map-top">全站菜单归位对照浮层 (26页)</button>
+          <button type="button" class="btn btn-xs" data-toggle-theme>
+            <span class="theme-label">深色模式</span>
+          </button>
+        </div>
+      </header>
+      <main class="workspace-scroll" id="c-canvas"></main>
+    </div>
+  </section>
+
+</div>
+
+<!-- 区域异常（EU共享区/UK区） -> 选择具体店铺站点直达单店经营诊断 Popover -->
+<div class="shop-bridge-pop" id="c-shop-popover" role="dialog" aria-label="选择具体店铺站点直达单店诊断" hidden></div>
+
+<!-- 全站 26 页菜单归位对照模态浮层（支持方案 C 前后对照 & 方案 A 六域全景） -->
+<div class="modal-backdrop" id="global-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="panel-head" style="padding:10px 14px;">
+      <div class="panel-title">
+        <span id="modal-title">全站 26 页菜单归位对照地图</span>
+        <span class="pill pill-blue" id="modal-badge">URL 路径零破坏</span>
+      </div>
+      <button type="button" class="btn btn-xs" id="modal-close">关闭 (Esc)</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- 经营 Agent 跳转及交互反馈轻提示 -->
+<div class="toast-banner" id="global-toast" hidden></div>
+<script>
+(function () {
+  'use strict';
+
+  /* ========================================================================
+     1. 启动契约：严格读取 <html> 初始 data-design 与 data-theme，绝不硬编码覆盖
+     ======================================================================== */
+  const docEl = document.documentElement;
+  if (!docEl.getAttribute('data-design')) {
+    docEl.setAttribute('data-design', 'a');
+  }
+  if (!docEl.getAttribute('data-theme')) {
+    docEl.setAttribute('data-theme', 'light');
+  }
+
+  /* ========================================================================
+     2. 领域示例数据：锂电无绳电动工具（CVR 3.1%~4.6%，区分区域与具体店铺站点）
+     ======================================================================== */
+  const TIME_BENCHMARK = 51.6; // 2026-12-16 占 12 月 31 天时间进度 51.6%
+
+  const OPERATORS = [
+    {
+      id: 'linzhe',
+      name: '林哲',
+      team: '德英大词主力组',
+      targetWan: 140.0,
+      actualWan: 57.8,
+      rate: 41.3,
+      marginRate: '19.4%',
+      behind: true,
+      openAnomalies: 3,
+      overdueCount: 1,
+      sla48Rate: '67%',
+      slaNote: '1项广告超时64h未动手 · 2项已动手(海运/锁价恢复中)'
+    },
+    {
+      id: 'zhouhang',
+      name: '周航',
+      team: '法意园林工具组',
+      targetWan: 95.0,
+      actualWan: 41.6,
+      rate: 43.8,
+      marginRate: '20.8%',
+      behind: true,
+      openAnomalies: 1,
+      overdueCount: 1,
+      sla48Rate: '50%',
+      slaNote: '1项超180天高龄积压超时53h未提报清仓单'
+    },
+    {
+      id: 'chenmo',
+      name: '陈默',
+      team: '高速暴风机爆款组',
+      targetWan: 160.0,
+      actualWan: 91.5,
+      rate: 57.2,
+      marginRate: '23.6%',
+      behind: false,
+      openAnomalies: 1,
+      overdueCount: 0,
+      sla48Rate: '100%',
+      slaNote: '14h内已调分时竞价，自然位回升观察第2天'
+    },
+    {
+      id: 'suqing',
+      name: '苏晴',
+      team: '清洗枪与角磨机组',
+      targetWan: 85.0,
+      actualWan: 46.2,
+      rate: 54.4,
+      marginRate: '22.1%',
+      behind: false,
+      openAnomalies: 0,
+      overdueCount: 0,
+      sla48Rate: '100%',
+      slaNote: '名下 0 活跃异常，月进度领先 +2.8%'
+    }
+  ];
+
+  const ANOMALIES = [
+    {
+      id: 'anom-1',
+      asin: 'B0D1X6N9Q4',
+      sku: 'BLW-40V-2B',
+      title: '40V 无线吹叶机双电版 (4.0Ah×2)',
+      scope: 'EU 共享区',
+      isRegional: true,
+      shops: [
+        { shopSite: 'AZ01 · DE', acct: 'AZ01', mkt: 'DE', label: '主力店·德国站', share: '68%', lossLocal: '€-2,140', price: '€129.00', cvr: '3.1%', acos: '34.6%', rank: '#9 → #18' },
+        { shopSite: 'AZ12 · DE', acct: 'AZ12', mkt: 'DE', label: '二店·德国站', share: '23%', lossLocal: '€-720', price: '€127.90', cvr: '3.4%', acos: '27.8%', rank: '#14 → #21' },
+        { shopSite: 'AZ01 · FR', acct: 'AZ01', mkt: 'FR', label: '主力店·法国站', share: '9%', lossLocal: '€-285', price: '€132.00', cvr: '3.8%', acos: '21.5%', rank: '#11 → #13' }
+      ],
+      issueType: '大词 ACOS 失控 & 转化跌破 3.2%',
+      days: 5,
+      lossWan: -2.42,
+      sitePrice: '€129.00',
+      cvr: '3.1%',
+      cvrDelta: '↓ -1.2pp',
+      acos: '34.6%',
+      ownerId: 'linzhe',
+      ownerName: '林哲',
+      slaState: 'overdue',
+      slaTrack: '广告48h响应轨',
+      slaBadge: '! 超时未响应 (已挂起 64h / 限48h)',
+      recoveryNote: '广告竞价可48h止血，尚未提交否词/降价记录',
+      portfolioTag: '帕累托 A类主力 · 高流低转待救治 · 盈亏平衡价 €108.50',
+      diagEvidence: [
+        'DE 站核心大词 akku laubbläser CPC 由 €1.28 涨至 €1.86，点击 940 次仅转化 29 单 (CVR 3.1%)',
+        '竞品同档双电款开启 €15 Coupon，我方页面 Coupon 于 12-11 到期未续',
+        '近 7 日退货率 4.1% 正常，排除品质恶化，属大词流量转化错配'
+      ],
+      sopTasks: [
+        { done: false, text: '恢复 AZ01·DE €12 Coupon，测算折后毛利率 17.8% 高于盈亏线' },
+        { done: false, text: '将泛词 cordless blower 广泛匹配竞价从 €1.75 下调至 €1.25 并否决低转长尾词' },
+        { done: true, text: '核查 EU 共享仓 FBA 可售库存 890 件（可售 24 天，不断货）' }
+      ]
+    },
+    {
+      id: 'anom-2',
+      asin: 'B0C9R5L7P3',
+      sku: 'PRN-21V-30',
+      title: '21V 锂电修枝剪 30mm 无刷款',
+      scope: 'AZ01 · UK',
+      isRegional: false,
+      shops: [
+        { shopSite: 'AZ01 · UK', acct: 'AZ01', mkt: 'UK', label: '主力店·英国独立仓', share: '100%', lossLocal: '£-1,710', price: '£64.90', cvr: '4.5%', acos: '14.2%', rank: '#5 → #6' }
+      ],
+      issueType: 'FBA 可售仅 7 天（早于海运到港 19 天）',
+      days: 3,
+      lossWan: -1.56,
+      sitePrice: '£64.90',
+      cvr: '4.5%',
+      cvrDelta: '↑ +0.3pp',
+      acos: '14.2%',
+      ownerId: 'linzhe',
+      ownerName: '林哲',
+      slaState: 'acted',
+      slaTrack: '供应链30-60d恢复轨',
+      slaBadge: '● 已动手 (16h锁价控流) · 海运在途19天恢复',
+      recoveryNote: '运营16h内已缩减非核心词防断货；带电海运恢复期不计运营逾期',
+      portfolioTag: '帕累托 A类高毛利 · 园林热销品 · 盈亏平衡价 £49.20',
+      diagEvidence: [
+        'UK 仓当前可售 196 件，近 7 日日均 28 单，预计 12-23 售罄',
+        '英国带电海运批次 UK-2611B（900件）预计 01-04 签收上架，存在 12 天断货空窗',
+        '售价已从 £59.90 微调至 £64.90，CVR 保持 4.5% 稳健，毛利增厚'
+      ],
+      sopTasks: [
+        { done: true, text: '售价上调 £5 保护单件毛利并把日均流速压至 21 单以内' },
+        { done: true, text: '暂停自动拓词广告，仅保留高转精确大词 cordless secateurs' },
+        { done: false, text: '跟进货代菲力斯托港清关提柜，争取提前 4 天入 LHR1 仓' }
+      ]
+    },
+    {
+      id: 'anom-3',
+      asin: 'B0C7M3T8W2',
+      sku: 'WSH-20V-45',
+      title: '20V 锂电高压清洗枪 45Bar 便携款',
+      scope: 'EU 共享区',
+      isRegional: true,
+      shops: [
+        { shopSite: 'AZ01 · DE', acct: 'AZ01', mkt: 'DE', label: '主力店·德国站', share: '74%', lossLocal: '€-1,180', price: '€74.90', cvr: '3.2%', acos: '24.8%', rank: '#16 → #29' },
+        { shopSite: 'AZ08 · IT', acct: 'AZ08', mkt: 'IT', label: '三店·意大利站', share: '26%', lossLocal: '€-410', price: '€76.90', cvr: '3.3%', acos: '22.4%', rank: '#19 → #27' }
+      ],
+      issueType: '星级跌至 3.8★ & 退货率飙至 9.8%',
+      days: 8,
+      lossWan: -1.24,
+      sitePrice: '€74.90',
+      cvr: '3.2%',
+      cvrDelta: '↓ -0.9pp',
+      acos: '24.8%',
+      ownerId: '__unassigned__',
+      ownerName: '未分配',
+      slaState: 'unassigned',
+      slaTrack: '无主悬空漏洞',
+      slaBadge: '! 无主悬空 · 待指派负责人',
+      recoveryNote: '原测试上架未绑定销售人员，在异常与业绩两端同时漏管',
+      portfolioTag: '帕累托 B类观察 · 售后亏损边缘 · 盈亏平衡价 €68.00',
+      diagEvidence: [
+        '近 14 日新增 6 条 1-2★ 差评集中反映快接水嘴硅胶圈渗水',
+        '退货率达 9.8%（品类警戒线 6.0%），每单退货倒扣 FBA 处理费 €6.40',
+        'Listing 负责人字段为空 (__unassigned__)，连续 8 天无人认领跟进'
+      ],
+      sopTasks: [
+        { done: false, text: '立即在「团队 > 销售人员分配」指派负责人接手（建议：苏晴）' },
+        { done: false, text: '冻结国内待检仓 640 件同批次库存，更换双层氟橡胶密封圈' },
+        { done: false, text: '更新五点描述快接卡扣安装图示，降低误装漏水退货' }
+      ]
+    },
+    {
+      id: 'anom-4',
+      asin: 'B0B8H2F6K9',
+      sku: 'GRD-18V-125',
+      title: '18V 无刷角磨机 125mm 裸机版',
+      scope: 'EU 共享区',
+      isRegional: true,
+      shops: [
+        { shopSite: 'AZ12 · FR', acct: 'AZ12', mkt: 'FR', label: '二店·法国站', share: '61%', lossLocal: '€-690', price: '€59.90', cvr: '3.3%', acos: '22.9%', rank: '#28 → #35' },
+        { shopSite: 'AZ12 · DE', acct: 'AZ12', mkt: 'DE', label: '二店·德国站', share: '39%', lossLocal: '€-440', price: '€58.90', cvr: '3.2%', acos: '23.5%', rank: '#31 → #39' }
+      ],
+      issueType: '>180天高龄积压 1,420 件 & 超龄附加费',
+      days: 24,
+      lossWan: -0.88,
+      sitePrice: '€59.90',
+      cvr: '3.3%',
+      cvrDelta: '↓ -0.4pp',
+      acos: '23.1%',
+      ownerId: 'zhouhang',
+      ownerName: '周航',
+      slaState: 'overdue',
+      slaTrack: '清仓审批48h提报轨',
+      slaBadge: '! 超时未响应 (挂起 53h / 待提清仓单)',
+      recoveryNote: '清仓完全消化需45天，但运营超过48h仍未提交Outlet/站外方案',
+      portfolioTag: '帕累托 C类长尾 · 建议清仓回笼资金 · 盈亏平衡价 €56.40',
+      diagEvidence: [
+        'EU 仓总可售 1,890 件，按日均 11.2 单需 168 天售完，其中 >180 天库龄占 1,420 件',
+        '积压本金约 ¥62.4万，每月产生亚马逊超龄库存附加费 €1,180',
+        '裸机版缺乏电池包组合优势，大词点击转化率仅 3.2%'
+      ],
+      sopTasks: [
+        { done: false, text: '提报 FR/DE 站 30天 Outlet Deal（€49.90 阶梯清仓回笼约 ¥48万现金）' },
+        { done: true, text: '采购端已永久冻结该 SKU 返单计划' }
+      ]
+    },
+    {
+      id: 'anom-5',
+      asin: 'B0D4K8V2M1',
+      sku: 'DST-21V-65M',
+      title: '无刷锂电暴风机 65m/s 涡轮除尘款',
+      scope: 'EU 共享区',
+      isRegional: true,
+      shops: [
+        { shopSite: 'AZ01 · DE', acct: 'AZ01', mkt: 'DE', label: '主力店·德国站', share: '58%', lossLocal: '€-380', price: '€89.99', cvr: '4.6%', acos: '15.8%', rank: '#4 → #11' },
+        { shopSite: 'AZ01 · FR', acct: 'AZ01', mkt: 'FR', label: '主力店·法国站', share: '42%', lossLocal: '€-275', price: '€92.90', cvr: '4.4%', acos: '16.5%', rank: '#6 → #10' }
+      ],
+      issueType: '核心大词自然位下滑 (#4→#11) & CPC 抬升',
+      days: 3,
+      lossWan: -0.51,
+      sitePrice: '€89.99',
+      cvr: '4.6%',
+      cvrDelta: '↓ -0.2pp',
+      acos: '15.8%',
+      ownerId: 'chenmo',
+      ownerName: '陈默',
+      slaState: 'acted',
+      slaTrack: '广告48h响应轨',
+      slaBadge: '● 已动手 (14h内调分时竞价) · 观察期第2天',
+      recoveryNote: '14h内已完成分时卡位调整，DE自然位已从 #11 回升至 #7',
+      portfolioTag: '帕累托 S级现金牛 · 核心护城河 · 盈亏平衡价 €64.80',
+      diagEvidence: [
+        '主力大词 elektrische staubgebläse 晚间 19:00-22:00 预算提前撞线导致自然排名滑落',
+        '产品 CVR 仍高达 4.6%（锂电品类顶尖），基本面健康'
+      ],
+      sopTasks: [
+        { done: true, text: '上调晚高峰出单时段（18:00-23:00 CET）SP Top-of-Search 溢价 +25%' },
+        { done: true, text: '追加主活动日预算 €120 → €180，锁定大词前四卡位' }
+      ]
+    },
+    {
+      id: 'anom-6',
+      asin: 'B0D6P1J4Y8',
+      sku: 'SAW-21V-8IN',
+      title: '21V 无刷锂电电链锯 8寸 单电版',
+      scope: 'AZ12 · FR',
+      isRegional: false,
+      shops: [
+        { shopSite: 'AZ12 · FR', acct: 'AZ12', mkt: 'FR', label: '二店·法国站', share: '100%', lossLocal: '€-395', price: '€69.90', cvr: '3.5%', acos: '18.6%', rank: '#12 → #15' }
+      ],
+      issueType: 'BuyBox 购物车赢得率跌至 58%',
+      days: 4,
+      lossWan: -0.36,
+      sitePrice: '€69.90',
+      cvr: '3.5%',
+      cvrDelta: '↓ -0.5pp',
+      acos: '18.6%',
+      ownerId: 'linzhe',
+      ownerName: '林哲',
+      slaState: 'acted',
+      slaTrack: '运营48h响应轨',
+      slaBadge: '● 已动手 (9h修正参考价) · 购物车恢复88%',
+      recoveryNote: '亚马逊抓取跨站低价导致购物车丢失，已对齐欧盟划线价',
+      portfolioTag: '帕累托 B类腰部 · 稳健贡献品 · 盈亏平衡价 €54.10',
+      diagEvidence: [
+        '12-12 起 FR 站购物车赢得率从 97% 突降至 58%，SP 广告因无购物车自动停投 14 小时'
+      ],
+      sopTasks: [
+        { done: true, text: '修正后台 Your Price 与 List Price 映射，BuyBox 已恢复至 88%' }
+      ]
+    },
+    {
+      id: 'anom-7',
+      asin: 'B0C5L9W1D7',
+      sku: 'DRL-12V-SET',
+      title: '12V 锂电迷你电钻家用套装',
+      scope: 'AZ01 · UK',
+      isRegional: false,
+      shops: [
+        { shopSite: 'AZ01 · UK', acct: 'AZ01', mkt: 'UK', label: '主力店·英国站', share: '100%', lossLocal: '£-260', price: '£39.99', cvr: '3.1%', acos: '29.4%', rank: '#34 → #41' }
+      ],
+      issueType: '低客单自动广告跑偏损耗',
+      days: 6,
+      lossWan: -0.24,
+      sitePrice: '£39.99',
+      cvr: '3.1%',
+      cvrDelta: '↓ -0.3pp',
+      acos: '29.4%',
+      ownerId: '__unassigned__',
+      ownerName: '未分配',
+      slaState: 'unassigned',
+      slaTrack: '无主悬空漏洞',
+      slaBadge: '! 无主悬空 · 待指派负责人',
+      recoveryNote: '老款尾货无负责人看管，自动广告持续消耗低毛利空间',
+      portfolioTag: '帕累托 C类尾货 · 售完不补 · 盈亏平衡价 £36.80',
+      diagEvidence: [
+        'UK 仓仅余 118 件尾货，自动广告匹配至工业冲击钻大词产生无效点击'
+      ],
+      sopTasks: [
+        { done: false, text: '指派负责人关停高耗自动组，自然流量清完余货' }
+      ]
+    }
+  ];
+
+  const INVENTORY_ITEMS = [
+    {
+      sku: 'PRN-21V-30',
+      asin: 'B0C9R5L7P3',
+      title: '21V 锂电修枝剪 30mm 无刷款',
+      unit: 'UK 区',
+      ownerId: 'linzhe',
+      owner: '林哲',
+      poOpen: 1000,
+      domestic: 320,
+      domesticWh: '东莞带电组装仓',
+      transit: 900,
+      transitEta: '19天后到港 (UK海运专线)',
+      fbaSellable: 196,
+      daysLeft: 7,
+      aged90Wan: 0,
+      aged180Wan: 0,
+      stageDiff: -24,
+      diffWan: 0.72,
+      riskLevel: 'danger',
+      riskTag: '! 7天断货 (早于到港19天 · 空窗12天)'
+    },
+    {
+      sku: 'GRD-18V-125',
+      asin: 'B0B8H2F6K9',
+      title: '18V 无刷角磨机 125mm 裸机版',
+      unit: 'EU 共享区',
+      ownerId: 'zhouhang',
+      owner: '周航',
+      poOpen: 0,
+      domestic: 120,
+      domesticWh: '深圳平湖成品仓',
+      transit: 0,
+      transitEta: '—',
+      fbaSellable: 1890,
+      daysLeft: 168,
+      aged90Wan: 24.8,
+      aged180Wan: 62.4,
+      stageDiff: 0,
+      diffWan: 0,
+      riskLevel: 'danger',
+      riskTag: '! >180天高龄占压 ¥62.4万 (冻结采购)'
+    },
+    {
+      sku: 'BLW-40V-2B',
+      asin: 'B0D1X6N9Q4',
+      title: '40V 无线吹叶机双电版 (4.0Ah×2)',
+      unit: 'EU 共享区',
+      ownerId: 'linzhe',
+      owner: '林哲',
+      poOpen: 0,
+      domestic: 450,
+      domesticWh: '深圳平湖成品仓',
+      transit: 600,
+      transitEta: '14天后签收 (中欧班列)',
+      fbaSellable: 890,
+      daysLeft: 24,
+      aged90Wan: 38.6,
+      aged180Wan: 0,
+      stageDiff: -216,
+      diffWan: 7.80,
+      riskLevel: 'amber',
+      riskTag: '▲ 出库→FBA签收差额 -216件 (¥7.8万争议中)'
+    },
+    {
+      sku: 'WSH-20V-45',
+      asin: 'B0C7M3T8W2',
+      title: '20V 锂电高压清洗枪 45Bar 便携款',
+      unit: 'EU 共享区',
+      ownerId: '__unassigned__',
+      owner: '未分配',
+      poOpen: 500,
+      domestic: 640,
+      domesticWh: '东莞质检冻结区',
+      transit: 300,
+      transitEta: '26天后到港 (欧线海运)',
+      fbaSellable: 310,
+      daysLeft: 13,
+      aged90Wan: 0,
+      aged180Wan: 0,
+      stageDiff: -100,
+      diffWan: 2.68,
+      riskLevel: 'amber',
+      riskTag: '▲ 13天可售 + 国内640件水封抽检冻结'
+    },
+    {
+      sku: 'DST-21V-65M',
+      asin: 'B0D4K8V2M1',
+      title: '无刷锂电暴风机 65m/s 涡轮除尘款',
+      unit: 'EU 共享区',
+      ownerId: 'chenmo',
+      owner: '陈默',
+      poOpen: 1500,
+      domestic: 860,
+      domesticWh: '深圳平湖带电专仓',
+      transit: 1200,
+      transitEta: '11天后签收 (中欧卡航)',
+      fbaSellable: 1640,
+      daysLeft: 31,
+      aged90Wan: 11.2,
+      aged180Wan: 0,
+      stageDiff: 0,
+      diffWan: 0,
+      riskLevel: 'ok',
+      riskTag: '● 31天周转健康 · 账实0差额'
+    },
+    {
+      sku: 'SAW-21V-8IN',
+      asin: 'B0D6P1J4Y8',
+      title: '21V 无刷锂电电链锯 8寸 单电版',
+      unit: 'EU 共享区',
+      ownerId: 'linzhe',
+      owner: '林哲',
+      poOpen: 800,
+      domestic: 410,
+      domesticWh: '东莞带电组装仓',
+      transit: 500,
+      transitEta: '17天后到港',
+      fbaSellable: 740,
+      daysLeft: 14,
+      aged90Wan: 11.6,
+      aged180Wan: 0,
+      stageDiff: 0,
+      diffWan: 0,
+      riskLevel: 'amber',
+      riskTag: '▲ 14天临界可售 (在途17天，需控流速3天)'
+    }
+  ];
+
+  /* 全站 26 个真实路由菜单前后归位字典（基于 navigation.ts & router/index.ts） */
+  const ROUTE_MIGRATIONS = [
+    { name: '运营总览 (含全局库存对账)', path: '/overview', oldGroup: '总览', aGroup: '总览 (首页 /)', cGroup: '总览 (新默认 /)', tag: '首页扶正', kind: 'core' },
+    { name: '异常看板', path: '/overview/anomalies', oldGroup: '总览 + 运营仓(重复)', aGroup: '产品', cGroup: '总览 (去重)', tag: '去重清理', kind: 'merge' },
+    { name: '经营诊断 (含单ASIN诊断)', path: '/overview/diagnostics', oldGroup: '运营仓 (URL在/overview)', aGroup: '产品 (与复盘合并调查台)', cGroup: '运营 (接通区域直达)', tag: '打通断链', kind: 'move' },
+    { name: '每日经营复盘', path: '/operations/daily-review', oldGroup: '运营仓', aGroup: '产品 (合并为调查SOP)', cGroup: '运营 (保留独立页)', tag: '原位保留', kind: 'keep' },
+    { name: '经营分析看板 (周/月去留)', path: '/overview/business-analysis', oldGroup: '运营仓 (URL在/overview)', aGroup: '产品 (周/月组合复盘)', cGroup: '总览 (由运营仓迁入)', tag: '由运营仓迁入', kind: 'move' },
+    { name: '产品概览', path: '/overview/products', oldGroup: '总览', aGroup: '产品', cGroup: '资料 (与Listing归拢)', tag: '合并入口', kind: 'merge' },
+    { name: 'FBA 库存', path: '/inventory/fba', oldGroup: '运营仓 > 库存子组', aGroup: '库存 (独立一级)', cGroup: '库存 (新增一级)', tag: '新增一级', kind: 'newtop' },
+    { name: '国内库存', path: '/inventory/domestic', oldGroup: '运营仓 > 库存子组', aGroup: '库存 (独立一级)', cGroup: '库存 (新增一级)', tag: '新增一级', kind: 'newtop' },
+    { name: '库龄分析', path: '/inventory/aging', oldGroup: '运营仓 > 库存子组', aGroup: '库存 (独立一级)', cGroup: '库存 (新增一级)', tag: '新增一级', kind: 'newtop' },
+    { name: '运输时效 (FBA在途)', path: '/fba-transit', oldGroup: '运营仓 > 库存子组', aGroup: '库存 (独立一级)', cGroup: '库存 (新增一级)', tag: '新增一级', kind: 'newtop' },
+    { name: '业绩管理', path: '/goals/performance', oldGroup: '目标管理 (仅1项)', aGroup: '团队 (业绩+问题响应)', cGroup: '目标', tag: '原位保留', kind: 'keep' },
+    { name: '销售人员 (Listing负责人分配)', path: '/sales-personnel', oldGroup: '基础资料 (考评与分人脱节)', aGroup: '团队 (与业绩闭环)', cGroup: '目标 (由资料迁入)', tag: '跨组归位', kind: 'move' },
+    { name: '广告活动 (旧 / 默认落点)', path: '/advertising/campaigns', oldGroup: '运营仓 (旧首页 /)', aGroup: '运营', cGroup: '运营 (取消首页劫持)', tag: '原位保留', kind: 'keep' },
+    { name: '销售表现', path: '/sales', oldGroup: '运营仓 > 销售子组', aGroup: '运营', cGroup: '运营', tag: '原位保留', kind: 'keep' },
+    { name: '出单时段', path: '/sales/order-time', oldGroup: '运营仓 > 销售子组', aGroup: '运营', cGroup: '运营', tag: '原位保留', kind: 'keep' },
+    { name: '运营大盘 (实为项目站点市场监控)', path: '/operations/:projectId?', oldGroup: '运营仓 (名称易误导)', aGroup: '运营 > 市场监控(合并)', cGroup: '运营 > 市场监控(合并)', tag: '合并入口', kind: 'merge' },
+    { name: '亚马逊监控 (浏览器竞品采集)', path: '/operations/amazon-monitor', oldGroup: '运营仓 (与上项分散)', aGroup: '运营 > 市场监控(合并)', cGroup: '运营 > 市场监控(合并)', tag: '合并入口', kind: 'merge' },
+    { name: '促销日历', path: '/operations/promotion-calendar', oldGroup: '运营仓', aGroup: '运营', cGroup: '运营', tag: '原位保留', kind: 'keep' },
+    { name: '售后评价 (产品评价)', path: '/product-reviews', oldGroup: '运营仓', aGroup: '运营', cGroup: '运营', tag: '原位保留', kind: 'keep' },
+    { name: 'Listing 信息', path: '/listings', oldGroup: '基础资料', aGroup: '后台 > 基础资料', cGroup: '资料', tag: '原位保留', kind: 'keep' },
+    { name: '店铺管理', path: '/shops', oldGroup: '基础资料', aGroup: '后台 > 基础资料', cGroup: '资料', tag: '原位保留', kind: 'keep' },
+    { name: '叠词检查器 (纯本地工具)', path: '/tools/word-repeater', oldGroup: '小工具 (单占一级58px栏)', aGroup: '后台 > 小工具', cGroup: '资料 (并入省出一级栏)', tag: '跨组归位', kind: 'move' },
+    { name: '数据浏览 / MCP浏览 / 数据采集', path: '/data · /mcp · /collection', oldGroup: '系统设置 > 数据与平台', aGroup: '后台 > 平台与数据', cGroup: '设置 > 数据与平台', tag: '原位保留', kind: 'keep' },
+    { name: 'MCP 凭据 / MCP 运行记录', path: '/mcp-services/*', oldGroup: '系统设置 > 共享MCP', aGroup: '后台 > 共享MCP', cGroup: '设置 > 共享MCP', tag: '原位保留', kind: 'keep' },
+    { name: '模型设置', path: '/settings/api-keys', oldGroup: '系统设置', aGroup: '后台 > 模型设置', cGroup: '设置 > 模型设置', tag: '原位保留', kind: 'keep' },
+    { name: '独立经营 Agent (全屏工作区)', path: '/agent/business', oldGroup: '塞在运营仓第8项', aGroup: '左栏底部固定快捷入口', cGroup: '左栏底部固定快捷入口', tag: '独立提级', kind: 'core' }
+  ];
+
+  /* ========================================================================
+     3. 交互状态机
+     ======================================================================== */
+  const state = {
+    a: {
+      domain: 'overview', // overview | products | inventory | team | operations | admin
+      flyoutDomain: null,
+      prodView: 'anomalies', // anomalies | catalog | analysis
+      anomFilter: 'all', // all | overdue | acted | unassigned
+      selectedAnomId: 'anom-1',
+      selectedShopIdx: 0,
+      invTab: 'reconcile', // reconcile | fba | domestic | aging | transit
+      teamTab: 'perf', // perf | assign
+      onlyBehind: false,
+      assignedMap: {} // anomId -> newOwnerName
+    },
+    b: {
+      lens: 'manager', // manager | operator
+      collapsed: false,
+      mgrNav: 'tri', // tri | prod | inv | team
+      ownerFilter: 'all', // all | linzhe | zhouhang | chenmo | suqing | __unassigned__
+      selectedAnomId: 'anom-1',
+      selectedSku: 'PRN-21V-30',
+      opNav: 'daily', // daily | ads | sales | inv | market | promo | admin
+      opShop: 'AZ01 · DE',
+      opFocusAsin: 'B0D1X6N9Q4',
+      opInvTab: 'fba'
+    },
+    c: {
+      rail: 'overview', // overview | inventory | operations | goals | catalog | settings
+      flyoutRail: null,
+      subview: 'overview', // overview | anomalies | diag | inventory | operations | goals | catalog | settings | analysis
+      ovTab: 'period', // period | ads | stock
+      cInvTab: 'fba',
+      bridgeAnomId: null,
+      diagTarget: { asin: 'B0D1X6N9Q4', shopSite: 'AZ01 · DE', title: '40V 无线吹叶机双电版 (4.0Ah×2)' }
+    },
+    modalMode: null, // null | 'c' | 'a'
+    modalFilter: 'all'
+  };
+
+  /* ========================================================================
+     4. 工具函数与 SVG 图表生成（严格蓝色系 + 琥珀/红，零绿/青）
+     ======================================================================== */
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getAnomOwner(item) {
+    if (state.a.assignedMap[item.id]) {
+      return { id: 'suqing', name: state.a.assignedMap[item.id], reassigned: true };
+    }
+    return { id: item.ownerId, name: item.ownerName, reassigned: false };
+  }
+
+  function getInvOwner(invItem) {
+    const matchedAnom = ANOMALIES.find(function (a) { return a.asin === invItem.asin; });
+    if (matchedAnom && state.a.assignedMap[matchedAnom.id]) {
+      return { id: 'suqing', name: state.a.assignedMap[matchedAnom.id], reassigned: true };
+    }
+    return { id: invItem.ownerId, name: invItem.owner, reassigned: false };
+  }
+
+  function renderSlaPill(item) {
+    const owner = getAnomOwner(item);
+    if (owner.reassigned) {
+      return '<span class="pill pill-blue">● 刚指派 ' + esc(owner.name) + ' · 48h计时开启</span>';
+    }
+    if (item.slaState === 'overdue') {
+      return '<span class="pill pill-red">' + esc(item.slaBadge) + '</span>';
+    }
+    if (item.slaState === 'unassigned') {
+      return '<span class="pill pill-amber">' + esc(item.slaBadge) + '</span>';
+    }
+    return '<span class="pill pill-blue">' + esc(item.slaBadge) + '</span>';
+  }
+
+  function renderOwnerBadge(item) {
+    const owner = getAnomOwner(item);
+    if (owner.id === '__unassigned__') {
+      return '<span class="pill pill-amber">! 未分配</span>';
+    }
+    return '<span class="pill pill-steel">' + esc(owner.name) + (owner.reassigned ? ' (新认领)' : '') + '</span>';
+  }
+
+  function renderCnyTrendSvg() {
+    // 12月1日~12月16日 双周日营收(万)与毛利率折线 SVG（纯蓝色柱 + 深海蓝折线）
+    const days = ['12/01','12/03','12/05','12/07','12/09','12/11','12/13','12/16'];
+    const rev = [14.2, 15.8, 15.1, 17.4, 16.9, 14.8, 16.5, 18.2];
+    const profit = [3.1, 3.5, 3.3, 3.9, 3.7, 2.9, 3.5, 4.0];
+    const w = 480, h = 138, padL = 34, padR = 14, padT = 16, padB = 24;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+    const step = plotW / days.length;
+
+    let bars = '';
+    let pts = [];
+    for (let i = 0; i < days.length; i++) {
+      const xCenter = padL + step * i + step * 0.5;
+      const bH = Math.round((rev[i] / 20) * plotH);
+      const bY = padT + plotH - bH;
+      const isLast = i === days.length - 1;
+      bars += '<rect x="' + (xCenter - 13) + '" y="' + bY + '" width="26" height="' + bH + '" rx="2" fill="' + (isLast ? 'var(--bar-fill-hi)' : 'var(--bar-fill)') + '"/>';
+      bars += '<text x="' + xCenter + '" y="' + (h - 7) + '" text-anchor="middle" font-size="10" fill="var(--chart-axis)" font-family="var(--font-mono)">' + days[i] + '</text>';
+      const pY = Math.round(padT + plotH - (profit[i] / 5.2) * plotH);
+      pts.push(xCenter + ',' + pY);
+    }
+
+    let dots = pts.map(function (pt, idx) {
+      const xy = pt.split(',');
+      return '<circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="3" fill="var(--bg-panel-pure)" stroke="var(--profit-stroke)" stroke-width="2"/>' +
+        (idx === pts.length - 1 ? '<text x="' + (Number(xy[0]) - 6) + '" y="' + (Number(xy[1]) - 7) + '" text-anchor="end" font-size="10" font-weight="700" fill="var(--blue-text)">毛利 ¥4.0万</text>' : '');
+    }).join('');
+
+    return (
+      '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:138px;display:block;" role="img" aria-label="12月营收与毛利走势">' +
+        '<line x1="' + padL + '" y1="' + padT + '" x2="' + (w - padR) + '" y2="' + padT + '" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>' +
+        '<line x1="' + padL + '" y1="' + (padT + plotH / 2) + '" x2="' + (w - padR) + '" y2="' + (padT + plotH / 2) + '" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>' +
+        '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (w - padR) + '" y2="' + (padT + plotH) + '" stroke="var(--line-base)"/>' +
+        '<text x="2" y="' + (padT + 4) + '" font-size="9.5" fill="var(--chart-axis)" font-family="var(--font-mono)">20万</text>' +
+        '<text x="2" y="' + (padT + plotH / 2 + 4) + '" font-size="9.5" fill="var(--chart-axis)" font-family="var(--font-mono)">10万</text>' +
+        '<text x="8" y="' + (padT + plotH) + '" font-size="9.5" fill="var(--chart-axis)" font-family="var(--font-mono)">0</text>' +
+        bars +
+        '<polyline fill="none" stroke="var(--profit-stroke)" stroke-width="2.2" points="' + pts.join(' ') + '"/>' +
+        dots +
+      '</svg>'
+    );
+  }
+
+  let toastTimer = null;
+  function showToast(htmlMsg) {
+    const el = document.getElementById('global-toast');
+    el.innerHTML =
+      '<span class="pill pill-blue-solid">提示</span>' +
+      '<div style="flex:1;min-width:0;">' + htmlMsg + '</div>' +
+      '<button type="button" class="btn btn-xs" id="toast-dismiss">知道了</button>';
+    el.hidden = false;
+    const btn = document.getElementById('toast-dismiss');
+    if (btn) btn.onclick = function () { el.hidden = true; };
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 4200);
+  }
+
+  /* ========================================================================
+     5. 方案 A 渲染：六域三支柱版（总览 / 产品 / 库存 / 团队 / 运营 / 后台）
+     ======================================================================== */
+  const A_DOMAINS = [
+    {
+      key: 'overview',
+      label: '总览',
+      title: '总览 · 30秒三支柱晨检（/ 默认首页）',
+      badge: '',
+      badgeCls: '',
+      icon: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/>',
+      children: [
+        { name: '首页三支柱晨检 (含期间营收与月度进度)', route: '/overview (新 / 默认)', tag: '首页扶正' }
+      ]
+    },
+    {
+      key: 'products',
+      label: '产品',
+      title: '产品 · 异常雷达 → 单 ASIN 诊断与复盘合并工作台',
+      badge: '7',
+      badgeCls: 'is-red',
+      icon: '<path d="M12 2L3 7l9 5 9-5-9-5zM3 17l9 5 9-5M3 12l9 5 9-5"/>',
+      children: [
+        { name: '异常看板 (按周净利损失排序 + 负责人)', route: '/overview/anomalies', tag: '去重唯一入口', subKey: 'prodView', subVal: 'anomalies' },
+        { name: '单 ASIN 调查工作台 (合并诊断档案 + 每日复盘SOP)', route: '/overview/diagnostics + /operations/daily-review', tag: '合并查问题入口', subKey: 'prodView', subVal: 'anomalies' },
+        { name: '产品组合概览', route: '/overview/products', tag: '归入产品域', subKey: 'prodView', subVal: 'catalog' },
+        { name: '周/月经营分析看板 (帕累托/象限/盈亏去留)', route: '/overview/business-analysis', tag: '定期组合复盘', subKey: 'prodView', subVal: 'analysis' }
+      ]
+    },
+    {
+      key: 'inventory',
+      label: '库存',
+      title: '库存 · 全局分单位对账 + 四表合一风险统筹',
+      badge: '3',
+      badgeCls: 'is-amber',
+      icon: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+      children: [
+        { name: '全局分单位库存对账 (原藏在总览第3页签)', route: '/overview?tab=stock', tag: '打通全局对账', subKey: 'invTab', subVal: 'reconcile' },
+        { name: 'FBA 库存 (可售天数 vs 到港日)', route: '/inventory/fba', tag: '独立一级', subKey: 'invTab', subVal: 'fba' },
+        { name: '国内库存 (带电组装仓/质检冻结)', route: '/inventory/domestic', tag: '独立一级', subKey: 'invTab', subVal: 'domestic' },
+        { name: '库龄分析 (>90/180天积压资金)', route: '/inventory/aging', tag: '独立一级', subKey: 'invTab', subVal: 'aging' },
+        { name: '运输时效 (中欧班列/英国海运在途)', route: '/fba-transit', tag: '独立一级', subKey: 'invTab', subVal: 'transit' }
+      ]
+    },
+    {
+      key: 'team',
+      label: '团队',
+      title: '团队 · 业绩目标达成 + 异常响应 SLA + 负责人分配',
+      badge: '2',
+      badgeCls: 'is-red',
+      icon: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+      children: [
+        { name: '业绩与问题响应看板 (仅看落后 + 48h响应率)', route: '/goals/performance', tag: '目标+响应双维', subKey: 'teamTab', subVal: 'perf' },
+        { name: '销售人员与无主产品分配', route: '/sales-personnel', tag: '由基础资料迁入', subKey: 'teamTab', subVal: 'assign' }
+      ]
+    },
+    {
+      key: 'operations',
+      label: '运营',
+      title: '运营 · 一线日常执行仓（纯化为 6 项执行工具）',
+      badge: '',
+      badgeCls: '',
+      icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+      children: [
+        { name: '广告活动 (大词竞价/预算执行)', route: '/advertising/campaigns', tag: '取消首页劫持' },
+        { name: '销售表现 & 出单时段', route: '/sales · /sales/order-time', tag: '一线执行' },
+        { name: '市场监控 (合并原运营大盘 + 亚马逊监控)', route: '/operations + /operations/amazon-monitor', tag: '正名合并' },
+        { name: '促销日历', route: '/operations/promotion-calendar', tag: '一线执行' },
+        { name: '售后评价 (产品评价)', route: '/product-reviews', tag: '一线执行' }
+      ]
+    },
+    {
+      key: 'admin',
+      label: '后台',
+      title: '后台 · 基础资料、小工具与系统/MCP 设置归并',
+      badge: '',
+      badgeCls: '',
+      icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+      children: [
+        { name: '基础资料 (Listing 信息 · 店铺管理)', route: '/listings · /shops', tag: '主数据' },
+        { name: '实用小工具 (叠词检查器)', route: '/tools/word-repeater', tag: '并入后台省一级栏' },
+        { name: '数据与平台 (数据浏览 · MCP浏览 · 数据采集)', route: '/data · /mcp · /collection', tag: '系统底座' },
+        { name: '共享 MCP 服务 & 模型设置', route: '/mcp-services/* · /settings/api-keys', tag: '凭据与模型' }
+      ]
+    }
+  ];
+
+  function renderARail() {
+    const wrap = document.getElementById('a-rail-items');
+    wrap.innerHTML = A_DOMAINS.map(function (d) {
+      const active = state.a.domain === d.key ? ' is-active' : '';
+      const badge = d.badge ? '<span class="dock-badge ' + d.badgeCls + '">' + esc(d.badge) + '</span>' : '';
+      return (
+        '<button type="button" class="dock-btn' + active + '" data-a-domain="' + d.key + '" title="' + esc(d.label + '（悬停预览子菜单，点击进入）') + '">' +
+          '<svg viewBox="0 0 24 24">' + d.icon + '</svg>' +
+          '<span class="dock-lbl">' + esc(d.label) + '</span>' +
+          badge +
+        '</button>'
+      );
+    }).join('');
+
+    const quick = document.getElementById('a-quick-screens');
+    quick.innerHTML = A_DOMAINS.map(function (d) {
+      return '<button type="button" class="chip' + (state.a.domain === d.key ? ' is-active' : '') + '" data-a-quick="' + d.key + '">' +
+        esc(d.label) + (d.badge ? ' (' + esc(d.badge) + ')' : '') +
+      '</button>';
+    }).join('');
+
+    const cur = A_DOMAINS.find(function (x) { return x.key === state.a.domain; }) || A_DOMAINS[0];
+    document.getElementById('a-page-title').textContent = cur.title;
+  }
+
+  function renderAFlyout(domainKey) {
+    const fly = document.getElementById('a-rail-flyout');
+    if (!domainKey) {
+      fly.hidden = true;
+      return;
+    }
+    const d = A_DOMAINS.find(function (x) { return x.key === domainKey; });
+    if (!d) return;
+    fly.innerHTML =
+      '<div class="rf-head">' +
+        '<div><strong style="font-size:12.5px;">「' + esc(d.label) + '」域下属页面 (' + d.children.length + '组)</strong></div>' +
+        '<button type="button" class="btn btn-xs" id="a-fly-close">关闭</button>' +
+      '</div>' +
+      '<div class="rf-list">' +
+        d.children.map(function (c) {
+          const subAttrs = c.subKey ? ' data-a-subkey="' + esc(c.subKey) + '" data-a-subval="' + esc(c.subVal) + '"' : '';
+          return (
+            '<button type="button" class="rf-item" data-a-fly-go="' + d.key + '"' + subAttrs + '>' +
+              '<div style="min-width:0;">' +
+                '<div style="font-weight:700;color:var(--fg-primary);">' + esc(c.name) + '</div>' +
+                '<div class="rf-route">' + esc(c.route) + '</div>' +
+              '</div>' +
+              '<span class="pill pill-blue">' + esc(c.tag) + '</span>' +
+            '</button>'
+          );
+        }).join('') +
+      '</div>';
+    fly.hidden = false;
+  }
+
+  function renderACanvas() {
+    const box = document.getElementById('a-canvas');
+    const dom = state.a.domain;
+
+    if (dom === 'overview') {
+      const unassignedCount = ANOMALIES.filter(function (a) { return getAnomOwner(a).id === '__unassigned__'; }).length;
+      box.innerHTML =
+        '<!-- 30秒三支柱晨检决策条 -->' +
+        '<div class="a-pillars-grid">' +
+          '<div class="a-pillar-card is-danger">' +
+            '<div class="a-pillar-top">' +
+              '<span class="panel-title">1 · 管产品（Top 损失异常）</span>' +
+              '<span class="pill pill-red">7 款活跃 · 预估周损 ¥-7.21万</span>' +
+            '</div>' +
+            '<div class="a-pillar-kpis">' +
+              '<div><div class="kpi-lbl">最大单品周亏损</div><div class="kpi-num is-red">¥-2.42万</div><div class="kpi-lbl">40V吹叶机 · ACOS 34.6%</div></div>' +
+              '<div><div class="kpi-lbl">超时未响应 / 无主</div><div class="kpi-num is-red">2 超时 / ' + unassignedCount + ' 无主</div><div class="kpi-lbl">区分48h动手与在途恢复</div></div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;">' +
+              '<span class="trend-muted">Top1: EU共享区 B0D1X6N9Q4 (林哲 · 挂起64h)</span>' +
+              '<button type="button" class="btn btn-primary btn-xs" data-a-jump="products" data-asin="anom-1">进入调查台 →</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="a-pillar-card is-amber">' +
+            '<div class="a-pillar-top">' +
+              '<span class="panel-title">2 · 管库存（断货 · 积压 · 差额）</span>' +
+              '<span class="pill pill-amber">全局对账+四表打通</span>' +
+            '</div>' +
+            '<div class="a-pillar-kpis">' +
+              '<div><div class="kpi-lbl">&lt;15天断货倒计时</div><div class="kpi-num is-amber">3 款高危</div><div class="kpi-lbl">UK修枝剪 7天 &lt; 到港19天</div></div>' +
+              '<div><div class="kpi-lbl">&gt;90/180天积压资金</div><div class="kpi-num is-red">¥148.6万</div><div class="kpi-lbl">其中 &gt;180天 ¥62.4万</div></div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;">' +
+              '<span class="trend-warn">▲ 采购→FBA 分段单据差额 -340 件 (¥11.2万)</span>' +
+              '<button type="button" class="btn btn-soft-blue btn-xs" data-a-jump="inventory">核对库存五表 →</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="a-pillar-card">' +
+            '<div class="a-pillar-top">' +
+              '<span class="panel-title">3 · 管团队（业绩进度 & 问题闭环）</span>' +
+              '<span class="pill pill-blue">时间基准 ' + TIME_BENCHMARK + '%</span>' +
+            '</div>' +
+            '<div class="a-pillar-kpis">' +
+              '<div><div class="kpi-lbl">月度进度落后人员</div><div class="kpi-num is-red">2 / 4 人</div><div class="kpi-lbl">林哲 41.3% · 周航 43.8%</div></div>' +
+              '<div><div class="kpi-lbl">未分配无主营收</div><div class="kpi-num is-amber">¥18.4万</div><div class="kpi-lbl">4款在线 · ' + unassignedCount + '款正出异常</div></div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;">' +
+              '<span class="trend-muted">销售人员分配已并入团队组形成认领闭环</span>' +
+              '<button type="button" class="btn btn-soft-blue btn-xs" data-a-jump="team">督办与认领 →</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<!-- 下半屏：公司 CNY 经营走势 + 团队月度个人目标进度 -->' +
+        '<div class="a-overview-bottom">' +
+          '<div class="panel">' +
+            '<div class="panel-head">' +
+              '<div class="panel-title"><span>12月至今全公司经营进度 (CNY 汇总)</span><span class="panel-sub">2026-12-01 ~ 12-16 · 含DE/FR/IT/UK全站点折算</span></div>' +
+              '<span class="pill pill-blue">↑ 同比 +12.4%</span>' +
+            '</div>' +
+            '<div style="padding:10px 12px;display:flex;flex-direction:column;gap:10px;">' +
+              '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;">' +
+                '<div style="padding:7px 9px;background:var(--bg-head);border-radius:4px;"><div class="kpi-lbl">本月累计营收</div><div class="kpi-num is-blue">¥255.5万</div><div class="kpi-lbl">目标 ¥480万 (53.2%)</div></div>' +
+                '<div style="padding:7px 9px;background:var(--bg-head);border-radius:4px;"><div class="kpi-lbl">预估净毛利额</div><div class="kpi-num">¥54.8万</div><div class="kpi-lbl">净毛利率 21.4%</div></div>' +
+                '<div style="padding:7px 9px;background:var(--bg-head);border-radius:4px;"><div class="kpi-lbl">综合广告占比</div><div class="kpi-num">13.8%</div><div class="kpi-lbl">大词出单转化 3.8%</div></div>' +
+                '<div style="padding:7px 9px;background:var(--bg-head);border-radius:4px;"><div class="kpi-lbl">周/月组合复盘</div><div class="kpi-num" style="font-size:13px;padding-top:3px;"><button type="button" class="btn btn-soft-blue btn-xs" data-a-jump="products" data-a-prodview="analysis">经营分析看板 →</button></div><div class="kpi-lbl">帕累托/象限去留</div></div>' +
+              '</div>' +
+              renderCnyTrendSvg() +
+            '</div>' +
+          '</div>' +
+
+          '<div class="panel">' +
+            '<div class="panel-head">' +
+              '<div class="panel-title"><span>月度个人目标进度与名下问题数</span><span class="panel-sub">竖线 = 12月16日时间进度 ' + TIME_BENCHMARK + '%</span></div>' +
+              '<button type="button" class="btn btn-xs" data-a-jump="team" data-a-behind="1">仅看落后 →</button>' +
+            '</div>' +
+            '<div class="table-wrap">' +
+              '<table class="data-table">' +
+                '<thead><tr><th>负责人</th><th class="num">已完成 / 目标(万)</th><th style="min-width:110px;">达成率 (对标51.6%)</th><th class="num">活跃异常</th><th>48h响应状态</th></tr></thead>' +
+                '<tbody>' +
+                  OPERATORS.map(function (op) {
+                    return (
+                      '<tr class="clickable-row" data-a-jump="team">' +
+                        '<td><strong>' + esc(op.name) + '</strong><div class="panel-sub">' + esc(op.team) + '</div></td>' +
+                        '<td class="num">¥' + op.actualWan.toFixed(1) + ' / ' + op.targetWan.toFixed(0) + '</td>' +
+                        '<td>' +
+                          '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">' +
+                            '<span class="mono ' + (op.behind ? 'trend-down' : 'trend-up') + '">' + (op.behind ? '↓ ' : '↑ ') + op.rate.toFixed(1) + '%</span>' +
+                            '<span class="trend-muted">' + (op.behind ? '差 ' + (op.rate - TIME_BENCHMARK).toFixed(1) + '%' : '达标') + '</span>' +
+                          '</div>' +
+                          '<div class="progress-track"><div class="progress-fill' + (op.behind ? ' is-behind' : '') + '" style="width:' + Math.min(100, op.rate) + '%"></div><div class="progress-mark" style="left:' + TIME_BENCHMARK + '%"></div></div>' +
+                        '</td>' +
+                        '<td class="num">' + (op.openAnomalies > 0 ? '<span class="pill ' + (op.overdueCount > 0 ? 'pill-red' : 'pill-blue') + '">' + op.openAnomalies + ' 项</span>' : '<span class="trend-muted">0</span>') + '</td>' +
+                        '<td><span class="mono ' + (op.overdueCount > 0 ? 'trend-down' : 'trend-up') + '">' + esc(op.sla48Rate) + '</span></td>' +
+                      '</tr>'
+                    );
+                  }).join('') +
+                  '<tr>' +
+                    '<td><span class="pill pill-amber">! 未分配 (__unassigned__)</span></td>' +
+                    '<td class="num">¥18.4 / —</td>' +
+                    '<td><span class="trend-muted">— 无目标锚点 (4款在线)</span></td>' +
+                    '<td class="num"><span class="pill pill-red">' + unassignedCount + ' 项悬空</span></td>' +
+                    '<td><span class="trend-muted">—</span></td>' +
+                  '</tr>' +
+                '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    if (dom === 'products') {
+      const filtered = ANOMALIES.filter(function (a) {
+        const owner = getAnomOwner(a);
+        if (state.a.anomFilter === 'overdue') return a.slaState === 'overdue' && !owner.reassigned;
+        if (state.a.anomFilter === 'acted') return a.slaState === 'acted' || owner.reassigned;
+        if (state.a.anomFilter === 'unassigned') return owner.id === '__unassigned__';
+        return true;
+      });
+      const sel = ANOMALIES.find(function (a) { return a.id === state.a.selectedAnomId; }) || filtered[0] || ANOMALIES[0];
+      const shopIdx = Math.min(state.a.selectedShopIdx, sel.shops.length - 1);
+      const curShop = sel.shops[shopIdx];
+      const selOwner = getAnomOwner(sel);
+
+      box.innerHTML =
+        '<div class="panel" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+          '<div class="filter-bar">' +
+            '<span style="font-weight:700;color:var(--fg-primary);">产品域子视图：</span>' +
+            '<button type="button" class="chip' + (state.a.prodView === 'anomalies' ? ' is-active' : '') + '" data-a-prodtab="anomalies">① 异常 + 单ASIN合并调查台</button>' +
+            '<button type="button" class="chip' + (state.a.prodView === 'catalog' ? ' is-active' : '') + '" data-a-prodtab="catalog">② 产品组合概览 (/overview/products)</button>' +
+            '<button type="button" class="chip' + (state.a.prodView === 'analysis' ? ' is-active' : '') + '" data-a-prodtab="analysis">③ 周/月经营分析看板 (/overview/business-analysis)</button>' +
+          '</div>' +
+          (state.a.prodView === 'anomalies'
+            ? '<div class="filter-bar">' +
+                '<button type="button" class="chip' + (state.a.anomFilter === 'all' ? ' is-active' : '') + '" data-a-afilter="all">全部异常 (7)</button>' +
+                '<button type="button" class="chip is-alert' + (state.a.anomFilter === 'overdue' ? ' is-active' : '') + '" data-a-afilter="overdue">! 超时未动手 (2)</button>' +
+                '<button type="button" class="chip' + (state.a.anomFilter === 'acted' ? ' is-active' : '') + '" data-a-afilter="acted">● 已动手·在途/观察中</button>' +
+                '<button type="button" class="chip is-alert' + (state.a.anomFilter === 'unassigned' ? ' is-active' : '') + '" data-a-afilter="unassigned">! 无主未分配</button>' +
+              '</div>'
+            : '<span class="pill pill-steel">按管理决策频率分层：每日查异常 · 每周/月定去留</span>'
+          ) +
+        '</div>' +
+
+        (state.a.prodView === 'analysis'
+          ? '<div class="panel"><div class="panel-head"><div class="panel-title"><span>周/月经营分析看板 (/overview/business-analysis · 帕累托集中度 / 四象限 / 盈亏平衡去留)</span></div><span class="pill pill-blue">退出每日高频，专司定期资源配置</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>ASIN / 锂电品名</th><th>主战区域</th><th>负责人</th><th class="num">站点现价</th><th class="num">大词CVR</th><th>帕累托分级 &amp; 盈亏平衡去留定位</th><th class="num">近7日周损益波动</th></tr></thead><tbody>' +
+            ANOMALIES.map(function (a) {
+              return '<tr class="clickable-row" data-a-pick-anom="' + a.id + '" data-a-prodtab="anomalies"><td><strong>' + esc(a.title) + '</strong><div class="rf-route">' + esc(a.asin) + ' · ' + esc(a.sku) + '</div></td><td><span class="pill pill-steel">' + esc(a.scope) + '</span></td><td>' + renderOwnerBadge(a) + '</td><td class="num">' + esc(a.sitePrice) + '</td><td class="num">' + esc(a.cvr) + '</td><td><span class="pill pill-blue">' + esc(a.portfolioTag) + '</span></td><td class="num trend-down">¥' + a.lossWan.toFixed(2) + '万</td></tr>';
+            }).join('') +
+            '</tbody></table></div></div>'
+          : state.a.prodView === 'catalog'
+          ? '<div class="panel"><div class="panel-head"><div class="panel-title"><span>产品组合概览 (/overview/products · 在售SPU/ASIN台账与负责人归属)</span></div><span class="pill pill-steel">点击任意行切入单 ASIN 合并调查台</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>SKU / ASIN</th><th>锂电无绳工具名称</th><th>在售店铺站点</th><th>当前负责人</th><th class="num">转化率 CVR</th><th>健康度与响应轨</th></tr></thead><tbody>' +
+            ANOMALIES.map(function (a) {
+              return '<tr class="clickable-row" data-a-pick-anom="' + a.id + '" data-a-prodtab="anomalies"><td class="mono">' + esc(a.sku) + '<div class="panel-sub">' + esc(a.asin) + '</div></td><td><strong>' + esc(a.title) + '</strong></td><td>' + esc(a.shops.map(function (s) { return s.shopSite; }).join(' / ')) + '</td><td>' + renderOwnerBadge(a) + '</td><td class="num">' + esc(a.cvr) + '</td><td>' + renderSlaPill(a) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div></div>'
+          : '<div class="a-investigate-split">' +
+          '<div class="panel">' +
+            '<div class="panel-head">' +
+              '<div class="panel-title"><span>损失金额排序异常表 (/overview/anomalies)</span><span class="panel-sub">点击任意行在右侧联动打开单 ASIN 合并调查工作台</span></div>' +
+              '<span class="pill pill-steel">已分离 48h响应 与 30-60d补货恢复</span>' +
+            '</div>' +
+            '<div class="table-wrap">' +
+              '<table class="data-table">' +
+                '<thead><tr><th>排名 / ASIN 与品名</th><th>区域 / 店铺站点</th><th class="num">预估周损(CNY)</th><th class="num">站点价 / CVR</th><th>负责人</th><th>双轨响应状态 (动手 vs 恢复)</th></tr></thead>' +
+                '<tbody>' +
+                  filtered.map(function (item, idx) {
+                    const isSel = item.id === sel.id ? ' is-selected' : '';
+                    return (
+                      '<tr class="clickable-row' + isSel + '" data-a-pick-anom="' + item.id + '">' +
+                        '<td>' +
+                          '<div style="font-weight:700;color:var(--fg-primary);">#' + (idx + 1) + ' · ' + esc(item.title) + '</div>' +
+                          '<div class="panel-sub"><span class="mono">' + esc(item.asin) + '</span> · ' + esc(item.issueType) + ' (' + item.days + '天)</div>' +
+                        '</td>' +
+                        '<td><span class="pill ' + (item.isRegional ? 'pill-blue' : 'pill-steel') + '">' + esc(item.scope) + '</span></td>' +
+                        '<td class="num"><span class="trend-down">¥' + item.lossWan.toFixed(2) + '万</span></td>' +
+                        '<td class="num">' + esc(item.sitePrice) + '<div class="panel-sub">CVR ' + esc(item.cvr) + ' ' + esc(item.cvrDelta) + '</div></td>' +
+                        '<td>' + renderOwnerBadge(item) + '</td>' +
+                        '<td>' + renderSlaPill(item) + '</td>' +
+                      '</tr>'
+                    );
+                  }).join('') +
+                '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</div>' +
+
+          '<!-- 右侧合并单 ASIN 调查工作台：诊断档案 + 每日复盘SOP + 周月经营分析去留标签 -->' +
+          '<aside class="asin-dossier" aria-label="单 ASIN 合并调查工作台">' +
+            '<div class="dossier-head">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+                '<span class="pill pill-blue-solid">单 ASIN 合并调查工作台</span>' +
+                '<span class="pill pill-steel">' + esc(sel.portfolioTag) + '</span>' +
+              '</div>' +
+              '<div style="font-size:13.5px;font-weight:800;color:var(--fg-primary);">' + esc(sel.title) + ' <span class="mono" style="font-size:12px;color:var(--blue-text);">(' + esc(sel.asin) + ')</span></div>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:11.5px;">' +
+                '<span>负责人：' + renderOwnerBadge(sel) + ' · 考核轨：<strong>' + esc(sel.slaTrack) + '</strong></span>' +
+                (selOwner.id === '__unassigned__' ? '<button type="button" class="btn btn-primary btn-xs" data-a-quick-assign="' + sel.id + '">一键指派给苏晴</button>' : '') +
+              '</div>' +
+              '<div class="filter-bar" style="margin-top:2px;">' +
+                '<span style="font-size:11px;color:var(--fg-secondary);font-weight:600;">具体店铺站点切换：</span>' +
+                sel.shops.map(function (sh, sIdx) {
+                  return '<button type="button" class="chip' + (sIdx === shopIdx ? ' is-active' : '') + '" data-a-shopidx="' + sIdx + '">' +
+                    esc(sh.shopSite) + ' (' + esc(sh.share) + ' · ' + esc(sh.lossLocal) + ')' +
+                  '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
+
+            '<div class="dossier-metrics">' +
+              '<div><div class="kpi-lbl">当前店铺站点</div><div style="font-weight:700;" class="mono">' + esc(curShop.shopSite) + '</div></div>' +
+              '<div><div class="kpi-lbl">站点售价 / 损益</div><div style="font-weight:700;" class="mono">' + esc(curShop.price) + ' <span class="trend-down">(' + esc(curShop.lossLocal) + ')</span></div></div>' +
+              '<div><div class="kpi-lbl">大词转化率 CVR</div><div style="font-weight:700;" class="mono">' + esc(curShop.cvr) + '</div></div>' +
+              '<div><div class="kpi-lbl">广告 ACOS / 自然位</div><div style="font-weight:700;" class="mono">' + esc(curShop.acos) + ' · ' + esc(curShop.rank) + '</div></div>' +
+            '</div>' +
+
+            '<div class="dossier-sec">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                '<strong style="color:var(--fg-primary);">① 病因诊断档案（原 /overview/diagnostics）</strong>' +
+                '<span class="rf-route">单店证据链</span>' +
+              '</div>' +
+              '<ul style="margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;color:var(--fg-body);">' +
+                sel.diagEvidence.map(function (ev) { return '<li>' + esc(ev) + '</li>'; }).join('') +
+              '</ul>' +
+            '</div>' +
+
+            '<div class="dossier-sec">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                '<strong style="color:var(--fg-primary);">② 运营复盘执行 SOP（原 /operations/daily-review）</strong>' +
+                '<span class="panel-sub">勾选实时更新留痕</span>' +
+              '</div>' +
+              sel.sopTasks.map(function (task, tIdx) {
+                return (
+                  '<label class="sop-item" style="cursor:pointer;">' +
+                    '<input type="checkbox" data-a-sop-toggle="' + sel.id + ':' + tIdx + '"' + (task.done ? ' checked' : '') + ' style="margin-top:2px;accent-color:var(--blue);"/>' +
+                    '<span style="' + (task.done ? 'text-decoration:line-through;color:var(--fg-muted);' : 'color:var(--fg-primary);font-weight:600;') + '">' + esc(task.text) + '</span>' +
+                  '</label>'
+                );
+              }).join('') +
+              '<div style="font-size:11px;color:var(--fg-muted);padding-top:2px;">双轨考核说明：' + esc(sel.recoveryNote) + '</div>' +
+            '</div>' +
+          '</aside>' +
+        '</div>'
+        );
+      return;
+    }
+
+    if (dom === 'inventory') {
+      const tabs = [
+        { key: 'reconcile', label: '全局分单位对账 (原总览页签)' },
+        { key: 'fba', label: 'FBA 库存 (断货倒计时)' },
+        { key: 'domestic', label: '国内库存 (深圳/东莞带电仓)' },
+        { key: 'aging', label: '库龄分析 (>90/180天积压)' },
+        { key: 'transit', label: '运输时效 (中欧铁路/海运)' }
+      ];
+      box.innerHTML =
+        '<div class="a-inv-strip">' +
+          '<div class="a-pillar-card is-amber">' +
+            '<div class="a-pillar-top"><span class="panel-title">&lt;15天断货倒计时 (早于到港日)</span><span class="pill pill-amber">3 款预警</span></div>' +
+            '<div class="kpi-num is-amber">3 款 SKU 存在空窗</div>' +
+            '<div class="kpi-lbl">最急：AZ01·UK 21V修枝剪 可售7天 &lt; 海运到港19天 (空窗12天)</div>' +
+          '</div>' +
+          '<div class="a-pillar-card is-danger">' +
+            '<div class="a-pillar-top"><span class="panel-title">&gt;90 / 180天高龄积压资金</span><span class="pill pill-red">占压本金</span></div>' +
+            '<div class="kpi-num is-red">¥148.6万</div>' +
+            '<div class="kpi-lbl">91–180天 ¥86.2万 · &gt;180天 ¥62.4万 (18V无刷角磨机裸机)</div>' +
+          '</div>' +
+          '<div class="a-pillar-card">' +
+            '<div class="a-pillar-top"><span class="panel-title">采购→国内→在途→FBA 单据差额</span><span class="pill pill-blue">分段对账</span></div>' +
+            '<div class="kpi-num is-blue">-340 件 (¥11.2万)</div>' +
+            '<div class="kpi-lbl">主因：EU 40V吹叶机 DE仓签收漏扫 -216 件争议索赔中</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          '<div class="panel-head">' +
+            '<div class="filter-bar">' +
+              tabs.map(function (tb) {
+                return '<button type="button" class="chip' + (state.a.invTab === tb.key ? ' is-active' : '') + '" data-a-invtab="' + tb.key + '">' + esc(tb.label) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<span class="panel-sub">区域分单位核算：EU 共享区 vs UK 独立仓</span>' +
+          '</div>' +
+          '<div class="table-wrap">' +
+            renderInventoryTableByTab(state.a.invTab) +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    if (dom === 'team') {
+      const ops = state.a.onlyBehind ? OPERATORS.filter(function (o) { return o.behind; }) : OPERATORS;
+      const unassignedAnoms = ANOMALIES.filter(function (a) { return getAnomOwner(a).id === '__unassigned__'; });
+
+      box.innerHTML =
+        '<div class="panel" style="padding:10px 12px;border-left:4px solid var(--amber);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+          '<div>' +
+            '<div style="font-weight:800;color:var(--fg-primary);font-size:12.5px;">! 无主产品待认领池 (__unassigned__ · 原业绩与异常之间的漏管盲区)</div>' +
+            '<div class="panel-sub">当前共 4 款在线 Listing 未绑定销售人员（本月自然营收 ¥18.4万），其中 <strong>' + unassignedAnoms.length + ' 款正在发生亏损异常</strong>：' +
+              (unassignedAnoms.length ? unassignedAnoms.map(function (x) { return x.title + ' (' + x.asin + ')'; }).join('、') : '已全部认领完毕') +
+            '</div>' +
+          '</div>' +
+          '<div class="filter-bar">' +
+            (unassignedAnoms.length ? '<button type="button" class="btn btn-primary btn-xs" id="a-claim-all">将无主异常一键指派给苏晴</button>' : '<span class="pill pill-blue">● 无主异常已清零</span>') +
+            '<button type="button" class="btn btn-xs" data-a-teamtab="' + (state.a.teamTab === 'perf' ? 'assign' : 'perf') + '">' +
+              (state.a.teamTab === 'perf' ? '切换至：销售人员分配表 (/sales-personnel) →' : '← 返回：业绩与问题响应看板') +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+
+        (state.a.teamTab === 'perf'
+          ? '<div class="panel">' +
+              '<div class="panel-head">' +
+                '<div class="panel-title"><span>团队业绩目标达成 + 名下问题响应速度 (/goals/performance)</span><span class="panel-sub">时间进度基准 ' + TIME_BENCHMARK + '% · 严格区分 48h运营动手 与 30-60d补货恢复</span></div>' +
+                '<div class="filter-bar">' +
+                  '<button type="button" class="chip' + (state.a.onlyBehind ? ' is-active' : '') + '" id="a-toggle-behind">仅看落后 (' + OPERATORS.filter(function (o) { return o.behind; }).length + '人)</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="table-wrap">' +
+                '<table class="data-table">' +
+                  '<thead><tr><th>销售负责人</th><th class="num">月度目标(万)</th><th class="num">累计完成(万)</th><th style="min-width:140px;">时间进度对标 (51.6%)</th><th class="num">净毛利率</th><th class="num">活跃异常</th><th>48h 首次动手率 & 双轨说明</th></tr></thead>' +
+                  '<tbody>' +
+                    ops.map(function (op) {
+                      return (
+                        '<tr>' +
+                          '<td><strong>' + esc(op.name) + '</strong><div class="panel-sub">' + esc(op.team) + '</div></td>' +
+                          '<td class="num">¥' + op.targetWan.toFixed(1) + '</td>' +
+                          '<td class="num">¥' + op.actualWan.toFixed(1) + '</td>' +
+                          '<td>' +
+                            '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">' +
+                              '<span class="mono ' + (op.behind ? 'trend-down' : 'trend-up') + '">' + (op.behind ? '↓ ' : '↑ ') + op.rate.toFixed(1) + '%</span>' +
+                              '<span class="mono trend-muted">' + (op.rate - TIME_BENCHMARK >= 0 ? '+' : '') + (op.rate - TIME_BENCHMARK).toFixed(1) + 'pp</span>' +
+                            '</div>' +
+                            '<div class="progress-track"><div class="progress-fill' + (op.behind ? ' is-behind' : '') + '" style="width:' + Math.min(100, op.rate) + '%"></div><div class="progress-mark" style="left:' + TIME_BENCHMARK + '%"></div></div>' +
+                          '</td>' +
+                          '<td class="num">' + esc(op.marginRate) + '</td>' +
+                          '<td class="num">' + (op.openAnomalies ? '<span class="pill ' + (op.overdueCount ? 'pill-red' : 'pill-blue') + '">' + op.openAnomalies + ' 款</span>' : '<span class="trend-muted">0</span>') + '</td>' +
+                          '<td><strong class="mono ' + (op.overdueCount ? 'trend-down' : 'trend-up') + '">' + esc(op.sla48Rate) + '</strong> · <span class="panel-sub">' + esc(op.slaNote) + '</span></td>' +
+                        '</tr>'
+                      );
+                    }).join('') +
+                  '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>'
+          : '<div class="panel">' +
+              '<div class="panel-head">' +
+                '<div class="panel-title"><span>销售人员与 Listing 归属分配表 (/sales-personnel · 由基础资料迁入团队域)</span></div>' +
+                '<span class="pill pill-blue">考人 + 分人同组闭环</span>' +
+              '</div>' +
+              '<div class="table-wrap">' +
+                '<table class="data-table">' +
+                  '<thead><tr><th>ASIN / SKU</th><th>产品名称</th><th>主售店铺站点</th><th>当前负责人</th><th>生效月份</th><th>操作</th></tr></thead>' +
+                  '<tbody>' +
+                    ANOMALIES.map(function (a) {
+                      const ow = getAnomOwner(a);
+                      return (
+                        '<tr>' +
+                          '<td class="mono">' + esc(a.asin) + '<div class="panel-sub">' + esc(a.sku) + '</div></td>' +
+                          '<td><strong>' + esc(a.title) + '</strong></td>' +
+                          '<td>' + esc(a.shops[0].shopSite) + '</td>' +
+                          '<td>' + renderOwnerBadge(a) + '</td>' +
+                          '<td class="mono">2026-12</td>' +
+                          '<td>' + (ow.id === '__unassigned__'
+                            ? '<button type="button" class="btn btn-primary btn-xs" data-a-quick-assign="' + a.id + '">指派给苏晴</button>'
+                            : '<span class="trend-muted">已绑定</span>') +
+                          '</td>' +
+                        '</tr>'
+                      );
+                    }).join('') +
+                  '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>'
+        );
+      return;
+    }
+
+    // operations 或 admin 域概览卡
+    const curDomain = A_DOMAINS.find(function (d) { return d.key === dom; });
+    box.innerHTML =
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div class="panel-title"><span>「' + esc(curDomain.label) + '」域收纳模块清单</span><span class="panel-sub">全部保留原 URL 路由，仅重排导航层级消除管理与执行混杂</span></div>' +
+          '<button type="button" class="btn btn-soft-blue btn-xs" data-a-jump="overview">← 返回总览三支柱晨检</button>' +
+        '</div>' +
+        '<div style="padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">' +
+          curDomain.children.map(function (c) {
+            return (
+              '<div class="map-group-card">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<strong style="font-size:12.5px;color:var(--fg-primary);">' + esc(c.name) + '</strong>' +
+                  '<span class="pill pill-blue">' + esc(c.tag) + '</span>' +
+                '</div>' +
+                '<div class="rf-route">路由：' + esc(c.route) + '</div>' +
+              '</div>'
+            );
+          }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderInventoryTableByTab(tab) {
+    if (tab === 'fba') {
+      return (
+        '<table class="data-table">' +
+          '<thead><tr><th>SKU / ASIN</th><th>锂电产品名称</th><th>区域仓</th><th>负责人</th><th class="num">FBA可售</th><th class="num">可售天数</th><th>最近在途到港对比</th></tr></thead>' +
+          '<tbody>' +
+            INVENTORY_ITEMS.map(function (it) {
+              return '<tr>' +
+                '<td class="mono">' + esc(it.sku) + '<div class="panel-sub">' + esc(it.asin) + '</div></td>' +
+                '<td><strong>' + esc(it.title) + '</strong></td>' +
+                '<td><span class="pill pill-steel">' + esc(it.unit) + '</span></td>' +
+                '<td>' + (getInvOwner(it).id === '__unassigned__' ? '<span class="pill pill-amber">! 未分配</span>' : esc(getInvOwner(it).name)) + '</td>' +
+                '<td class="num">' + it.fbaSellable.toLocaleString() + '</td>' +
+                '<td class="num"><span class="' + (it.daysLeft < 15 ? 'trend-down' : 'trend-up') + '">' + it.daysLeft + ' 天</span></td>' +
+                '<td>' + esc(it.transitEta) + ' · <span class="pill ' + (it.riskLevel === 'danger' ? 'pill-red' : it.riskLevel === 'amber' ? 'pill-amber' : 'pill-blue') + '">' + esc(it.riskTag) + '</span></td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table>'
+      );
+    }
+    if (tab === 'domestic') {
+      return (
+        '<table class="data-table">' +
+          '<thead><tr><th>SKU</th><th>产品名称</th><th>国内仓库/状态</th><th class="num">采购未交</th><th class="num">国内可用/待检</th><th>质检与出运备注</th></tr></thead>' +
+          '<tbody>' +
+            INVENTORY_ITEMS.map(function (it) {
+              return '<tr>' +
+                '<td class="mono">' + esc(it.sku) + '</td>' +
+                '<td><strong>' + esc(it.title) + '</strong></td>' +
+                '<td>' + esc(it.domesticWh) + '</td>' +
+                '<td class="num">' + it.poOpen.toLocaleString() + '</td>' +
+                '<td class="num">' + it.domestic.toLocaleString() + '</td>' +
+                '<td>' + esc(it.riskTag) + '</td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table>'
+      );
+    }
+    if (tab === 'aging') {
+      return (
+        '<table class="data-table">' +
+          '<thead><tr><th>SKU / ASIN</th><th>产品名称</th><th>区域</th><th class="num">FBA可售天数</th><th class="num">91-180天资金(万)</th><th class="num">&gt;180天资金(万)</th><th>资金处置决策</th></tr></thead>' +
+          '<tbody>' +
+            INVENTORY_ITEMS.map(function (it) {
+              return '<tr>' +
+                '<td class="mono">' + esc(it.sku) + '</td>' +
+                '<td><strong>' + esc(it.title) + '</strong></td>' +
+                '<td>' + esc(it.unit) + '</td>' +
+                '<td class="num">' + it.daysLeft + ' 天</td>' +
+                '<td class="num">' + (it.aged90Wan ? '¥' + it.aged90Wan.toFixed(1) + '万' : '0') + '</td>' +
+                '<td class="num"><span class="' + (it.aged180Wan ? 'trend-down' : 'trend-muted') + '">' + (it.aged180Wan ? '¥' + it.aged180Wan.toFixed(1) + '万' : '0') + '</span></td>' +
+                '<td>' + (it.aged180Wan ? '<span class="pill pill-red">! 提报 Outlet 清仓回笼现金</span>' : it.aged90Wan > 20 ? '<span class="pill pill-amber">▲ 暂停返单控库龄</span>' : '<span class="pill pill-blue">● 动销健康</span>') + '</td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table>'
+      );
+    }
+    if (tab === 'transit') {
+      return (
+        '<table class="data-table">' +
+          '<thead><tr><th>SKU</th><th>产品名称</th><th>目的区域</th><th class="num">头程在途数量</th><th>专线渠道与预计签收</th><th class="num">签收差异(件)</th></tr></thead>' +
+          '<tbody>' +
+            INVENTORY_ITEMS.map(function (it) {
+              return '<tr>' +
+                '<td class="mono">' + esc(it.sku) + '</td>' +
+                '<td><strong>' + esc(it.title) + '</strong></td>' +
+                '<td>' + esc(it.unit) + '</td>' +
+                '<td class="num">' + it.transit.toLocaleString() + '</td>' +
+                '<td>' + esc(it.transitEta) + '</td>' +
+                '<td class="num"><span class="' + (it.stageDiff < 0 ? 'trend-down' : 'trend-muted') + '">' + it.stageDiff + '</span></td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody>' +
+        '</table>'
+      );
+    }
+    // 默认：全局分单位对账
+    return (
+      '<table class="data-table">' +
+        '<thead><tr><th>分单位 / SKU</th><th>锂电产品名称</th><th>负责人</th><th class="num">采购未交</th><th class="num">国内仓</th><th class="num">头程在途</th><th class="num">FBA可售(天数)</th><th class="num">分段单据差额</th><th>管理风险判定</th></tr></thead>' +
+        '<tbody>' +
+          INVENTORY_ITEMS.map(function (it) {
+            return (
+              '<tr>' +
+                '<td><span class="pill pill-steel">' + esc(it.unit) + '</span> <span class="mono">' + esc(it.sku) + '</span></td>' +
+                '<td><strong>' + esc(it.title) + '</strong></td>' +
+                '<td>' + (getInvOwner(it).id === '__unassigned__' ? '<span class="pill pill-amber">! 未分配</span>' : esc(getInvOwner(it).name)) + '</td>' +
+                '<td class="num">' + it.poOpen.toLocaleString() + '</td>' +
+                '<td class="num">' + it.domestic.toLocaleString() + '</td>' +
+                '<td class="num">' + it.transit.toLocaleString() + '</td>' +
+                '<td class="num">' + it.fbaSellable.toLocaleString() + ' <span class="' + (it.daysLeft < 15 ? 'trend-down' : 'trend-muted') + '">(' + it.daysLeft + '天)</span></td>' +
+                '<td class="num"><span class="' + (it.stageDiff < 0 ? 'trend-down' : 'trend-muted') + '">' + (it.stageDiff === 0 ? '0' : it.stageDiff + '件 / ¥' + it.diffWan.toFixed(1) + '万') + '</span></td>' +
+                '<td><span class="pill ' + (it.riskLevel === 'danger' ? 'pill-red' : it.riskLevel === 'amber' ? 'pill-amber' : 'pill-blue') + '">' + esc(it.riskTag) + '</span></td>' +
+              '</tr>'
+            );
+          }).join('') +
+        '</tbody>' +
+      '</table>'
+    );
+  }
+
+  /* ========================================================================
+     6. 方案 B 渲染：管理 / 运营双视角切换版（172px 左栏 + 三支柱责任人同屏联动）
+     ======================================================================== */
+  const B_MGR_NAV = [
+    { key: 'tri', label: '今日三件事', cnt: '同屏联动', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/>' },
+    { key: 'prod', label: '1 管产品', cnt: '7异常', icon: '<path d="M12 2L3 7l9 5 9-5-9-5zM3 17l9 5 9-5M3 12l9 5 9-5"/>' },
+    { key: 'inv', label: '2 管库存', cnt: '3高危', icon: '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>' },
+    { key: 'team', label: '3 管团队', cnt: '2落后', icon: '<circle cx="9" cy="7" r="4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>' }
+  ];
+
+  const B_OP_NAV = [
+    { key: 'daily', label: '每日经营复盘', cnt: '单店SOP', icon: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6 6-2z"/>' },
+    { key: 'ads', label: '广告活动', cnt: '竞价/否词', icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>' },
+    { key: 'sales', label: '销售与出单时段', cnt: '2页', icon: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 3 5-6"/>' },
+    { key: 'inv', label: '库存执行四表', cnt: '4页', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/>' },
+    { key: 'market', label: '市场监控', cnt: '大盘+竞品', icon: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>' },
+    { key: 'promo', label: '促销与售后', cnt: '2页', icon: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>' },
+    { key: 'admin', label: '资料·小工具·设置', cnt: '9页', icon: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>' }
+  ];
+
+  function renderB() {
+    // 顶栏双视角高亮
+    document.querySelectorAll('[data-b-lens]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-b-lens') === state.b.lens);
+    });
+
+    // 172px 左栏渲染
+    const sb = document.getElementById('b-sidebar');
+    sb.classList.toggle('is-collapsed', state.b.collapsed);
+    const items = state.b.lens === 'manager' ? B_MGR_NAV : B_OP_NAV;
+    const activeKey = state.b.lens === 'manager' ? state.b.mgrNav : state.b.opNav;
+
+    sb.innerHTML =
+      '<div class="b-nav-caption">' +
+        '<span>' + (state.b.lens === 'manager' ? '管理层日常 (仅4项)' : '一线执行全工具 (7组)') + '</span>' +
+        '<button type="button" class="btn btn-xs" id="b-toggle-collapse" title="收起/展开侧栏">' + (state.b.collapsed ? '▶' : '◀') + '</button>' +
+      '</div>' +
+      items.map(function (it) {
+        const isAct = it.key === activeKey ? ' is-active' : '';
+        return (
+          '<button type="button" class="b-nav-item' + isAct + '" data-b-nav="' + it.key + '" title="' + esc(it.label) + '">' +
+            '<span class="b-nav-item-left">' +
+              '<svg viewBox="0 0 24 24">' + it.icon + '</svg>' +
+              '<span class="b-nav-text">' + esc(it.label) + '</span>' +
+            '</span>' +
+            '<span class="pill pill-steel b-nav-cnt" style="font-size:10px;padding:0 5px;">' + esc(it.cnt) + '</span>' +
+          '</button>'
+        );
+      }).join('') +
+      '<div class="b-nav-note">' +
+        (state.b.lens === 'manager'
+          ? '<strong>零干扰模式：</strong>广告竞价、出单时段、叠词器与 MCP 设置已对管理默认隐藏；顶部切至「运营视角」一秒展开全量 22 页工具。'
+          : '<strong>执行全量模式：</strong>保留一线运营全部 22 个现行功能页与高密度筛选器，零功能删减。') +
+      '</div>';
+
+    const canvas = document.getElementById('b-canvas');
+    if (state.b.lens === 'manager') {
+      renderBManagerCanvas(canvas);
+    } else {
+      renderBOperatorCanvas(canvas);
+    }
+  }
+
+  function renderBManagerCanvas(canvas) {
+    const f = state.b.ownerFilter;
+    const matchOwner = function (ownerId) {
+      return f === 'all' ? true : ownerId === f;
+    };
+
+    const anoms = ANOMALIES.filter(function (a) { return matchOwner(getAnomOwner(a).id); });
+    const invs = INVENTORY_ITEMS.filter(function (i) { return matchOwner(getInvOwner(i).id); });
+    const selAnom = anoms.find(function (a) { return a.id === state.b.selectedAnomId; }) || anoms[0] || null;
+    const selInv = invs.find(function (i) { return i.sku === state.b.selectedSku; }) || invs[0] || null;
+    const unassignedCnt = ANOMALIES.filter(function (a) { return getAnomOwner(a).id === '__unassigned__'; }).length;
+
+    const ownerChips = [
+      { id: 'all', label: '全公司总览 (7异常 / 6库存SKU)', alert: false },
+      { id: 'linzhe', label: '林哲 · 落后 41.3%', alert: true },
+      { id: 'zhouhang', label: '周航 · 落后 43.8%', alert: true },
+      { id: 'chenmo', label: '陈默 · 达标 57.2%', alert: false },
+      { id: 'suqing', label: '苏晴 · 达标 54.4%', alert: false },
+      { id: '__unassigned__', label: '! 未分配产品 (' + unassignedCnt + '异常)', alert: unassignedCnt > 0 }
+    ];
+
+    if (state.b.mgrNav !== 'tri') {
+      // 点击左侧 1管产品 / 2管库存 / 3管团队 展开对应聚焦视图并附一键回三支柱总台
+      const navObj = B_MGR_NAV.find(function (n) { return n.key === state.b.mgrNav; });
+      canvas.innerHTML =
+        '<div class="b-owner-bar">' +
+          '<div class="panel-title"><span>管理视角 · ' + esc(navObj.label) + ' 深度决策视图</span></div>' +
+          '<button type="button" class="btn btn-primary btn-xs" data-b-nav="tri">← 返回「今日三件事」三支柱同屏联动台</button>' +
+        '</div>' +
+        (state.b.mgrNav === 'prod'
+          ? '<div class="panel"><div class="panel-head"><div class="panel-title">管产品：每日异常止血 → 单店病因 → 每周/月经营分析去留矩阵</div><span class="pill pill-blue">帕累托 + 盈亏平衡线</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>ASIN / 产品</th><th>区域/店铺站点</th><th class="num">周净利影响</th><th class="num">站点价 / CVR</th><th>负责人</th><th>双轨响应SLA</th><th>周/月经营分析去留定位</th></tr></thead><tbody>' +
+            ANOMALIES.map(function (a) {
+              return '<tr><td><strong>' + esc(a.title) + '</strong><div class="panel-sub mono">' + esc(a.asin) + ' · ' + esc(a.issueType) + '</div></td><td>' + esc(a.scope) + '</td><td class="num trend-down">¥' + a.lossWan.toFixed(2) + '万</td><td class="num">' + esc(a.sitePrice) + ' / ' + esc(a.cvr) + '</td><td>' + renderOwnerBadge(a) + '</td><td>' + renderSlaPill(a) + '</td><td><span class="pill pill-steel">' + esc(a.portfolioTag) + '</span></td></tr>';
+            }).join('') +
+            '</tbody></table></div></div>'
+          : state.b.mgrNav === 'inv'
+          ? '<div class="panel"><div class="panel-head"><div class="panel-title">管库存：补货断货预警 · 高龄积压资金 · 分段单据差额一表审批</div></div><div class="table-wrap">' + renderInventoryTableByTab('reconcile') + '</div></div>'
+          : '<div class="panel"><div class="panel-head"><div class="panel-title">管团队：月度 CNY 目标进度 (对标51.6%) + 48h响应率 + 无主产品认领</div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>负责人</th><th class="num">完成 / 目标(万)</th><th>时间进度对标</th><th class="num">名下异常</th><th>48h动手率与恢复期说明</th></tr></thead><tbody>' +
+            OPERATORS.map(function (o) {
+              return '<tr><td><strong>' + esc(o.name) + '</strong> (' + esc(o.team) + ')</td><td class="num">¥' + o.actualWan.toFixed(1) + ' / ' + o.targetWan.toFixed(0) + '</td><td><span class="' + (o.behind ? 'trend-down' : 'trend-up') + '">' + (o.behind ? '↓ ' : '↑ ') + o.rate.toFixed(1) + '%</span></td><td class="num">' + o.openAnomalies + '</td><td><strong>' + esc(o.sla48Rate) + '</strong> · ' + esc(o.slaNote) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div></div>'
+        );
+      return;
+    }
+
+    canvas.innerHTML =
+      '<!-- 顶部责任人跨三支柱联动筛选条 -->' +
+      '<div class="b-owner-bar">' +
+        '<div class="filter-bar">' +
+          '<span style="font-weight:800;color:var(--fg-primary);">三支柱责任人联动筛选：</span>' +
+          ownerChips.map(function (c) {
+            const act = f === c.id ? ' is-active' : '';
+            const al = c.alert ? ' is-alert' : '';
+            return '<button type="button" class="chip' + act + al + '" data-b-owner="' + c.id + '">' + esc(c.label) + '</button>';
+          }).join('') +
+        '</div>' +
+        '<span class="panel-sub">点击右侧任意负责人或「未分配」，左中两栏同步过滤其名下问题产品与库存风险</span>' +
+      '</div>' +
+
+      '<!-- 三支柱同屏联动指挥台 -->' +
+      '<div class="b-tri-deck">' +
+        '<!-- 第 1 柱：管产品 -->' +
+        '<section class="b-col-card" aria-label="1 管产品">' +
+          '<div class="panel-head">' +
+            '<div class="panel-title"><span>1 · 管产品（谁在亏钱 · 动没动手）</span></div>' +
+            '<span class="pill pill-red">' + anoms.length + ' 款匹配</span>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;flex:1;">' +
+            (anoms.length === 0
+              ? '<div style="padding:20px;color:var(--fg-muted);text-align:center;">该负责人名下当前无活跃异常产品（保持稳健）</div>'
+              : anoms.map(function (a) {
+                  const isSel = selAnom && selAnom.id === a.id ? ' is-selected' : '';
+                  return (
+                    '<div class="b-row-item' + isSel + '" data-b-pick-anom="' + a.id + '">' +
+                      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                        '<strong style="color:var(--fg-primary);">' + esc(a.title) + '</strong>' +
+                        '<span class="mono trend-down">¥' + a.lossWan.toFixed(2) + '万/周</span>' +
+                      '</div>' +
+                      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;">' +
+                        '<span><span class="pill pill-steel">' + esc(a.scope) + '</span> <span class="mono">' + esc(a.asin) + '</span> · CVR ' + esc(a.cvr) + '</span>' +
+                        '<span>' + renderOwnerBadge(a) + '</span>' +
+                      '</div>' +
+                      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                        renderSlaPill(a) +
+                        '<span class="panel-sub">' + esc(a.issueType) + '</span>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('')
+            ) +
+          '</div>' +
+          (selAnom
+            ? '<div style="margin:8px 10px 10px;padding:8px 10px;background:var(--bg-selected);border:1px solid var(--blue-border);border-radius:4px;font-size:11.5px;">' +
+                '<div style="font-weight:700;color:var(--blue-text);margin-bottom:3px;">单品速诊 · ' + esc(selAnom.asin) + ' (' + esc(selAnom.shops[0].shopSite) + ')</div>' +
+                '<div>' + esc(selAnom.diagEvidence[0]) + '</div>' +
+                '<div style="margin-top:4px;color:var(--fg-secondary);"><strong>去留定位：</strong>' + esc(selAnom.portfolioTag) + '</div>' +
+              '</div>'
+            : '') +
+        '</section>' +
+
+        '<!-- 第 2 柱：管库存 -->' +
+        '<section class="b-col-card" aria-label="2 管库存">' +
+          '<div class="panel-head">' +
+            '<div class="panel-title"><span>2 · 管库存（断货空窗 · 高龄压钱）</span></div>' +
+            '<span class="pill pill-amber">' + invs.length + ' 款 SKU</span>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;flex:1;">' +
+            (invs.length === 0
+              ? '<div style="padding:20px;color:var(--fg-muted);text-align:center;">该筛选下无匹配库存项</div>'
+              : invs.map(function (it) {
+                  const invOw = getInvOwner(it);
+                  const isInvSel = selInv && selInv.sku === it.sku ? ' is-selected' : '';
+                  return (
+                    '<div class="b-row-item' + isInvSel + '" data-b-pick-inv="' + esc(it.sku) + '">' +
+                      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                        '<strong style="color:var(--fg-primary);">' + esc(it.title) + '</strong>' +
+                        '<span class="pill pill-steel">' + esc(it.unit) + '</span>' +
+                      '</div>' +
+                      '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--fg-secondary);">' +
+                        '<span class="mono">FBA可售 ' + it.fbaSellable + ' (' + it.daysLeft + '天)</span>' +
+                        '<span class="mono">在途 ' + it.transit + ' · 国内 ' + it.domestic + '</span>' +
+                      '</div>' +
+                      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                        '<span class="pill ' + (it.riskLevel === 'danger' ? 'pill-red' : it.riskLevel === 'amber' ? 'pill-amber' : 'pill-blue') + '">' + esc(it.riskTag) + '</span>' +
+                        '<span class="panel-sub">' + (invOw.id === '__unassigned__' ? '未分配' : esc(invOw.name)) + '</span>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('')
+            ) +
+          '</div>' +
+          (selInv
+            ? '<div style="margin:8px 10px 10px;padding:8px 10px;background:var(--bg-selected);border:1px solid var(--blue-border);border-radius:4px;font-size:11.5px;">' +
+                '<div style="font-weight:700;color:var(--blue-text);margin-bottom:3px;">库存分段核对 · ' + esc(selInv.sku) + ' (' + esc(selInv.domesticWh) + ')</div>' +
+                '<div>采购未交 <strong>' + selInv.poOpen + '</strong> → 国内 <strong>' + selInv.domestic + '</strong> → 在途 <strong>' + selInv.transit + '</strong> (' + esc(selInv.transitEta) + ')</div>' +
+                '<div style="margin-top:3px;color:var(--fg-secondary);"><strong>单据差额：</strong>' + (selInv.stageDiff === 0 ? '0 件 (账实一致)' : selInv.stageDiff + ' 件 / ¥' + selInv.diffWan.toFixed(2) + '万 待核销') + '</div>' +
+              '</div>'
+            : '') +
+        '</section>' +
+
+        '<!-- 第 3 柱：管团队 -->' +
+        '<section class="b-col-card" aria-label="3 管团队">' +
+          '<div class="panel-head">' +
+            '<div class="panel-title"><span>3 · 管团队（点击人员联动筛选）</span></div>' +
+            '<span class="pill pill-blue">基准 ' + TIME_BENCHMARK + '%</span>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;flex:1;">' +
+            OPERATORS.map(function (op) {
+              const isAct = f === op.id ? ' is-selected' : '';
+              return (
+                '<div class="b-row-item' + isAct + '" data-b-owner="' + (f === op.id ? 'all' : op.id) + '">' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                    '<div><strong>' + esc(op.name) + '</strong> <span class="panel-sub">' + esc(op.team) + '</span></div>' +
+                    '<span class="mono ' + (op.behind ? 'trend-down' : 'trend-up') + '">' + (op.behind ? '↓ ' : '↑ ') + op.rate.toFixed(1) + '%</span>' +
+                  '</div>' +
+                  '<div class="progress-track"><div class="progress-fill' + (op.behind ? ' is-behind' : '') + '" style="width:' + Math.min(100, op.rate) + '%"></div><div class="progress-mark" style="left:' + TIME_BENCHMARK + '%"></div></div>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">' +
+                    '<span class="mono">¥' + op.actualWan.toFixed(1) + '万 / ' + op.targetWan.toFixed(0) + '万</span>' +
+                    '<span>异常 <strong>' + op.openAnomalies + '</strong> · 48h动手 <strong class="' + (op.overdueCount ? 'trend-down' : 'trend-up') + '">' + esc(op.sla48Rate) + '</strong></span>' +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('') +
+            '<div class="b-row-item' + (f === '__unassigned__' ? ' is-selected' : '') + '" data-b-owner="' + (f === '__unassigned__' ? 'all' : '__unassigned__') + '" style="border-top:2px dashed var(--amber-border);">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                '<span class="pill pill-amber">! 未分配产品池 (__unassigned__)</span>' +
+                '<span class="mono trend-warn">¥18.4万</span>' +
+              '</div>' +
+              '<div class="panel-sub">4 款在线无负责人 · ' + unassignedCnt + ' 款正出异常待认领（点击过滤查看）</div>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+      '</div>';
+  }
+
+  function renderBOperatorCanvas(canvas) {
+    const shops = ['AZ01 · DE', 'AZ01 · UK', 'AZ12 · FR'];
+    const isUk = state.b.opShop.indexOf('UK') >= 0;
+    const isFr = state.b.opShop.indexOf('FR') >= 0;
+    const curSym = isUk ? '£' : '€';
+    const navKey = state.b.opNav;
+    const navItem = B_OP_NAV.find(function (x) { return x.key === navKey; }) || B_OP_NAV[0];
+
+    const makeOpRow = function (asin, title, unitPrice, sessions, orders, spendNum, rank, action) {
+      const sales = orders * unitPrice;
+      return {
+        asin: asin,
+        title: title,
+        unitPrice: unitPrice,
+        price: curSym + unitPrice.toFixed(2),
+        sessions: sessions,
+        orders: orders,
+        cvr: ((orders / sessions) * 100).toFixed(1) + '%',
+        adSpend: curSym + spendNum.toLocaleString(),
+        acos: ((spendNum / sales) * 100).toFixed(1) + '%',
+        rank: rank,
+        action: action
+      };
+    };
+
+    const opRows = isUk
+      ? [
+          makeOpRow('B0D1X6N9Q4', '40V 无线吹叶机双电版', 109.00, 1120, 35, 1320, '大词 #16 (↓7)', '待降泛词CPC + 续£10券'),
+          makeOpRow('B0D4K8V2M1', '无刷锂电暴风机 65m/s', 76.90, 1850, 85, 1033, '大词 #6 (↑3)', 'GMT晚高峰Top溢价生效中'),
+          makeOpRow('B0C9R5L7P3', '21V 锂电修枝剪 30mm', 64.90, 860, 39, 360, '大词 #5 (稳)', '控流速防海运到港前断货'),
+          makeOpRow('B0C7M3T8W2', '20V 锂电高压清洗枪 45Bar', 62.90, 620, 20, 312, '大词 #26 (↓11)', '核查英规快接密封圈退货')
+        ]
+      : [
+          makeOpRow('B0D1X6N9Q4', '40V 无线吹叶机双电版', 129.00, 1420, 44, 1964, '大词 #18 (↓9)', isFr ? '待降泛词CPC + 续€10券' : '待降泛词CPC + 续€12券'),
+          makeOpRow('B0D4K8V2M1', '无刷锂电暴风机 65m/s', 89.99, 2180, 100, 1422, '大词 #7 (↑4)', 'CET晚高峰Top溢价生效中'),
+          makeOpRow('B0C9R5L7P3', '21V 锂电修枝剪 30mm', 69.90, 800, 36, 357, '大词 #5 (稳)', '大词精确稳态卡位'),
+          makeOpRow('B0C7M3T8W2', '20V 锂电高压清洗枪 45Bar', 74.90, 690, 22, 409, '大词 #29 (↓13)', '核查快接密封圈差评退货')
+        ];
+
+    const makeAdRow = function (camp, asin, match, budgetNum, cpcNum, clicks, orders, unitPrice, status) {
+      const spend = clicks * cpcNum;
+      const sales = orders * unitPrice;
+      return {
+        camp: camp,
+        asin: asin,
+        match: match,
+        budget: curSym + budgetNum + '/日',
+        cpc: curSym + cpcNum.toFixed(2),
+        spendStr: curSym + spend.toFixed(0),
+        clicks: clicks,
+        orders: orders,
+        cvr: ((orders / clicks) * 100).toFixed(1) + '%',
+        acos: ((spend / sales) * 100).toFixed(1) + '%',
+        status: status
+      };
+    };
+
+    const p1 = opRows[0].unitPrice, p2 = opRows[1].unitPrice, p3 = opRows[2].unitPrice;
+    const adRows = [
+      makeAdRow(isUk ? 'SP-Exact-cordless-leaf-blower' : (isFr ? 'SP-Exact-souffleur-sans-fil-40v' : 'SP-Exact-akku-laubblaeser'), 'B0D1X6N9Q4', 'EXACT', 180, isUk ? 1.52 : 1.86, 510, 16, p1, '▲ 超红线 · 建议降出价至 ' + curSym + (isUk ? '1.18' : '1.38')),
+      makeAdRow(isUk ? 'SP-Broad-garden-leaf-blower' : 'SP-Broad-cordless-blower', 'B0D1X6N9Q4', 'BROAD', 110, isUk ? 1.34 : 1.62, 410, 13, p1, '! 跑偏耗损 · 待否决家用吹风筒泛词'),
+      makeAdRow(isUk ? 'SP-Exact-compressed-air-duster-65ms' : 'SP-Exact-air-duster-65ms', 'B0D4K8V2M1', 'EXACT', 180, isUk ? 1.15 : 1.34, 680, 32, p2, '● 黄金卡位 · 18-23点溢价 +25%'),
+      makeAdRow(isUk ? 'SP-Exact-cordless-secateurs-30mm' : 'SP-Exact-akku-gartenschere-30mm', 'B0C9R5L7P3', 'EXACT', 45, isUk ? 0.88 : 0.94, 210, 10, p3, '● 控预算稳毛利保库存')
+    ];
+
+    const headerHtml =
+      '<div class="panel" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+        '<div class="filter-bar">' +
+          '<span class="pill pill-blue-solid">一线运营执行台 · ' + esc(navItem.label) + '</span>' +
+          '<span style="font-weight:600;color:var(--fg-secondary);">确切店铺站点：</span>' +
+          shops.map(function (sh) {
+            return '<button type="button" class="chip' + (state.b.opShop === sh ? ' is-active' : '') + '" data-b-opshop="' + sh + '">' + esc(sh) + '</button>';
+          }).join('') +
+        '</div>' +
+        '<span class="panel-sub">左侧 7 组完整覆盖全站 22 个运营/监控/资料/设置页面，零功能删减</span>' +
+      '</div>';
+
+    const adPanelHtml =
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div class="panel-title"><span>广告活动与大词竞价明细 (/advertising/campaigns · ' + esc(state.b.opShop) + ')</span><span class="panel-sub">聚焦 ASIN: ' + esc(state.b.opFocusAsin) + '</span></div>' +
+          '<button type="button" class="btn btn-xs" data-b-opasin="ALL">' + (state.b.opFocusAsin === 'ALL' ? '当前显示全部' : '显示全部 ASIN 活动') + '</button>' +
+        '</div>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>广告活动名称</th><th>归属 ASIN</th><th>匹配</th><th class="num">日预算</th><th class="num">CPC / 花费</th><th class="num">点击 / 出单</th><th class="num">CVR / ACOS</th><th>竞价诊断与动作</th></tr></thead><tbody>' +
+          adRows.filter(function (ar) { return navKey === 'ads' || state.b.opFocusAsin === 'ALL' || ar.asin === state.b.opFocusAsin; }).map(function (ar) {
+            return '<tr><td><strong>' + esc(ar.camp) + '</strong></td><td class="mono">' + esc(ar.asin) + '</td><td><span class="pill pill-steel">' + esc(ar.match) + '</span></td><td class="num">' + esc(ar.budget) + '</td><td class="num">' + esc(ar.cpc) + ' / ' + esc(ar.spendStr) + '</td><td class="num">' + ar.clicks + ' / ' + ar.orders + '</td><td class="num">' + esc(ar.cvr) + ' / <strong>' + esc(ar.acos) + '</strong></td><td>' + esc(ar.status) + '</td></tr>';
+          }).join('') +
+        '</tbody></table></div></div>';
+
+    if (navKey === 'ads') {
+      canvas.innerHTML = headerHtml + adPanelHtml +
+        '<div class="panel"><div class="panel-head"><div class="panel-title"><span>高频否词与搜索词收割队列 (/advertising/campaigns/:marketId/:campaignId)</span></div><span class="pill pill-amber">2 条高耗零单泛词待否决</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>买家搜索词 (Search Term)</th><th>来源活动</th><th class="num">点击</th><th class="num">花费</th><th class="num">订单</th><th>建议执行动作</th></tr></thead><tbody>' +
+          '<tr><td class="mono">' + (isUk ? 'hair dryer blower cordless' : 'haartrockner gebläse') + '</td><td>' + esc(adRows[1].camp) + '</td><td class="num">38</td><td class="num">' + curSym + (isUk ? '50.9' : '61.6') + '</td><td class="num">0</td><td><span class="pill pill-red">! 精准否词 (品类错配)</span></td></tr>' +
+          '<tr><td class="mono">' + (isUk ? 'pc keyboard air duster rechargeable' : 'druckluftspray elektrisch pc') + '</td><td>' + esc(adRows[2].camp) + '</td><td class="num">142</td><td class="num">' + curSym + (isUk ? '163.3' : '190.3') + '</td><td class="num">7</td><td><span class="pill pill-blue">● CVR 4.9% · 提入核心精准组</span></td></tr>' +
+        '</tbody></table></div></div>';
+      return;
+    }
+
+    if (navKey === 'sales') {
+      canvas.innerHTML = headerHtml +
+        '<div class="panel"><div class="panel-head"><div class="panel-title"><span>销售表现与 24h 出单时段峰值 (/sales · /sales/order-time · ' + esc(state.b.opShop) + ')</span></div><span class="pill pill-blue">' + (isUk ? 'GMT' : 'CET') + ' 18:00-23:00 贡献全天 46% 大词订单</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>当地时段</th><th class="num">订单占比</th><th class="num">时段转化率 CVR</th><th class="num">平均客单价</th><th>分时预算与卡位策略</th></tr></thead><tbody>' +
+          '<tr><td class="mono">00:00 – 06:59</td><td class="num">7.4%</td><td class="num">2.6%</td><td class="num">' + curSym + (isUk ? '72.40' : '84.20') + '</td><td>低转时段竞价下调 -30%，防预算空耗</td></tr>' +
+          '<tr><td class="mono">07:00 – 12:59</td><td class="num">21.8%</td><td class="num">3.7%</td><td class="num">' + curSym + (isUk ? '78.10' : '91.50') + '</td><td>园林修枝剪早间采购活跃，维持基准竞价</td></tr>' +
+          '<tr><td class="mono">13:00 – 17:59</td><td class="num">24.6%</td><td class="num">3.9%</td><td class="num">' + curSym + (isUk ? '81.00' : '94.80') + '</td><td>常规投放，监控主活动预算消耗进度</td></tr>' +
+          '<tr><td class="mono"><strong>18:00 – 23:59 (晚高峰)</strong></td><td class="num trend-up">46.2%</td><td class="num trend-up">4.7%</td><td class="num">' + curSym + (isUk ? '86.50' : '102.40') + '</td><td><span class="pill pill-blue">● 核心大词 Top-of-Search +25% 溢价抢位</span></td></tr>' +
+        '</tbody></table></div></div>';
+      return;
+    }
+
+    if (navKey === 'inv') {
+      const invTabs = [{ k: 'fba', l: 'FBA 库存' }, { k: 'domestic', l: '国内库存' }, { k: 'aging', l: '库龄分析' }, { k: 'transit', l: '运输时效' }];
+      canvas.innerHTML = headerHtml +
+        '<div class="panel"><div class="panel-head"><div class="filter-bar"><span style="font-weight:700;">库存执行四表：</span>' +
+          invTabs.map(function (t) { return '<button type="button" class="chip' + (state.b.opInvTab === t.k ? ' is-active' : '') + '" data-b-opinvtab="' + t.k + '">' + esc(t.l) + '</button>'; }).join('') +
+        '</div><span class="rf-route">/inventory/fba · /domestic · /aging · /fba-transit</span></div><div class="table-wrap">' + renderInventoryTableByTab(state.b.opInvTab) + '</div></div>';
+      return;
+    }
+
+    if (navKey === 'market') {
+      canvas.innerHTML = headerHtml +
+        '<div class="panel"><div class="panel-head"><div class="panel-title"><span>市场监控合并工作台 (原「运营大盘 /operations」项目流量 + 「亚马逊监控 /operations/amazon-monitor」浏览器采集)</span></div><span class="pill pill-blue">正名合并 · 消除大盘重名歧义</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>监控竞品 / 类目节点</th><th>站点</th><th class="num">竞品现价 / Coupon</th><th class="num">BSR 大类排名</th><th>对标我方 ASIN 影响与提醒</th></tr></thead><tbody>' +
+          '<tr><td><strong>竞品 A · 40V Brushless Leaf Blower 2×4.0Ah</strong></td><td>' + esc(state.b.opShop.split('·')[1].trim()) + '</td><td class="num">' + curSym + (isUk ? '99.00 (含£12券)' : '114.00 (含€15券)') + '</td><td class="num">#14 (↑5)</td><td><span class="pill pill-amber">▲ 压制我方 B0D1X6N9Q4 转化，需跟进续券</span></td></tr>' +
+          '<tr><td><strong>竞品 B · Turbo Jet Fan 130000RPM Duster</strong></td><td>' + esc(state.b.opShop.split('·')[1].trim()) + '</td><td class="num">' + curSym + (isUk ? '79.99 (无券)' : '94.90 (无券)') + '</td><td class="num">#9 (↓2)</td><td><span class="pill pill-blue">● 我方暴风机 65m/s 性价比与风压占优</span></td></tr>' +
+        '</tbody></table></div></div>';
+      return;
+    }
+
+    if (navKey === 'promo') {
+      canvas.innerHTML = headerHtml +
+        '<div class="panel"><div class="panel-head"><div class="panel-title"><span>促销日历 (/operations/promotion-calendar) &amp; 售后差评跟进 (/product-reviews)</span></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>模块</th><th>ASIN / 产品</th><th>站点</th><th>档期或最新评价摘要</th><th>处理状态</th></tr></thead><tbody>' +
+          '<tr><td><span class="pill pill-blue">促销日历</span></td><td>40V 无线吹叶机 (B0D1X6N9Q4)</td><td>' + esc(state.b.opShop) + '</td><td>日常 Coupon (' + curSym + (isUk ? '10' : '12') + ' Off) 于 12-11 到期断档</td><td><span class="pill pill-red">! 待重提 Coupon</span></td></tr>' +
+          '<tr><td><span class="pill pill-steel">促销日历</span></td><td>18V 无刷角磨机 (B0B8H2F6K9)</td><td>AZ12 · FR</td><td>30天 Outlet Deal 清仓档期 (目标价 €49.90)</td><td><span class="pill pill-amber">▲ 待周航确认提报</span></td></tr>' +
+          '<tr><td><span class="pill pill-red">售后评价</span></td><td>20V 锂电清洗枪 (B0C7M3T8W2)</td><td>AZ01 · DE</td><td>2★ 差评：快接水嘴硅胶密封圈使用第2次渗水</td><td><span class="pill pill-amber">▲ 国内640件已锁库换氟胶圈</span></td></tr>' +
+        '</tbody></table></div></div>';
+      return;
+    }
+
+    if (navKey === 'admin') {
+      canvas.innerHTML = headerHtml +
+        '<div class="panel"><div class="panel-head"><div class="panel-title"><span>资料 · 叠词小工具 · 系统与 MCP 采集设置 (9 页完整收纳入口)</span></div><span class="pill pill-steel">低频后台统一归口</span></div><div style="padding:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">' +
+          '<div class="map-group-card"><strong>基础资料 (2页)</strong><div class="rf-route">/listings · /shops</div><div class="panel-sub">在线 Listing 主数据、EU/UK 店铺站点绑定（销售人员分配已归入管团队）</div></div>' +
+          '<div class="map-group-card"><strong>本地小工具 (1页)</strong><div class="rf-route">/tools/word-repeater</div><div class="panel-sub">五点描述/Search Terms 叠词重复率检查器（纯前端零请求，不再单占一级栏）</div></div>' +
+          '<div class="map-group-card"><strong>平台数据与 MCP (6页)</strong><div class="rf-route">/data · /collection · /mcp · /mcp-services/* · /settings/api-keys</div><div class="panel-sub">青龙采集任务状态、Sorftime/共享 MCP 凭据与用量日志、模型密钥配置</div></div>' +
+        '</div></div>';
+      return;
+    }
+
+    // 默认 daily：每日经营复盘 + 广告活动联动表
+    canvas.innerHTML = headerHtml +
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div class="panel-title"><span>单店 ASIN 每日经营复盘表 (/operations/daily-review · ' + esc(state.b.opShop) + ')</span><span class="panel-sub">点击行联动下方该 ASIN 关联广告活动</span></div>' +
+          '<span class="pill pill-steel">品类特征：锂电工具转化 3.1%~4.8% · 大词出单</span>' +
+        '</div>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>ASIN / 锂电品名</th><th class="num">站点售价</th><th class="num">Sessions</th><th class="num">订单</th><th class="num">转化率 CVR</th><th class="num">广告花费</th><th class="num">ACOS</th><th>大词自然位</th><th>今日运营执行 SOP</th></tr></thead><tbody>' +
+          opRows.map(function (r) {
+            const act = state.b.opFocusAsin === r.asin ? ' is-selected' : '';
+            return '<tr class="clickable-row' + act + '" data-b-opasin="' + r.asin + '"><td><strong>' + esc(r.title) + '</strong><div class="rf-route">' + esc(r.asin) + '</div></td><td class="num">' + esc(r.price) + '</td><td class="num">' + r.sessions.toLocaleString() + '</td><td class="num">' + r.orders + '</td><td class="num">' + esc(r.cvr) + '</td><td class="num">' + esc(r.adSpend) + '</td><td class="num"><span class="' + (parseFloat(r.acos) > 25 ? 'trend-down' : 'trend-up') + '">' + esc(r.acos) + '</span></td><td>' + esc(r.rank) + '</td><td>' + esc(r.action) + '</td></tr>';
+          }).join('') +
+        '</tbody></table></div></div>' +
+      adPanelHtml;
+  }
+
+  /* ========================================================================
+     7. 方案 C 渲染：现行骨架渐进精简版（最小改动 + 顶部异常速览条 + 区域→单店诊断浮层）
+     ======================================================================== */
+  const C_RAILS = [
+    {
+      key: 'overview',
+      label: '总览',
+      badge: '新/',
+      badgeCls: 'is-blue',
+      icon: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/>',
+      items: [
+        { name: '运营总览 (期间分析/广告/当前库存)', route: '/overview', tag: '新默认 /', targetSub: 'overview' },
+        { name: '异常看板 (去掉运营仓重复入口)', route: '/overview/anomalies', tag: '去重唯一', targetSub: 'anomalies' },
+        { name: '经营分析看板 (周/月组合复盘)', route: '/overview/business-analysis', tag: '由运营仓迁入', targetSub: 'analysis' }
+      ]
+    },
+    {
+      key: 'inventory',
+      label: '库存',
+      badge: '新',
+      badgeCls: 'is-amber',
+      icon: '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
+      items: [
+        { name: 'FBA 库存', route: '/inventory/fba', tag: '新增一级', targetSub: 'inventory', invTab: 'fba' },
+        { name: '国内库存', route: '/inventory/domestic', tag: '新增一级', targetSub: 'inventory', invTab: 'domestic' },
+        { name: '库龄分析', route: '/inventory/aging', tag: '新增一级', targetSub: 'inventory', invTab: 'aging' },
+        { name: '运输时效 (FBA在途)', route: '/fba-transit', tag: '新增一级', targetSub: 'inventory', invTab: 'transit' }
+      ]
+    },
+    {
+      key: 'operations',
+      label: '运营',
+      badge: '7',
+      badgeCls: 'is-blue',
+      icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+      items: [
+        { name: '销售表现 (含出单时段)', route: '/sales · /sales/order-time', tag: '原位保留', targetSub: 'operations' },
+        { name: '广告活动', route: '/advertising/campaigns', tag: '原位保留', targetSub: 'operations' },
+        { name: '经营诊断 (独立单店页，不强行合并)', route: '/overview/diagnostics', tag: '保留独立页', targetSub: 'diag' },
+        { name: '每日经营复盘 (独立单店SOP页)', route: '/operations/daily-review', tag: '保留独立页', targetSub: 'operations' },
+        { name: '市场监控 (运营大盘+亚马逊监控)', route: '/operations + /amazon-monitor', tag: '合并入口', targetSub: 'operations' },
+        { name: '促销日历', route: '/operations/promotion-calendar', tag: '原位保留', targetSub: 'operations' },
+        { name: '售后评价', route: '/product-reviews', tag: '原位保留', targetSub: 'operations' }
+      ]
+    },
+    {
+      key: 'goals',
+      label: '目标',
+      badge: '',
+      badgeCls: '',
+      icon: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+      items: [
+        { name: '业绩管理', route: '/goals/performance', tag: '原位保留', targetSub: 'goals' },
+        { name: '销售人员分配', route: '/sales-personnel', tag: '由基础资料迁入', targetSub: 'goals' }
+      ]
+    },
+    {
+      key: 'catalog',
+      label: '资料',
+      badge: '',
+      badgeCls: '',
+      icon: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+      items: [
+        { name: '产品与 Listing 信息', route: '/overview/products · /listings', tag: '合并入口', targetSub: 'catalog' },
+        { name: '店铺管理', route: '/shops', tag: '原位保留', targetSub: 'catalog' },
+        { name: '叠词检查器 (原小工具一级栏)', route: '/tools/word-repeater', tag: '并入资料', targetSub: 'catalog' }
+      ]
+    },
+    {
+      key: 'settings',
+      label: '设置',
+      badge: '',
+      badgeCls: '',
+      icon: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>',
+      items: [
+        { name: '数据浏览 / MCP浏览 / 数据采集', route: '/data · /mcp · /collection', tag: '原位保留', targetSub: 'settings' },
+        { name: 'MCP 凭据 / 运行记录 / 模型设置', route: '/mcp-services/* · /settings/api-keys', tag: '原位保留', targetSub: 'settings' }
+      ]
+    }
+  ];
+
+  function renderCRail() {
+    const wrap = document.getElementById('c-rail-items');
+    wrap.innerHTML = C_RAILS.map(function (r) {
+      const act = state.c.rail === r.key ? ' is-active' : '';
+      const b = r.badge ? '<span class="dock-badge ' + r.badgeCls + '">' + esc(r.badge) + '</span>' : '';
+      return (
+        '<button type="button" class="dock-btn' + act + '" data-c-rail="' + r.key + '" title="' + esc(r.label + '（点击/悬停查看精简归位子菜单）') + '">' +
+          '<svg viewBox="0 0 24 24">' + r.icon + '</svg>' +
+          '<span class="dock-lbl">' + esc(r.label) + '</span>' +
+          b +
+        '</button>'
+      );
+    }).join('');
+
+    const pills = document.getElementById('c-subview-pills');
+    const views = [
+      { key: 'overview', label: '运营总览 + 顶部异常条' },
+      { key: 'anomalies', label: '异常看板 (独立页)' },
+      { key: 'diag', label: '单店经营诊断 (直达目标页)' }
+    ];
+    pills.innerHTML = views.map(function (v) {
+      return '<button type="button" class="chip' + (state.c.subview === v.key ? ' is-active' : '') + '" data-c-subview="' + v.key + '">' + esc(v.label) + '</button>';
+    }).join('');
+  }
+
+  function renderCFlyout(railKey) {
+    const fly = document.getElementById('c-rail-flyout');
+    if (!railKey) {
+      fly.hidden = true;
+      return;
+    }
+    const r = C_RAILS.find(function (x) { return x.key === railKey; });
+    if (!r) return;
+    fly.innerHTML =
+      '<div class="rf-head">' +
+        '<strong style="font-size:12.5px;">方案 C · 「' + esc(r.label) + '」归位清单</strong>' +
+        '<button type="button" class="btn btn-xs" id="c-fly-close">关闭</button>' +
+      '</div>' +
+      '<div class="rf-list">' +
+        r.items.map(function (it) {
+          const cls = it.tag === '新增一级' ? 'pill-amber' : (it.tag.indexOf('迁入') >= 0 || it.tag.indexOf('合并') >= 0 || it.tag.indexOf('新默认') >= 0) ? 'pill-blue' : 'pill-steel';
+          const invAttr = it.invTab ? ' data-c-invtab="' + esc(it.invTab) + '"' : '';
+          return (
+            '<button type="button" class="rf-item" data-c-fly-go="' + esc(r.key) + '" data-c-targetsub="' + esc(it.targetSub) + '"' + invAttr + '>' +
+              '<div style="min-width:0;">' +
+                '<div style="font-weight:700;color:var(--fg-primary);">' + esc(it.name) + '</div>' +
+                '<div class="rf-route">' + esc(it.route) + '</div>' +
+              '</div>' +
+              '<span class="pill ' + cls + '">' + esc(it.tag) + '</span>' +
+            '</button>'
+          );
+        }).join('') +
+      '</div>';
+    fly.hidden = false;
+  }
+
+  function renderCCanvas() {
+    const box = document.getElementById('c-canvas');
+    const sv = state.c.subview;
+
+    if (sv === 'diag') {
+      const dt = state.c.diagTarget;
+      const anom = ANOMALIES.find(function (a) { return a.asin === dt.asin; }) || ANOMALIES[0];
+      const shopInfo = anom.shops.find(function (s) { return s.shopSite === dt.shopSite; }) || anom.shops[0];
+      const srcLabel = anom.isRegional
+        ? (anom.scope.indexOf('UK') >= 0 ? 'UK 区域异常' : 'EU 共享区异常')
+        : ('单站点异常 (' + anom.scope + ')');
+      const effOwner = getAnomOwner(anom);
+      document.getElementById('c-page-title').textContent = '经营诊断单店单 ASIN 页 (/overview/diagnostics/asin/' + anom.asin + '?acct=' + shopInfo.acct + '&mkt=' + shopInfo.mkt + ')';
+
+      box.innerHTML =
+        '<div class="panel" style="padding:10px 12px;border-left:4px solid var(--blue);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+          '<div>' +
+            '<div style="font-weight:800;font-size:13px;color:var(--fg-primary);">● 已从「' + esc(srcLabel) + '」无缝桥接至确切单店铺诊断（零数据库改造！）</div>' +
+            '<div class="panel-sub">当前单店上下文：<strong>' + esc(shopInfo.shopSite) + ' (' + esc(shopInfo.label) + ')</strong> · ASIN <span class="mono">' + esc(anom.asin) + '</span> · 负责人：' + esc(effOwner.name) + '</div>' +
+          '</div>' +
+          '<div class="filter-bar">' +
+            '<button type="button" class="btn btn-xs" data-c-subview="overview">← 返回运营总览</button>' +
+            '<button type="button" class="btn btn-soft-blue btn-xs" id="c-jump-daily-toast">去每日经营复盘调广告 (/operations/daily-review) →</button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="c-kpi-row">' +
+          '<div class="c-kpi-box is-focal"><div class="kpi-lbl">该店周损益贡献 (' + esc(shopInfo.share) + ')</div><div class="kpi-num">' + esc(shopInfo.lossLocal) + '</div><div class="c-kpi-foot">全区域总周损 ¥' + anom.lossWan.toFixed(2) + '万</div></div>' +
+          '<div class="c-kpi-box"><div class="kpi-lbl">单店现价 / 盈亏线</div><div class="kpi-num">' + esc(shopInfo.price) + '</div><div class="kpi-lbl">' + esc(anom.portfolioTag) + '</div></div>' +
+          '<div class="c-kpi-box"><div class="kpi-lbl">大词转化率 CVR</div><div class="kpi-num is-red">' + esc(shopInfo.cvr) + '</div><div class="kpi-lbl">品类健康区间 3.8%~4.8%</div></div>' +
+          '<div class="c-kpi-box"><div class="kpi-lbl">单店广告 ACOS / 自然位</div><div class="kpi-num is-amber">' + esc(shopInfo.acos) + '</div><div class="kpi-lbl">核心大词排名 ' + esc(shopInfo.rank) + '</div></div>' +
+        '</div>' +
+
+        '<div class="panel">' +
+          '<div class="panel-head"><div class="panel-title">单店铺 ASIN 病因诊断证据链（保留现有 DiagnosticsView 独立页面结构不变）</div></div>' +
+          '<div style="padding:12px;display:flex;flex-direction:column;gap:8px;">' +
+            anom.diagEvidence.map(function (e, i) {
+              return '<div class="sop-item"><strong>证据 ' + (i + 1) + '：</strong><span>' + esc(e) + '</span></div>';
+            }).join('') +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    if (sv === 'anomalies') {
+      document.getElementById('c-page-title').textContent = '异常看板独立页 (/overview/anomalies · 点击区域异常弹出单店直达选择器)';
+      box.innerHTML =
+        '<div class="panel">' +
+          '<div class="panel-head">' +
+            '<div class="panel-title"><span>全站异常快照表（仅补齐「负责人」列 + 「选具体店铺直达诊断」按钮，不合并不重写）</span></div>' +
+            '<button type="button" class="btn btn-xs" data-c-subview="overview">← 返回运营总览</button>' +
+          '</div>' +
+          '<div class="table-wrap">' +
+            '<table class="data-table">' +
+              '<thead><tr><th>ASIN / 锂电品名</th><th>异常作用域</th><th>问题摘要</th><th class="num">预估周损</th><th>负责人 (补齐列)</th><th>单店诊断桥接 (零迁库方案)</th></tr></thead>' +
+              '<tbody>' +
+                ANOMALIES.map(function (a) {
+                  return (
+                    '<tr>' +
+                      '<td><strong>' + esc(a.title) + '</strong><div class="rf-route">' + esc(a.asin) + '</div></td>' +
+                      '<td><span class="pill ' + (a.isRegional ? 'pill-blue' : 'pill-steel') + '">' + esc(a.scope) + '</span></td>' +
+                      '<td>' + esc(a.issueType) + ' (' + a.days + '天)</td>' +
+                      '<td class="num trend-down">¥' + a.lossWan.toFixed(2) + '万</td>' +
+                      '<td>' + renderOwnerBadge(a) + '</td>' +
+                      '<td><button type="button" class="btn btn-soft-blue btn-xs" data-c-open-bridge="' + a.id + '">' +
+                        (a.isRegional ? '选择具体店铺站点 (' + a.shops.length + '店) →' : '直达 ' + a.shops[0].shopSite + ' 诊断 →') +
+                      '</button></td>' +
+                    '</tr>'
+                  );
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    if (sv === 'inventory') {
+      const cInvTabs = [
+        { k: 'fba', l: 'FBA 库存 (/inventory/fba)' },
+        { k: 'domestic', l: '国内库存 (/inventory/domestic)' },
+        { k: 'aging', l: '库龄分析 (/inventory/aging)' },
+        { k: 'transit', l: '运输时效 (/fba-transit)' }
+      ];
+      document.getElementById('c-page-title').textContent = '库存一级栏（由运营仓独立提级 · 顶栏直通总览全局分单位对账）';
+      box.innerHTML =
+        '<div class="panel">' +
+          '<div class="panel-head">' +
+            '<div class="filter-bar">' +
+              cInvTabs.map(function (tb) {
+                return '<button type="button" class="chip' + (state.c.cInvTab === tb.k ? ' is-active' : '') + '" data-c-setinvtab="' + tb.k + '">' + esc(tb.l) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="filter-bar">' +
+              '<button type="button" class="btn btn-soft-blue btn-xs" id="c-go-global-stock">查看总览全局分单位对账 →</button>' +
+              '<button type="button" class="btn btn-xs" data-c-subview="overview">← 返回运营总览</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="table-wrap">' + renderInventoryTableByTab(state.c.cInvTab) + '</div>' +
+        '</div>';
+      return;
+    }
+
+    if (sv === 'analysis') {
+      document.getElementById('c-page-title').textContent = '经营分析看板 (/overview/business-analysis · 由运营仓迁回总览组，URL与菜单终归一致)';
+      box.innerHTML =
+        '<div class="panel"><div class="panel-head"><div class="panel-title"><span>周/月产品组合经营分析 (帕累托集中度 / 象限 / 盈亏平衡线)</span></div><button type="button" class="btn btn-xs" data-c-subview="overview">← 返回运营总览</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>ASIN / 产品</th><th>区域</th><th>负责人</th><th class="num">站点现价</th><th class="num">CVR</th><th>周/月经营分析去留定位</th></tr></thead><tbody>' +
+          ANOMALIES.map(function (a) {
+            return '<tr><td><strong>' + esc(a.title) + '</strong> <span class="rf-route">(' + esc(a.asin) + ')</span></td><td>' + esc(a.scope) + '</td><td>' + renderOwnerBadge(a) + '</td><td class="num">' + esc(a.sitePrice) + '</td><td class="num">' + esc(a.cvr) + '</td><td><span class="pill pill-blue">' + esc(a.portfolioTag) + '</span></td></tr>';
+          }).join('') +
+        '</tbody></table></div></div>';
+      return;
+    }
+
+    if (sv === 'operations' || sv === 'goals' || sv === 'catalog' || sv === 'settings') {
+      const rGroup = C_RAILS.find(function (x) { return x.key === sv; }) || C_RAILS[2];
+      document.getElementById('c-page-title').textContent = '方案 C · 「' + rGroup.label + '」栏归位工作区（保留独立页面，零推翻重写）';
+      box.innerHTML =
+        '<div class="panel">' +
+          '<div class="panel-head">' +
+            '<div class="panel-title"><span>「' + esc(rGroup.label) + '」组下属模块与路由归位 (' + rGroup.items.length + '项)</span></div>' +
+            '<div class="filter-bar">' +
+              (sv === 'operations' ? '<button type="button" class="btn btn-soft-blue btn-xs" data-c-subview="diag">打开单店经营诊断页预览 →</button>' : '') +
+              '<button type="button" class="btn btn-xs" data-c-subview="overview">← 返回运营总览</button>' +
+            '</div>' +
+          '</div>' +
+          '<div style="padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">' +
+            rGroup.items.map(function (it) {
+              const cls = it.tag === '新增一级' ? 'pill-amber' : (it.tag.indexOf('迁入') >= 0 || it.tag.indexOf('合并') >= 0) ? 'pill-blue' : 'pill-steel';
+              return '<div class="map-group-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><strong style="font-size:12.5px;color:var(--fg-primary);">' + esc(it.name) + '</strong><span class="pill ' + cls + '">' + esc(it.tag) + '</span></div><div class="rf-route">真实路由：' + esc(it.route) + '</div></div>';
+            }).join('') +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    // 默认 C 视图：现行 运营总览 (期间分析 / 广告概览 / 当前库存) + 顶部今日异常速览条
+    document.getElementById('c-page-title').textContent = '运营总览（/ 新默认首页 · 保留现有三页签，仅增顶部今日异常速览条）';
+    box.innerHTML =
+      '<!-- 顶部今日异常速览条：点击区域/站点异常即弹出单店直达诊断 -->' +
+      '<div class="c-anomaly-ribbon">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+          '<span class="pill pill-red">今日异常速览 (7)</span>' +
+          '<span class="panel-sub">点击区域/站点异常款直达单店诊断：</span>' +
+        '</div>' +
+        '<div class="c-ribbon-items">' +
+          ANOMALIES.slice(0, 4).map(function (a) {
+            const isOpen = state.c.bridgeAnomId === a.id ? ' is-open' : '';
+            const owName = getAnomOwner(a).name;
+            return (
+              '<button type="button" class="c-anom-pill' + isOpen + '" data-c-open-bridge="' + a.id + '">' +
+                '<span class="pill ' + (a.isRegional ? 'pill-blue' : 'pill-steel') + '" style="padding:0 5px;">' + esc(a.scope) + '</span>' +
+                '<strong>' + esc(a.title.slice(0, 11)) + '</strong>' +
+                '<span class="mono trend-down">¥' + a.lossWan.toFixed(2) + '万</span>' +
+                '<span class="trend-muted">(' + esc(owName) + ') ▾</span>' +
+              '</button>'
+            );
+          }).join('') +
+        '</div>' +
+        '<button type="button" class="btn btn-xs" data-c-subview="anomalies">全部 7 项 →</button>' +
+      '</div>' +
+
+      '<!-- 渐进精简说明窄条 -->' +
+      '<div class="panel" style="padding:7px 12px;background:var(--bg-head);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<div class="filter-bar" style="font-size:11.5px;">' +
+          '<strong>方案 C 五步微创归位：</strong>' +
+          '<span class="pill pill-blue">① / 改落运营总览</span>' +
+          '<span class="pill pill-amber">② 库存提为独立一级栏</span>' +
+          '<span class="pill pill-blue">③ 运营仓12项瘦身为7项</span>' +
+          '<span class="pill pill-steel">④ 销售人员并入目标</span>' +
+          '<span class="pill pill-steel">⑤ 叠词小工具并入资料</span>' +
+        '</div>' +
+        '<button type="button" class="btn btn-soft-blue btn-xs" id="c-inline-open-map">10秒核对 26 页前后归位 →</button>' +
+      '</div>' +
+
+      '<!-- 保留现有 运营总览 三大工作区页签 (期间分析 / 广告概览 / 当前库存) -->' +
+      '<div class="panel">' +
+        '<div class="panel-head">' +
+          '<div class="filter-bar">' +
+            '<button type="button" class="chip' + (state.c.ovTab === 'period' ? ' is-active' : '') + '" data-c-ovtab="period">期间分析 (现行页签 1)</button>' +
+            '<button type="button" class="chip' + (state.c.ovTab === 'ads' ? ' is-active' : '') + '" data-c-ovtab="ads">广告概览 (现行页签 2)</button>' +
+            '<button type="button" class="chip' + (state.c.ovTab === 'stock' ? ' is-active' : '') + '" data-c-ovtab="stock">当前库存 · 全局分单位对账 (现行页签 3)</button>' +
+          '</div>' +
+          '<span class="panel-sub">口径：CNY 人民币折算 · 2026-12-01 至 12-16 · 全部店铺站点</span>' +
+        '</div>' +
+
+        '<div style="padding:12px;display:flex;flex-direction:column;gap:12px;">' +
+          (state.c.ovTab === 'period'
+            ? '<div class="c-kpi-row">' +
+                '<div class="c-kpi-box is-focal"><div class="kpi-lbl">本月销售额 (CNY)</div><div class="kpi-num">¥255.5万</div><div class="c-kpi-foot">↑ +12.4% 环比 · 目标达成 53.2%</div></div>' +
+                '<div class="c-kpi-box"><div class="kpi-lbl">预估净毛利额</div><div class="kpi-num is-blue">¥54.8万</div><div class="kpi-lbl">净毛利率 21.4% (↑ +1.1pp)</div></div>' +
+                '<div class="c-kpi-box"><div class="kpi-lbl">总订单量 / 平均转化率</div><div class="kpi-num">3,840 单</div><div class="kpi-lbl">锂电大词平均 CVR 3.8%</div></div>' +
+                '<div class="c-kpi-box"><div class="kpi-lbl">广告总花费 / TACOS</div><div class="kpi-num">¥35.3万</div><div class="kpi-lbl">综合 TACOS 13.8% (▲ 吹叶机拉高)</div></div>' +
+              '</div>' +
+              '<div class="a-overview-bottom">' +
+                '<div class="panel" style="padding:10px 12px;"><div style="font-weight:700;margin-bottom:6px;">期间营收与净毛利日走势 (CNY 万)</div>' + renderCnyTrendSvg() + '</div>' +
+                '<div class="panel"><div class="panel-head"><div class="panel-title">现行总览内置：个人月度销售进度 (OpsMonthlyProgress)</div><span class="pill pill-steel">时间进度 51.6%</span></div><div class="table-wrap"><table class="data-table"><thead><tr><th>负责人</th><th class="num">完成 / 目标</th><th>进度条</th></tr></thead><tbody>' +
+                  OPERATORS.map(function (o) {
+                    return '<tr><td><strong>' + esc(o.name) + '</strong></td><td class="num">¥' + o.actualWan.toFixed(1) + ' / ' + o.targetWan.toFixed(0) + '万</td><td style="min-width:120px;"><div class="progress-track"><div class="progress-fill' + (o.behind ? ' is-behind' : '') + '" style="width:' + o.rate + '%"></div><div class="progress-mark" style="left:' + TIME_BENCHMARK + '%"></div></div></td></tr>';
+                  }).join('') +
+                '</tbody></table></div></div>' +
+              '</div>'
+            : state.c.ovTab === 'ads'
+            ? '<div class="c-kpi-row">' +
+                '<div class="c-kpi-box is-focal"><div class="kpi-lbl">广告销售额 (CNY)</div><div class="kpi-num">¥148.2万</div><div class="c-kpi-foot">占全站总营收 58.0%（大词驱动特征）</div></div>' +
+                '<div class="c-kpi-box"><div class="kpi-lbl">广告直接 ACOS</div><div class="kpi-num is-amber">23.8%</div><div class="kpi-lbl">40V吹叶机 DE站 34.6% 拖累均值</div></div>' +
+                '<div class="c-kpi-box"><div class="kpi-lbl">平均单次点击 CPC</div><div class="kpi-num">€1.41 / £1.12</div><div class="kpi-lbl">晚高峰卡位溢价 +25%</div></div>' +
+                '<div class="c-kpi-box"><div class="kpi-lbl">广告点击转化率</div><div class="kpi-num is-blue">3.9%</div><div class="kpi-lbl">符合 3%~5% 品类常态</div></div>' +
+              '</div>'
+            : '<div class="table-wrap">' + renderInventoryTableByTab('reconcile') + '</div>'
+          ) +
+        '</div>' +
+      '</div>';
+  }
+
+  function openCBridgePopover(anomId, anchorEl) {
+    const anom = ANOMALIES.find(function (a) { return a.id === anomId; });
+    const pop = document.getElementById('c-shop-popover');
+    if (!anom) return;
+    state.c.bridgeAnomId = anomId;
+
+    pop.innerHTML =
+      '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+        '<div>' +
+          '<div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">' +
+            '<span class="pill pill-blue-solid">' + esc(anom.scope) + ' → 选具体店铺站点</span>' +
+            '<span class="mono" style="font-weight:700;">' + esc(anom.asin) + '</span>' +
+          '</div>' +
+          '<div style="font-weight:800;color:var(--fg-primary);font-size:12.5px;">' + esc(anom.title) + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-xs" id="c-pop-close">关闭</button>' +
+      '</div>' +
+      '<div class="panel-sub" style="margin-bottom:6px;">解决「异常按 EU/UK 区域聚合、诊断只收单一店铺」断链：按该品在售店铺亏损贡献排序，一键直达单店诊断：</div>' +
+      anom.shops.map(function (sh) {
+        return (
+          '<div class="sb-shop-row">' +
+            '<div>' +
+              '<div style="font-weight:700;color:var(--fg-primary);"><span class="mono">' + esc(sh.shopSite) + '</span> · ' + esc(sh.label) + '</div>' +
+              '<div class="panel-sub">占区域亏损 <strong>' + esc(sh.share) + '</strong> (<span class="trend-down mono">' + esc(sh.lossLocal) + '</span>) · CVR ' + esc(sh.cvr) + ' · ACOS ' + esc(sh.acos) + '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-xs" data-c-go-diag="' + esc(anom.asin) + '|' + esc(sh.shopSite) + '">直达单店诊断 →</button>' +
+          '</div>'
+        );
+      }).join('');
+
+    pop.hidden = false;
+    if (anchorEl && anchorEl.getBoundingClientRect) {
+      const rect = anchorEl.getBoundingClientRect();
+      const top = Math.min(window.innerHeight - 270, Math.max(52, rect.bottom + 6));
+      const left = Math.min(window.innerWidth - 456, Math.max(66, rect.left));
+      pop.style.top = top + 'px';
+      pop.style.left = left + 'px';
+    } else {
+      pop.style.top = '106px';
+      pop.style.left = '80px';
+    }
+  }
+
+  /* ========================================================================
+     8. 全站 26 页菜单归位对照浮层（支持筛选：新增一级 / 由运营仓迁入 / 合并入口 / 原位保留）
+     ======================================================================== */
+  function renderMigrationModal() {
+    const modal = document.getElementById('global-modal');
+    if (!state.modalMode) {
+      modal.hidden = true;
+      return;
+    }
+    const isA = state.modalMode === 'a';
+    document.getElementById('modal-title').textContent = isA
+      ? '方案 A · 六域三支柱全站 26 页归位全景表'
+      : '方案 C · 现行骨架 → 渐进精简 26 页前后归位对照图';
+    document.getElementById('modal-badge').textContent = '现有路由 URL 100% 保持兼容 · 独立经营 Agent 不改动内部';
+
+    const filters = [
+      { key: 'all', label: '全部模块 (' + ROUTE_MIGRATIONS.length + ')' },
+      { key: 'newtop', label: '新增一级 (4)' },
+      { key: 'move', label: '由运营仓/资料跨组归位 (4)' },
+      { key: 'merge', label: '合并入口 & 去重清理 (4)' },
+      { key: 'core', label: '首页扶正 & Agent提级 (2)' },
+      { key: 'keep', label: '原位保留 (12)' }
+    ];
+
+    const rows = ROUTE_MIGRATIONS.filter(function (r) {
+      return state.modalFilter === 'all' || r.kind === state.modalFilter;
+    });
+
+    const body = document.getElementById('modal-body');
+    body.innerHTML =
+      '<div class="filter-bar">' +
+        filters.map(function (f) {
+          return '<button type="button" class="chip' + (state.modalFilter === f.key ? ' is-active' : '') + '" data-modal-filter="' + f.key + '">' + esc(f.label) + '</button>';
+        }).join('') +
+      '</div>' +
+      '<div class="table-wrap" style="border:1px solid var(--line-base);border-radius:6px;">' +
+        '<table class="data-table">' +
+          '<thead><tr><th>现有模块名称</th><th>真实路由 Path</th><th>现行位置 (痛点)</th><th>' + (isA ? '方案 A 六域新位置' : '方案 C 渐进归位位置') + '</th><th>调整性质</th></tr></thead>' +
+          '<tbody>' +
+            rows.map(function (r) {
+              const badgeCls = r.kind === 'newtop' ? 'pill-amber' : (r.kind === 'move' || r.kind === 'merge' || r.kind === 'core') ? 'pill-blue' : 'pill-steel';
+              return (
+                '<tr>' +
+                  '<td><strong>' + esc(r.name) + '</strong></td>' +
+                  '<td class="rf-route">' + esc(r.path) + '</td>' +
+                  '<td style="color:var(--fg-muted);">' + esc(r.oldGroup) + '</td>' +
+                  '<td><strong style="color:var(--blue-text);">' + esc(isA ? r.aGroup : r.cGroup) + '</strong></td>' +
+                  '<td><span class="pill ' + badgeCls + '">' + esc(r.tag) + '</span></td>' +
+                '</tr>'
+              );
+            }).join('') +
+          '</tbody>' +
+        '</table>' +
+      '</div>';
+    modal.hidden = false;
+  }
+
+  /* ========================================================================
+     9. 主题同步、全局事件委托与 Esc 关闭一切浮层
+     ======================================================================== */
+  function syncThemeLabels() {
+    const isDark = docEl.getAttribute('data-theme') === 'dark';
+    document.querySelectorAll('.theme-label').forEach(function (el) {
+      el.textContent = isDark ? '浅色模式' : '深色模式';
+    });
+  }
+
+  function closeAllOverlays() {
+    state.a.flyoutDomain = null;
+    state.c.flyoutRail = null;
+    state.c.bridgeAnomId = null;
+    state.modalMode = null;
+    document.getElementById('a-rail-flyout').hidden = true;
+    document.getElementById('c-rail-flyout').hidden = true;
+    document.getElementById('c-shop-popover').hidden = true;
+    document.getElementById('global-modal').hidden = true;
+    document.getElementById('global-toast').hidden = true;
+  }
+
+  function renderAll() {
+    syncThemeLabels();
+    renderARail();
+    renderACanvas();
+    renderB();
+    renderCRail();
+    renderCCanvas();
+  }
+
+  // 鼠标悬停 58px 导航栏时即时预览该组下属全部页面（120ms 延迟收起，进入浮层自动续命）
+  let flyATimer = null;
+  let flyCTimer = null;
+  const aFlyEl = document.getElementById('a-rail-flyout');
+  const cFlyEl = document.getElementById('c-rail-flyout');
+
+  document.getElementById('a-rail-items').addEventListener('mouseover', function (e) {
+    const btn = e.target.closest('[data-a-domain]');
+    if (btn) {
+      if (flyATimer) { clearTimeout(flyATimer); flyATimer = null; }
+      state.a.flyoutDomain = btn.getAttribute('data-a-domain');
+      renderAFlyout(state.a.flyoutDomain);
+    }
+  });
+  aFlyEl.addEventListener('mouseenter', function () {
+    if (flyATimer) { clearTimeout(flyATimer); flyATimer = null; }
+  });
+  document.getElementById('a-rail').addEventListener('mouseleave', function () {
+    if (flyATimer) clearTimeout(flyATimer);
+    flyATimer = setTimeout(function () {
+      state.a.flyoutDomain = null;
+      aFlyEl.hidden = true;
+    }, 120);
+  });
+
+  document.getElementById('c-rail-items').addEventListener('mouseover', function (e) {
+    const btn = e.target.closest('[data-c-rail]');
+    if (btn) {
+      if (flyCTimer) { clearTimeout(flyCTimer); flyCTimer = null; }
+      state.c.flyoutRail = btn.getAttribute('data-c-rail');
+      renderCFlyout(state.c.flyoutRail);
+    }
+  });
+  cFlyEl.addEventListener('mouseenter', function () {
+    if (flyCTimer) { clearTimeout(flyCTimer); flyCTimer = null; }
+  });
+  document.getElementById('c-rail').addEventListener('mouseleave', function () {
+    if (flyCTimer) clearTimeout(flyCTimer);
+    flyCTimer = setTimeout(function () {
+      state.c.flyoutRail = null;
+      cFlyEl.hidden = true;
+    }, 120);
+  });
+
+  // 全局点击委托
+  document.addEventListener('click', function (e) {
+    const t = e.target;
+
+    // 切换顶层方案 A / B / C
+    const dsBtn = t.closest('[data-set-design]');
+    if (dsBtn) {
+      closeAllOverlays();
+      docEl.setAttribute('data-design', dsBtn.getAttribute('data-set-design'));
+      return;
+    }
+
+    // 切换浅色 / 深色
+    if (t.closest('[data-toggle-theme]')) {
+      const next = docEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      docEl.setAttribute('data-theme', next);
+      syncThemeLabels();
+      return;
+    }
+
+    // 独立经营 Agent 启动器
+    if (t.closest('[data-launch-agent]')) {
+      showToast('将打开独立全屏工作区 <strong class="mono">/agent/business</strong>（按共识保持现有经营 Agent 内部实现不变）。');
+      return;
+    }
+
+    // 方案 A 事件
+    const aDomBtn = t.closest('[data-a-domain], [data-a-quick], [data-a-fly-go]');
+    if (aDomBtn) {
+      const key = aDomBtn.getAttribute('data-a-domain') || aDomBtn.getAttribute('data-a-quick') || aDomBtn.getAttribute('data-a-fly-go');
+      state.a.domain = key;
+      const subKey = aDomBtn.getAttribute('data-a-subkey');
+      const subVal = aDomBtn.getAttribute('data-a-subval');
+      if (subKey && subVal) state.a[subKey] = subVal;
+      document.getElementById('a-rail-flyout').hidden = true;
+      renderARail();
+      renderACanvas();
+      return;
+    }
+
+    const aJump = t.closest('[data-a-jump]');
+    if (aJump) {
+      state.a.domain = aJump.getAttribute('data-a-jump');
+      if (aJump.getAttribute('data-asin')) { state.a.selectedAnomId = aJump.getAttribute('data-asin'); state.a.prodView = 'anomalies'; }
+      if (aJump.getAttribute('data-a-prodview')) state.a.prodView = aJump.getAttribute('data-a-prodview');
+      if (aJump.getAttribute('data-a-behind') === '1') { state.a.onlyBehind = true; state.a.teamTab = 'perf'; }
+      renderARail();
+      renderACanvas();
+      return;
+    }
+
+    const aProdTab = t.closest('[data-a-prodtab]');
+    if (aProdTab) {
+      state.a.prodView = aProdTab.getAttribute('data-a-prodtab');
+      if (aProdTab.getAttribute('data-a-pick-anom')) {
+        state.a.selectedAnomId = aProdTab.getAttribute('data-a-pick-anom');
+        state.a.selectedShopIdx = 0;
+      }
+      renderACanvas();
+      return;
+    }
+
+    if (t.closest('#a-fly-close')) {
+      document.getElementById('a-rail-flyout').hidden = true;
+      return;
+    }
+
+    const aFilter = t.closest('[data-a-afilter]');
+    if (aFilter) {
+      state.a.anomFilter = aFilter.getAttribute('data-a-afilter');
+      renderACanvas();
+      return;
+    }
+
+    const aPickAnom = t.closest('[data-a-pick-anom]');
+    if (aPickAnom) {
+      state.a.selectedAnomId = aPickAnom.getAttribute('data-a-pick-anom');
+      state.a.selectedShopIdx = 0;
+      renderACanvas();
+      return;
+    }
+
+    const aShopIdx = t.closest('[data-a-shopidx]');
+    if (aShopIdx) {
+      state.a.selectedShopIdx = Number(aShopIdx.getAttribute('data-a-shopidx')) || 0;
+      renderACanvas();
+      return;
+    }
+
+    const aSop = t.closest('[data-a-sop-toggle]');
+    if (aSop) {
+      const parts = aSop.getAttribute('data-a-sop-toggle').split(':');
+      const anom = ANOMALIES.find(function (x) { return x.id === parts[0]; });
+      if (anom && anom.sopTasks[Number(parts[1])]) {
+        anom.sopTasks[Number(parts[1])].done = aSop.checked;
+        renderACanvas();
+      }
+      return;
+    }
+
+    const aAssign = t.closest('[data-a-quick-assign]');
+    if (aAssign) {
+      const aid = aAssign.getAttribute('data-a-quick-assign');
+      state.a.assignedMap[aid] = '苏晴';
+      renderAll();
+      showToast('已将无主异常产品指派给 <strong>苏晴</strong>，48h 首次响应计时开始。');
+      return;
+    }
+
+    if (t.closest('#a-claim-all')) {
+      ANOMALIES.forEach(function (a) {
+        if (a.ownerId === '__unassigned__') state.a.assignedMap[a.id] = '苏晴';
+      });
+      renderAll();
+      showToast('已将全部无主异常产品指派给 <strong>苏晴</strong>，消除无主漏管盲区。');
+      return;
+    }
+
+    const aInvTab = t.closest('[data-a-invtab]');
+    if (aInvTab) {
+      state.a.invTab = aInvTab.getAttribute('data-a-invtab');
+      renderACanvas();
+      return;
+    }
+
+    if (t.closest('#a-toggle-behind')) {
+      state.a.onlyBehind = !state.a.onlyBehind;
+      renderACanvas();
+      return;
+    }
+
+    const aTeamTab = t.closest('[data-a-teamtab]');
+    if (aTeamTab) {
+      state.a.teamTab = aTeamTab.getAttribute('data-a-teamtab');
+      renderACanvas();
+      return;
+    }
+
+    if (t.closest('#a-open-map-rail, #a-open-map-top')) {
+      state.modalMode = 'a';
+      state.modalFilter = 'all';
+      renderMigrationModal();
+      return;
+    }
+
+    // 方案 B 事件
+    const bLens = t.closest('[data-b-lens]');
+    if (bLens) {
+      state.b.lens = bLens.getAttribute('data-b-lens');
+      renderB();
+      return;
+    }
+
+    if (t.closest('#b-toggle-collapse')) {
+      state.b.collapsed = !state.b.collapsed;
+      renderB();
+      return;
+    }
+
+    const bNav = t.closest('[data-b-nav]');
+    if (bNav) {
+      const k = bNav.getAttribute('data-b-nav');
+      if (state.b.lens === 'manager') state.b.mgrNav = k;
+      else state.b.opNav = k;
+      renderB();
+      return;
+    }
+
+    const bOwner = t.closest('[data-b-owner]');
+    if (bOwner) {
+      state.b.ownerFilter = bOwner.getAttribute('data-b-owner');
+      renderB();
+      return;
+    }
+
+    const bPickAnom = t.closest('[data-b-pick-anom]');
+    if (bPickAnom) {
+      state.b.selectedAnomId = bPickAnom.getAttribute('data-b-pick-anom');
+      renderB();
+      return;
+    }
+
+    const bPickInv = t.closest('[data-b-pick-inv]');
+    if (bPickInv) {
+      state.b.selectedSku = bPickInv.getAttribute('data-b-pick-inv');
+      renderB();
+      return;
+    }
+
+    const bOpInvTab = t.closest('[data-b-opinvtab]');
+    if (bOpInvTab) {
+      state.b.opInvTab = bOpInvTab.getAttribute('data-b-opinvtab');
+      renderB();
+      return;
+    }
+
+    const bOpShop = t.closest('[data-b-opshop]');
+    if (bOpShop) {
+      state.b.opShop = bOpShop.getAttribute('data-b-opshop');
+      renderB();
+      return;
+    }
+
+    const bOpAsin = t.closest('[data-b-opasin]');
+    if (bOpAsin) {
+      state.b.opFocusAsin = bOpAsin.getAttribute('data-b-opasin');
+      renderB();
+      return;
+    }
+
+    // 方案 C 事件
+    const cFlyGo = t.closest('[data-c-fly-go]');
+    if (cFlyGo) {
+      state.c.rail = cFlyGo.getAttribute('data-c-fly-go');
+      state.c.subview = cFlyGo.getAttribute('data-c-targetsub') || state.c.rail;
+      if (cFlyGo.getAttribute('data-c-invtab')) state.c.cInvTab = cFlyGo.getAttribute('data-c-invtab');
+      document.getElementById('c-rail-flyout').hidden = true;
+      document.getElementById('c-shop-popover').hidden = true;
+      state.c.bridgeAnomId = null;
+      renderCRail();
+      renderCCanvas();
+      return;
+    }
+
+    const cRail = t.closest('[data-c-rail]');
+    if (cRail) {
+      const rk = cRail.getAttribute('data-c-rail');
+      state.c.rail = rk;
+      state.c.subview = rk === 'overview' ? 'overview' : rk;
+      document.getElementById('c-shop-popover').hidden = true;
+      state.c.bridgeAnomId = null;
+      renderCRail();
+      renderCCanvas();
+      renderCFlyout(rk);
+      return;
+    }
+
+    const cSetInvTab = t.closest('[data-c-setinvtab]');
+    if (cSetInvTab) {
+      state.c.cInvTab = cSetInvTab.getAttribute('data-c-setinvtab');
+      renderCCanvas();
+      return;
+    }
+
+    if (t.closest('#c-go-global-stock')) {
+      state.c.rail = 'overview';
+      state.c.subview = 'overview';
+      state.c.ovTab = 'stock';
+      renderCRail();
+      renderCCanvas();
+      return;
+    }
+
+    if (t.closest('#c-fly-close')) {
+      document.getElementById('c-rail-flyout').hidden = true;
+      return;
+    }
+
+    const cSub = t.closest('[data-c-subview]');
+    if (cSub) {
+      state.c.subview = cSub.getAttribute('data-c-subview');
+      document.getElementById('c-shop-popover').hidden = true;
+      state.c.bridgeAnomId = null;
+      renderCRail();
+      renderCCanvas();
+      return;
+    }
+
+    const cOvTab = t.closest('[data-c-ovtab]');
+    if (cOvTab) {
+      state.c.ovTab = cOvTab.getAttribute('data-c-ovtab');
+      renderCCanvas();
+      return;
+    }
+
+    const cBridge = t.closest('[data-c-open-bridge]');
+    if (cBridge) {
+      openCBridgePopover(cBridge.getAttribute('data-c-open-bridge'), cBridge);
+      renderCCanvas();
+      return;
+    }
+
+    if (t.closest('#c-pop-close')) {
+      document.getElementById('c-shop-popover').hidden = true;
+      state.c.bridgeAnomId = null;
+      renderCCanvas();
+      return;
+    }
+
+    const cGoDiag = t.closest('[data-c-go-diag]');
+    if (cGoDiag) {
+      const pair = cGoDiag.getAttribute('data-c-go-diag').split('|');
+      state.c.diagTarget = { asin: pair[0], shopSite: pair[1] };
+      state.c.subview = 'diag';
+      state.c.rail = 'operations';
+      state.c.bridgeAnomId = null;
+      document.getElementById('c-shop-popover').hidden = true;
+      renderCRail();
+      renderCCanvas();
+      return;
+    }
+
+    if (t.closest('#c-jump-daily-toast')) {
+      showToast('将带入当前店铺参数跳转至独立 <strong class="mono">/operations/daily-review</strong> 执行广告否词与调价。');
+      return;
+    }
+
+    if (t.closest('#c-open-map-rail, #c-open-map-top, #c-inline-open-map')) {
+      state.modalMode = 'c';
+      state.modalFilter = 'all';
+      renderMigrationModal();
+      return;
+    }
+
+    // 模态窗过滤与关闭
+    const mFilter = t.closest('[data-modal-filter]');
+    if (mFilter) {
+      state.modalFilter = mFilter.getAttribute('data-modal-filter');
+      renderMigrationModal();
+      return;
+    }
+
+    if (t.closest('#modal-close') || t.id === 'global-modal') {
+      state.modalMode = null;
+      document.getElementById('global-modal').hidden = true;
+      return;
+    }
+
+    // 点击外部自动收起区域桥接 Popover
+    const pop = document.getElementById('c-shop-popover');
+    if (!pop.hidden && !t.closest('#c-shop-popover') && !t.closest('[data-c-open-bridge]')) {
+      pop.hidden = true;
+      state.c.bridgeAnomId = null;
+      renderCCanvas();
+    }
+  });
+
+  // Escape 关闭所有打开的浮层/抽屉/模态框
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      closeAllOverlays();
+      renderCCanvas();
+    }
+  });
+
+  // 监听外部（例如 Kettu Canvas）对 <html data-design / data-theme> 的动态属性变更
+  new MutationObserver(function () {
+    syncThemeLabels();
+  }).observe(docEl, { attributes: true, attributeFilter: ['data-design', 'data-theme'] });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// Application shell: full-height Deep Midnight/Slate navigation rail on the left (232px inline tree when expanded,
-// 56px icon rail + dark flyout when collapsed, full-tree midnight drawer below md) paired with a compact light
-// precision header (visited-page tabs, collection status, session control, sibling quick-switch links) over the pale
-// gray workspace canvas. Route keying, KeepAlive/remount identity, and shell store contracts stay intact.
+// Application shell: full-height 58px Dim Slate "icon + 2-character label" navigation dock on the left (grouped flyouts on
+// click/hover, compact 46px icon-only mode when collapsed, full-tree drawer below md) paired with the workspace header and
+// Dim Slate canvas. Route keying, KeepAlive/remount identity, and shell store contracts stay intact.
 import { computed } from 'vue'
 import { useBreakpoint } from '../../composables/useBreakpoint'
 import { t } from '../../i18n'
@@ -17,7 +16,7 @@ const shell = useShellStore()
 const PANEL_ID = 'yfn-nav-rail'
 
 const isMobile = computed(() => bp.below('md'))
-const collapsed = computed(() => shell.railCollapsed ?? bp.name.value === 'md')
+const collapsed = computed(() => shell.railCollapsed ?? bp.below('lg'))
 
 function onToggle(): void {
   if (isMobile.value) shell.setMobileNav(!shell.mobileNavOpen)
@@ -74,11 +73,14 @@ function closeMobileNav(): void {
 .shell {
   display: grid;
   grid-template-columns: var(--yfn-rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--yfn-topbar-h) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'rail top'
     'rail main';
+  width: 100%;
+  max-width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--yfn-surface-app);
 }
@@ -109,7 +111,8 @@ function closeMobileNav(): void {
 
 .shell__main {
   grid-area: main;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   min-width: 0;
   outline: none;
 }

@@ -7,6 +7,7 @@ import {
   decOrNull,
   echoMatching,
   int,
+  oneOf,
   parseItemEnvelope,
   parseListEnvelope,
   parseOption,
@@ -15,6 +16,7 @@ import {
   str,
   strArr,
   strOrNull,
+  ValidationError,
   type Parser,
 } from './validate'
 import type { Capability, OptionSet } from '../types/common'
@@ -33,6 +35,7 @@ import type {
   FbaRow,
   FbaRowRequest,
   FbaRowResponse,
+  FbaScopedCurrentOptions,
 } from '../types/inventory'
 
 /** `categoryMatched` is current-mode only; a missing value stays missing rather than becoming false. */
@@ -86,6 +89,11 @@ export const parseCurrentRow: Parser<FbaCurrentRow> = (raw, path) => {
       erpAwaitingShipment: q('erpAwaitingShipment'),
       onHand: q('onHand'),
       unsellable: q('unsellable'),
+      erpInboundShipped: q('erpInboundShipped'),
+      erpInboundReceiving: q('erpInboundReceiving'),
+      fcProcessing: q('fcProcessing'),
+      customerOrders: q('customerOrders'),
+      goodAvailable: q('goodAvailable'),
       age0To30: q('age0To30'),
       age31To60: q('age31To60'),
       age61To90: q('age61To90'),
@@ -227,6 +235,29 @@ function parseDateLimits(raw: unknown, path: string): FbaDateLimits {
     defaultStartDate: str(r.defaultStartDate, `${path}.defaultStartDate`),
     defaultEndDate: str(r.defaultEndDate, `${path}.defaultEndDate`),
   }
+}
+
+export function fetchFbaCurrentOptions(_params: null, signal: AbortSignal): Promise<FbaScopedCurrentOptions> {
+  return getJson(endpoints.fbaInventory.options, { query: { mode: 'current' }, signal }, (raw) => {
+    const r = rec(raw, '$')
+    const mode = oneOf(r.mode, '$.mode', ['current'] as const)
+    if (!bool(r.scoped, '$.scoped')) throw new ValidationError('$.scoped', 'true')
+    const modes = rec(r.modes, '$.modes')
+    if (Object.keys(modes).some((key) => key !== 'current')) {
+      throw new ValidationError('$.modes', 'current mode only')
+    }
+    const paging = rec(r.paging, '$.paging')
+    return {
+      mode,
+      scoped: true,
+      modes: {
+        current: parseModeOptions(modes.current, '$.modes.current'),
+      },
+      dateLimits: parseDateLimits(r.dateLimits, '$.dateLimits'),
+      paging: { sizes: arr(paging.sizes, '$.paging.sizes', int), defaultSize: int(paging.defaultSize, '$.paging.defaultSize') },
+      asOf: strOrNull(r.asOf, '$.asOf'),
+    }
+  })
 }
 
 export function fetchFbaOptions(_params: null, signal: AbortSignal): Promise<FbaOptions> {

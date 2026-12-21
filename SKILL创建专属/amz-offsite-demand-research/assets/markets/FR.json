@@ -1,0 +1,82 @@
+{
+  "country": "FR",
+  "languages": [
+    "fr"
+  ],
+  "regionCode": "FR",
+  "relevanceLanguage": "fr",
+  "default_subreddits": [
+    "france",
+    "bricolage",
+    "jardinage"
+  ],
+  "peak_months": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "locality_clues": {
+    "places": [
+      "Paris",
+      "Lyon",
+      "Marseille",
+      "Toulouse",
+      "Nantes",
+      "Lille",
+      "Bordeaux",
+      "Bretagne"
+    ],
+    "retailers": [
+      "Leroy Merlin",
+      "Castorama",
+      "Brico Dépôt",
+      "Mr.Bricolage",
+      "Bricomarché",
+      "Weldom",
+      "Jardiland",
+      "Truffaut"
+    ],
+    "regulations": [
+      "NF C 15-100",
+      "AFNOR",
+      "Triman",
+      "Info-tri",
+      "DGCCRF",
+      "ADEME",
+      "Écosystem",
+      "indice de réparabilité"
+    ],
+    "units": [
+      "mm",
+      "cm",
+      "mètre",
+      "litre",
+      "kg",
+      "230 V",
+      "16 A",
+      "€"
+    ],
+    "plugs": [
+      "type E",
+      "prise française",
+      "CEE 7/7",
+      "fiche 2P+T",
+      "broche de terre",
+      "Europlug",
+      "type C",
+      "prise 230 V"
+    ],
+    "strong_phrases": [
+      "je vis en France",
+      "chez moi en Bretagne",
+      "dans mon jardin à Lyon",
+      "je l’utilise à Toulouse",
+      "ici à Nantes",
+      "chez moi à Lille",
+      "je suis à Bordeaux",
+      "dans mon atelier à Marseille"
+    ]
+  },
+  "status": "draft, user confirms in plan"
+}

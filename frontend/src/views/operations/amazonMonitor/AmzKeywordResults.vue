@@ -111,9 +111,12 @@ function placementKind(value: string): string {
 .hr__scroll { overflow: auto; max-width: 100%; max-height: var(--yfn-table-max-h); border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-panel); background: var(--yfn-surface-panel); }
 .hr__scroll:focus-visible { outline: none; box-shadow: var(--yfn-focus-ring); }
 .hr__table { width: 100%; min-width: 900px; border-collapse: separate; border-spacing: 0; font-family: var(--yfn-font-table); font-size: var(--yfn-fs-xs); line-height: 1.35; }
-.hr__table th { position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--yfn-table-head-bg); border-bottom: 1px solid var(--yfn-table-head-border); border-right: 1px solid var(--yfn-table-cell-divider); color: var(--yfn-table-head-fg); font-size: 11px; font-weight: var(--yfn-fw-semibold); text-align: left; white-space: nowrap; }
+.hr__table th { position: sticky; top: 0; z-index: 2; padding: 6px 8px; background: var(--yfn-table-head-bg); border-bottom: 1px solid var(--yfn-table-head-border); border-right: 1px solid var(--yfn-table-cell-divider); color: var(--yfn-table-head-fg); font-size: 11px; font-weight: var(--yfn-fw-semibold); text-align: left; white-space: nowrap; }
 .hr__table th:last-child { border-right: 0; }
 .hr__table td { padding: 6px 8px; border-bottom: 1px solid var(--yfn-table-border); border-right: 1px solid var(--yfn-table-cell-divider); background: var(--yfn-surface-panel); color: var(--yfn-text-body); vertical-align: top; }
+.hr__table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; width: 44px; min-width: 44px; }
+.hr__table :is(th, td).hr__pos { position: sticky; left: 44px; z-index: 1; box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow); }
+.hr__table thead th:first-child, .hr__table thead th.hr__pos { z-index: 3; }
 .hr__table td:last-child { border-right: 0; }
 .hr__table tbody tr:last-child td { border-bottom: 0; }
 .hr__table tbody tr:hover td { background: var(--yfn-table-row-hover); }
@@ -121,7 +124,7 @@ function placementKind(value: string): string {
 .hr__row--hl td:first-child { box-shadow: inset 3px 0 0 var(--yfn-brand-600); }
 .hr__row--focus td:first-child { box-shadow: inset 3px 0 0 var(--yfn-rating-star); }
 .hr__r { text-align: right !important; }
-.hr__pos { width: 52px; }
+.hr__pos { width: 52px; min-width: 52px; }
 .hr__rank { color: var(--yfn-text-primary); font-size: 13px; font-weight: var(--yfn-fw-bold); font-variant-numeric: tabular-nums; }
 .hr__pl { display: inline-block; padding: 0 5px; border-radius: var(--yfn-radius-sm); font-size: 10.5px; font-weight: var(--yfn-fw-semibold); line-height: 17px; white-space: nowrap; }
 .hr__pl--organic { border: 1px solid var(--yfn-border-strong); background: var(--yfn-surface-panel); color: var(--yfn-text-body); }

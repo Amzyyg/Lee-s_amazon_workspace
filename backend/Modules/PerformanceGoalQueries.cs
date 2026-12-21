@@ -49,6 +49,7 @@ public static class PerformanceGoalQueries
     [
         "personCreated", "personUpdated", "sourceIdentityAdded", "sourceIdentityEnded",
         "rosterChanged", "targetsSaved", "transferOut", "transferIn",
+        "quarterRosterAdded", "quarterRosterRemoved", "quarterRosterRestored",
     ];
 
     public static void MapPerformanceGoalQueries(this WebApplication app)
@@ -1259,23 +1260,61 @@ public static class PerformanceGoalQueries
                 }).ToArray();
         }
 
-        public IEnumerable<string> Warnings(IEnumerable<int> months, string? name = null, bool sheet = false) => Cells
-            .Where(c => (name is null || c.Operator == name) && months.Contains(c.Month)
-                && (sheet ? c.SheetConflict : c.SalesConflict || c.ProfitConflict))
+        // names limits the summary to the members of the effective roster the caller resolved; null keeps every stored
+        // name, which is what a caller with no roster context still gets.
+        public IEnumerable<string> Warnings(IEnumerable<int> months, string? name = null, bool sheet = false,
+            IReadOnlySet<string>? names = null) =>
+            ConflictWarnings(Cells.Where(c => (name is null || c.Operator == name) && months.Contains(c.Month)
+                && (names is null || names.Contains(c.Operator))), sheet);
+
+        // The same one-line-per-name conflict summary, over cells the caller already filtered to their own month and the
+        // roster that month reports with, so an excluded name never raises a warning about a month it does not count in.
+        public static IEnumerable<string> ConflictWarnings(IEnumerable<QuarterTargetCell> cells, bool sheet = false) => cells
+            .Where(c => sheet ? c.SheetConflict : c.SalesConflict || c.ProfitConflict)
             .GroupBy(c => c.Operator, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => $"负责人「{g.Key}」在 {string.Join("、", g.Select(c => c.Month).Order())} 月存在同名目标冲突。");
     }
 
-    private static async Task<QuarterTargets> ReadQuarterTargets(PerformanceGoalStore store, int year, CancellationToken ct)
-    {
-        var snapshot = await store.ReadQuarterTargetsAsync(year, ct);
-        return new(snapshot.People, snapshot.Plans, snapshot.Targets);
-    }
+    // The calendar quarters one period covers, in chronological order: a month and a quarter name one, a year names four.
+    private static (int Year, int Quarter)[] IncludedQuarters(PerformancePeriodDto period) =>
+        period.Quarter is { } quarter
+            ? [(period.Year, quarter)]
+            : [(period.Year, 1), (period.Year, 2), (period.Year, 3), (period.Year, 4)];
 
-    private static string[] OperatorNames(PerformanceCurrentListingRead.Data data, IEnumerable<string> stored) =>
-        data.Listings.Select(l => l.Owner).OfType<string>().Concat(stored).Where(n => n != UnassignedOperator)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    private sealed record ResolvedRoster((int Year, int Quarter) Quarter, QuarterRosterEffective Effective,
+        HashSet<string> Active);
+
+    // Resolve every requested quarter against one stored snapshot of roster sources, so the roster arrays, the fact
+    // buckets and the eligible target cells of a request all describe the same membership.
+    private static ResolvedRoster[] ResolveRosters(IEnumerable<(int Year, int Quarter)> quarters, GoalQuarterSnapshot snapshot) =>
+        quarters.Select(quarter =>
+        {
+            var effective = ResolveQuarterRoster(quarter.Year, quarter.Quarter, snapshot.Rosters, snapshot.Seeds);
+            return new ResolvedRoster(quarter, effective, effective.Active.ToHashSet(StringComparer.Ordinal));
+        }).ToArray();
+
+    private static PerformanceCurrentListingRead.QuarterScopes RosterScopes(IEnumerable<ResolvedRoster> rosters) =>
+        new(rosters.Select(roster => (roster.Quarter.Year, roster.Quarter.Quarter, roster.Effective.Active)));
+
+    private static QuarterRosterDto[] RosterDtos(IEnumerable<ResolvedRoster> rosters,
+        IReadOnlyDictionary<string, int> listingCounts, IEnumerable<QuarterRosterSeedEntry> seeds) =>
+        rosters.Select(roster => ClassifyQuarterRoster(roster.Effective, listingCounts, seeds)).ToArray();
+
+    // Current raw listings per owner, whatever quarter bucket they land in: the drawer and the sheet explain an excluded
+    // name through these links. The reserved unassigned bucket is not a roster name and stays out.
+    private static Dictionary<string, int> ListingCounts(PerformanceCurrentListingRead.Data data) => data.Listings
+        .Select(listing => listing.Owner ?? UnassignedOperator)
+        .Where(owner => owner != UnassignedOperator)
+        .GroupBy(owner => owner, StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+    // Target cells that count: the roster of the cell's own month must hold the operator, so a cell of an excluded name
+    // contributes neither to a total nor to a conflict warning.
+    private static IEnumerable<QuarterTargetCell> EligibleCells(IEnumerable<QuarterTargetCell> cells,
+        IReadOnlyDictionary<(int Year, int Quarter), HashSet<string>> active, int year) =>
+        cells.Where(cell => active.TryGetValue((year, PerformanceGoals.QuarterOf(cell.Month)), out var names)
+            && names.Contains(cell.Operator));
 
     private static string OperatorDisplay(string name) => name == UnassignedOperator ? UnassignedDisplayName : name;
 
@@ -1298,10 +1337,17 @@ public static class PerformanceGoalQueries
         if (StrictKeys(request.Query) is { } error) return Bad(error);
         if (!store.Available) return Unavailable(store);
         var today = PerformanceGoals.BusinessDate(DateTimeOffset.UtcNow);
-        return await Guarded(async () => Results.Ok(new PerformanceContextDto("CNY", PerformanceGoals.BusinessTimeZone,
-            PerformanceGoals.FormatDate(today), PerformanceGoals.FormatDate(PerformanceGoals.LastElapsedDay(today)),
-            today.Year, PerformanceGoals.QuarterOf(today.Month), today.Month, PerformanceGoals.MinYear, PerformanceGoals.MaxYear,
-            (await store.ListPlanYearsAsync(ct)).Select(y => y.Year).Append(today.Year).Distinct().OrderDescending().ToArray())));
+        return await Guarded(async () =>
+        {
+            // A membership-only save creates no annual plan row, so the saved roster years have to offer that year too.
+            var available = (await store.ListPlanYearsAsync(ct)).Select(row => row.Year)
+                .Concat(await store.ListRosterYearsAsync(ct)).Append(today.Year)
+                .Distinct().OrderDescending().ToArray();
+            return Results.Ok(new PerformanceContextDto("CNY", PerformanceGoals.BusinessTimeZone,
+                PerformanceGoals.FormatDate(today), PerformanceGoals.FormatDate(PerformanceGoals.LastElapsedDay(today)),
+                today.Year, PerformanceGoals.QuarterOf(today.Month), today.Month, PerformanceGoals.MinYear,
+                PerformanceGoals.MaxYear, available));
+        });
     }
 
     private static async Task<IResult> QuarterOverview(HttpRequest request, PerformanceGoalStore store, WorkbenchDbContext db, CancellationToken ct)
@@ -1312,25 +1358,35 @@ public static class PerformanceGoalQueries
         if (!store.Available) return Unavailable(store);
         return await QuarterRead(async () =>
         {
-            var targets = await ReadQuarterTargets(store, week.Period.Year, ct);
-            var data = await PerformanceCurrentListingRead.Load(db, week.From, week.To, ct);
-            var warnings = data.Warnings.Concat(targets.Warnings(week.Months)).ToHashSet(StringComparer.Ordinal);
+            var snapshot = await store.ReadQuarterSnapshotAsync(week.Period.Year, ct);
+            var targets = new QuarterTargets(snapshot.People, snapshot.Plans, snapshot.Targets);
+            var quarters = IncludedQuarters(week.Period);
+            var rosters = ResolveRosters(quarters, snapshot);
+            var active = rosters.ToDictionary(roster => roster.Quarter, roster => roster.Active);
+            var data = await PerformanceCurrentListingRead.Load(db, week.From, week.To, ct, scopes: RosterScopes(rosters));
+            var cells = EligibleCells(targets.Cells.Where(cell => week.Months.Contains(cell.Month)), active, week.Period.Year)
+                .ToArray();
+            var warnings = data.Warnings.Concat(QuarterTargets.ConflictWarnings(cells)).ToHashSet(StringComparer.Ordinal);
             var window = new PerformanceCurrentListingRead.Window(data, week.From, week.To);
             var facts = data.Facts.ToLookup(f => f.Operator, StringComparer.Ordinal);
-            var cells = targets.Cells.Where(c => week.Months.Contains(c.Month)).ToLookup(c => c.Operator, StringComparer.Ordinal);
-            var team = QuarterTotals(week.Period, window.Aggregate(data.Facts, warnings), cells.SelectMany(g => g));
+            // The team figure is one aggregation over the facts themselves, never a sum of the member buckets.
+            var team = QuarterTotals(week.Period, window.Aggregate(data.Facts, warnings), cells);
             var months = week.Months.Select(m =>
             {
                 var month = ResolveQuarterWindow("month", week.Period.Year, null, m, today, out _)!;
                 var actual = new PerformanceCurrentListingRead.Window(data, month.From, month.To).Aggregate(data.Facts, warnings);
-                var totals = QuarterTotals(month.Period, actual, cells.SelectMany(g => g).Where(c => c.Month == m));
+                var totals = QuarterTotals(month.Period, actual, cells.Where(cell => cell.Month == m));
                 return new PerformanceMonthBreakdownDto(m, totals.Sales, totals.Profit);
             }).ToArray();
-            var names = OperatorNames(data, targets.PlannedNames);
-            var operators = (data.HasUnassigned ? names.Append(UnassignedOperator) : names).Select(n =>
-                new PerformanceOperatorDto(n, OperatorDisplay(n), targets.People.GetValueOrDefault(n)?.PersonId,
-                    n == UnassignedOperator, data.ListingCount(n), QuarterTotals(week.Period, window.Aggregate(facts[n], warnings), cells[n]))).ToArray();
-            return Results.Ok(new PerformanceOverviewDto("CNY", week.Period, team, months, operators, [.. warnings]));
+            var names = rosters.SelectMany(roster => roster.Effective.Active).Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal).ToArray();
+            var operators = (data.HasUnassigned ? names.Append(UnassignedOperator) : names).Select(name =>
+                new PerformanceOperatorDto(name, OperatorDisplay(name), targets.People.GetValueOrDefault(name)?.PersonId,
+                    name == UnassignedOperator, data.ListingCount(name, quarters),
+                    QuarterTotals(week.Period, window.Aggregate(facts[name], warnings),
+                        cells.Where(cell => cell.Operator == name)))).ToArray();
+            return Results.Ok(new PerformanceOverviewDto("CNY", week.Period, team, data.TeamListingCount(quarters),
+                RosterDtos(rosters, ListingCounts(data), snapshot.Seeds), months, operators, [.. warnings]));
         });
     }
 
@@ -1349,20 +1405,28 @@ public static class PerformanceGoalQueries
         if (!store.Available) return Unavailable(store);
         return await QuarterRead(async () =>
         {
-            var targets = await ReadQuarterTargets(store, period.Period.Year, ct);
-            var data = await PerformanceCurrentListingRead.Load(db, period.From, period.To, ct);
-            var count = data.ListingCount(name);
-            if (name != UnassignedOperator && count == 0 && !targets.People.ContainsKey(name))
+            var snapshot = await store.ReadQuarterSnapshotAsync(period.Period.Year, ct);
+            var targets = new QuarterTargets(snapshot.People, snapshot.Plans, snapshot.Targets);
+            var quarters = IncludedQuarters(period.Period);
+            var rosters = ResolveRosters(quarters, snapshot);
+            var active = rosters.ToDictionary(roster => roster.Quarter, roster => roster.Active);
+            // A named operator outside every requested quarter is not found; a member with no listings is an empty
+            // drill-down, and the synthetic bucket is always valid.
+            if (name != UnassignedOperator && !active.Values.Any(names => names.Contains(name)))
                 return NotFoundResult(new PerformanceGoalNotFoundException("operatorNotFound", "负责人不存在。"));
+            var data = await PerformanceCurrentListingRead.Load(db, period.From, period.To, ct, scopes: RosterScopes(rosters));
             var window = new PerformanceCurrentListingRead.Window(data, period.From, period.To);
-            var warnings = data.Warnings.Concat(targets.Warnings(period.Months, name)).ToHashSet(StringComparer.Ordinal);
-            var totals = QuarterTotals(period.Period, window.Aggregate(data.Facts.Where(f => f.Operator == name), warnings),
-                targets.Cells.Where(c => c.Operator == name && period.Months.Contains(c.Month)));
+            var cells = EligibleCells(targets.Cells.Where(cell => cell.Operator == name && period.Months.Contains(cell.Month)),
+                active, period.Period.Year).ToArray();
+            var warnings = data.Warnings.Concat(QuarterTargets.ConflictWarnings(cells)).ToHashSet(StringComparer.Ordinal);
+            var totals = QuarterTotals(period.Period,
+                window.Aggregate(data.Facts.Where(f => f.Operator == name), warnings), cells);
             var rows = PerformanceCurrentListingRead.ListingRows(data, window, name, warnings);
             var take = limit ?? DefaultListingPageSize;
             var skip = offset ?? 0;
-            return Results.Ok(new PerformanceOperatorListingsDto("CNY", period.Period, name, OperatorDisplay(name), count, totals,
-                rows.Skip(skip).Take(take).ToArray(), take, skip, rows.Length, [.. warnings]));
+            return Results.Ok(new PerformanceOperatorListingsDto("CNY", period.Period, name, OperatorDisplay(name),
+                data.ListingCount(name, quarters), totals, rows.Skip(skip).Take(take).ToArray(), take, skip, rows.Length,
+                [.. warnings]));
         });
     }
 
@@ -1380,19 +1444,30 @@ public static class PerformanceGoalQueries
         var previous = ResolveQuarterWindow("quarter", prevYear, prevQuarter, null, today, out _);
         return await QuarterRead(async () =>
         {
-            var targets = await ReadQuarterTargets(store, year, ct);
-            var data = await PerformanceCurrentListingRead.Load(db, previous?.From, previous?.To, ct);
+            var snapshot = await store.ReadQuarterSnapshotAsync(year, ct);
+            var targets = new QuarterTargets(snapshot.People, snapshot.Plans, snapshot.Targets);
+            // The selected quarter and its preceding quarter are read together, so a previous-quarter reference is always
+            // measured under that previous quarter's own roster.
+            var rosters = ResolveRosters([(year, quarter), (prevYear, prevQuarter)], snapshot);
+            var data = await PerformanceCurrentListingRead.Load(db, previous?.From, previous?.To, ct, scopes: RosterScopes(rosters));
             var months = PerformanceGoals.MonthsOfQuarter(quarter);
-            var warnings = data.Warnings.Concat(targets.Warnings(months, sheet: true)).ToHashSet(StringComparer.Ordinal);
+            var effective = rosters.First(entry => entry.Quarter == (year, quarter)).Effective;
+            var active = effective.Active.ToHashSet(StringComparer.Ordinal);
+            // Only the active membership raises a conflict warning here; a removed or candidate name keeps its conflicted
+            // cell in availableRows but stays out of the summary.
+            var warnings = data.Warnings.Concat(targets.Warnings(months, sheet: true, names: active))
+                .ToHashSet(StringComparer.Ordinal);
             var window = new PerformanceCurrentListingRead.Window(data, previous?.From, previous?.To);
             var cells = targets.Cells.ToDictionary(c => (c.Operator, c.Month));
             var facts = data.Facts.ToLookup(f => f.Operator, StringComparer.Ordinal);
-            var rows = OperatorNames(data, targets.PlannedNames).Select(name =>
+            var roster = ClassifyQuarterRoster(effective, ListingCounts(data), snapshot.Seeds);
+            PerformanceSheetRowDto Row(string name)
             {
                 var personId = targets.People.GetValueOrDefault(name)?.PersonId;
                 var revision = personId is null ? 0 : targets.Plans.GetValueOrDefault(personId)?.Revision ?? 0;
-                var actual = window.Aggregate(facts[name], warnings);
-                return new PerformanceSheetRowDto(name, personId, revision.ToString(CultureInfo.InvariantCulture), data.ListingCount(name),
+                var actual = window.Aggregate(facts[name], warnings, owner: name);
+                return new PerformanceSheetRowDto(name, personId, revision.ToString(CultureInfo.InvariantCulture),
+                    data.ListingCount(name),
                     new(prevYear, prevQuarter, DecimalText(actual.Sales.Full), DecimalText(actual.Profit.Full),
                         DecimalText(actual.Sales.Known), DecimalText(actual.Profit.Known),
                         RateText(actual.Sales.Full is > 0 && actual.Profit.Full is not null ? actual.Profit.Full / actual.Sales.Full : null),
@@ -1401,15 +1476,25 @@ public static class PerformanceGoalQueries
                             var c = cells.GetValueOrDefault((name, m));
                             return new PerformanceCellDto(m, TargetText(c?.Sales), TargetText(c?.Profit), c?.SheetConflict == true);
                         }).ToArray());
-            }).ToArray();
-            return Results.Ok(new PerformanceSheetDto(year, quarter, prevYear, prevQuarter, "CNY", months, rows, [.. warnings]));
+            }
+            // Rows are the active membership only; every other name that still carries a plan or a target stays available
+            // for an exact typed-name re-entry with its original revision and cells.
+            var rows = effective.Active.Select(Row).ToArray();
+            var available = effective.Removed.Concat(roster.Candidates.Select(candidate => candidate.Operator))
+                .Concat(targets.PlannedNames.Where(name => months.Any(month => cells.ContainsKey((name, month)))))
+                .Where(name => !active.Contains(name))
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(Row).ToArray();
+            return Results.Ok(new PerformanceSheetDto(year, quarter, prevYear, prevQuarter, "CNY", months, roster, rows,
+                available, [.. warnings]));
         });
     }
 
-    public static GoalError? ParseQuarterSheet(JsonElement body, int year, int quarter, out string reason, out QuarterSheetRowWrite[] rows)
+    public static GoalError? ParseQuarterSheet(JsonElement body, int year, int quarter, out string reason,
+        out QuarterSheetRowWrite[] rows, out QuarterRosterDelta? roster)
     {
         reason = "";
         rows = [];
+        roster = null;
         static bool Shape(JsonElement element, params string[] keys)
         {
             if (element.ValueKind != JsonValueKind.Object) return false;
@@ -1418,13 +1503,37 @@ public static class PerformanceGoalQueries
         }
         static string? Text(JsonElement element, string key) => element.TryGetProperty(key, out var node) && node.ValueKind == JsonValueKind.String
             ? node.GetString() : null;
-        if (!Shape(body, "note", "rows") || !body.TryGetProperty("rows", out var list) || list.ValueKind != JsonValueKind.Array)
-            return GoalError.BadRequest("invalidBody", "请提交仅包含 note 和 rows 的目标表对象。");
+        static bool NameList(JsonElement element, string key, out string[] names)
+        {
+            names = [];
+            if (!element.TryGetProperty(key, out var node) || node.ValueKind != JsonValueKind.Array) return false;
+            var values = new List<string>();
+            foreach (var item in node.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String) return false;
+                values.Add(item.GetString() ?? "");
+            }
+
+            names = [.. values];
+            return true;
+        }
+        if (!Shape(body, "note", "rows", "roster") || !body.TryGetProperty("rows", out var list)
+            || list.ValueKind != JsonValueKind.Array)
+            return GoalError.BadRequest("invalidBody", "请提交仅包含 note、rows 和 roster 的目标表对象。");
         if (body.TryGetProperty("note", out var note) && note.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)
             || !TryNote(Text(body, "note"), year, quarter, out reason))
             return GoalError.BadRequest("invalidNote", "备注必须为有效文本且不能超长。");
-        if (list.GetArrayLength() is < 1 or > PerformanceGoals.MaxPeoplePerWrite)
-            return GoalError.BadRequest("invalidRows", $"每次必须提交 1 到 {PerformanceGoals.MaxPeoplePerWrite} 名负责人。");
+        if (body.TryGetProperty("roster", out var rosterNode))
+        {
+            if (!Shape(rosterNode, "rosterRevision", "add", "remove")
+                || Text(rosterNode, "rosterRevision") is not { Length: > 0 } token
+                || !NameList(rosterNode, "add", out var add) || !NameList(rosterNode, "remove", out var remove))
+                return GoalError.BadRequest("invalidRoster", "名单必须包含非空的 rosterRevision 以及 add、remove 名称数组。");
+            roster = new QuarterRosterDelta(token, add, remove);
+        }
+        if (list.GetArrayLength() > PerformanceGoals.MaxPeoplePerWrite || (roster is null && list.GetArrayLength() < 1))
+            return GoalError.BadRequest("invalidRows",
+                $"每次最多提交 {PerformanceGoals.MaxPeoplePerWrite} 名负责人；只改名单时目标行可以为空。");
         var names = new HashSet<string>(StringComparer.Ordinal);
         var allowed = PerformanceGoals.MonthsOfQuarter(quarter);
         var writes = new List<QuarterSheetRowWrite>();
@@ -1462,9 +1571,11 @@ public static class PerformanceGoalQueries
         try
         {
             using var json = await JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
-            if (ParseQuarterSheet(json.RootElement, year, quarter, out var reason, out var rows) is { } error) return Bad(error);
+            if (ParseQuarterSheet(json.RootElement, year, quarter, out var reason, out var rows, out var roster) is { } error)
+                return Bad(error);
             if (!store.Available) return Unavailable(store);
-            return await Guarded(async () => Results.Ok(await store.SaveQuarterSheetAsync(year, quarter, reason, rows, ct)));
+            return await Guarded(async () => Results.Ok(
+                await store.SaveQuarterSheetAsync(year, quarter, reason, roster, rows, ct)));
         }
         catch (JsonException) { return BadRequest("invalidBody", "目标表必须是有效 JSON。"); }
     }

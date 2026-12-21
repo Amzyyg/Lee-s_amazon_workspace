@@ -1,0 +1,11 @@
+# 本地执行 node tmp/经营库存云端发布-20261215/phase.cjs 02-upload
+# 仅上传已比对清单的正式程序包，写入新的独立暂存目录，核对大小和摘要。
+set -eu
+umask 077
+test "$(readlink -f /opt/yfn-workbench/current)" = '/opt/yfn-workbench/releases/redis-fresh-20261215-r1'
+mkdir /var/tmp/biz-stock-20261215-r1
+cd /var/tmp/biz-stock-20261215-r1
+cat > payload.tar.gz
+test "$(wc -c < payload.tar.gz)" = '9181689'
+test "$(sha256sum payload.tar.gz | cut -d' ' -f1)" = '2e2983ba768f65d1b689a6e262fd37c6f11e6b71efbc01408c213a51e9d3a1e6'
+printf '%s\n' '{"ok":true,"bytes":9181689,"sha256":"2e2983ba768f65d1b689a6e262fd37c6f11e6b71efbc01408c213a51e9d3a1e6"}'

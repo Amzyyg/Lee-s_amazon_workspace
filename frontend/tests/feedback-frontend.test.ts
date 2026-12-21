@@ -5,19 +5,16 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, it } from 'node:test'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { parseStreamFrame } from '../src/api/agent'
 import { fetchCollectionHealth, parseCollectionHealth } from '../src/api/collection'
 import { ApiError } from '../src/api/http'
 import { fetchMonthlyUsageSummary, parseMonthlyUsageSummary } from '../src/api/sharedServices'
 import { summarizeJevRequestFailure, summarizeJevResponse } from '../src/composables/jevFailure'
 import { isNotPersistedError } from '../src/composables/useJevJudgements'
 import { t } from '../src/i18n'
-import type { StreamFrame } from '../src/types/agent'
 import type { JevResponse } from '../src/types/jevJudgement'
 import { isTechnicalMatchLabel, placementDisplayText, usageArcFraction, usageLabel, usageTone } from '../src/views/advertising/adsFormat'
 import { createCategoryLoader } from '../src/views/advertising/campaigns/categoryLoads'
 import MatchChip from '../src/views/advertising/components/MatchChip.vue'
-import { applyStreamFrame, emptyStream, type StreamState } from '../src/views/agent/agentModel'
 import { healthTone, summaryChips, taskCountText } from '../src/views/collection/collectionHealth'
 import { buildAgingInfo } from '../src/views/inventoryAging/agingInfo'
 import type { AgingResponse } from '../src/types/inventoryAging'
@@ -28,137 +25,6 @@ let cleanup: (() => void) | null = null
 afterEach(() => {
   cleanup?.()
   cleanup = null
-})
-
-// ------------------------------------------------------------------------------------------------ B1 retry frame
-const retryFrame = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
-  type: 'retry', attempt: 1, maxRetries: 2, delayMs: 2000, reason: 'requestTimeout', message: 'Model request timed out',
-  rollbackTextChars: 0, rollbackThinkingChars: 0, ...overrides,
-})
-const fold = (frames: StreamFrame[], start: StreamState = emptyStream()): StreamState => frames.reduce(applyStreamFrame, start)
-
-describe('B1 retry NDJSON frame: parser', () => {
-  it('accepts the additive retry frame with every field', () => {
-    const frame = parseStreamFrame(retryFrame({ attempt: 2, delayMs: 5000, rollbackTextChars: 3, rollbackThinkingChars: 1 }))
-    assert.deepEqual(frame, { type: 'retry', attempt: 2, maxRetries: 2, delayMs: 5000, reason: 'requestTimeout', message: 'Model request timed out', rollbackTextChars: 3, rollbackThinkingChars: 1 })
-  })
-  it('rejects malformed retry frames as protocol errors (never silently skipped)', () => {
-    assert.throws(() => parseStreamFrame(retryFrame({ attempt: 3 })))
-    assert.throws(() => parseStreamFrame(retryFrame({ attempt: 2, maxRetries: 1 })))
-    assert.throws(() => parseStreamFrame(retryFrame({ maxRetries: 3 })), 'maxRetries is fixed at 2')
-    assert.throws(() => parseStreamFrame(retryFrame({ reason: 'http500' })))
-    assert.throws(() => parseStreamFrame(retryFrame({ rollbackTextChars: -1 })))
-    const { rollbackThinkingChars: _omit, ...missing } = retryFrame()
-    void _omit
-    assert.throws(() => parseStreamFrame(missing))
-  })
-})
-
-describe('B1 retry frame: live state', () => {
-  it('removes only the failed attempt suffix, keeps it apart, never concatenates and keeps completed steps + evidence', () => {
-    let state = fold([
-      { type: 'start', sessionId: 'SYN-S1' },
-      { type: 'thinking', text: 'plan' },
-      { type: 'delta', text: 'Step one. ' },
-      { type: 'tool', name: 'clock', phase: 'start' },
-      { type: 'tool', name: 'clock', phase: 'end' },
-      { type: 'thinking', text: 'half' },
-      { type: 'delta', text: 'Partial' },
-    ])
-    state = applyStreamFrame(state, parseStreamFrame(retryFrame({ rollbackTextChars: 7, rollbackThinkingChars: 4 })))
-    assert.equal(state.text, 'Step one. ', 'completed earlier step text is kept')
-    assert.equal(state.thinking, 'plan')
-    assert.deepEqual(state.failedAttempts, [{ attempt: 1, text: 'Partial', thinking: 'half' }])
-    assert.deepEqual(state.retry, { attempt: 1, maxRetries: 2, delayMs: 2000, message: 'Model request timed out' })
-    assert.equal(state.retriesUsed, 1)
-    assert.equal(state.tools.length, 1, 'a retry is not another tool call')
-    state = applyStreamFrame(state, { type: 'delta', text: 'Final answer' })
-    assert.equal(state.text, 'Step one. Final answer', 'the replacement attempt is not concatenated with the failed one')
-    assert.equal(state.retry, null, 'the next delta clears the retry status')
-  })
-
-  it('bounds an over-large rollback at the start of the current model step', () => {
-    let state = fold([{ type: 'delta', text: 'Done before tool.' }, { type: 'tool', name: 'x', phase: 'start' }, { type: 'tool', name: 'x', phase: 'end' }, { type: 'delta', text: 'abc' }])
-    state = applyStreamFrame(state, parseStreamFrame(retryFrame({ rollbackTextChars: 999 })))
-    assert.equal(state.text, 'Done before tool.')
-    assert.equal(state.failedAttempts[0]!.text, 'abc')
-  })
-
-  it('clears the retry status on thinking / tool / done, keeps it through evidence, and counts two retries', () => {
-    const second = applyStreamFrame(applyStreamFrame(emptyStream(), parseStreamFrame(retryFrame())), parseStreamFrame(retryFrame({ attempt: 2, delayMs: 5000 })))
-    assert.equal(second.retriesUsed, 2)
-    assert.equal(second.failedAttempts.length, 0, 'nothing emitted = nothing kept')
-    assert.equal(applyStreamFrame(second, { type: 'thinking', text: 'x' }).retry, null)
-    assert.equal(applyStreamFrame(second, { type: 'tool', name: 'clock', phase: 'start' }).retry, null)
-    const conversation = { id: 'SYN' } as unknown as Extract<StreamFrame, { type: 'done' }>['session']
-    assert.equal(applyStreamFrame(second, { type: 'done', session: conversation }).retry, null)
-    const failed = applyStreamFrame(second, { type: 'error', code: 'modelTimeout', message: 'all retries failed' })
-    assert.equal(failed.retry, null)
-    assert.equal(failed.retriesUsed, 2, 'an exhausted failure still knows retries happened')
-    assert.equal(failed.error?.message, 'all retries failed', 'the server message is kept exactly')
-  })
-
-  it('shows retry progress next to the live answer and keeps thinking/tools collapsed by default', () => {
-    const chat = src('views/agent/AgentChatView.vue')
-    const live = chat.slice(chat.indexOf('data-agent="live-reply"'), chat.indexOf('</ol>', chat.indexOf('data-agent="live-reply"')))
-    assert.match(live, /data-agent="retry-progress"/)
-    assert.match(live, /data-agent="failed-attempts"/)
-    // Current Agent workspace markup: the live thinking block is an `exec` disclosure (class renamed), still closed by default.
-    assert.match(live, /<details v-if="stream\.thinking" class="exec" data-agent="live-thinking">/, 'live thinking is collapsed (no open attribute)')
-    assert.doesNotMatch(live, /data-agent="live-thinking"[^>]*\sopen[\s>]|<details[^>]*\sopen[\s>][^>]*data-agent="live-thinking"/)
-    assert.match(live, /<details v-if="stream\.failedAttempts\.length" class="exec" data-agent="failed-attempts">/, 'failed attempts stay collapsed too')
-    assert.match(live, /data-agent="live-tools"/)
-    const send = chat.slice(chat.indexOf('async function send()'), chat.indexOf('async function stop()'))
-    assert.doesNotMatch(send, /retriesUsed|agent\.retry\.exhausted/, 'the terminal error is never inferred from retry-frame counts')
-    assert.match(send, /else if \(streamError\) runError\.value = codeMessage\(streamError\.code, streamError\.message\)/)
-    assert.match(live, /<p v-if="stream\.error" class="err-box">\{\{ codeMessage\(stream\.error\.code,stream\.error\.message\) \}\}<\/p>/)
-  })
-})
-
-// ------------------------------------------------------------------------------------------------ F6 Agent layout
-describe('F6 Agent chat structure', () => {
-  const chat = src('views/agent/AgentChatView.vue')
-  // Superseded (before the Amazon redesign): the approved Agent workspace layout opens its inspector on the Status tab, which
-  // agent-conversation.test.ts already asserts. Evidence stays one explicit header click away; analysis never opens itself.
-  it('opens the approved Status inspector by default, keeps evidence one explicit click away and never opens the analysis result on its own', () => {
-    assert.doesNotMatch(chat, /matchMedia\('\(min-width: 1180px\)'\)/)
-    assert.match(chat, /const panel = ref<PanelName \| null>\('status'\)/, 'the inspector starts on the approved Status tab, not on the analysis view')
-    assert.match(chat, /const lastTool = ref<ToolName>\('status'\)/)
-    assert.match(chat, /<button type="button" class="btn sm" data-agent="header-evidence" :aria-pressed="panel==='context' && inspectorShown" @click="openTool\('context'\)">/, 'evidence is an explicit header entry')
-    // The analysis tab is only ever opened by an explicit click: the per-message entry (openAnalysis) or the scope-tab link.
-    assert.equal((chat.match(/openTool\('analysis'\)/g) ?? []).length, 2, 'exactly two explicit entry points')
-    assert.match(chat.slice(chat.indexOf('function openAnalysis'), chat.indexOf('The analysis / evidence / graph drawer')), /analysisPinned\.value = id\s*\n\s*openTool\('analysis'\)/)
-    assert.match(chat, /data-agent="analysis-open"[^>]*@click="openAnalysis\(message\.id\)"/)
-    assert.match(chat, /<button v-if="analysisEntries\.length" type="button" class="link-btn" @click="openTool\('analysis'\)">/)
-    assert.doesNotMatch(chat, /panel\.value = 'analysis'/)
-  })
-  // Superseded (before the Amazon redesign): method and scope moved from a composer context row into the composer's advanced
-  // (More) panel, which agent-methods.test.ts asserts at runtime (#agent-composer-advanced). The chosen method stays visible
-  // as a composer chip, and research / knowledge / library remain in the same explicit panel.
-  it('keeps analysis method, scope, research, knowledge and library in the composer advanced panel behind one explicit More toggle', () => {
-    const composer = chat.slice(chat.indexOf('<form class="composer"'), chat.indexOf('</form>', chat.indexOf('<form class="composer"')))
-    const input = composer.indexOf('<textarea id="agent-composer-input"')
-    assert.ok(input > 0, 'one composer textarea')
-    assert.match(composer.slice(0, input), /<button v-if="analysis\.selected\.value" type="button" class="chip" data-agent="analysis-selection"[^>]*@click="analysis\.toggle\(\)">/, 'the chosen method is visible in the composer')
-    const toggle = composer.indexOf('data-agent="more-toggle"')
-    assert.ok(toggle > input, 'the More toggle sits in the composer tool row')
-    assert.match(composer, /data-agent="more-toggle" aria-controls="agent-composer-more" aria-haspopup="dialog" :aria-expanded="moreOpen"[^>]*@click="composerPopover=null;moreOpen=!moreOpen"/)
-    const moreStart = chat.indexOf('<div v-show="moreOpen" id="agent-composer-more"')
-    assert.ok(moreStart > 0, 'the panel is kept mounted and only shown')
-    const more = chat.slice(moreStart, chat.indexOf('<AgentTaskPanel', moreStart))
-    assert.match(more, /<div id="agent-composer-advanced" data-agent="composer-advanced">/)
-    assert.match(more, /<select id="agent-method-selection" class="select" :value="analysis\.selectedId\.value \?\? ''" :disabled="analysisLocked" data-agent="analysis-chip"[^>]*@change="chooseMethod">/)
-    assert.match(more, /data-agent="scope-chip" :aria-expanded="panel==='scope' && inspectorShown" @click="openScopeTab"/, 'scope explicitly opens the scope tab')
-    for (const id of ['research-chip', 'knowledge-chip', 'library-chip']) assert.ok(more.includes(`data-agent="${id}"`), id)
-    assert.match(chat, /else if \(moreOpen\.value\) moreOpen\.value = false/, 'Escape closes the menu')
-  })
-  // Superseded class names: the history rail collapses through `railMode` (`nav-mini` icon rail) instead of hiding `.agc-side`.
-  it('has a collapsible history rail on wide screens', () => {
-    assert.match(chat, /<button type="button" class="icon-btn nav-collapse" data-agent="collapse-sessions" aria-controls="agent-sessions" :aria-expanded="!railMode"[^>]*@click="toggleRail">/)
-    assert.match(chat, /<div class="app" :class="\{ 'nav-mini': railMode,/)
-    assert.match(chat, /const railMode = computed\(\(\) => \(view\.value === 'methods' \? !methodsSideOpen\.value : sideCollapsed\.value\)\)/)
-    assert.match(src('views/agent/agentPrototype.css'), /\.app\.nav-mini \.brand-txt,\.app\.nav-mini \.ws-toggle,\.app\.nav-mini \.recent-sec,\.app\.nav-mini \.cnt\{display:none\}/, 'the collapsed rail hides the history list')
-  })
 })
 
 // ------------------------------------------------------------------------------------------------ B2 monthly summary

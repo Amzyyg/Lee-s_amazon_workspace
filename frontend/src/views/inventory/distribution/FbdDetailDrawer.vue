@@ -69,7 +69,6 @@ const dispositionText = (value: string | null): string => value ?? t('fbd.dispos
 <template>
   <InspectorDrawer :model-value="open" :title="title" wide @update:model-value="(value) => { if (!value) emit('close') }">
     <section v-if="identity" class="fbd-detail__ids" :aria-label="t('fbd.detail.identity')">
-      <IdText :value="identity.sourceAccount" :label="t('fbd.id.account')" :prefix="t('fbd.id.account')" :max="24" />
       <IdText :value="identity.warehouseId" :label="t('fbd.id.warehouse')" :prefix="t('fbd.id.warehouse')" :max="24" />
       <IdText :value="identity.sku" label="SKU" prefix="SKU" :max="24" icon-copy />
       <IdText :value="identity.msku" label="MSKU" prefix="MSKU" :max="24" icon-copy />
@@ -83,7 +82,10 @@ const dispositionText = (value: string | null): string => value ?? t('fbd.dispos
         <el-button size="small" type="primary" @click="emit('refreshList')">{{ t('fbd.snapshot.reload') }}</el-button>
       </template>
     </StateNotice>
-    <StateNotice v-else-if="waitingForList" kind="idle" :title="t('fbd.detail.waitingList')" />
+    <div v-else-if="waitingForList" class="fbd-wait-skel" role="status" aria-busy="true">
+      <span class="yfn-sr-only">{{ t('fbd.detail.waitingList') }}</span>
+      <span v-for="n in 4" :key="n" class="fbd-wait-skel__bar" aria-hidden="true" />
+    </div>
     <DataState
       v-else
       :phase="phase"
@@ -110,7 +112,6 @@ const dispositionText = (value: string | null): string => value ?? t('fbd.dispos
         </div>
         <section v-if="reading === 'ledger'" class="fbd-detail__sec" aria-labelledby="fbd-ledger-title">
           <h4 id="fbd-ledger-title" class="fbd-detail__h">{{ t('fbd.ledger.title') }}</h4>
-          <p class="fbd-detail__note">{{ t('fbd.ledger.note') }}</p>
           <p v-if="shown.ledger.length === 0" class="fbd-detail__empty">{{ t('fbd.ledger.empty') }}</p>
           <el-table v-else class="fb-table" :data="shown.ledger" row-key="rowKey" size="small" border>
             <el-table-column type="expand" width="32">
@@ -223,7 +224,7 @@ const dispositionText = (value: string | null): string => value ?? t('fbd.dispos
               </el-table-column>
               <el-table-column :label="t('fbd.movements.center')" width="96">
                 <template #default="{ row }">
-                  <span v-if="row.fulfillmentCenter" :title="t('fbd.movements.centerHint')">{{ row.fulfillmentCenter }}</span>
+                  <span v-if="row.fulfillmentCenter">{{ row.fulfillmentCenter }}</span>
                   <ValueText v-else state="null" />
                 </template>
               </el-table-column>

@@ -1,0 +1,9 @@
+node tmp/order-time-release-20261212/upload.cjs
+
+Remote command (archive bytes on SSH stdin):
+set -eu
+umask 077
+mkdir /var/tmp/order-time-20261212T0032Z
+cd /var/tmp/order-time-20261212T0032Z
+cat > application.tar.gz
+printf '%s\n' 'cc742d03605027555eb55937eac93e0425fcf10677dbb10ae723ed4dc1ceadf5  application.tar.gz' | sha256sum -c -

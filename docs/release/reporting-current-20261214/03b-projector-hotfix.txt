@@ -1,0 +1,16 @@
+# reporting-current-20261214 第 03b 步：青龙整理脚本热修（全量核对退避 + 只在凌晨跑）
+
+## 起因（2026-12-14 19:18 起）
+补齐后快速核对首次为 0，触发每天一次的全量核对；当时生产负载偏高（比对和演练库导出同时在读），全量核对超过 50 秒被取消。原逻辑超时后每一轮都重试，19:18 起每轮变成 58–137 秒，挤掉了 19:19、19:21 两个整理时段，新数据最多晚约 2 分钟。
+
+## 改动（collectors/reporting_project.py，3 处）
+- 全量核对只在容器本地时间 02:00–06:00 之间尝试（FULL_CHECK_HOURS）。
+- 超时后 1 小时内不再重试（FULL_CHECK_RETRY_SECONDS），不再每轮都试。
+- 注释同步说明。其余逻辑不变；本地语法检查和 check_reporting_continuation.py 通过。
+
+## 本地执行：node .\tmp\当前版表落地-20261214\release\exec-03b.cjs
+- 回执：tmp/当前版表落地-20261214/release/03b-projector-hotfix.stdout.txt
+- 校验远端为 efe8c042…（第 03 步版本）→ 备份为 backups/reporting-current-20261214/reporting_project.py.efe8c042.bak → 原子替换为 508ec5ff… → 容器内编译检查。只换这一个文件，不动排班、配置、进度文件，不重启。
+
+## 回滚
+用 efe8c042 备份原子换回（或用第 03 步的 5daffdd4 备份回到上线前）。

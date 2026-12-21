@@ -1,0 +1,14 @@
+回退命令（仅当需要切回上一版本 carbon-c-20261210T0055Z 时执行）：
+set -eu
+sudo -n python3 - <<'PY'
+import os, subprocess
+from pathlib import Path
+root = Path('/opt/yfn-workbench')
+old = root / 'releases/carbon-c-20261210T0055Z'
+assert old.is_dir()
+link = root / ('.rollback-workbench-' + str(os.getpid()))
+link.symlink_to(old)
+os.replace(link, root / 'current')
+subprocess.run(['systemctl', 'restart', 'yfn-workbench-api.service'], check=True)
+print('rolled_back_to=' + (root / 'current').resolve().name)
+PY

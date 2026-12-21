@@ -1,0 +1,93 @@
+# 本地命令 node tmp/全站提速与Redis-20261215/remote.cjs 08-close
+# 再验现网、旧版可回退性及静态文件。只清理本次会话上传的重复暂存 DLL 和空目录，保留两个完整发布目录。
+set -eu
+sudo -n python3 - <<'PY'
+import os, json, hashlib, subprocess, time, sys, tempfile, shutil
+from pathlib import Path
+assert __debug__
+root=Path('/opt/yfn-workbench')
+old=root/'releases/ba-launch-20261214T1310Z'
+new=root/'releases/redis-fresh-20261215-r1'
+current=root/'current'
+api='backend/Yfn.Workbench.Api.dll'
+index='frontend/index.html'
+before='8e5fbfe7d9e30d78331d06476ab71fd93c961927f9219506051f5822c400bc46'
+after='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+webhash='94f96b97b35877feee5093ade9d2130b6a27ae5e46fc44bb870b13ccfc32b2a3'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def run(*a):return subprocess.check_output(a,text=True,stderr=subprocess.DEVNULL,timeout=20).strip()
+def pin(path):
+    assert path in (old,new) and path.resolve(strict=True)==path
+    assert sha(path/api)==(before if path==old else after) and sha(path/index)==webhash
+    assert (path/'private').resolve(strict=True)==root/'shared/private/api'
+def selected(path):
+    assert current.is_symlink() and current.resolve(strict=True)==path
+    pin(path)
+t0=time.monotonic()
+out={}
+def result(ok,exc=None):
+    if exc:out.update(error=type(exc).__name__,line=exc.__traceback__.tb_lineno)
+    out.update(ok=ok,seconds=round(time.monotonic()-t0,3))
+    print(json.dumps(out),flush=True)
+import socket,threading,urllib.request,urllib.error,contextlib
+from decimal import Decimal
+url='http://127.0.0.1:'
+http=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def health(port,proc=None):
+    for i in range(60):
+        if proc is not None:assert proc.poll() is None
+        try:
+            with http.open(url+str(port)+'/api/health',timeout=2) as r:
+                assert r.status==200 and json.load(r)['status']=='ok'
+            return
+        except Exception:
+            if i>=59:raise
+            time.sleep(.25)
+def switch(src,dst):
+    selected(src)
+    pin(dst)
+    link=root/('.select-redis-'+str(os.getpid()))
+    link.symlink_to(dst)
+    os.replace(link,current)
+def restart():
+    subprocess.run(['systemctl','restart','yfn-workbench-api.service'],check=True,timeout=60,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+def verify(path):
+    selected(path)
+    health(5080)
+    pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api')
+    assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==path/'backend'
+    for svc in ('api','web','agent'):assert run('systemctl','is-active','yfn-workbench-'+svc)=='active'
+    with http.open(urllib.request.Request(url+'18080/',headers={'Host':'42.194.143.38:18080','Cache-Control':'no-cache'}),timeout=5) as r:
+        assert r.status==200 and hashlib.sha256(r.read()).hexdigest()==webhash
+    config=json.loads((path/'private/backend.local.json').read_text(encoding='utf-8-sig'))
+    auth={'X-Yfn-Local-Key':config['LocalPreview']['Key']}
+    req=urllib.request.Request(url+'5080/api/operations/overview',headers=auth)
+    try:
+        with http.open(req,timeout=5) as r:raise AssertionError()
+    except urllib.error.HTTPError as e:assert e.code==401
+    out.update(active=path.name,pid=int(pid),apiHealth='ok',services=['web','agent','api'],gatewayHome='exact',anonymous=401,
+        redis=run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis'),redisEnabled=str(config['Cache']['Redis']['Enabled']).lower()=='true')
+def check_packages():
+    pin(old)
+    pin(new)
+    assert sha(old/'release-manifest.json')=='cef50478603e365f0325164b0a5b613d4a733f5bc2ffadbb065c33122073d32c'
+    assert sha(new/'release-manifest.json')=='35056ad1513d01d4fd017155686ec141249c6ba134c29e60c2e249b97c2a975b'
+    for path in (old,new):
+        for name,meta in json.loads((path/'release-manifest.json').read_bytes())['files'].items():assert sha(path/name)==meta['sha256']
+try:
+    selected(new)
+    check_packages()
+    verify(new)
+    assert out['redis']=='healthy' and out['redisEnabled']
+    dst=Path('/var/tmp')/new.name
+    up=dst/'Yfn.Workbench.Api.dll'
+    assert up.resolve(strict=True)==up and up.is_file() and sha(up)==after
+    assert list(dst.iterdir())==[up] and up.stat().st_nlink==1
+    run('sudo','-u','ubuntu','unlink',str(up))
+    run('sudo','-u','ubuntu','rmdir',str(dst))
+    selected(new)
+    out.update(cleaned=not dst.exists(),rollbackVerified=old.name,checkedAtUtc=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()))
+    result(True)
+except Exception as e:
+    result(False,e)
+PY

@@ -1,0 +1,28 @@
+set -eu
+cd /opt/yfn-workbench
+sudo -n python3 - <<'PY'
+import hashlib, json, shutil, subprocess
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench')
+cur = (root / 'current').resolve()
+services = {}
+for svc in ['yfn-workbench-api.service', 'yfn-workbench-web.service', 'yfn-workbench-agent.service']:
+    services[svc] = subprocess.check_output(['systemctl', 'is-active', svc]).decode().strip()
+containers = subprocess.check_output(['docker', 'ps', '--format', '{{.Names}}:{{.Status}}']).decode().strip().splitlines()
+free_bytes = shutil.disk_usage(root).free
+entries = sorted(p.name for p in cur.iterdir())
+priv_target = str((cur / 'private').resolve())
+print(json.dumps({
+    'current': cur.name, 'rootOK':cur.parent==root/'releases' and (root/'current').is_symlink(),
+    'index': hashlib.sha256((cur/'frontend/index.html').read_bytes()).hexdigest(),
+    'backend': {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (cur/'backend').iterdir() if p.is_file()},
+    'links': {p.name: str(p.resolve()) for p in cur.iterdir() if p.is_symlink() and p.name!='private'},
+    'entries': entries,
+    'privateResolved': priv_target,
+    'services': services,
+    'containers': containers,
+    'freeBytes': free_bytes,
+    'candidateExists': (root / 'releases/ba-launch-20261214T1310Z').exists(),
+}))
+PY

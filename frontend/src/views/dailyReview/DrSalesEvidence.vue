@@ -8,6 +8,7 @@ import { t } from '../../i18n'
 import type { DrTable } from '../../types/dailyReview'
 import type { DrBundle } from './drGraph'
 import DrEvidenceTable from './DrEvidenceTable.vue'
+import InfoTip from '../../components/value/InfoTip.vue'
 import { cell, fmtUnit, isNumericUnit, tableAnchor, toNum } from './drFormat'
 
 const props = defineProps<{ bundle: DrBundle; headingId: string }>()
@@ -43,7 +44,7 @@ const bars = computed(() => {
 <template>
   <section class="dr-sales bd-panel" :aria-labelledby="headingId">
     <header class="bd-panel__head">
-      <h3 :id="headingId" class="bd-panel__title">{{ t('dr.sales.title') }}</h3>
+      <h3 :id="headingId" class="bd-panel__title">{{ t('dr.sales.title') }} <InfoTip :text="t('dr.sales.gapNote')" /></h3>
       <span class="bd-chip bd-chip--rule">{{ t('dr.sales.badge') }}</span>
     </header>
 
@@ -65,7 +66,6 @@ const bars = computed(() => {
             <span class="yfn-sr-only">{{ bar.text }}</span>
           </li>
         </ol>
-        <p class="bd-muted">{{ t('dr.sales.gapNote') }}</p>
       </div>
       <DrEvidenceTable :table="daily" :anchor-id="anchor('daily')" />
     </div>
@@ -75,14 +75,12 @@ const bars = computed(() => {
       <div>
         <DrEvidenceTable v-if="matrix" :table="matrix" :anchor-id="anchor('price-matrix')" variant="matrix" />
         <p v-else class="bd-empty">{{ t('dr.sales.noMatrix') }}</p>
-        <p class="bd-muted">{{ t('dr.sales.matrixNote') }}</p>
       </div>
       <div>
         <DrEvidenceTable v-if="reviews" :table="reviews" :anchor-id="anchor('reviews')" />
         <p v-else class="bd-empty">{{ t('dr.sales.noReviews') }}</p>
         <DrEvidenceTable v-if="ratings" :table="ratings" :anchor-id="anchor('ratings')" />
         <p v-if="!ratings || ratings.rows.length === 0" class="bd-note">{{ t('dr.sales.noRatingPair') }}</p>
-        <p class="bd-muted">{{ t('dr.sales.reputationNote') }}</p>
       </div>
     </div>
 

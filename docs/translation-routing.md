@@ -8,7 +8,7 @@
 - 硅基保留 `https://api.siliconflow.cn/v1` 与原Key。四家互为兜底；`routing.fallback=[]` 仅表示没有额外的“只作备用”配置，**并非取消失败接手**。将curl接口示例里的DeepSeek模型名当成更换要求属于误解，已按用户要求改回千问；原DeepSeek测试成功不证明千问超时已解决。
 - 其他已保存翻译配置没有删除或停用，也没有被纳入这次后台主渠道/兜底清单。网页手工翻译仍沿用其既有候选遍历逻辑；本次仅调整翻译配置顺序，不宣称手工路径也改成均分。
 - 12:44核对计数：26182有效词、25883已缓存、299待译且有历史失败记录、3461排除。最近账本仍是恢复前12:40的运行，不能用其DeepSeek成功计数证明恢复后的千问可用；历史译文和失败记录均保留。
-- 恢复回执：[qwen-restored.json](../tmp/translation-routing/qwen-restored.json)；本地完整设置仅目标model字段变化、远端快照model及revision一致、四主路由/source/runtime哈希不变。12:44:11恢复任务125，rev_6 synced、schedule.enabled=true。此次无模型探测、无手工派发，**千问原先超时问题仍未验证是否消除**。
+- 恢复回执：[qwen-restored.json](../artifacts/2026-12/translation-routing/qwen-restored.json)；本地完整设置仅目标model字段变化、远端快照model及revision一致、四主路由/source/runtime哈希不变。12:44:11恢复任务125，rev_6 synced、schedule.enabled=true。此次无模型探测、无手工派发，**千问原先超时问题仍未验证是否消除**。
 
 本说明取代旧文档中“后台每批仅一个渠道、失败绝不换渠道、所有启用配置均参与”的现行结论；旧模式仅在未配置 `runtime.routing` 时保留，用于受控回退。
 
@@ -58,7 +58,7 @@
 - HTTP **200**，**1.438 秒**，完整映射通过。
 - `portable fan` → 便携风扇；`garden hose` → 花园水管；`coffee cup` → 咖啡杯。
 - 费用 unknown。证明该次新模型翻译成功，不证明长期稳定性，也不证明旧 Qwen 超时根因已经定位。
-- 回执：[siliconflow-v4-probe.json](../tmp/translation-routing/siliconflow-v4-probe.json)。
+- 回执：[siliconflow-v4-probe.json](../artifacts/2026-12/translation-routing/siliconflow-v4-probe.json)。
 
 ### 离线检查
 
@@ -66,7 +66,7 @@
 
 - 原 `check_translation_automation.py`：**113 项通过**。
 - 新 `check_translation_routing.py`：**69项通过**（初版61项＋四主渠道8项），覆盖均分/余数轮换、四家首轮参与、每家250词、兜底顺序、同Key去重、缓存重查、渠道暂停跨轮次保持、并发预算、版本/Key变化、失败先落库、写库不确定停发及安全错误细分。
-- 最终回执：[offline-passed.json](../tmp/translation-routing/offline-passed.json)。无 .NET/前端改动，未重跑无关构建。
+- 最终回执：[offline-passed.json](../artifacts/2026-12/translation-routing/offline-passed.json)。无 .NET/前端改动，未重跑无关构建。
 
 ### 初版部署与线上有界运行（三主一备历史，已被下方四主更正取代）
 

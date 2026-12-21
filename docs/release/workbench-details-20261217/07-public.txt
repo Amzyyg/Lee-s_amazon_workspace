@@ -1,0 +1,36 @@
+# 本地执行 node tmp/工作台细节发布-20261217/phase.cjs 07-public
+# 本机对照 files.json 核验公网入口及资源摘要和未登录 401，不传凭据。
+python - <<'PY' || printf '%s\n' '{"ok":false,"error":"python"}'
+from pathlib import Path
+import http.client,json,hashlib,traceback,re
+r={'ok':False,'routes':[],'assets':0,'anonymous':{}}
+try:
+    files=json.loads(Path('files.json').read_text(encoding='utf-8'))
+    assert files['index.html']['sha256']=='ab9d50e72bf548b981c87fef9a74ca8a3548e57dd5c04584f6f7c30800c0d48e'
+    assets=[k for k in files if re.fullmatch(r'assets/(BusinessAgentView|DomesticInventoryView|FbaInventoryView|InventoryEvidenceDrawer|inventoryReconciliation|OverviewView|overviewWorkspace|domesticWorkspace|fbaWorkspace|LoginView|SessionControl|index|vendor-vue|SalesView|ProductsView|ListingsView)-[^/]+\.(js|css)',k)]
+    assert len(assets)>=23
+    http=http.client.HTTPConnection('42.194.143.38',18080,timeout=20)
+    def probe(path,status,key=None):
+        r['phase']=path
+        http.request('POST' if path.endswith('/page') else 'GET',path,headers={'Cache-Control':'no-cache'})
+        response=http.getresponse()
+        data=response.read()
+        assert response.status==status
+        if key:assert hashlib.sha256(data).hexdigest()==files[key]['sha256']
+        if status==401:assert 'json' in response.getheader('Content-Type','')
+        return data
+    for path in ['/','/inventory/domestic/warehouse','/inventory/fba/current','/agent/business','/login','/inventory/domestic/sku','/overview?cur=original']:
+        probe(path,200,'index.html');r['routes'].append(path)
+    for key in assets:
+        probe('/'+key,200,key);r['assets']+=1
+    session=json.loads(probe('/api/auth/session',200))
+    assert session['configured'] and not session['authenticated']
+    for path in ['/api/auth/devices','/api/operations/overview','/api/inventory/domestic/options','/api/inventory/fba/options?mode=current','/api/inventory/evidence','/api/agent/v2/models','/api/agent/v2/sessions','/api/inventory/reconciliation?kind=domestic','/api/inventory/reconciliation/page']:
+        probe(path,401);r['anonymous'][path]=401
+    http.close()
+    r.update(ok=True,phase='public',loginConfigured=True)
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY
+exit 0

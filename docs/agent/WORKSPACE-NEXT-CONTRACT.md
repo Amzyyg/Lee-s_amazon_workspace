@@ -1,6 +1,6 @@
 # Agent Workspace Next — local integration contract
 
-Status: implemented for the user-approved `docs/frontend-design/agent-next-prototype/` and activated in the LOCAL services on 2026-11-12. Exact checks, known baseline failures, preservation and activation evidence belong only to `PROGRESS.md`; this document is the interface contract, not a cloud deployment receipt. No cloud release, paid verification, automatic asset migration or mock production data.
+Status: implemented for the user-approved `docs/frontend-design/agent-next-prototype/` and activated in the LOCAL services on 2026-11-12 (the prototype directory was deleted on 2026-12-16). Exact checks, known baseline failures, preservation and activation evidence belong only to `PROGRESS.md`; this document is the interface contract, not a cloud deployment receipt. No cloud release, paid verification, automatic asset migration or mock production data.
 
 ## 1. Ownership and preservation
 

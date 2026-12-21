@@ -14,7 +14,7 @@ import { vTableViewport } from '../../components/table/tableViewport'
 import { useRequest } from '../../composables/useRequest'
 import { t } from '../../i18n'
 import type { RunsPage, RunsQuery, SharedOptions, UsagePage, UsageQuery } from '../../types/sharedServices'
-import { isOpenRun } from '../operations/operationsFormat'
+import { channelLabel, isOpenRun, runStateLabel } from '../operations/operationsFormat'
 import { useScopedRequest } from '../operations/useScopedRequest'
 import McpActivityFilters from './McpActivityFilters.vue'
 import McpRunsTable from './McpRunsTable.vue'
@@ -172,6 +172,10 @@ const chips = computed(() => {
     list.push({ key: 'projectId', label: project ? project.name + (project.active ? '' : t('mcpsvc.filter.removedProject')) : f.projectId })
   }
   if (f.siteCode) list.push({ key: 'siteCode', label: f.siteCode })
+  if (tab.value === 'runs') {
+    if (f.state) list.push({ key: 'state', label: f.state === 'open' ? t('mcpsvc.filter.open') : runStateLabel(f.state) })
+    if (f.channel) list.push({ key: 'channel', label: channelLabel(f.channel) })
+  }
   return list
 })
 
@@ -192,13 +196,12 @@ function removeChip(key: keyof ActivityFilters): void {
       </el-tabs>
     </template>
 
-    <template v-if="options && tab" #query>
+    <template v-if="options && tab === 'runs'" #query>
       <McpActivityFilters :tab="tab" :filters="filters" :options="options" :applied-range="appliedRange" @change="setFilters" @clear="clearFilters" />
     </template>
 
-    <template v-if="parsed.invalid.length > 0 || (tab === 'runs' && hasOpenRun)" #notices>
+    <template v-if="parsed.invalid.length > 0" #notices>
       <StateNotice v-if="parsed.invalid.length > 0" kind="invalid" variant="banner" :title="t('mcpsvc.invalidQuery')" :items="parsed.invalid" />
-      <StateNotice v-if="tab === 'runs' && hasOpenRun" kind="info" variant="banner" :title="t('mcpsvc.runs.polling')" />
     </template>
 
     <!-- Current-month provider summary: fixed month, all scopes, independent of the filters (read when the usage tab opens; filter changes never re-read it). -->
@@ -217,6 +220,10 @@ function removeChip(key: keyof ActivityFilters): void {
           <template v-if="appliedRange">{{ t('mcpsvc.usage.range', appliedRange) }}</template>
         </p>
       </header>
+
+      <div v-if="options && tab === 'usage'" class="mav__ledger-filters">
+        <McpActivityFilters :tab="tab" :filters="filters" :options="options" :applied-range="appliedRange" @change="setFilters" @clear="clearFilters" />
+      </div>
 
       <div class="mav__body">
         <StateNotice v-if="pageUnavailable" kind="unavailable" :title="t('mcpsvc.layerUnavailable')" :detail="pageUnavailable" />
@@ -324,6 +331,12 @@ function removeChip(key: keyof ActivityFilters): void {
   margin: 0;
   font-size: var(--yfn-fs-xs);
   color: var(--yfn-text-muted);
+}
+
+.mav__ledger-filters {
+  padding: 6px var(--yfn-bar-px);
+  background: var(--yfn-surface-subtle);
+  border-bottom: 1px solid var(--yfn-border-subtle);
 }
 
 .mav__body {

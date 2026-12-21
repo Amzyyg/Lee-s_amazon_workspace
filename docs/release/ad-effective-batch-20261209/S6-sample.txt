@@ -1,0 +1,6 @@
+以 S5 成功回执 anchor 为起点，第 N 天在第 N−1 个整天后约 12 小时采样。S6 每日正式核对前至少有一份当天中间回执。
+
+$day = [int](Read-Host '本次获准取样第几天（1 到 7）')
+$env:AD_RELEASE_STEP="S6-sample-$day"
+node docs/release/ad-effective-batch-20261209/run.cjs S6-sample $day
+if ($LASTEXITCODE) { throw '中间观察失败，暂停后续步骤' }

@@ -53,7 +53,6 @@ const idKeys = ['sku', 'msku', 'asin', 'fnsku'] as const
       <b>{{ t('fbw.carry.identity') }}</b>
       <span v-if="exact?.warehouseId">{{ t('fba.column.warehouse') }}: {{ carried.value }}<template v-if="carried.value !== exact.warehouseId"> ({{ exact.warehouseId }})</template></span>
       <template v-if="exact">
-        <span v-if="exact.sourceAccount">{{ t('fba.carry.accountHint', { account: exact.sourceAccount }) }}</span>
         <template v-for="key in idKeys" :key="key"><span v-if="exact[key]" class="yfn-mono">{{ t(`listing.${key}`) }}: {{ exact[key] }}</span></template>
         <span v-if="exact.country">{{ t('fba.column.country') }}: {{ exact.country }}</span>
         <span v-if="exact.disposition">{{ t('fba.column.disposition') }}: {{ exact.disposition }}</span>

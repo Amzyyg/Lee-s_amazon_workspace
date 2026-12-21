@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// Campaign filter bar (advertising-specific, replaces the generic stacked QueryBar + labelled-above fields).
-// Layout: one dense wrapping field grid with the label ABOVE each control (precision filter panel):
-//   shop, site, ad type, date range + presets, currency, campaign name (grows), portfolio, ASIN, SKU, state,
-//   then the apply/reset actions
+// Campaign filter bar (compact unified inline toolbar per approved blue workbench mockup):
+//   campaign search, ad type, date range + presets, shop, site, state, currency, portfolio, ASIN, SKU,
+//   then the apply/discard/reset actions.
 // Controls keep their natural widths and wrap only when the viewport really cannot hold them; nothing is hidden behind
 // a "more filters" toggle. Behaviour is the QueryBar contract: draft/apply/discard/reset, validation list, Ctrl/Cmd+Enter.
 import { computed, useId } from 'vue'
@@ -71,19 +70,9 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <div class="afb" role="search" :aria-label="t('query.region')" @keydown="onKeydown">
     <div class="afb__row">
-      <div class="af">
-        <span class="af__lrow">
-          <label class="af__l" :for="id('shop')">{{ t('filter.shop') }}</label>
-          <el-tooltip v-if="reasonOf(options?.shops)" :content="reasonOf(options?.shops)!" placement="bottom"><span :id="id('shop-reason')" class="af__why" tabindex="0" role="note"><span aria-hidden="true">!</span><span class="yfn-sr-only">{{ reasonOf(options?.shops) }}</span></span></el-tooltip>
-        </span>
-        <ShopGroupSelect :id="id('shop')" :model-value="draft.shopIds" class="af__sel" :aria-describedby="reasonOf(options?.shops) ? id('shop-reason') : undefined" :option-set="options?.shops ?? null" :loading="optionsLoading" :failed="optionsFailed" @update:model-value="onShops" />
-      </div>
-      <div class="af">
-        <span class="af__lrow">
-          <label class="af__l" :for="id('site')">{{ t('filter.site') }}</label>
-          <el-tooltip v-if="reasonOf(options?.sites)" :content="reasonOf(options?.sites)!" placement="bottom"><span :id="id('site-reason')" class="af__why" tabindex="0" role="note"><span aria-hidden="true">!</span><span class="yfn-sr-only">{{ reasonOf(options?.sites) }}</span></span></el-tooltip>
-        </span>
-        <OptionSelect :id="id('site')" v-model="draft.siteIds" class="af__sel af__sel--sm" :aria-describedby="reasonOf(options?.sites) ? id('site-reason') : undefined" :option-set="siteSet" :loading="optionsLoading" :failed="optionsFailed" />
+      <div class="af af--grow">
+        <label class="af__l" :for="id('name')">{{ t('filter.campaignText') }}</label>
+        <el-input :id="id('name')" v-model="draft.campaignText" clearable maxlength="200" :placeholder="t('filter.campaignTextPlaceholder')" />
       </div>
       <div class="af" role="group" :aria-labelledby="id('type')">
         <span :id="id('type')" class="af__l">{{ t('filter.adType') }}</span>
@@ -98,13 +87,31 @@ function onKeydown(event: KeyboardEvent): void {
         <AdsDateRange :start="draft.startDate" :end="draft.endDate" :today="today" hide-issue @update:range="onRange" />
       </div>
       <div class="af">
+        <span class="af__lrow">
+          <label class="af__l" :for="id('shop')">{{ t('filter.shop') }}</label>
+          <el-tooltip v-if="reasonOf(options?.shops)" :content="reasonOf(options?.shops)!" placement="bottom"><span :id="id('shop-reason')" class="af__why" tabindex="0" role="note"><span aria-hidden="true">!</span><span class="yfn-sr-only">{{ reasonOf(options?.shops) }}</span></span></el-tooltip>
+        </span>
+        <ShopGroupSelect :id="id('shop')" :model-value="draft.shopIds" class="af__sel" :aria-describedby="reasonOf(options?.shops) ? id('shop-reason') : undefined" :option-set="options?.shops ?? null" :loading="optionsLoading" :failed="optionsFailed" @update:model-value="onShops" />
+      </div>
+      <div class="af">
+        <span class="af__lrow">
+          <label class="af__l" :for="id('site')">{{ t('filter.site') }}</label>
+          <el-tooltip v-if="reasonOf(options?.sites)" :content="reasonOf(options?.sites)!" placement="bottom"><span :id="id('site-reason')" class="af__why" tabindex="0" role="note"><span aria-hidden="true">!</span><span class="yfn-sr-only">{{ reasonOf(options?.sites) }}</span></span></el-tooltip>
+        </span>
+        <OptionSelect :id="id('site')" v-model="draft.siteIds" class="af__sel af__sel--sm" :aria-describedby="reasonOf(options?.sites) ? id('site-reason') : undefined" :option-set="siteSet" :loading="optionsLoading" :failed="optionsFailed" />
+      </div>
+      <div class="af">
+        <label class="af__l" :for="id('state')">{{ t('filter.campaignState') }}</label>
+        <el-select :id="id('state')" v-model="draft.campaignState" class="af__state">
+          <el-option value="enabled" :label="t('status.enabled')" />
+          <el-option value="paused" :label="t('status.paused')" />
+          <el-option value="archived" :label="t('status.archived')" />
+          <el-option value="all" :label="t('ads.filter.allStates')" />
+        </el-select>
+      </div>
+      <div class="af">
         <label class="af__l" :for="id('cur')">{{ t('sales.currency') }}</label>
         <CurrencySelect :id="id('cur')" v-model="draft.displayCurrency" bare :capability="options?.conversion ?? null" :loading="optionsLoading" />
-      </div>
-
-      <div class="af af--grow">
-        <label class="af__l" :for="id('name')">{{ t('filter.campaignText') }}</label>
-        <el-input :id="id('name')" v-model="draft.campaignText" clearable maxlength="200" :placeholder="t('filter.campaignTextPlaceholder')" />
       </div>
       <div class="af">
         <span class="af__lrow">
@@ -120,15 +127,6 @@ function onKeydown(event: KeyboardEvent): void {
       <div class="af">
         <label class="af__l" :for="id('sku')">{{ t('ads.filter.sku') }}</label>
         <el-input :id="id('sku')" v-model="draft.skuText" class="af__txt" clearable maxlength="200" :placeholder="t('ads.filter.skuPlaceholder')" />
-      </div>
-      <div class="af">
-        <label class="af__l" :for="id('state')">{{ t('filter.campaignState') }}</label>
-        <el-select :id="id('state')" v-model="draft.campaignState" class="af__state">
-          <el-option value="enabled" :label="t('status.enabled')" />
-          <el-option value="paused" :label="t('status.paused')" />
-          <el-option value="archived" :label="t('status.archived')" />
-          <el-option value="all" :label="t('ads.filter.allStates')" />
-        </el-select>
       </div>
       <div class="afb__actions">
         <span v-if="dirty" class="afb__dirty" role="status">{{ t('query.unapplied') }}</span>
@@ -149,27 +147,28 @@ function onKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-direction: column;
   gap: var(--yfn-space-1);
-  padding: var(--yfn-space-2) var(--yfn-space-3);
+  padding: 6px var(--yfn-space-3);
   background: var(--yfn-surface-deck);
   border: 1px solid var(--yfn-border);
   border-radius: var(--yfn-radius-md);
 }
 
-/* Label ABOVE each control (precision filter panel). base.css gives .afb .afb__row .af an inline layout; the doubled
-   selectors here are more specific so the stacked field always wins. */
+/* Compact single-line wrapping toolbar matching the approved blue workbench density. */
+.afb__row,
 div.afb > div.afb__row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 12px;
+  align-items: center;
+  gap: 6px 10px;
   min-width: 0;
 }
 
+.af,
 div.afb > div.afb__row > div.af {
   display: inline-flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -186,16 +185,16 @@ div.afb > div.afb__row > div.af > .af__l,
 .af__lrow {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-height: 16px;
 }
 
-div.afb > div.afb__row > div.af--grow {
-  flex: 0 1 220px;
+.af--grow {
+  flex: 0 1 224px;
 }
 
 .af--grow .el-input {
-  min-width: 140px;
+  min-width: 136px;
 }
 
 .af__why {
@@ -220,19 +219,19 @@ div.afb > div.afb__row > div.af--grow {
 }
 
 .afb :deep(.af__sel) {
-  width: 148px;
+  width: 136px;
 }
 
 .afb :deep(.af__sel--sm) {
-  width: 116px;
+  width: 108px;
 }
 
 .afb :deep(.af__txt) {
-  width: 120px;
+  width: 108px;
 }
 
 .afb :deep(.af__state) {
-  width: 108px;
+  width: 98px;
 }
 
 .afb__actions {
@@ -240,7 +239,7 @@ div.afb > div.afb__row > div.af--grow {
   align-items: center;
   gap: var(--yfn-space-1);
   margin-left: auto;
-  padding-left: 12px;
+  padding-left: 10px;
   border-left: 1px solid var(--yfn-border-subtle);
 }
 

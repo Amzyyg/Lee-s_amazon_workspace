@@ -3,12 +3,12 @@
 // it must not depend on the ledger modes' options request.
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { fetchFbaOptions } from '../../api/inventory'
+import { fetchFbaCurrentOptions, fetchFbaOptions } from '../../api/inventory'
 import PageFrame from '../../components/layout/PageFrame.vue'
 import DataState from '../../components/state/DataState.vue'
 import { useRequest } from '../../composables/useRequest'
 import { t, type MessageKey } from '../../i18n'
-import { FBA_MODES, type FbaMode } from '../../types/inventory'
+import { FBA_MODES, type FbaCurrentOptions, type FbaMode } from '../../types/inventory'
 import './fba.css'
 import CurrentStockPanel from './CurrentStockPanel.vue'
 import DailyLedgerPanel from './DailyLedgerPanel.vue'
@@ -30,6 +30,7 @@ const TAB_LABEL: Record<FbaTab, MessageKey> = {
 
 const route = useRoute()
 const router = useRouter()
+const currentOptions = useRequest(fetchFbaCurrentOptions)
 const options = useRequest(fetchFbaOptions)
 
 function modeOf(value: unknown): FbaTab {
@@ -38,12 +39,48 @@ function modeOf(value: unknown): FbaTab {
 }
 
 const mode = computed(() => modeOf(route.params.mode))
+const currentPanelOptions = computed<FbaCurrentOptions | null>(() => options.data.value ?? currentOptions.data.value)
+const activePhase = computed(() =>
+  mode.value === 'current'
+    ? (options.data.value !== null ? options.phase.value : currentOptions.phase.value)
+    : options.phase.value,
+)
+const activeError = computed(() =>
+  mode.value === 'current'
+    ? (options.data.value !== null ? options.error.value : currentOptions.error.value)
+    : options.error.value,
+)
+const hasActiveOptions = computed(() =>
+  mode.value === 'current' ? currentPanelOptions.value !== null : options.data.value !== null,
+)
 
-// The shared FBA options are requested once, and only when a ledger tab is shown.
+function retryOptions(): void {
+  if (mode.value === 'current') void currentOptions.run(null)
+  else if (mode.value !== 'distribution') void options.run(null)
+}
+
+// Current mode uses scoped ?mode=current unless full options are already loaded;
+// daily and movements load the full three-mode options payload.
 watch(
   mode,
   (value) => {
-    if (value !== 'distribution' && options.data.value === null && options.phase.value !== 'loading') void options.run(null)
+    if (value !== 'current') {
+      currentOptions.abort()
+      if (currentOptions.phase.value === 'error') currentOptions.reset()
+    }
+    if (value === 'current' || value === 'distribution') {
+      options.abort()
+      if (options.phase.value === 'error') options.reset()
+    }
+    if (value === 'current') {
+      if (currentPanelOptions.value === null && currentOptions.phase.value !== 'loading') {
+        void currentOptions.run(null)
+      }
+      return
+    }
+    if (value !== 'distribution' && options.data.value === null && options.phase.value !== 'loading') {
+      void options.run(null)
+    }
   },
   { immediate: true },
 )
@@ -81,16 +118,16 @@ watch(
       <FbaDistributionPanel v-if="mode === 'distribution'" />
       <DataState
         v-else
-        :phase="options.phase.value"
-        :error="options.error.value"
-        :has-data="options.data.value !== null"
+        :phase="activePhase"
+        :error="activeError"
+        :has-data="hasActiveOptions"
         :is-empty="false"
         :meta="null"
-        @retry="options.run(null)"
+        @retry="retryOptions"
       >
-        <CurrentStockPanel v-if="mode === 'current' && options.data.value" :options="options.data.value" />
+        <CurrentStockPanel v-if="mode === 'current' && currentPanelOptions" :options="currentPanelOptions" />
         <DailyLedgerPanel v-else-if="mode === 'daily' && options.data.value" :options="options.data.value" />
-        <MovementsPanel v-else-if="options.data.value" :options="options.data.value" />
+        <MovementsPanel v-else-if="mode === 'movements' && options.data.value" :options="options.data.value" />
       </DataState>
     </PageFrame>
   </el-config-provider>

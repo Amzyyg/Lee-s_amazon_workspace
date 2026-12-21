@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>出单时间分布 v2 设计稿 — YFN 数据工作台</title>
+<style>
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+
+  /* Workbench Light Theme (Mist-Grey) */
+  --bg-app: #eef1f4;
+  --bg-panel: #f8f9fb;
+  --bg-head: #eff2f6;
+  --bg-subtle: #f2f5f8;
+  --bg-sunken: #e9edf2;
+  --bg-overlay: #fcfdfe;
+  --border: #d2d9e2;
+  --border-subtle: #e2e7ee;
+  --border-control: #bfc9d5;
+  --border-strong: #b4bfcb;
+
+  --text-primary: #1f2a37;
+  --text-body: #334155;
+  --text-secondary: #4b596b;
+  --text-muted: #596778;
+  --text-disabled: #758395;
+  --text-inverse: #ffffff;
+
+  /* Mineral Blue Accent (Zero Green) */
+  --blue-50: #ebf3fa;
+  --blue-100: #d4e6f6;
+  --blue-200: #a6cbec;
+  --blue-400: #4c8ac4;
+  --blue-600: #2563a6;
+  --blue-700: #1d4f88;
+  --blue-800: #153c69;
+
+  /* Heatmap Blue Sequential Scale (L0 - L5) */
+  --hm-0: #f2f5f8;
+  --hm-1: #e4effa;
+  --hm-2: #c2dcf4;
+  --hm-3: #8ab9e6;
+  --hm-4: #3b7ec2;
+  --hm-5: #194a7d;
+
+  /* Diverging Scale for Comparison Change (Orange down <-> Slate <-> Blue up) */
+  --div-n3: #c25114;
+  --div-n2: #e67e3b;
+  --div-n1: #f8c8a2;
+  --div-0: #f1f4f8;
+  --div-p1: #bdd9f4;
+  --div-p2: #4f8ec9;
+  --div-p3: #1b518a;
+
+  /* Semantic (Warning Amber / Info Blue / Orange Delta) */
+  --warn-bg: #fdf5e8;
+  --warn-border: #e5c38a;
+  --warn-fg: #9a5b13;
+  --orange-fg: #b84a14;
+  --orange-bg: #fceee5;
+  --orange-border: #ebb99b;
+
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-panel: 6px;
+  --shadow-1: 0 2px 6px rgba(31, 42, 55, 0.08);
+  --shadow-2: 0 12px 28px rgba(31, 42, 55, 0.14), 0 2px 6px rgba(31, 42, 55, 0.08);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg-app);
+  color: var(--text-body);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Demo Switcher Bar */
+.demo-bar {
+  position: sticky; top: 0; z-index: 90;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 5px 14px;
+  background: #1e293b; color: #e2e8f0;
+  border-bottom: 1px solid #334155;
+  font-size: 11.5px;
+}
+.demo-bar__tag {
+  padding: 1px 6px; border-radius: 3px;
+  background: #2563a6; color: #fff;
+  font-weight: 700; font-size: 11px; letter-spacing: 0.03em;
+}
+.demo-bar__label { color: #94a3b8; }
+.demo-bar__btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.demo-btn {
+  height: 22px; padding: 0 8px;
+  border: 1px solid #475569; border-radius: 4px;
+  background: #273449; color: #cbd5e1;
+  font-size: 11px; cursor: pointer;
+  transition: background 100ms, border-color 100ms, color 100ms;
+}
+.demo-btn:hover { background: #334155; color: #fff; border-color: #64748b; }
+.demo-btn.is-active { background: #2563a6; border-color: #60a5fa; color: #fff; font-weight: 600; }
+
+/* Page Frame */
+.page-wrap {
+  max-width: 1880px;
+  margin: 0 auto;
+  padding: 10px 14px 28px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.page-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 30px;
+}
+.page-top__left { display: flex; align-items: center; gap: 10px; }
+.page-title {
+  margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.page-crumb { font-size: 11.5px; color: var(--text-muted); }
+.page-top__right { display: flex; align-items: center; gap: 8px; position: relative; }
+
+.btn-ghost {
+  height: 25px; padding: 0 9px;
+  border: 1px solid var(--border-control); border-radius: var(--radius-md);
+  background: var(--bg-panel); color: var(--text-secondary);
+  font-size: 11.5px; font-weight: 500; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.btn-ghost:hover { border-color: var(--blue-600); color: var(--blue-700); background: var(--blue-50); }
+.btn-ghost.is-open { border-color: var(--blue-600); color: var(--blue-700); background: var(--blue-50); }
+
+/* Popover (口径说明) */
+.popover-card {
+  position: absolute; top: 30px; right: 0; z-index: 70;
+  width: 440px; max-width: calc(100vw - 28px);
+  padding: 12px 14px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-2);
+  display: none;
+}
+.popover-card.is-open { display: block; }
+.popover-card__head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle);
+  font-weight: 700; color: var(--text-primary); font-size: 12.5px;
+}
+.popover-card ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; color: var(--text-body); }
+.popover-card li strong { color: var(--text-primary); }
+
+/* Filter Bar */
+.filter-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 8px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.filter-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px;
+}
+.sf { display: flex; flex-direction: column; gap: 3px; position: relative; }
+.sf__l { font-size: 11px; color: var(--text-muted); font-weight: 600; line-height: 14px; white-space: nowrap; }
+.ctl {
+  height: 26px; padding: 0 8px;
+  border: 1px solid var(--border-control); border-radius: var(--radius-md);
+  background: #fff; color: var(--text-primary);
+  font-size: 12px; outline: none;
+}
+.ctl:focus { border-color: var(--blue-600); box-shadow: 0 0 0 2px rgba(37, 99, 166, 0.16); }
+
+/* Multi-select Site & Category Trigger */
+.dd-trigger {
+  height: 26px; min-width: 196px; max-width: 280px;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--border-control); border-radius: var(--radius-md);
+  background: #fff; color: var(--text-primary);
+  font-size: 12px; text-align: left; cursor: pointer;
+  position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.dd-trigger:hover { border-color: var(--border-strong); }
+.dd-trigger.is-open { border-color: var(--blue-600); box-shadow: 0 0 0 2px rgba(37, 99, 166, 0.16); }
+.dd-trigger::after {
+  content: '▾'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  color: var(--text-muted); font-size: 10px;
+}
+.dd-badge {
+  padding: 0 5px; border-radius: 3px;
+  background: var(--blue-50); color: var(--blue-700);
+  border: 1px solid var(--blue-200);
+  font-size: 11px; font-weight: 600; line-height: 16px;
+}
+.dd-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 65;
+  width: 290px;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-2);
+  display: none; flex-direction: column;
+}
+.dd-menu.is-open { display: flex; }
+.dd-menu--cat { width: 320px; }
+.dd-menu__head {
+  padding: 6px 8px; border-bottom: 1px solid var(--border-subtle);
+  display: flex; align-items: center; gap: 6px;
+}
+.dd-menu__search {
+  flex: 1; height: 24px; padding: 0 7px;
+  border: 1px solid var(--border-control); border-radius: 4px;
+  font-size: 11.5px; outline: none;
+}
+.dd-menu__search:focus { border-color: var(--blue-600); }
+.dd-menu__quick {
+  padding: 4px 8px; border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  display: flex; align-items: center; justify-content: space-between; font-size: 11px;
+}
+.link-btn {
+  border: 0; background: transparent; padding: 0;
+  color: var(--blue-600); cursor: pointer; font-size: 11px; font-weight: 600;
+}
+.link-btn:hover { text-decoration: underline; }
+.dd-menu__list {
+  max-height: 270px; overflow-y: auto; padding: 4px 0;
+}
+.dd-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 10px; cursor: pointer; font-size: 12px; color: var(--text-primary);
+}
+.dd-opt:hover { background: var(--blue-50); }
+.dd-opt.is-selected { background: var(--blue-50); color: var(--blue-700); font-weight: 600; }
+.dd-opt__left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dd-opt__code { font-family: var(--font-mono); font-weight: 700; min-width: 24px; }
+.dd-opt__meta { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.dd-opt__count { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.dd-divider {
+  padding: 4px 10px; margin-top: 3px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  font-size: 10.5px; font-weight: 700; color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+.dd-opt--zero { color: var(--text-disabled); }
+.dd-opt--zero .dd-opt__count { color: var(--text-disabled); }
+.dd-opt--zero:hover { background: var(--bg-subtle); }
+.dd-menu__foot {
+  padding: 5px 10px; border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle); font-size: 11px; color: var(--text-muted);
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+/* Segmented Controls */
+.seg {
+  display: inline-flex; align-items: stretch; height: 26px;
+  border: 1px solid var(--border-control); border-radius: var(--radius-md);
+  background: #fff; overflow: hidden;
+}
+.seg--sm { height: 24px; }
+.seg__btn {
+  padding: 0 9px; border: 0; border-right: 1px solid var(--border);
+  background: transparent; color: var(--text-secondary);
+  font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.seg__btn:last-child { border-right: 0; }
+.seg__btn:hover:not(:disabled) { background: var(--blue-50); color: var(--blue-700); }
+.seg__btn.is-active { background: var(--blue-600); color: #fff; font-weight: 600; }
+.seg__btn:disabled { background: var(--bg-sunken); color: var(--text-disabled); cursor: not-allowed; }
+
+/* Promo Exclusion Toggle */
+.switch-wrap {
+  height: 26px; padding: 0 8px;
+  border: 1px solid var(--border-control); border-radius: var(--radius-md);
+  background: #fff; display: inline-flex; align-items: center; gap: 6px;
+  cursor: pointer; user-select: none;
+}
+.switch-wrap.is-on { border-color: var(--blue-400); background: var(--blue-50); }
+.switch-pill {
+  width: 26px; height: 14px; border-radius: 7px; background: var(--border-strong);
+  position: relative; transition: background 120ms;
+}
+.switch-pill::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 10px; height: 10px; border-radius: 50%; background: #fff;
+  transition: transform 120ms;
+}
+.switch-wrap.is-on .switch-pill { background: var(--blue-600); }
+.switch-wrap.is-on .switch-pill::after { transform: translateX(12px); }
+.switch-text { font-size: 11.5px; font-weight: 500; color: var(--text-primary); white-space: nowrap; }
+
+.promo-strip {
+  display: none; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  padding: 5px 10px; border-radius: var(--radius-sm);
+  background: var(--blue-50); border: 1px solid var(--blue-200);
+  font-size: 11.5px; color: var(--blue-800);
+}
+.promo-strip.is-show { display: flex; }
+.promo-tag {
+  padding: 1px 6px; border-radius: 3px; background: #fff;
+  border: 1px solid var(--blue-200); font-family: var(--font-mono); font-size: 11px;
+}
+
+/* KPI Conclusion Cards */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 1200px) { .kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.kpi-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 8px 11px;
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0;
+}
+.kpi-card__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 11px; font-weight: 600; color: var(--text-muted);
+}
+.kpi-card__val {
+  font-size: 17px; font-weight: 700; color: var(--text-primary);
+  font-family: var(--font-mono); line-height: 1.2;
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+}
+.kpi-card__sub { font-size: 11px; color: var(--text-secondary); line-height: 1.35; }
+.kpi-delta {
+  font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 3px;
+  font-family: var(--font-mono); white-space: nowrap;
+}
+.kpi-delta--up { background: var(--blue-50); color: var(--blue-700); border: 1px solid var(--blue-200); }
+.kpi-delta--down { background: var(--orange-bg); color: var(--orange-fg); border: 1px solid var(--orange-border); }
+.kpi-delta--flat { background: var(--bg-sunken); color: var(--text-muted); }
+
+.top3-list { display: flex; flex-direction: column; gap: 3px; margin-top: 1px; }
+.top3-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 2px 6px; border-radius: 4px;
+  background: var(--bg-subtle); border: 1px solid var(--border-subtle);
+  font-size: 11px; cursor: pointer; text-align: left; color: var(--text-primary);
+}
+.top3-item:hover { background: var(--blue-50); border-color: var(--blue-200); color: var(--blue-700); }
+.top3-rank {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 3px;
+  background: var(--blue-600); color: #fff; font-size: 10px; font-weight: 700; flex: none;
+}
+
+/* Main Sheet */
+.sheet {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  display: flex; flex-direction: column; min-width: 0;
+}
+.sheet-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 7px 12px;
+  background: var(--bg-head);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+.sheet-head__left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.sheet-title {
+  margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-primary);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.sheet-title::before {
+  content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--blue-600);
+}
+.scope-line {
+  font-size: 11.5px; color: var(--text-secondary);
+  padding-left: 10px; border-left: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.scope-line strong { color: var(--text-primary); }
+.sheet-head__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+
+/* Banners & Slow Loading Bar */
+.banner {
+  display: none; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 12px; font-size: 11.5px; font-weight: 500;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.banner.is-show { display: flex; }
+.banner--warn { background: var(--warn-bg); border-bottom-color: var(--warn-border); color: var(--warn-fg); }
+.banner--load { background: var(--blue-50); border-bottom-color: var(--blue-200); color: var(--blue-800); }
+.load-bar { width: 140px; height: 5px; border-radius: 3px; background: var(--blue-100); overflow: hidden; }
+.load-bar__fill { height: 100%; width: 42%; background: var(--blue-600); animation: load-slide 1.2s ease-in-out infinite; }
+@keyframes load-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+
+/* Legend Row */
+.chart-subbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 12px; background: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);
+  font-size: 11.5px; color: var(--text-secondary);
+}
+.legend { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); }
+.legend__swatches { display: inline-flex; gap: 2px; }
+.legend__sw { width: 13px; height: 10px; border-radius: 2px; border: 1px solid rgba(31, 42, 55, 0.1); }
+
+/* Heatmap 26-Column Grid */
+.hm-wrap { padding: 10px 12px 12px; overflow-x: auto; }
+.hm-grid {
+  display: grid;
+  grid-template-columns: 54px repeat(24, minmax(40px, 1fr)) 168px;
+  gap: 3px;
+  min-width: 1220px;
+  align-items: stretch;
+  font-variant-numeric: tabular-nums;
+}
+.hm-corner {
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 4px 5px; font-size: 10.5px; font-weight: 600; color: var(--text-muted);
+}
+.hm-corner--axis {
+  justify-content: center; text-align: center; height: 22px; padding: 0;
+  background: var(--bg-head); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+}
+.hm-corner--right { align-items: flex-end; text-align: right; }
+
+.hm-hbar {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+  height: 82px; padding: 2px 1px; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; cursor: pointer;
+}
+.hm-hbar:hover { background: var(--blue-50); border-color: var(--blue-200); }
+.hm-hbar__val { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-muted); line-height: 11px; }
+.hm-hbar__track {
+  width: 66%; max-width: 22px; height: 58px;
+  display: flex; align-items: flex-end;
+  background: var(--bg-sunken); border-radius: 3px 3px 2px 2px; overflow: hidden;
+}
+.hm-hbar__fill { width: 100%; background: var(--blue-600); border-radius: 2px 2px 0 0; }
+
+.hm-haxis {
+  display: flex; align-items: center; justify-content: center; height: 22px;
+  background: var(--bg-head); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--text-secondary);
+}
+.hm-haxis--right { justify-content: space-between; padding: 0 8px; font-family: var(--font-sans); font-size: 10.5px; color: var(--text-muted); }
+
+.hm-dlabel {
+  display: flex; align-items: center; justify-content: center; height: 36px;
+  background: var(--bg-head); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  font-size: 11.5px; font-weight: 600; color: var(--text-primary);
+}
+.hm-dlabel--wknd { background: var(--blue-50); color: var(--blue-700); border-color: var(--blue-200); }
+
+.hm-cell {
+  display: flex; align-items: center; justify-content: center;
+  height: 36px; padding: 0 2px;
+  border: 1px solid rgba(31, 42, 55, 0.06); border-radius: var(--radius-sm);
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+  cursor: pointer; transition: transform 80ms, box-shadow 80ms;
+}
+.hm-cell:hover { box-shadow: 0 0 0 1.5px var(--blue-700); z-index: 2; }
+.hm-cell.is-selected { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--blue-700); z-index: 3; }
+
+.hm-l0 { background: var(--hm-0); color: var(--text-disabled); }
+.hm-l1 { background: var(--hm-1); color: var(--blue-800); }
+.hm-l2 { background: var(--hm-2); color: var(--text-primary); }
+.hm-l3 { background: var(--hm-3); color: var(--text-primary); font-weight: 600; }
+.hm-l4 { background: var(--hm-4); color: #fff; font-weight: 600; }
+.hm-l5 { background: var(--hm-5); color: #fff; font-weight: 700; }
+
+.hm-dn3 { background: var(--div-n3); color: #fff; font-weight: 700; }
+.hm-dn2 { background: var(--div-n2); color: #fff; font-weight: 600; }
+.hm-dn1 { background: var(--div-n1); color: #5c270a; font-weight: 500; }
+.hm-d0  { background: var(--div-0); color: var(--text-muted); }
+.hm-dp1 { background: var(--div-p1); color: var(--blue-800); font-weight: 500; }
+.hm-dp2 { background: var(--div-p2); color: #fff; font-weight: 600; }
+.hm-dp3 { background: var(--div-p3); color: #fff; font-weight: 700; }
+
+.hm-dbar {
+  display: grid; grid-template-columns: 1fr 68px; align-items: center; gap: 6px;
+  height: 36px; padding: 0 8px;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  background: #fff; font-family: var(--font-mono); font-size: 11px; color: var(--text-primary);
+}
+.hm-dbar__track { height: 12px; background: var(--bg-sunken); border-radius: 3px; overflow: hidden; }
+.hm-dbar__fill { height: 100%; background: var(--blue-600); border-radius: 3px; }
+.hm-dbar__txt { text-align: right; font-weight: 600; white-space: nowrap; }
+
+/* Small Multiples (分站对比) */
+.sm-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  padding: 10px 12px 12px;
+}
+@media (max-width: 1280px) { .sm-grid { grid-template-columns: 1fr; } }
+.sm-card {
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius-panel);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.sm-card__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-bottom: 5px; border-bottom: 1px solid var(--border-subtle);
+}
+.sm-card__title { font-weight: 700; color: var(--text-primary); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.sm-card__zone { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); font-weight: 400; }
+.sm-card__orders { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--blue-700); }
+.sm-mini {
+  display: grid; grid-template-columns: 32px repeat(24, minmax(0, 1fr)); gap: 2px;
+}
+.sm-mini__h { font-family: var(--font-mono); font-size: 9px; text-align: center; color: var(--text-muted); }
+.sm-mini__d { font-size: 10px; color: var(--text-secondary); display: flex; align-items: center; font-weight: 600; }
+.sm-mini__cell {
+  height: 20px; border-radius: 2px; border: 0; padding: 0; cursor: pointer;
+  font-size: 0; transition: box-shadow 80ms;
+}
+.sm-mini__cell:hover { box-shadow: 0 0 0 1.5px var(--blue-800); z-index: 2; }
+.sm-mini__cell.is-selected { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--blue-700); z-index: 3; }
+
+/* 24h Curve Panel */
+.curve-wrap { padding: 10px 14px 12px; }
+.curve-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 11.5px; color: var(--text-secondary); }
+.curve-legend__item { display: inline-flex; align-items: center; gap: 5px; }
+.curve-swatch { width: 18px; height: 0; border-top: 2.5px solid var(--blue-600); }
+.curve-swatch--dash { border-top-style: dashed; border-top-width: 2px; opacity: 0.7; }
+.curve-svg { width: 100%; height: 220px; display: block; }
+
+/* Floating Tooltip */
+.tooltip {
+  position: fixed; z-index: 120; pointer-events: none; display: none;
+  width: 310px; max-width: calc(100vw - 24px);
+  padding: 9px 11px;
+  background: #1a2433; color: #f1f5f9;
+  border: 1px solid #334155; border-radius: 6px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.34);
+  font-size: 11.5px; line-height: 1.45;
+}
+.tooltip.is-show { display: block; }
+.tooltip__title { font-weight: 700; color: #fff; font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; }
+.tooltip__bj { color: #93c5fd; font-size: 11px; margin-bottom: 6px; border-bottom: 1px solid #334155; padding-bottom: 5px; }
+.tooltip__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-family: var(--font-mono); }
+.tooltip__k { color: #94a3b8; font-family: var(--font-sans); }
+.tooltip__v { color: #fff; font-weight: 600; text-align: right; }
+.tooltip__hint { margin-top: 6px; padding-top: 4px; border-top: 1px solid #334155; color: #94a3b8; font-size: 10.5px; }
+
+/* Right Slide-over Drawer */
+.drawer-scrim {
+  position: fixed; inset: 0; z-index: 95;
+  background: rgba(15, 23, 42, 0.24); display: none;
+}
+.drawer-scrim.is-open { display: block; }
+.drawer {
+  position: fixed; top: 34px; right: 0; bottom: 0; z-index: 100;
+  width: 440px; max-width: 96vw;
+  background: var(--bg-panel); border-left: 1px solid var(--border-strong);
+  box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
+  display: none; flex-direction: column;
+}
+.drawer.is-open { display: flex; }
+.drawer__head {
+  padding: 10px 14px; background: var(--bg-head);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+}
+.drawer__title { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+.drawer__sub { font-size: 11px; color: var(--blue-700); margin-top: 2px; }
+.drawer__close {
+  width: 26px; height: 26px; border: 1px solid var(--border-control); border-radius: 4px;
+  background: #fff; color: var(--text-secondary); cursor: pointer; font-size: 14px; line-height: 1;
+}
+.drawer__close:hover { border-color: var(--blue-600); color: var(--blue-700); }
+.drawer__body { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.drawer-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+}
+.drawer-stat {
+  background: #fff; border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px;
+}
+.drawer-stat__k { font-size: 10.5px; color: var(--text-muted); }
+.drawer-stat__v { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--text-primary); margin-top: 2px; }
+.drawer-sec__title {
+  font-size: 12px; font-weight: 700; color: var(--text-primary); margin: 0 0 6px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.dtable { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.dtable th, .dtable td { padding: 5px 7px; border-bottom: 1px solid var(--border-subtle); font-size: 11.5px; text-align: left; }
+.dtable th { background: var(--bg-head); color: var(--text-secondary); font-weight: 600; }
+.dtable tr:last-child td { border-bottom: 0; }
+.dtable td.num, .dtable th.num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
+.mini-bar { width: 46px; height: 6px; background: var(--bg-sunken); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.mini-bar__fill { height: 100%; background: var(--blue-600); }
+.asin-title { display: block; color: var(--text-secondary); font-size: 11px; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+
+<div class="demo-bar" role="region" aria-label="演示状态切换">
+  <span class="demo-bar__tag">演示用</span>
+  <span class="demo-bar__label">快速切换状态：</span>
+  <div class="demo-bar__btns" id="demoBtns">
+    <button type="button" class="demo-btn" data-preset="single">单站点默认</button>
+    <button type="button" class="demo-btn" data-preset="merged">多站合并</button>
+    <button type="button" class="demo-btn" data-preset="compareSites">分站对比</button>
+    <button type="button" class="demo-btn" data-preset="periodDiff">对比期+变化</button>
+    <button type="button" class="demo-btn" data-preset="drawer">抽屉打开</button>
+    <button type="button" class="demo-btn" data-preset="catOpen">品类下拉展开</button>
+    <button type="button" class="demo-btn" data-preset="smallSample">小样本提示</button>
+  </div>
+</div>
+
+<div class="page-wrap">
+  <header class="page-top">
+    <div class="page-top__left">
+      <h1 class="page-title">出单时间分布</h1>
+      <span class="page-crumb">销售分析 / 站点当地时间出单节律（用于广告分时测试与秒杀排期参考）</span>
+    </div>
+    <div class="page-top__right">
+      <button type="button" class="btn-ghost" id="btnRulePopover">ⓘ 口径说明</button>
+      <button type="button" class="btn-ghost" id="btnReset">重置筛选</button>
+      <div class="popover-card" id="rulePopover" role="dialog" aria-label="口径说明">
+        <div class="popover-card__head">
+          <span>统计口径与使用说明</span>
+          <button type="button" class="link-btn" id="btnClosePopover">关闭</button>
+        </div>
+        <ul>
+          <li><strong>当地时间归桶：</strong>每笔订单按所属亚马逊站点的 IANA 当地壁钟时间（含夏令时/冬令时自动切换）落入 00–23 时，不折算北京时间。</li>
+          <li><strong>剔除口径：</strong>剔除已取消订单（状态 4）与 ERP 标记推广单；普通站内广告成交计入统计。</li>
+          <li><strong>统一分母：</strong>热力图、顶部 24 小时柱、右侧星期柱共用当前筛选范围的总订单/总件数作分母，单行 24 格占比之和等于该星期占比。</li>
+          <li><strong>日均单：</strong>单元格数值 ÷ 筛选区间（排除大促周后）内实际包含的该星期天数。</li>
+          <li><strong>业务提示：</strong>本页无分时广告花费与转化数据，高占比时段仅标示为“值得测试的时段”，不直接作为加价/降价指令。</li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <section class="filter-panel" aria-label="筛选条件">
+    <div class="filter-row">
+      <div class="sf" id="siteWrap">
+        <label class="sf__l">站点（多选）</label>
+        <button type="button" class="dd-trigger" id="siteTrigger">DE · 德国</button>
+        <div class="dd-menu" id="siteMenu">
+          <div class="dd-menu__head">
+            <input type="text" class="dd-menu__search" id="siteSearch" placeholder="搜索站点代码或国家名…">
+          </div>
+          <div class="dd-menu__quick">
+            <span>已选 <strong id="siteSelCount">1</strong> / 10 站点</span>
+            <span style="display:flex;gap:8px;">
+              <button type="button" class="link-btn" id="btnSiteAll">全部站点</button>
+              <button type="button" class="link-btn" id="btnSiteTop4">欧美主站</button>
+            </span>
+          </div>
+          <div class="dd-menu__list" id="siteList"></div>
+        </div>
+      </div>
+
+      <div class="sf">
+        <label class="sf__l" for="selTarget">对象</label>
+        <select id="selTarget" class="ctl">
+          <option value="all">全部商品</option>
+          <option value="category">按品类</option>
+          <option value="asin">精确 ASIN</option>
+        </select>
+      </div>
+
+      <div class="sf" id="catWrap" style="display:none;">
+        <label class="sf__l">品类（按当前范围单量排序）</label>
+        <button type="button" class="dd-trigger" id="catTrigger" style="min-width:210px;">暴风机 / 吹尘器</button>
+        <div class="dd-menu dd-menu--cat" id="catMenu">
+          <div class="dd-menu__head">
+            <input type="text" class="dd-menu__search" id="catSearch" placeholder="搜索品类名称…">
+          </div>
+          <div class="dd-menu__list" id="catList"></div>
+          <div class="dd-menu__foot">
+            <span>默认选中单量最高品类</span>
+            <button type="button" class="link-btn" id="btnSimSlow">模拟慢查询 (~20s)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sf" id="asinWrap" style="display:none;">
+        <label class="sf__l" for="inpAsin">精确子 ASIN</label>
+        <input id="inpAsin" class="ctl mono" style="width:155px;" value="B0D9X4K2M1" placeholder="输入 10 位 ASIN">
+      </div>
+
+      <div class="sf">
+        <label class="sf__l">时间范围</label>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="seg" id="segPeriodMode">
+            <button type="button" class="seg__btn is-active" data-pm="week">完整周</button>
+            <button type="button" class="seg__btn" data-pm="month">自然月</button>
+            <button type="button" class="seg__btn" data-pm="year">自然年</button>
+          </div>
+          <div class="seg" id="segWeeks">
+            <button type="button" class="seg__btn" data-wk="4">近 4 周</button>
+            <button type="button" class="seg__btn" data-wk="8">近 8 周</button>
+            <button type="button" class="seg__btn is-active" data-wk="12">近 12 周</button>
+          </div>
+          <div id="monthInputs" style="display:none;align-items:center;gap:4px;">
+            <select id="selMonthFrom" class="ctl mono">
+              <option value="2026-07">2026-07</option>
+              <option value="2026-08">2026-08</option>
+              <option value="2026-09" selected>2026-09</option>
+              <option value="2026-10">2026-10</option>
+              <option value="2026-11">2026-11</option>
+            </select>
+            <span>~</span>
+            <select id="selMonthTo" class="ctl mono">
+              <option value="2026-09">2026-09</option>
+              <option value="2026-10">2026-10</option>
+              <option value="2026-11" selected>2026-11</option>
+            </select>
+          </div>
+          <div id="yearInputs" style="display:none;align-items:center;gap:4px;">
+            <select id="selYearFrom" class="ctl mono">
+              <option value="2025">2025</option>
+              <option value="2026" selected>2026</option>
+            </select>
+            <span>~</span>
+            <select id="selYearTo" class="ctl mono">
+              <option value="2025">2025</option>
+              <option value="2026" selected>2026</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="sf">
+        <label class="sf__l">对比期</label>
+        <div class="seg" id="segCompare">
+          <button type="button" class="seg__btn is-active" data-cmp="none">不对比</button>
+          <button type="button" class="seg__btn" data-cmp="prev">上一期</button>
+          <button type="button" class="seg__btn" data-cmp="yoy">去年同期</button>
+        </div>
+      </div>
+
+      <div class="sf">
+        <label class="sf__l">大促剔除</label>
+        <div class="switch-wrap" id="promoSwitch" role="switch" aria-checked="false" tabindex="0">
+          <span class="switch-pill"></span>
+          <span class="switch-text">排除大促周</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="promo-strip" id="promoStrip"></div>
+  </section>
+
+  <section class="kpi-row" id="kpiRow" aria-label="核心结论卡"></section>
+
+  <section class="sheet" aria-label="出单时间分布热力图">
+    <header class="sheet-head">
+      <div class="sheet-head__left">
+        <h2 class="sheet-title">星期 × 24 小时分布</h2>
+        <span class="scope-line" id="scopeLine">按站点当地时间 · 完整 12 周 · 共 0 单</span>
+      </div>
+      <div class="sheet-head__tools">
+        <div class="seg seg--sm" id="segMultiMode" style="display:none;" aria-label="多站视图">
+          <button type="button" class="seg__btn is-active" data-mm="merged">合并</button>
+          <button type="button" class="seg__btn" data-mm="split">分站对比</button>
+        </div>
+        <div class="seg seg--sm" id="segHeatView" style="display:none;" aria-label="热力图视图">
+          <button type="button" class="seg__btn is-active" data-hv="dist">分布</button>
+          <button type="button" class="seg__btn" data-hv="diff">变化 (pp)</button>
+        </div>
+        <div class="seg seg--sm" id="segMetric" aria-label="统计指标">
+          <button type="button" class="seg__btn is-active" data-metric="orders">订单数</button>
+          <button type="button" class="seg__btn" data-metric="units">件数</button>
+        </div>
+        <div class="seg seg--sm" id="segValueMode" aria-label="数值模式">
+          <button type="button" class="seg__btn is-active" data-vm="share">占比 %</button>
+          <button type="button" class="seg__btn" data-vm="count">数量</button>
+          <button type="button" class="seg__btn" data-vm="daily">日均单</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="banner banner--load" id="slowBanner">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="load-bar"><div class="load-bar__fill"></div></div>
+        <span id="slowBannerText">正在按品类聚合订单明细（涉及跨月大表扫描，预计耗时 15–20 秒）…</span>
+      </div>
+      <button type="button" class="btn-ghost" id="btnFinishSlow">立即完成（演示）</button>
+    </div>
+
+    <div class="banner banner--warn" id="smallSampleBanner">
+      <span id="smallSampleText">⚠ 当前样本量不足 50 单，时段分布波动较大，建议扩大时间范围或放宽筛选后再用于广告排期测试。</span>
+    </div>
+
+    <div class="chart-subbar">
+      <span id="chartHint">点击任意时段格子，右侧展开该时段 Top ASIN 与分站点明细；悬停查看对应北京时间与夏/冬令时换算。</span>
+      <div class="legend" id="chartLegend"></div>
+    </div>
+
+    <div id="heatmapHost"></div>
+  </section>
+
+  <section class="sheet" aria-label="24 小时出单曲线">
+    <header class="sheet-head">
+      <div class="sheet-head__left">
+        <h2 class="sheet-title" id="curveTitle">24 小时出单节律曲线（工作日 vs 周末）</h2>
+        <span class="scope-line" id="curveSub">纵轴：各小时占该组全天比例（%），虚线为对比期</span>
+      </div>
+      <div class="curve-legend" id="curveLegend"></div>
+    </header>
+    <div class="curve-wrap">
+      <svg class="curve-svg" id="curveSvg" viewBox="0 0 1200 220" preserveAspectRatio="none"></svg>
+    </div>
+  </section>
+</div>
+
+<div class="drawer-scrim" id="drawerScrim"></div>
+<aside class="drawer" id="drawer" aria-label="时段下钻明细">
+  <div class="drawer__head">
+    <div>
+      <h3 class="drawer__title" id="drawerTitle">周六 20:00–20:59</h3>
+      <div class="drawer__sub" id="drawerSub">当地时间 · 对应北京时间</div>
+    </div>
+    <button type="button" class="drawer__close" id="btnDrawerClose" aria-label="关闭抽屉">×</button>
+  </div>
+  <div class="drawer__body" id="drawerBody"></div>
+</aside>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+  const SITE_COLORS = ['#1d4f88', '#d97706', '#5b4fc4', '#0284c7', '#be3c52', '#475569', '#2563a6', '#b45309', '#6d28d9', '#334155'];
+
+  const SITES = [
+    { code: 'DE', name: '德国', zone: 'Europe/Berlin', bjSummer: 6, bjWinter: 7, hasDst: true, scale: 1.00, peakH: 20, wkndBoost: 1.18, seed: 11 },
+    { code: 'US', name: '美国', zone: 'America/Los_Angeles', bjSummer: 15, bjWinter: 16, hasDst: true, scale: 1.48, peakH: 19, wkndBoost: 1.24, seed: 23 },
+    { code: 'UK', name: '英国', zone: 'Europe/London', bjSummer: 7, bjWinter: 8, hasDst: true, scale: 0.72, peakH: 20, wkndBoost: 1.16, seed: 37 },
+    { code: 'FR', name: '法国', zone: 'Europe/Paris', bjSummer: 6, bjWinter: 7, hasDst: true, scale: 0.56, peakH: 21, wkndBoost: 1.14, seed: 41 },
+    { code: 'IT', name: '意大利', zone: 'Europe/Rome', bjSummer: 6, bjWinter: 7, hasDst: true, scale: 0.44, peakH: 21, wkndBoost: 1.12, seed: 53 },
+    { code: 'ES', name: '西班牙', zone: 'Europe/Madrid', bjSummer: 6, bjWinter: 7, hasDst: true, scale: 0.38, peakH: 22, wkndBoost: 1.15, seed: 61 },
+    { code: 'JP', name: '日本', zone: 'Asia/Tokyo', bjSummer: -1, bjWinter: -1, hasDst: false, scale: 0.52, peakH: 22, wkndBoost: 1.10, seed: 73 },
+    { code: 'CA', name: '加拿大', zone: 'America/Toronto', bjSummer: 12, bjWinter: 13, hasDst: true, scale: 0.34, peakH: 20, wkndBoost: 1.20, seed: 83 },
+    { code: 'NL', name: '荷兰', zone: 'Europe/Amsterdam', bjSummer: 6, bjWinter: 7, hasDst: true, scale: 0.24, peakH: 20, wkndBoost: 1.13, seed: 97 },
+    { code: 'PL', name: '波兰', zone: 'Europe/Warsaw', bjSummer: 6, bjWinter: 7, hasDst: true, scale: 0.20, peakH: 20, wkndBoost: 1.11, seed: 109 }
+  ];
+  const SITE_MAP = Object.fromEntries(SITES.map(s => [s.code, s]));
+
+  const CATEGORIES = [
+    { id: 'blower', name: '暴风机 / 锂电吹尘器', weight: 0.36, zero: false },
+    { id: 'drill', name: '锂电无刷电钻', weight: 0.25, zero: false },
+    { id: 'chainsaw', name: '锂电迷你链锯', weight: 0.16, zero: false },
+    { id: 'grinder', name: '锂电角磨机', weight: 0.11, zero: false },
+    { id: 'battery', name: '锂电池包与快充', weight: 0.09, zero: false },
+    { id: 'uncat', name: '未分类', weight: 0.03, zero: false },
+    { id: 'washer', name: '园林高压清洗机', weight: 0, zero: true },
+    { id: 'grease', name: '锂电黄油枪', weight: 0, zero: true },
+    { id: 'handacc', name: '手动工具配件', weight: 0, zero: true }
+  ];
+
+  const ASINS = [
+    { asin: 'B0D4M8Q1V2', title: '21V 无刷暴风机 2×4.0Ah 电池套装（主力大词款）', cat: 'blower', share: 0.26 },
+    { asin: 'B0D7K2P9R4', title: '21V 涡轮暴力吹尘器 裸机版（兼容牧田口）', cat: 'blower', share: 0.19 },
+    { asin: 'B0C9T5N3W8', title: '21V 锂电无刷冲击电钻 25+3 档带工具箱', cat: 'drill', share: 0.18 },
+    { asin: 'B0D1H6L8X5', title: '6 寸锂电单手迷你链锯 双链条护手款', cat: 'chainsaw', share: 0.14 },
+    { asin: 'B0C6R3V7Y1', title: '21V 无刷 125mm 角磨机 三档调速版', cat: 'grinder', share: 0.12 },
+    { asin: 'B0D9X4K2M1', title: '21V 5.0Ah 高倍率备用电池包（小样本演示款）', cat: 'battery', share: 0.11 }
+  ];
+
+  const PROMO_WEEKS = [
+    { name: 'Prime Day', range: '2026-07-07~07-10', days: 4 },
+    { name: '黑五网一', range: '2026-11-23~11-29', days: 7 }
+  ];
+
+  function hashRand(n) {
+    const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function formatBjSlot(site, localHour) {
+    const fmt = (offset) => {
+      const h = (localHour + offset + 24) % 24;
+      const dayShift = localHour + offset >= 24 ? '次日 ' : (localHour + offset < 0 ? '前日 ' : '');
+      const h1 = String(h).padStart(2, '0');
+      const h2 = String((h + 1) % 24).padStart(2, '0');
+      return `${dayShift}${h1}–${h2} 点`;
+    };
+    if (!site.hasDst) {
+      return `${site.code} 全年无夏令时：北京 ${fmt(site.bjWinter)}`;
+    }
+    return `${site.code} 夏令时期间为北京 ${fmt(site.bjSummer)}，冬令时 ${fmt(site.bjWinter)}`;
+  }
+
+  function buildSiteMatrix(site, periodMult, targetMult, excludePromo, isCompare, cmpType) {
+    const dowWeights = [0.96, 0.94, 0.95, 0.97, 1.02, 1.15 * site.wkndBoost / 1.15, 1.12 * site.wkndBoost / 1.15];
+    const hourBase = [
+      0.16, 0.10, 0.08, 0.07, 0.08, 0.13,
+      0.24, 0.42, 0.64, 0.82, 0.94, 1.02,
+      1.05, 0.98, 0.96, 1.00, 1.06, 1.16,
+      1.32, 1.48, 1.62, 1.50, 1.12, 0.56
+    ];
+    const shift = site.peakH - 20;
+    const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ orders: 0, units: 0 })));
+    let totalOrders = 0, totalUnits = 0;
+
+    for (let d = 0; d < 7; d++) {
+      const isWknd = d >= 5;
+      for (let h = 0; h < 24; h++) {
+        const srcH = (h - shift + 24) % 24;
+        let w = hourBase[srcH] * dowWeights[d];
+        if (isWknd && h >= 10 && h <= 16) w *= 1.16;
+        if (isWknd && h >= 19 && h <= 21) w *= 1.12;
+        if (!isWknd && h >= 7 && h <= 9) w *= 0.92;
+        const noise = 0.86 + hashRand(site.seed * 197 + d * 31 + h * 7 + (isCompare ? 500 : 0)) * 0.28;
+        let val = w * site.scale * periodMult * targetMult * 2.1 * noise;
+
+        if (!excludePromo) {
+          if ((h >= 19 && h <= 22) || (d === 4 && h >= 12)) val *= 1.14;
+        }
+        if (isCompare) {
+          const drift = cmpType === 'yoy' ? 0.91 : 0.94;
+          const slotShift = (h >= 19 && h <= 22 && d >= 5) ? 0.88 : (h >= 9 && h <= 13 ? 1.08 : 1.0);
+          val *= drift * slotShift;
+        }
+
+        const orders = targetMult < 0.04
+          ? (hashRand(site.seed * 71 + d * 17 + h * 13 + (isCompare ? 99 : 0)) < val * 0.65 ? (val > 0.7 ? 2 : 1) : 0)
+          : Math.max(0, Math.round(val));
+        const units = orders === 0 ? 0 : Math.round(orders * (1.06 + hashRand(d * 29 + h * 11 + site.seed) * 0.14));
+        cells[d][h] = { orders, units };
+        totalOrders += orders;
+        totalUnits += units;
+      }
+    }
+    return { cells, totalOrders, totalUnits };
+  }
+
+  const state = {
+    preset: 'single',
+    selectedSites: ['DE'],
+    multiMode: 'merged',   // 'merged' | 'split'
+    target: 'all',         // 'all' | 'category' | 'asin'
+    categoryId: 'blower',
+    asin: 'B0D9X4K2M1',
+    periodMode: 'week',    // 'week' | 'month' | 'year'
+    weeks: 12,
+    monthFrom: '2026-09',
+    monthTo: '2026-11',
+    yearFrom: '2026',
+    yearTo: '2026',
+    compare: 'none',       // 'none' | 'prev' | 'yoy'
+    heatView: 'dist',      // 'dist' | 'diff'
+    excludePromo: false,
+    metric: 'orders',      // 'orders' | 'units'
+    valueMode: 'share',    // 'share' | 'count' | 'daily'
+    drawer: null,          // null | { dow, hour, siteCode: null | string }
+    siteMenuOpen: false,
+    catMenuOpen: false,
+    slowLoading: false,
+    slowTimer: null,
+    siteSearch: '',
+    catSearch: ''
+  };
+
+  function getPeriodInfo() {
+    let rawDays = 84;
+    let label = `完整 ${state.weeks} 周`;
+    let mult = state.weeks / 4;
+    if (state.periodMode === 'week') {
+      rawDays = state.weeks * 7;
+      label = `完整 ${state.weeks} 周`;
+      mult = state.weeks / 4;
+    } else if (state.periodMode === 'month') {
+      const m1 = parseInt(state.monthFrom.split('-')[1], 10);
+      const m2 = parseInt(state.monthTo.split('-')[1], 10);
+      const span = Math.max(1, m2 - m1 + 1);
+      rawDays = span * 30;
+      label = `${state.monthFrom} ~ ${state.monthTo}`;
+      mult = span * 1.05;
+    } else {
+      const y1 = parseInt(state.yearFrom, 10);
+      const y2 = parseInt(state.yearTo, 10);
+      const span = Math.max(1, y2 - y1 + 1);
+      rawDays = span * 365;
+      label = y1 === y2 ? `${y1} 年` : `${y1} ~ ${y2} 年`;
+      mult = span * 10.5;
+    }
+
+    const removedPromo = state.excludePromo
+      ? (rawDays >= 60 ? PROMO_WEEKS : [PROMO_WEEKS[1]])
+      : [];
+    const removedDays = removedPromo.reduce((a, p) => a + p.days, 0);
+    const activeDays = Math.max(7, rawDays - removedDays);
+    const dowCounts = Array.from({ length: 7 }, (_, d) => {
+      const base = Math.floor(activeDays / 7);
+      return base + (d < (activeDays % 7) ? 1 : 0);
+    });
+    return { rawDays, activeDays, removedDays, removedPromo, label, mult, dowCounts };
+  }
+
+  function getTargetMult() {
+    if (state.target === 'all') return 1.0;
+    if (state.target === 'category') {
+      const c = CATEGORIES.find(x => x.id === state.categoryId);
+      return c ? c.weight : 0;
+    }
+    return 0.015; // exact ASIN -> small sample (<50 orders)
+  }
+
+  function computeModel() {
+    const p = getPeriodInfo();
+    const tMult = getTargetMult();
+    const isUnits = state.metric === 'units';
+    const cmpOn = state.compare !== 'none';
+    const sites = state.selectedSites.map(code => SITE_MAP[code]).filter(Boolean);
+
+    const perSite = sites.map(site => {
+      const cur = buildSiteMatrix(site, p.mult, tMult, state.excludePromo, false, state.compare);
+      const prev = cmpOn ? buildSiteMatrix(site, p.mult, tMult, state.excludePromo, true, state.compare) : null;
+      return { site, cur, prev };
+    });
+
+    const sumMatrix = (which) => {
+      const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ orders: 0, units: 0 })));
+      let totalOrders = 0, totalUnits = 0;
+      for (const item of perSite) {
+        const src = which === 'prev' ? item.prev : item.cur;
+        if (!src) continue;
+        totalOrders += src.totalOrders;
+        totalUnits += src.totalUnits;
+        for (let d = 0; d < 7; d++) {
+          for (let h = 0; h < 24; h++) {
+            cells[d][h].orders += src.cells[d][h].orders;
+            cells[d][h].units += src.cells[d][h].units;
+          }
+        }
+      }
+      return { cells, totalOrders, totalUnits };
+    };
+
+    const merged = sumMatrix('cur');
+    const mergedPrev = cmpOn ? sumMatrix('prev') : null;
+
+    const valOf = (cell) => isUnits ? cell.units : cell.orders;
+    const totalVal = isUnits ? merged.totalUnits : merged.totalOrders;
+    const prevTotalVal = mergedPrev ? (isUnits ? mergedPrev.totalUnits : mergedPrev.totalOrders) : 0;
+
+    const hourSums = Array(24).fill(0);
+    const dowSums = Array(7).fill(0);
+    let maxCellVal = 0, maxCellShare = 0, maxAbsDeltaPp = 0;
+    const allSlots = [];
+
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        const v = valOf(merged.cells[d][h]);
+        hourSums[h] += v;
+        dowSums[d] += v;
+        const share = totalVal > 0 ? (v / totalVal) * 100 : 0;
+        const pv = mergedPrev ? valOf(mergedPrev.cells[d][h]) : 0;
+        const pShare = prevTotalVal > 0 ? (pv / prevTotalVal) * 100 : 0;
+        const deltaPp = cmpOn ? share - pShare : 0;
+        if (v > maxCellVal) maxCellVal = v;
+        if (share > maxCellShare) maxCellShare = share;
+        if (Math.abs(deltaPp) > maxAbsDeltaPp) maxAbsDeltaPp = Math.abs(deltaPp);
+        allSlots.push({ d, h, v, share, deltaPp, orders: merged.cells[d][h].orders, units: merged.cells[d][h].units });
+      }
+    }
+
+    // Global max share across per-site cards so 分站对比 shares ONE colour scale
+    let splitMaxShare = 0, splitMaxAbsPp = 0;
+    for (const item of perSite) {
+      const st = isUnits ? item.cur.totalUnits : item.cur.totalOrders;
+      const pt = item.prev ? (isUnits ? item.prev.totalUnits : item.prev.totalOrders) : 0;
+      for (let d = 0; d < 7; d++) {
+        for (let h = 0; h < 24; h++) {
+          const sh = st > 0 ? (valOf(item.cur.cells[d][h]) / st) * 100 : 0;
+          if (sh > splitMaxShare) splitMaxShare = sh;
+          if (cmpOn && item.prev) {
+            const psh = pt > 0 ? (valOf(item.prev.cells[d][h]) / pt) * 100 : 0;
+            if (Math.abs(sh - psh) > splitMaxAbsPp) splitMaxAbsPp = Math.abs(sh - psh);
+          }
+        }
+      }
+    }
+
+    allSlots.sort((a, b) => b.v - a.v);
+    const top3 = allSlots.slice(0, 3);
+
+    // Category order counts for current selected sites & period
+    const baseAllOrders = perSite.reduce((acc, it) => acc + buildSiteMatrix(it.site, p.mult, 1.0, state.excludePromo, false, 'none').totalOrders, 0);
+    const catCounts = CATEGORIES.map(c => ({
+      ...c,
+      orders: c.zero ? 0 : Math.max(1, Math.round(baseAllOrders * c.weight))
+    }));
+
+    return {
+      period: p, sites, perSite, merged, mergedPrev, isUnits, cmpOn,
+      totalVal, prevTotalVal, hourSums, dowSums,
+      maxCellVal, maxCellShare, maxAbsDeltaPp, splitMaxShare, splitMaxAbsPp,
+      top3, catCounts
+    };
+  }
+
+  const fmtInt = (n) => Math.round(n).toLocaleString('zh-CN');
+  const fmtPct = (p) => p <= 0 ? '0.0%' : (p < 0.05 ? '<0.1%' : p.toFixed(1) + '%');
+  const fmtPp = (pp) => (pp > 0 ? '+' : '') + pp.toFixed(2) + 'pp';
+  const fmtDeltaPct = (cur, prev) => {
+    if (!prev) return { text: '—', cls: 'kpi-delta--flat' };
+    const pct = ((cur - prev) / prev) * 100;
+    const cls = pct > 0.5 ? 'kpi-delta--up' : (pct < -0.5 ? 'kpi-delta--down' : 'kpi-delta--flat');
+    return { text: `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`, cls };
+  };
+
+  function seqLevel(val, maxVal) {
+    if (val <= 0 || maxVal <= 0) return 'hm-l0';
+    const r = val / maxVal;
+    if (r <= 0.2) return 'hm-l1';
+    if (r <= 0.4) return 'hm-l2';
+    if (r <= 0.6) return 'hm-l3';
+    if (r <= 0.8) return 'hm-l4';
+    return 'hm-l5';
+  }
+
+  function divLevel(pp, maxAbs) {
+    if (maxAbs <= 0 || Math.abs(pp) < 0.02) return 'hm-d0';
+    const r = pp / maxAbs;
+    if (r >= 0.66) return 'hm-dp3';
+    if (r >= 0.33) return 'hm-dp2';
+    if (r > 0.05) return 'hm-dp1';
+    if (r <= -0.66) return 'hm-dn3';
+    if (r <= -0.33) return 'hm-dn2';
+    if (r < -0.05) return 'hm-dn1';
+    return 'hm-d0';
+  }
+
+  function renderControls(m) {
+    // Demo bar active button
+    document.querySelectorAll('#demoBtns .demo-btn').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.preset === state.preset);
+    });
+
+    // Site trigger text
+    const st = document.getElementById('siteTrigger');
+    if (state.selectedSites.length === SITES.length) {
+      st.innerHTML = `<span class="dd-badge">全部</span> 全部站点 (${SITES.length})`;
+    } else if (state.selectedSites.length === 1) {
+      const s = SITE_MAP[state.selectedSites[0]];
+      st.textContent = `${s.code} · ${s.name}`;
+    } else {
+      const codes = state.selectedSites.slice(0, 3).join(' + ');
+      const extra = state.selectedSites.length > 3 ? ` +${state.selectedSites.length - 3}` : '';
+      st.innerHTML = `<span class="dd-badge">${state.selectedSites.length}站</span> ${codes}${extra}`;
+    }
+    st.classList.toggle('is-open', state.siteMenuOpen);
+    document.getElementById('siteMenu').classList.toggle('is-open', state.siteMenuOpen);
+    document.getElementById('siteSelCount').textContent = state.selectedSites.length;
+
+    // Site options list
+    const sq = state.siteSearch.trim().toLowerCase();
+    const sList = document.getElementById('siteList');
+    sList.innerHTML = SITES.filter(s => !sq || s.code.toLowerCase().includes(sq) || s.name.includes(sq)).map(s => {
+      const checked = state.selectedSites.includes(s.code);
+      return `<label class="dd-opt ${checked ? 'is-selected' : ''}">
+        <span class="dd-opt__left">
+          <input type="checkbox" data-site="${s.code}" ${checked ? 'checked' : ''}>
+          <span class="dd-opt__code">${s.code}</span>
+          <span>${s.name}</span>
+        </span>
+        <span class="dd-opt__meta mono">${s.zone.split('/')[1].replace('_', ' ')}</span>
+      </label>`;
+    }).join('');
+
+    // Target & Category / ASIN
+    document.getElementById('selTarget').value = state.target;
+    document.getElementById('catWrap').style.display = state.target === 'category' ? 'flex' : 'none';
+    document.getElementById('asinWrap').style.display = state.target === 'asin' ? 'flex' : 'none';
+    document.getElementById('inpAsin').value = state.asin;
+
+    const activeCat = m.catCounts.find(c => c.id === state.categoryId) || m.catCounts[0];
+    document.getElementById('catTrigger').innerHTML = `${activeCat.name} <span class="dd-badge mono">${fmtInt(activeCat.orders)}单</span>`;
+    document.getElementById('catTrigger').classList.toggle('is-open', state.catMenuOpen);
+    document.getElementById('catMenu').classList.toggle('is-open', state.catMenuOpen);
+
+    const cq = state.catSearch.trim().toLowerCase();
+    const nonZero = m.catCounts.filter(c => !c.zero && (!cq || c.name.toLowerCase().includes(cq)));
+    const zeroCats = m.catCounts.filter(c => c.zero && (!cq || c.name.toLowerCase().includes(cq)));
+    let catHtml = nonZero.map(c => `
+      <div class="dd-opt ${c.id === state.categoryId ? 'is-selected' : ''}" data-cat="${c.id}">
+        <span>${c.name}</span>
+        <span class="dd-opt__count">${fmtInt(c.orders)} 单</span>
+      </div>`).join('');
+    if (zeroCats.length) {
+      catHtml += `<div class="dd-divider">本期无订单（仅展示字典项，避免误以为无数据）</div>`;
+      catHtml += zeroCats.map(c => `
+        <div class="dd-opt dd-opt--zero ${c.id === state.categoryId ? 'is-selected' : ''}" data-cat="${c.id}">
+          <span>${c.name}</span>
+          <span class="dd-opt__count">0 单</span>
+        </div>`).join('');
+    }
+    document.getElementById('catList').innerHTML = catHtml;
+
+    // Period controls
+    document.querySelectorAll('#segPeriodMode .seg__btn').forEach(b => b.classList.toggle('is-active', b.dataset.pm === state.periodMode));
+    document.getElementById('segWeeks').style.display = state.periodMode === 'week' ? 'inline-flex' : 'none';
+    document.getElementById('monthInputs').style.display = state.periodMode === 'month' ? 'inline-flex' : 'none';
+    document.getElementById('yearInputs').style.display = state.periodMode === 'year' ? 'inline-flex' : 'none';
+    document.querySelectorAll('#segWeeks .seg__btn').forEach(b => b.classList.toggle('is-active', Number(b.dataset.wk) === state.weeks));
+
+    // Compare & Promo
+    document.querySelectorAll('#segCompare .seg__btn').forEach(b => b.classList.toggle('is-active', b.dataset.cmp === state.compare));
+    const sw = document.getElementById('promoSwitch');
+    sw.classList.toggle('is-on', state.excludePromo);
+    sw.setAttribute('aria-checked', String(state.excludePromo));
+
+    const strip = document.getElementById('promoStrip');
+    if (state.excludePromo) {
+      const tags = m.period.removedPromo.map(x => `<span class="promo-tag">${x.name} ${x.range}</span>`).join('');
+      strip.innerHTML = `<strong>已排除大促周：</strong>${tags}<span>共剔除 <strong>${m.period.removedDays}</strong> 天，剩余有效统计 <strong>${m.period.activeDays}</strong> 天（原 ${m.period.rawDays} 天），所有占比与日均已重算。</span>`;
+      strip.classList.add('is-show');
+    } else {
+      strip.classList.remove('is-show');
+    }
+
+    // Header toolbars
+    const multiOn = state.selectedSites.length >= 2;
+    document.getElementById('segMultiMode').style.display = multiOn ? 'inline-flex' : 'none';
+    document.querySelectorAll('#segMultiMode .seg__btn').forEach(b => b.classList.toggle('is-active', b.dataset.mm === state.multiMode));
+
+    document.getElementById('segHeatView').style.display = m.cmpOn ? 'inline-flex' : 'none';
+    document.querySelectorAll('#segHeatView .seg__btn').forEach(b => b.classList.toggle('is-active', b.dataset.hv === state.heatView));
+
+    document.querySelectorAll('#segMetric .seg__btn').forEach(b => b.classList.toggle('is-active', b.dataset.metric === state.metric));
+    document.querySelectorAll('#segValueMode .seg__btn').forEach(b => {
+      b.classList.toggle('is-active', b.dataset.vm === state.valueMode);
+      if (b.dataset.vm === 'daily') b.textContent = m.isUnits ? '日均件' : '日均单';
+    });
+
+    // Scope line & banners
+    const siteScopeTxt = state.selectedSites.length === 1 ? `${SITE_MAP[state.selectedSites[0]].code} 当地时间` : '按各站点当地时间';
+    const unitW = m.isUnits ? '件' : '单';
+    document.getElementById('scopeLine').innerHTML =
+      `${siteScopeTxt} · ${m.period.label}${state.excludePromo ? `（去大促剩 ${m.period.activeDays} 天）` : ''} · 共 <strong>${fmtInt(m.merged.totalOrders)}</strong> 单 · <strong>${fmtInt(m.merged.totalUnits)}</strong> 件`;
+
+    document.getElementById('slowBanner').classList.toggle('is-show', state.slowLoading);
+    const isSmall = m.merged.totalOrders > 0 && m.merged.totalOrders < 50;
+    const sb = document.getElementById('smallSampleBanner');
+    sb.classList.toggle('is-show', isSmall);
+    if (isSmall) {
+      document.getElementById('smallSampleText').textContent =
+        `⚠ 小样本提示：当前范围仅 ${m.merged.totalOrders} 单（不足 50 单），单个时段偶然性较高，建议扩大周期或合并品类后再用于广告排期测试。`;
+    }
+  }
+
+  function renderKpis(m) {
+    const unitW = m.isUnits ? '件' : '单';
+    const cmpLabel = state.compare === 'yoy' ? '去年同期' : '上一期';
+
+    // Card 1: Total orders/units + change
+    const totalDelta = m.cmpOn ? fmtDeltaPct(m.totalVal, m.prevTotalVal) : null;
+    const totalDaily = m.period.activeDays > 0 ? (m.totalVal / m.period.activeDays).toFixed(1) : '0.0';
+
+    // Card 2: Top-3 peak slots (值得测试的时段)
+    const top3Html = m.top3.map((slot, idx) => `
+      <button type="button" class="top3-item" data-open-dow="${slot.d}" data-open-hour="${slot.h}">
+        <span style="display:flex;align-items:center;gap:5px;">
+          <span class="top3-rank">${idx + 1}</span>
+          <span>${DAYS[slot.d]} ${HOURS[slot.h]}–${String((slot.h + 1) % 24).padStart(2, '0')} 点</span>
+        </span>
+        <span class="mono" style="font-weight:700;">${fmtPct(slot.share)}</span>
+      </button>`).join('');
+
+    // Card 3: Busiest / quietest weekday
+    let maxD = 0, minD = 0;
+    for (let d = 1; d < 7; d++) {
+      if (m.dowSums[d] > m.dowSums[maxD]) maxD = d;
+      if (m.dowSums[d] < m.dowSums[minD]) minD = d;
+    }
+    const maxDShare = m.totalVal > 0 ? (m.dowSums[maxD] / m.totalVal) * 100 : 0;
+    const minDShare = m.totalVal > 0 ? (m.dowSums[minD] / m.totalVal) * 100 : 0;
+
+    // Card 4: Night 00-06 share
+    let nightSum = 0, prevNightSum = 0;
+    for (let h = 0; h < 6; h++) {
+      nightSum += m.hourSums[h];
+      if (m.mergedPrev) {
+        for (let d = 0; d < 7; d++) prevNightSum += (m.isUnits ? m.mergedPrev.cells[d][h].units : m.mergedPrev.cells[d][h].orders);
+      }
+    }
+    const nightShare = m.totalVal > 0 ? (nightSum / m.totalVal) * 100 : 0;
+    const prevNightShare = m.prevTotalVal > 0 ? (prevNightSum / m.prevTotalVal) * 100 : 0;
+    const nightPp = nightShare - prevNightShare;
+
+    // Card 5: Weekend vs Weekday orders per day
+    let wdSum = 0, wdDays = 0, wkndSum = 0, wkndDays = 0;
+    for (let d = 0; d < 7; d++) {
+      if (d < 5) { wdSum += m.dowSums[d]; wdDays += m.period.dowCounts[d]; }
+      else { wkndSum += m.dowSums[d]; wkndDays += m.period.dowCounts[d]; }
+    }
+    const wdDaily = wdDays > 0 ? wdSum / wdDays : 0;
+    const wkndDaily = wkndDays > 0 ? wkndSum / wkndDays : 0;
+    const wkndDiffPct = wdDaily > 0 ? ((wkndDaily - wdDaily) / wdDaily) * 100 : 0;
+
+    document.getElementById('kpiRow').innerHTML = `
+      <article class="kpi-card">
+        <div class="kpi-card__head"><span>总${m.isUnits ? '件数' : '订单数'}</span>${m.cmpOn ? `<span>vs ${cmpLabel}</span>` : ''}</div>
+        <div class="kpi-card__val">
+          <span>${fmtInt(m.totalVal)}</span>
+          ${totalDelta ? `<span class="kpi-delta ${totalDelta.cls}">${totalDelta.text}</span>` : ''}
+        </div>
+        <div class="kpi-card__sub">日均 <strong>${totalDaily}</strong> ${unitW}/日 · 有效统计 ${m.period.activeDays} 天</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__head"><span>值得测试的时段 (Top 3)</span><span style="color:var(--blue-600);">点击下钻</span></div>
+        <div class="top3-list">${top3Html}</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__head"><span>最忙 / 最淡星期</span><span>按周总占比</span></div>
+        <div class="kpi-card__val">
+          <span>${DAYS[maxD]} <span style="font-size:13px;color:var(--blue-700);">${fmtPct(maxDShare)}</span></span>
+          <span style="font-size:12px;color:var(--text-muted);font-weight:500;">/ ${DAYS[minD]} ${fmtPct(minDShare)}</span>
+        </div>
+        <div class="kpi-card__sub">最忙日均 ${(m.dowSums[maxD] / Math.max(1, m.period.dowCounts[maxD])).toFixed(1)} ${unitW} · 最淡日均 ${(m.dowSums[minD] / Math.max(1, m.period.dowCounts[minD])).toFixed(1)} ${unitW}</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__head"><span>夜间 00–06 点占比</span><span>低谷参考</span></div>
+        <div class="kpi-card__val">
+          <span>${fmtPct(nightShare)}</span>
+          ${m.cmpOn ? `<span class="kpi-delta ${nightPp > 0.05 ? 'kpi-delta--up' : (nightPp < -0.05 ? 'kpi-delta--down' : 'kpi-delta--flat')}">${fmtPp(nightPp)}</span>` : ''}
+        </div>
+        <div class="kpi-card__sub">共 ${fmtInt(nightSum)} ${unitW}（占全天 6 小时区间）</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card__head"><span>周末 vs 工作日日均</span><span>${wkndDiffPct >= 0 ? '周末更高' : '工作日更高'}</span></div>
+        <div class="kpi-card__val">
+          <span>${wkndDaily.toFixed(1)}</span>
+          <span style="font-size:12px;color:var(--text-muted);font-weight:500;">vs ${wdDaily.toFixed(1)} ${unitW}/日</span>
+        </div>
+        <div class="kpi-card__sub">周末较工作日 <strong class="mono" style="color:${wkndDiffPct >= 0 ? 'var(--blue-700)' : 'var(--orange-fg)'}">${wkndDiffPct >= 0 ? '+' : ''}${wkndDiffPct.toFixed(1)}%</strong></div>
+      </article>
+    `;
+  }
+
+  function renderLegend(m) {
+    const isDiff = m.cmpOn && state.heatView === 'diff';
+    const el = document.getElementById('chartLegend');
+    if (isDiff) {
+      el.innerHTML = `
+        <span>下降 (橙)</span>
+        <span class="legend__swatches">
+          <span class="legend__sw hm-dn3"></span><span class="legend__sw hm-dn2"></span><span class="legend__sw hm-dn1"></span>
+          <span class="legend__sw hm-d0"></span>
+          <span class="legend__sw hm-dp1"></span><span class="legend__sw hm-dp2"></span><span class="legend__sw hm-dp3"></span>
+        </span>
+        <span>上升 (蓝 · 百分点 pp)</span>`;
+    } else {
+      el.innerHTML = `
+        <span>低</span>
+        <span class="legend__swatches">
+          <span class="legend__sw hm-l0"></span><span class="legend__sw hm-l1"></span><span class="legend__sw hm-l2"></span>
+          <span class="legend__sw hm-l3"></span><span class="legend__sw hm-l4"></span><span class="legend__sw hm-l5"></span>
+        </span>
+        <span>高${state.selectedSites.length >= 2 && state.multiMode === 'split' ? '（各站共用同一色阶）' : ''}</span>`;
+    }
+  }
+
+  function formatCellLabel(val, totalVal, dowCount, deltaPp, isDiff) {
+    if (isDiff) {
+      if (Math.abs(deltaPp) < 0.01) return '0.0';
+      return (deltaPp > 0 ? '+' : '') + deltaPp.toFixed(1);
+    }
+    if (val <= 0) return '—';
+    if (state.valueMode === 'share') return fmtPct(totalVal > 0 ? (val / totalVal) * 100 : 0);
+    if (state.valueMode === 'count') return fmtInt(val);
+    return (val / Math.max(1, dowCount)).toFixed(1);
+  }
+
+  function renderHeatmap(m) {
+    renderLegend(m);
+    const host = document.getElementById('heatmapHost');
+    const isDiff = m.cmpOn && state.heatView === 'diff';
+    const isSplit = state.selectedSites.length >= 2 && state.multiMode === 'split';
+    const unitW = m.isUnits ? '件' : '单';
+
+    if (isSplit) {
+      let html = '<div class="sm-grid">';
+      for (const item of m.perSite) {
+        const st = m.isUnits ? item.cur.totalUnits : item.cur.totalOrders;
+        const pt = item.prev ? (m.isUnits ? item.prev.totalUnits : item.prev.totalOrders) : 0;
+        html += `<div class="sm-card">
+          <div class="sm-card__head">
+            <div class="sm-card__title">
+              <span>${item.site.code} · ${item.site.name}</span>
+              <span class="sm-card__zone">${item.site.zone}</span>
+            </div>
+            <div class="sm-card__orders">${fmtInt(item.cur.totalOrders)} 单</div>
+          </div>
+          <div class="sm-mini">
+            <div class="sm-mini__h"></div>
+            ${HOURS.map(h => `<div class="sm-mini__h">${Number(h) % 3 === 0 ? h : ''}</div>`).join('')}`;
+        for (let d = 0; d < 7; d++) {
+          html += `<div class="sm-mini__d">${DAYS[d]}</div>`;
+          for (let h = 0; h < 24; h++) {
+            const v = m.isUnits ? item.cur.cells[d][h].units : item.cur.cells[d][h].orders;
+            const sh = st > 0 ? (v / st) * 100 : 0;
+            const pv = item.prev ? (m.isUnits ? item.prev.cells[d][h].units : item.prev.cells[d][h].orders) : 0;
+            const psh = pt > 0 ? (pv / pt) * 100 : 0;
+            const dpp = sh - psh;
+            const cls = isDiff ? divLevel(dpp, m.splitMaxAbsPp) : seqLevel(sh, m.splitMaxShare);
+            const sel = state.drawer && state.drawer.dow === d && state.drawer.hour === h && state.drawer.siteCode === item.site.code ? 'is-selected' : '';
+            html += `<button type="button" class="sm-mini__cell ${cls} ${sel}" data-cell="1" data-dow="${d}" data-hour="${h}" data-site="${item.site.code}"></button>`;
+          }
+        }
+        html += `</div></div>`;
+      }
+      html += '</div>';
+      host.innerHTML = html;
+      return;
+    }
+
+    const maxH = Math.max(1, ...m.hourSums);
+    const maxD = Math.max(1, ...m.dowSums);
+    let html = '<div class="hm-wrap"><div class="hm-grid">';
+    html += '<div class="hm-corner">小时合计</div>';
+    for (let h = 0; h < 24; h++) {
+      const hv = m.hourSums[h];
+      const pct = Math.max(4, Math.round((hv / maxH) * 100));
+      const lbl = state.valueMode === 'share'
+        ? fmtPct(m.totalVal > 0 ? (hv / m.totalVal) * 100 : 0)
+        : (state.valueMode === 'count' ? fmtInt(hv) : (hv / Math.max(1, m.period.activeDays)).toFixed(1));
+      html += `<div class="hm-hbar" title="${HOURS[h]}:00 合计 ${fmtInt(hv)} ${unitW}">
+        <span class="hm-hbar__val">${lbl}</span>
+        <span class="hm-hbar__track"><span class="hm-hbar__fill" style="height:${hv > 0 ? pct : 0}%"></span></span>
+      </div>`;
+    }
+    html += `<div class="hm-corner hm-corner--right"><span>星期合计</span><span>同分母占比</span></div>`;
+
+    html += '<div class="hm-corner hm-corner--axis">星期\\时</div>';
+    for (let h = 0; h < 24; h++) html += `<div class="hm-haxis">${HOURS[h]}</div>`;
+    html += `<div class="hm-haxis hm-haxis--right"><span>星期柱</span><span>${state.valueMode === 'daily' ? `日均${unitW}` : '占比'}</span></div>`;
+
+    for (let d = 0; d < 7; d++) {
+      html += `<div class="hm-dlabel ${d >= 5 ? 'hm-dlabel--wknd' : ''}">${DAYS[d]}</div>`;
+      for (let h = 0; h < 24; h++) {
+        const cell = m.merged.cells[d][h];
+        const v = m.isUnits ? cell.units : cell.orders;
+        const sh = m.totalVal > 0 ? (v / m.totalVal) * 100 : 0;
+        const pv = m.mergedPrev ? (m.isUnits ? m.mergedPrev.cells[d][h].units : m.mergedPrev.cells[d][h].orders) : 0;
+        const psh = m.prevTotalVal > 0 ? (pv / m.prevTotalVal) * 100 : 0;
+        const dpp = sh - psh;
+        const cls = isDiff ? divLevel(dpp, m.maxAbsDeltaPp) : seqLevel(v, m.maxCellVal);
+        const sel = state.drawer && state.drawer.dow === d && state.drawer.hour === h && !state.drawer.siteCode ? 'is-selected' : '';
+        const txt = formatCellLabel(v, m.totalVal, m.period.dowCounts[d], dpp, isDiff);
+        html += `<button type="button" class="hm-cell ${cls} ${sel}" data-cell="1" data-dow="${d}" data-hour="${h}" data-site="">${txt}</button>`;
+      }
+      const dv = m.dowSums[d];
+      const dw = Math.max(2, Math.round((dv / maxD) * 100));
+      const dTxt = state.valueMode === 'daily'
+        ? `${(dv / Math.max(1, m.period.dowCounts[d])).toFixed(1)}`
+        : (state.valueMode === 'count' ? `${fmtInt(dv)}` : fmtPct(m.totalVal > 0 ? (dv / m.totalVal) * 100 : 0));
+      html += `<div class="hm-dbar">
+        <span class="hm-dbar__track"><span class="hm-dbar__fill" style="width:${dv > 0 ? dw : 0}%"></span></span>
+        <span class="hm-dbar__txt">${dTxt}</span>
+      </div>`;
+    }
+
+    html += '</div></div>';
+    host.innerHTML = html;
+  }
+
+  function renderCurveChart(m) {
+    const isSplit = state.selectedSites.length >= 2 && state.multiMode === 'split';
+    const cmpLabel = state.compare === 'yoy' ? '去年同期' : '上一期';
+    const series = [];
+
+    const toShareArr = (arr) => {
+      const s = arr.reduce((a, b) => a + b, 0);
+      return arr.map(v => s > 0 ? (v / s) * 100 : 0);
+    };
+
+    if (isSplit) {
+      document.getElementById('curveTitle').textContent = '24 小时出单节律曲线（分站对比）';
+      m.perSite.forEach((item, idx) => {
+        const color = SITE_COLORS[idx % SITE_COLORS.length];
+        const curH = HOURS.map((_, h) => {
+          let sum = 0;
+          for (let d = 0; d < 7; d++) sum += m.isUnits ? item.cur.cells[d][h].units : item.cur.cells[d][h].orders;
+          return sum;
+        });
+        series.push({ name: `${item.site.code} · ${item.site.name}`, color, dashed: false, vals: toShareArr(curH) });
+        if (m.cmpOn && item.prev) {
+          const prevH = HOURS.map((_, h) => {
+            let sum = 0;
+            for (let d = 0; d < 7; d++) sum += m.isUnits ? item.prev.cells[d][h].units : item.prev.cells[d][h].orders;
+            return sum;
+          });
+          series.push({ name: `${item.site.code} (${cmpLabel})`, color, dashed: true, vals: toShareArr(prevH) });
+        }
+      });
+    } else {
+      document.getElementById('curveTitle').textContent = '24 小时出单节律曲线（工作日 vs 周末）';
+      const extractGroup = (src, fromD, toD) => HOURS.map((_, h) => {
+        let sum = 0;
+        for (let d = fromD; d <= toD; d++) sum += m.isUnits ? src.cells[d][h].units : src.cells[d][h].orders;
+        return sum;
+      });
+      series.push({ name: '工作日 (周一–五)', color: '#1d4f88', dashed: false, vals: toShareArr(extractGroup(m.merged, 0, 4)) });
+      series.push({ name: '周末 (周六–日)', color: '#d97706', dashed: false, vals: toShareArr(extractGroup(m.merged, 5, 6)) });
+      if (m.cmpOn && m.mergedPrev) {
+        series.push({ name: `工作日 (${cmpLabel})`, color: '#1d4f88', dashed: true, vals: toShareArr(extractGroup(m.mergedPrev, 0, 4)) });
+        series.push({ name: `周末 (${cmpLabel})`, color: '#d97706', dashed: true, vals: toShareArr(extractGroup(m.mergedPrev, 5, 6)) });
+      }
+    }
+
+    document.getElementById('curveLegend').innerHTML = series.map(s => `
+      <span class="curve-legend__item">
+        <span class="curve-swatch ${s.dashed ? 'curve-swatch--dash' : ''}" style="border-top-color:${s.color}"></span>
+        <span>${s.name}</span>
+      </span>`).join('');
+
+    const W = 1200, H = 220, padL = 44, padR = 18, padT = 16, padB = 28;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const maxY = Math.max(8, Math.ceil(Math.max(...series.flatMap(s => s.vals)) * 1.15));
+    const xAt = (h) => padL + (h / 23) * plotW;
+    const yAt = (v) => padT + plotH - (v / maxY) * plotH;
+
+    let svg = '';
+    for (let i = 0; i <= 4; i++) {
+      const val = (maxY / 4) * i;
+      const y = yAt(val);
+      svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e7ee" stroke-width="1"/>`;
+      svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#596778" font-size="11" font-family="Cascadia Mono, monospace">${val.toFixed(1)}%</text>`;
+    }
+    for (let h = 0; h < 24; h++) {
+      const x = xAt(h);
+      if (h % 2 === 0 || h === 23) {
+        svg += `<text x="${x}" y="${H - 8}" text-anchor="middle" fill="#596778" font-size="11" font-family="Cascadia Mono, monospace">${HOURS[h]}:00</text>`;
+      }
+    }
+    for (const s of series) {
+      const pts = s.vals.map((v, h) => `${xAt(h).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+      svg += `<polyline fill="none" stroke="${s.color}" stroke-width="${s.dashed ? 1.8 : 2.5}" ${s.dashed ? 'stroke-dasharray="5 4" opacity="0.65"' : ''} points="${pts}"/>`;
+      if (!s.dashed) {
+        s.vals.forEach((v, h) => {
+          svg += `<circle cx="${xAt(h).toFixed(1)}" cy="${yAt(v).toFixed(1)}" r="2.8" fill="${s.color}"><title>${s.name} ${HOURS[h]}:00 · ${v.toFixed(2)}%</title></circle>`;
+        });
+      }
+    }
+    document.getElementById('curveSvg').innerHTML = svg;
+  }
+
+  function renderDrawer(m) {
+    const scrim = document.getElementById('drawerScrim');
+    const drawer = document.getElementById('drawer');
+    if (!state.drawer) {
+      scrim.classList.remove('is-open');
+      drawer.classList.remove('is-open');
+      return;
+    }
+    scrim.classList.add('is-open');
+    drawer.classList.add('is-open');
+
+    const { dow: d, hour: h, siteCode } = state.drawer;
+    const focusSite = siteCode ? m.perSite.find(x => x.site.code === siteCode) : null;
+    const cell = focusSite ? focusSite.cur.cells[d][h] : m.merged.cells[d][h];
+    const denom = focusSite ? (m.isUnits ? focusSite.cur.totalUnits : focusSite.cur.totalOrders) : m.totalVal;
+    const val = m.isUnits ? cell.units : cell.orders;
+    const share = denom > 0 ? (val / denom) * 100 : 0;
+    const dowCnt = Math.max(1, m.period.dowCounts[d]);
+    const dailyAvg = val / dowCnt;
+    const unitW = m.isUnits ? '件' : '单';
+
+    let deltaText = '未开对比';
+    if (m.cmpOn) {
+      const pCell = focusSite ? (focusSite.prev ? focusSite.prev.cells[d][h] : null) : (m.mergedPrev ? m.mergedPrev.cells[d][h] : null);
+      const pDenom = focusSite ? (focusSite.prev ? (m.isUnits ? focusSite.prev.totalUnits : focusSite.prev.totalOrders) : 0) : m.prevTotalVal;
+      const pv = pCell ? (m.isUnits ? pCell.units : pCell.orders) : 0;
+      const pShare = pDenom > 0 ? (pv / pDenom) * 100 : 0;
+      deltaText = fmtPp(share - pShare);
+    }
+
+    const scopePrefix = focusSite ? `${focusSite.site.code} · ` : (state.selectedSites.length > 1 ? `已选 ${state.selectedSites.length} 站合并 · ` : `${m.sites[0].code} · `);
+    document.getElementById('drawerTitle').textContent = `${scopePrefix}${DAYS[d]} ${HOURS[h]}:00–${HOURS[h]}:59`;
+    const bjList = (focusSite ? [focusSite.site] : m.sites.slice(0, 3)).map(s => formatBjSlot(s, h)).join('；');
+    document.getElementById('drawerSub').textContent = bjList + (!focusSite && m.sites.length > 3 ? ` 等 ${m.sites.length} 站` : '');
+
+    // Top ASINs breakdown for this slot
+    const asinPool = state.target === 'asin'
+      ? ASINS.filter(a => a.asin === state.asin).concat(ASINS.slice(0, 1)).slice(0, 1)
+      : (state.target === 'category' ? ASINS.filter(a => a.cat === state.categoryId).concat(ASINS.slice(0, 3)).slice(0, 4) : ASINS);
+    const asinRows = asinPool.map((a, idx) => {
+      const jitter = 0.8 + hashRand(d * 53 + h * 19 + idx * 11) * 0.4;
+      return { ...a, w: a.share * jitter };
+    });
+    const wSum = asinRows.reduce((acc, r) => acc + r.w, 0) || 1;
+    const asinItems = asinRows.map(r => {
+      const ord = Math.max(cell.orders > 0 ? 1 : 0, Math.round(cell.orders * (r.w / wSum)));
+      const pct = cell.orders > 0 ? (ord / cell.orders) * 100 : 0;
+      return { ...r, ord, pct };
+    }).sort((a, b) => b.ord - a.ord);
+
+    // Site breakdown for this slot
+    const siteItems = m.perSite.map(it => {
+      const sc = it.cur.cells[d][h];
+      const pct = m.merged.cells[d][h].orders > 0 ? (sc.orders / m.merged.cells[d][h].orders) * 100 : 0;
+      return { site: it.site, orders: sc.orders, units: sc.units, pct };
+    }).sort((a, b) => b.orders - a.orders);
+
+    document.getElementById('drawerBody').innerHTML = `
+      <div class="drawer-stats">
+        <div class="drawer-stat"><div class="drawer-stat__k">订单数</div><div class="drawer-stat__v">${fmtInt(cell.orders)}</div></div>
+        <div class="drawer-stat"><div class="drawer-stat__k">件数</div><div class="drawer-stat__v">${fmtInt(cell.units)}</div></div>
+        <div class="drawer-stat"><div class="drawer-stat__k">范围占比</div><div class="drawer-stat__v" style="color:var(--blue-700)">${fmtPct(share)}</div></div>
+        <div class="drawer-stat"><div class="drawer-stat__k">日均${unitW} / 变化</div><div class="drawer-stat__v">${dailyAvg.toFixed(1)} <span style="font-size:10.5px;color:var(--text-muted)">${m.cmpOn ? deltaText : ''}</span></div></div>
+      </div>
+
+      <div>
+        <div class="drawer-sec__title">
+          <span>该时段 Top ASIN 排行</span>
+          <span style="font-size:11px;font-weight:500;color:var(--text-muted)">占本时段订单比例</span>
+        </div>
+        <table class="dtable">
+          <thead><tr><th>ASIN / 商品简称</th><th class="num">订单</th><th class="num">本时段占比</th></tr></thead>
+          <tbody>
+            ${asinItems.map(a => `<tr>
+              <td><span class="mono" style="font-weight:600;color:var(--blue-700)">${a.asin}</span><span class="asin-title" title="${a.title}">${a.title}</span></td>
+              <td class="num">${fmtInt(a.ord)}</td>
+              <td class="num"><span class="mini-bar"><span class="mini-bar__fill" style="width:${Math.min(100, a.pct * 2.2)}%"></span></span>${a.pct.toFixed(1)}%</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <div class="drawer-sec__title">
+          <span>分站点拆解（同当地 ${HOURS[h]} 点）</span>
+          ${focusSite ? `<button type="button" class="link-btn" id="btnDrawerAllSites">切回已选全部站点</button>` : ''}
+        </div>
+        <table class="dtable">
+          <thead><tr><th>站点 / 北京时间换算</th><th class="num">订单</th><th class="num">占比</th></tr></thead>
+          <tbody>
+            ${siteItems.map(s => `<tr style="${focusSite && focusSite.site.code === s.site.code ? 'background:var(--blue-50)' : ''}">
+              <td><strong>${s.site.code} · ${s.site.name}</strong><span class="asin-title">${formatBjSlot(s.site, h)}</span></td>
+              <td class="num">${fmtInt(s.orders)}</td>
+              <td class="num">${s.pct.toFixed(1)}%</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function showTooltip(e, m, d, h, siteCode) {
+    const tip = document.getElementById('tooltip');
+    const focusSite = siteCode ? m.perSite.find(x => x.site.code === siteCode) : null;
+    const cell = focusSite ? focusSite.cur.cells[d][h] : m.merged.cells[d][h];
+    const denom = focusSite ? (m.isUnits ? focusSite.cur.totalUnits : focusSite.cur.totalOrders) : m.totalVal;
+    const val = m.isUnits ? cell.units : cell.orders;
+    const share = denom > 0 ? (val / denom) * 100 : 0;
+    const dowCnt = Math.max(1, m.period.dowCounts[d]);
+    const daily = (val / dowCnt).toFixed(2);
+    const unitW = m.isUnits ? '件' : '单';
+
+    let cmpRow = '';
+    if (m.cmpOn) {
+      const pCell = focusSite ? (focusSite.prev ? focusSite.prev.cells[d][h] : null) : (m.mergedPrev ? m.mergedPrev.cells[d][h] : null);
+      const pDenom = focusSite ? (focusSite.prev ? (m.isUnits ? focusSite.prev.totalUnits : focusSite.prev.totalOrders) : 0) : m.prevTotalVal;
+      const pv = pCell ? (m.isUnits ? pCell.units : pCell.orders) : 0;
+      const pShare = pDenom > 0 ? (pv / pDenom) * 100 : 0;
+      const dpp = share - pShare;
+      cmpRow = `<span class="tooltip__k">较对比期占比变化</span><span class="tooltip__v" style="color:${dpp >= 0 ? '#93c5fd' : '#fdba74'}">${fmtPp(dpp)}</span>`;
+    }
+
+    const bjSites = focusSite ? [focusSite.site] : m.sites.slice(0, 4);
+    const bjLines = bjSites.map(s => `<div>${formatBjSlot(s, h)}</div>`).join('')
+      + (!focusSite && m.sites.length > 4 ? `<div style="color:#94a3b8;">…另有 ${m.sites.length - 4} 个站点（点击查看完整列表）</div>` : '');
+
+    tip.innerHTML = `
+      <div class="tooltip__title">
+        <span>${focusSite ? focusSite.site.code + ' · ' : ''}${DAYS[d]} ${HOURS[h]}:00–${HOURS[h]}:59</span>
+        <span style="color:#93c5fd;font-weight:500;">当地时间</span>
+      </div>
+      <div class="tooltip__bj">${bjLines}</div>
+      <div class="tooltip__grid">
+        <span class="tooltip__k">订单数 / 件数</span><span class="tooltip__v">${fmtInt(cell.orders)} 单 / ${fmtInt(cell.units)} 件</span>
+        <span class="tooltip__k">范围占比</span><span class="tooltip__v">${fmtPct(share)}</span>
+        <span class="tooltip__k">日均${unitW} (÷${dowCnt}个${DAYS[d]})</span><span class="tooltip__v">${daily} ${unitW}</span>
+        ${cmpRow}
+      </div>
+      <div class="tooltip__hint">点击格子在右侧展开该时段 Top ASIN 与分站明细</div>`;
+
+    tip.classList.add('is-show');
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = e.clientX + 14, top = e.clientY + 14;
+    if (left + tw > window.innerWidth - 12) left = e.clientX - tw - 14;
+    if (top + th > window.innerHeight - 12) top = e.clientY - th - 14;
+    tip.style.left = Math.max(8, left) + 'px';
+    tip.style.top = Math.max(8, top) + 'px';
+  }
+
+  function hideTooltip() {
+    document.getElementById('tooltip').classList.remove('is-show');
+  }
+
+  let currentModel = null;
+
+  function render() {
+    currentModel = computeModel();
+    renderControls(currentModel);
+    renderKpis(currentModel);
+    renderHeatmap(currentModel);
+    renderCurveChart(currentModel);
+    renderDrawer(currentModel);
+  }
+
+  function finishSlowLoading() {
+    if (state.slowTimer) { clearTimeout(state.slowTimer); state.slowTimer = null; }
+    state.slowLoading = false;
+    render();
+  }
+
+  function startSlowLoading() {
+    if (state.slowTimer) clearTimeout(state.slowTimer);
+    state.slowLoading = true;
+    render();
+    state.slowTimer = setTimeout(() => {
+      state.slowLoading = false;
+      state.slowTimer = null;
+      render();
+    }, 6000);
+  }
+
+  function applyPreset(name) {
+    finishSlowLoading();
+    state.preset = name;
+    state.siteMenuOpen = false;
+    state.catMenuOpen = false;
+    state.drawer = null;
+    state.target = 'all';
+    state.periodMode = 'week';
+    state.weeks = 12;
+    state.compare = 'none';
+    state.heatView = 'dist';
+    state.excludePromo = false;
+    state.metric = 'orders';
+    state.valueMode = 'share';
+    state.multiMode = 'merged';
+
+    if (name === 'single') {
+      state.selectedSites = ['DE'];
+    } else if (name === 'merged') {
+      state.selectedSites = ['US', 'DE', 'UK', 'FR', 'JP'];
+      state.multiMode = 'merged';
+      state.excludePromo = true;
+    } else if (name === 'compareSites') {
+      state.selectedSites = ['US', 'DE', 'UK', 'JP'];
+      state.multiMode = 'split';
+    } else if (name === 'periodDiff') {
+      state.selectedSites = ['US', 'DE'];
+      state.compare = 'prev';
+      state.heatView = 'diff';
+    } else if (name === 'drawer') {
+      state.selectedSites = ['US', 'DE', 'UK'];
+      state.compare = 'prev';
+      state.drawer = { dow: 5, hour: 20, siteCode: null };
+    } else if (name === 'catOpen') {
+      state.selectedSites = ['US', 'DE'];
+      state.target = 'category';
+      state.categoryId = 'blower';
+      state.catMenuOpen = true;
+    } else if (name === 'smallSample') {
+      state.selectedSites = ['DE'];
+      state.target = 'asin';
+      state.asin = 'B0D9X4K2M1';
+      state.weeks = 4;
+    }
+    render();
+  }
+
+  // Event Wiring
+  document.getElementById('demoBtns').addEventListener('click', (e) => {
+    const btn = e.target.closest('.demo-btn');
+    if (btn) applyPreset(btn.dataset.preset);
+  });
+
+  document.getElementById('btnRulePopover').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pop = document.getElementById('rulePopover');
+    const open = !pop.classList.contains('is-open');
+    pop.classList.toggle('is-open', open);
+    e.currentTarget.classList.toggle('is-open', open);
+  });
+  document.getElementById('btnClosePopover').addEventListener('click', () => {
+    document.getElementById('rulePopover').classList.remove('is-open');
+    document.getElementById('btnRulePopover').classList.remove('is-open');
+  });
+  document.getElementById('btnReset').addEventListener('click', () => applyPreset('single'));
+
+  // Site multi-select
+  document.getElementById('siteTrigger').addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.siteMenuOpen = !state.siteMenuOpen;
+    state.catMenuOpen = false;
+    render();
+  });
+  document.getElementById('siteSearch').addEventListener('input', (e) => {
+    state.siteSearch = e.target.value;
+    render();
+  });
+  document.getElementById('siteList').addEventListener('change', (e) => {
+    const cb = e.target.closest('input[data-site]');
+    if (!cb) return;
+    const code = cb.dataset.site;
+    if (cb.checked) {
+      if (!state.selectedSites.includes(code)) state.selectedSites.push(code);
+    } else if (state.selectedSites.length > 1) {
+      state.selectedSites = state.selectedSites.filter(c => c !== code);
+    }
+    state.preset = '';
+    render();
+  });
+  document.getElementById('btnSiteAll').addEventListener('click', () => {
+    state.selectedSites = SITES.map(s => s.code);
+    state.preset = '';
+    render();
+  });
+  document.getElementById('btnSiteTop4').addEventListener('click', () => {
+    state.selectedSites = ['US', 'DE', 'UK', 'FR'];
+    state.preset = '';
+    render();
+  });
+
+  // Target & Category
+  document.getElementById('selTarget').addEventListener('change', (e) => {
+    state.target = e.target.value;
+    state.preset = '';
+    if (state.target === 'category') {
+      state.categoryId = 'blower';
+      startSlowLoading();
+    } else {
+      render();
+    }
+  });
+  document.getElementById('catTrigger').addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.catMenuOpen = !state.catMenuOpen;
+    state.siteMenuOpen = false;
+    render();
+  });
+  document.getElementById('catSearch').addEventListener('input', (e) => {
+    state.catSearch = e.target.value;
+    render();
+  });
+  document.getElementById('catList').addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-cat]');
+    if (!opt) return;
+    state.categoryId = opt.dataset.cat;
+    state.catMenuOpen = false;
+    state.preset = '';
+    startSlowLoading();
+  });
+  document.getElementById('btnSimSlow').addEventListener('click', () => {
+    state.catMenuOpen = false;
+    startSlowLoading();
+  });
+  document.getElementById('btnFinishSlow').addEventListener('click', finishSlowLoading);
+  document.getElementById('inpAsin').addEventListener('change', (e) => {
+    state.asin = e.target.value.trim().toUpperCase() || 'B0D9X4K2M1';
+    state.preset = '';
+    render();
+  });
+
+  // Period, Compare, Promo, Toolbar toggles
+  document.getElementById('segPeriodMode').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pm]'); if (!b) return;
+    state.periodMode = b.dataset.pm; state.preset = ''; render();
+  });
+  document.getElementById('segWeeks').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-wk]'); if (!b) return;
+    state.weeks = Number(b.dataset.wk); state.preset = ''; render();
+  });
+  ['selMonthFrom', 'selMonthTo', 'selYearFrom', 'selYearTo'].forEach(id => {
+    document.getElementById(id).addEventListener('change', (e) => {
+      state[id.replace('sel', '').replace(/^./, c => c.toLowerCase())] = e.target.value;
+      state.preset = ''; render();
+    });
+  });
+  document.getElementById('segCompare').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cmp]'); if (!b) return;
+    state.compare = b.dataset.cmp;
+    if (state.compare === 'none') state.heatView = 'dist';
+    state.preset = ''; render();
+  });
+  const togglePromo = () => { state.excludePromo = !state.excludePromo; state.preset = ''; render(); };
+  document.getElementById('promoSwitch').addEventListener('click', togglePromo);
+  document.getElementById('promoSwitch').addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePromo(); }
+  });
+  document.getElementById('segMultiMode').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mm]'); if (!b) return;
+    state.multiMode = b.dataset.mm; state.preset = ''; render();
+  });
+  document.getElementById('segHeatView').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hv]'); if (!b) return;
+    state.heatView = b.dataset.hv; state.preset = ''; render();
+  });
+  document.getElementById('segMetric').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-metric]'); if (!b) return;
+    state.metric = b.dataset.metric; state.preset = ''; render();
+  });
+  document.getElementById('segValueMode').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-vm]'); if (!b) return;
+    state.valueMode = b.dataset.vm; state.preset = ''; render();
+  });
+
+  // Heatmap hover + click + KPI top3 click + Drawer close
+  const hmHost = document.getElementById('heatmapHost');
+  hmHost.addEventListener('mousemove', (e) => {
+    const cell = e.target.closest('[data-cell]');
+    if (!cell || !currentModel) { hideTooltip(); return; }
+    showTooltip(e, currentModel, Number(cell.dataset.dow), Number(cell.dataset.hour), cell.dataset.site || null);
+  });
+  hmHost.addEventListener('mouseleave', hideTooltip);
+  hmHost.addEventListener('click', (e) => {
+    const cell = e.target.closest('[data-cell]');
+    if (!cell) return;
+    state.drawer = { dow: Number(cell.dataset.dow), hour: Number(cell.dataset.hour), siteCode: cell.dataset.site || null };
+    hideTooltip();
+    render();
+  });
+  document.getElementById('kpiRow').addEventListener('click', (e) => {
+    const item = e.target.closest('[data-open-dow]');
+    if (!item) return;
+    state.drawer = { dow: Number(item.dataset.openDow), hour: Number(item.dataset.openHour), siteCode: null };
+    render();
+  });
+  document.getElementById('drawerBody').addEventListener('click', (e) => {
+    if (e.target.id === 'btnDrawerAllSites' && state.drawer) {
+      state.drawer.siteCode = null;
+      render();
+    }
+  });
+  const closeDrawer = () => { state.drawer = null; render(); };
+  document.getElementById('btnDrawerClose').addEventListener('click', closeDrawer);
+  document.getElementById('drawerScrim').addEventListener('click', closeDrawer);
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#siteWrap') && state.siteMenuOpen) { state.siteMenuOpen = false; render(); }
+    if (!e.target.closest('#catWrap') && state.catMenuOpen) { state.catMenuOpen = false; render(); }
+    if (!e.target.closest('#rulePopover') && !e.target.closest('#btnRulePopover')) {
+      document.getElementById('rulePopover').classList.remove('is-open');
+      document.getElementById('btnRulePopover').classList.remove('is-open');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      state.drawer = null; state.siteMenuOpen = false; state.catMenuOpen = false;
+      document.getElementById('rulePopover').classList.remove('is-open');
+      document.getElementById('btnRulePopover').classList.remove('is-open');
+      render();
+    }
+  });
+
+  applyPreset('single');
+})();
+</script>
+</body>
+</html>

@@ -62,7 +62,7 @@ export const zhCNOperations: Record<keyof typeof enOperations, string> = {
   'km.end': "结束日期",
   'km.query': "查询",
   'km.rangeError': "请选择有效日期范围，每次最多连续 30 天。",
-  'km.legend': "P页码-页内排名。与前一天相比，先比页码，同页再比页内排名：浅绿上升、浅红下降、浅蓝持平；首日或信息不足不着色。",
+  'km.legend': "P页码-页内排名。与前一天相比，先比页码，同页再比页内排名：浅蓝↑上升、浅红↓下降、浅灰=持平；首日或信息不足不着色。",
   'km.table': "ASIN 每日关键词排名",
   'km.missing': "没有该日排名记录",
   'km.up': "排名上升",

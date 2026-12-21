@@ -1,0 +1,6 @@
+默认按 README 启动本机只读候选 API，在原登录会话完成四项业务 HTTP 取样。独立副本也可使用。两种路径均须核对真实指针、逐日全行差异和候选 SQL。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='S4'
+node docs/release/ad-effective-batch-20261209/run.cjs S4
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

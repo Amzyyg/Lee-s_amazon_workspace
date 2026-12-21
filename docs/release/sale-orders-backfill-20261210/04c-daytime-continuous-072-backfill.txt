@@ -1,0 +1,18 @@
+# sale-orders-backfill-20261210 step 04c: temporarily pause daytime 072 cron (ID 115) + launch detached daytime continuous 072 backfill (pagesize=500) + auto-restore ID 115 upon completion
+# 目的：① 临时暂停青龙白天每 15 分钟刷新任务 ID 115（`YFN 销售今昨 08-19点 每15分钟`，仅暂停此 1 条，广告今昨刷新 ID 113 及其他 100+ 任务全部照常）；② 等当前在途的 `salesYesterdayToday` 实例自然结束松锁后，在云服务器后台独立启动 `072` 连续补采（`pagesize=500` + `--allow-daytime`，保留凌晨 01:30-02:30 日常回看黑窗保护），不依赖本机开机或 SSH 长连接，预计约 7.5~8.5 小时（今天下午 16:30~17:30 左右）一次性跑穿剩余 `2025-01-01..2026-08-23` 全部缺口；③ 云端后台守护包装在补采脚本结束（`finally`）时**自动重新启用 ID 115**，确保补采一结束立即无缝恢复今昨实时销售刷新！
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-04c.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/04c-daytime-continuous-072-start.stdout.txt
+# 约束：只临时禁用青龙任务 ID 115（且云端守护进程结束时自动恢复启用 ID 115），不修改任何既有采集/投影脚本或日常配置文件；补采在云端后台脱机运行（日志写 `/opt/yfn-qinglong/data/log/yfn_backfill_072_daytime_20261211.log`），每分钟 `yfn_project.py`（ID 107）边采边实时投影入 `mart.reporting_sales_daily`；不回显任何凭据。
+
+## 服务器端执行动作（按序）
+1. **同步含 `--allow-daytime` 的 `raw_backfill.py`**：
+   - 原子更新 `/opt/yfn-qinglong/data/scripts/yfn_new/raw_backfill.py`（校验 SHA256 与文件属主权限）。
+2. **临时禁用白天销售今昨刷新任务（青龙 ID `115`）并等待在途实例自然退出**：
+   - 通过云端本机回环青龙 OpenAPI（`PUT /open/crons/disable`，`[115]`）暂停 `YFN 销售今昨 08-19点 每15分钟`，核验 `isDisabled == 1`；
+   - 轮询确认容器内已无在途 `salesYesterdayToday` 进程（自然跑完松锁，绝不强杀在途实例）。
+3. **在云端启动脱机后台连续补采守护进程（带结束自动恢复 ID `115`）**：
+   - 在云端后台（`setsid` 脱离 SSH 会话）运行受控 Python 守护包装器：
+     - 执行 `docker exec yfn-qinglong sh -lc 'task yfn_new/yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 072 --start 2025-01-01 --end 2026-08-23 --order desc --allow-daytime'`（已采完的 ~1,126 个单元毫秒级自动跳过，补齐昨晚漏掉的 20+ 个维度后直接从 `2026-04-01` 往 `2025-01-01` 连续跑完）；
+     - 无论补采正常跑完还是异常退出，守护包装器 `finally` 块自动调用青龙 OpenAPI `PUT /open/crons/enable` 重新启用 `[115]`，并将状态回执写入 `/opt/yfn-qinglong/data/log/yfn_backfill_072_daytime_20261211.status.json`。
+4. **启动后现场冒烟确认**：
+   - 等待 15 秒确认后台补采进程已稳定运行且首个待补单元已开始正常抓取写入 `raw.collection_batch`（`0` 锁冲突），打印 PID、日志路径与当前时间回执。

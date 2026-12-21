@@ -105,9 +105,17 @@ const partial = computed(() => primary.value === 'content' && props.hasData && p
         <el-button size="small" @click="emit('retry')">{{ t('state.retry') }}</el-button>
       </template>
     </StateNotice>
-    <div v-else-if="primary === 'loading'" class="ds__skeleton" :aria-label="t('state.loading')">
+    <div
+      v-else-if="primary === 'loading'"
+      class="ds__skeleton"
+      :style="{ '--ds-rows': String(Math.max(3, skeletonRows)) }"
+      :aria-label="t('state.loading')"
+    >
+      <div class="ds__skel-head">
+        <span class="ds__skel-pill"><i class="ds__skel-dot" aria-hidden="true" />{{ t('state.loading') }}</span>
+      </div>
+      <div class="ds__bar ds__bar--head" />
       <div v-for="index in skeletonRows" :key="index" class="ds__bar" />
-      <span class="yfn-sr-only">{{ t('state.loading') }}</span>
     </div>
     <StateNotice
       v-else-if="primary === 'idle'"
@@ -160,20 +168,51 @@ const partial = computed(() => primary.value === 'content' && props.hasData && p
 .ds__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 10px;
-  background: var(--yfn-surface-panel);
-  border: 1px solid var(--yfn-border);
+  gap: 6px;
+  min-height: calc(var(--ds-rows, 6) * var(--yfn-row-h) + 54px);
+  padding: 10px 12px;
+  background: var(--yfn-surface-sunken);
+  border: 1px dashed var(--yfn-border-strong);
   border-radius: var(--yfn-radius-panel);
   box-shadow: var(--yfn-shadow-panel);
 }
 
+.ds__skel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-secondary);
+}
+
+.ds__skel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--yfn-sky-hi);
+  font-weight: var(--yfn-fw-bold);
+}
+
+.ds__skel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--yfn-sky-hi);
+  box-shadow: var(--yfn-dot-info-ring);
+}
+
 .ds__bar {
-  height: 18px;
+  height: var(--yfn-row-h);
   border-radius: var(--yfn-radius-sm);
-  background: linear-gradient(90deg, var(--yfn-surface-sunken), var(--yfn-border-subtle), var(--yfn-surface-sunken));
+  background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
   background-size: 200% 100%;
-  animation: ds-shimmer 1.4s linear infinite;
+  animation: ds-shimmer 1.4s ease-in-out infinite;
+}
+
+.ds__bar--head {
+  height: 26px;
+  background: linear-gradient(90deg, var(--yfn-surface-head) 25%, var(--yfn-skel-shine) 50%, var(--yfn-surface-head) 75%);
+  background-size: 200% 100%;
 }
 
 .ds__progress {

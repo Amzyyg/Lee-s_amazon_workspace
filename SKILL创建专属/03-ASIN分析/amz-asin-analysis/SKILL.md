@@ -1,13 +1,12 @@
 ---
 name: amz-asin-analysis
-description: 复盘单一账号、站点、子 ASIN 的昨日经营，判断销量、利润、库存消耗和补货接力，逐层核对广告。Trigger on yesterday ASIN review, sales and profit diagnosis, stock coverage, and ASIN advertising review. 只用内部 mart 或同粒度导出，交付同源完整文字与 HTML；不做竞品、外部调查、改广告或写库。
+description: 复盘单一账号、站点、子 ASIN 的昨日经营。用户询问销量、广告、净利、退款、库存或今天该做什么时，根据内部日报或离线导出生成完整中文 HTML 与 Markdown。仅给建议。
 ---
 
 # 单 ASIN 昨日经营复盘
 
-适用于每天决定是否处理单个子 ASIN。NOT for：竞品、排行、外部研究、跨账号汇总、父 ASIN 扩展、广告/定价/库存操作及发起采集。
-
-1. 确认账号、站点、子 ASIN、D、经营季节；D 缺省为北京时间昨日。确认输出工作目录在安装包之外。仅在当前明确许可和只读连接条件就绪时运行 `fetch_mart.py`。否则用既有 bundle 或明细文件。见 references/data-contract.md 和 references/mart-sql-pack.md。
-2. 用 `scripts/engine.py` 计算 `facts.json`。读取当日覆盖、结论和行动门槛，再读四层广告和库存接力。不得自行填补缺数、重算金额、转化率或改变门槛。按 references/workflow-rules.md 判断；缺 D 只建议核对日报，不判核心经营。不把不同广告粒度加总。
-3. 按 references/deliverable-one-pager.md 生成 `judgment.json`。复制 `business_lines` 的状态和结论；没有支持的调整就不要加动作。建议限于事实和复看条件，永不执行。无已验证库存接力不承诺扩预算；不得在其他动作藏入扩预算措辞。
-4. 运行 `scripts/render_one_pager.py`，把同一次校验的完整 Markdown 和 HTML 交给使用者。确认顶部操作、四块明细、时间和缺值一致，不运行浏览器或对外发布，除非另有明确许可。
+1. 确认账号、站点、子 ASIN 和日期。缺省日期为北京时间昨天。用户可以说“这是推广款，现在是旺季预热，离旺季还有四十天”。没有声明角色时用普通款。用户给了季节就保留，即使信号相反也只在顶部提示确认。
+2. 优先载入已有 bundle，也可提供同粒度 CSV / JSON。已有明确只读授权和连接时才运行取数脚本。命令见《使用说明》。其他站点只用于共享仓速度和一句走势判断。
+3. 用 engine.py 写 facts.json。未指定季节时脚本给出四档已计算的情景。结合月份、商品类别、近七天与三十、六十、九十天日均订单及去年同期选择一档。距季末天数优先用用户输入。可独立估计时在判断文件标注估计，没有依据时留空。
+4. 依 references/deliverable-one-pager.md 写 judgment.json。结论和理由用中文，只解释选中情景。金额、建议、日期、判断标签都用脚本输出。缺数按事实说明。如果判断文件提供了距季末估计，用原输入和 `engine.py --judgment judgment.json --overwrite` 重算 facts，再渲染；明确提供的 `--days-to-season-end` 优先。
+5. 用 render_one_pager.py 同时生成 HTML 和完整 Markdown。保留包外快照和建议台账供下次复盘。历史回放和三至四周影子试跑属于后续业务验证。

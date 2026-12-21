@@ -113,6 +113,5 @@ function shareWidth(share: string | null): string | null {
         </tbody>
       </table>
     </div>
-    <p class="ag-note">{{ t('aging.table.note') }}</p>
   </div>
 </template>

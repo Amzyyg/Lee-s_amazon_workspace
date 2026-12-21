@@ -1,13 +1,14 @@
 // Unsaved-edit navigation guard shared by PerformanceGoalsView and PgQuarterSheetPanel.
 import { onBeforeUnmount, watch, type WatchSource } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../plugins/elementPlus'
 import { t } from '../../i18n'
 
 /** Resolves true only when the user explicitly confirms discarding unsaved edits. */
 export async function confirmDiscard(): Promise<boolean> {
   try {
-    await ElMessageBox.confirm(t('pg.guard.body'), t('pg.guard.title'), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('pg.guard.body'), t('pg.guard.title'), {
       confirmButtonText: t('pg.guard.discard'),
       cancelButtonText: t('pg.guard.keep'),
       type: 'warning',

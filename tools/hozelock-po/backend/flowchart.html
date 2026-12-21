@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>欧洲站点 HZ 采购及出货全流程图</title>
+  <style>
+    :root {
+      --bg-page: #f4f6fa;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --text-main: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --border-light: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      /* Role colors */
+      --ops-main: #2563eb;
+      --ops-bg: #eff6ff;
+      --ops-border: #93c5fd;
+
+      --buyer-main: #7c3aed;
+      --buyer-bg: #f5f3ff;
+      --buyer-border: #c4b5fd;
+
+      --hz-main: #0d9488;
+      --hz-bg: #f0fdfa;
+      --hz-border: #5eead4;
+
+      --factory-main: #475569;
+      --factory-bg: #f1f5f9;
+      --factory-border: #cbd5e1;
+
+      --fin-main: #d97706;
+      --fin-bg: #fffbeb;
+      --fin-border: #fcd34d;
+
+      --log-main: #059669;
+      --log-bg: #ecfdf5;
+      --log-border: #6ee7b7;
+
+      /* Compliance / Audit accent */
+      --audit-main: #e11d48;
+      --audit-bg: #fff1f2;
+      --audit-border: #fda4af;
+
+      --line-default: #64748b;
+      --line-highlight: #2563eb;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 6px 18px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+      --radius-lg: 14px;
+      --radius-md: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 20px 24px 40px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page-shell {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header & Scope Notice */
+    .header-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .scope-alert-bar {
+      background: linear-gradient(90deg, #1e3a8a 0%, #1d4ed8 48%, #7c2d12 100%);
+      color: #ffffff;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .scope-pill-eu {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .scope-pill-eu .eu-tag {
+      background: #22c55e;
+      color: #052e16;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .scope-pill-exclude {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 251, 235, 0.16);
+      border: 1px solid rgba(253, 224, 71, 0.45);
+      color: #fef08a;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+
+    .header-main {
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .title-block h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-main);
+      letter-spacing: -0.3px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .title-block p {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .view-tabs {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border-light);
+    }
+
+    .view-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.16s ease;
+      font-family: inherit;
+    }
+
+    .view-tab:hover {
+      color: var(--text-main);
+    }
+
+    .view-tab.active {
+      background: #ffffff;
+      color: var(--ops-main);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    .btn-action {
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .btn-action:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+      color: var(--text-main);
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      padding: 11px 22px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .filter-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .filter-chip {
+      border: 1px solid var(--border-light);
+      background: #ffffff;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .filter-chip:hover {
+      border-color: #94a3b8;
+    }
+
+    .filter-chip.active {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+
+    .filter-chip .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .legend-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Main Diagram Container */
+    .diagram-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 20px;
+      overflow-x: auto;
+    }
+
+    .view-section {
+      display: none;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    /* ==================== VIEW 1: SWIMLANE DIAGRAM ==================== */
+    .swimlane-wrapper {
+      min-width: 1140px;
+      position: relative;
+    }
+
+    .swimlane-headers {
+      display: grid;
+      grid-template-columns: 1.18fr 0.94fr 1.08fr 0.84fr 1.16fr 1.18fr;
+      border: 1px solid var(--border-strong);
+      border-bottom: 2px solid #94a3b8;
+      border-radius: 10px 10px 0 0;
+      overflow: hidden;
+      background: #f8fafc;
+    }
+
+    .lane-head {
+      padding: 11px 10px;
+      text-align: center;
+      font-size: 13.5px;
+      font-weight: 800;
+      border-right: 1px solid var(--border-light);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .lane-head:last-child {
+      border-right: none;
+    }
+
+    .lane-head .lane-sub {
+      font-size: 11px;
+      font-weight: 500;
+      opacity: 0.82;
+    }
+
+    .lane-head.role-ops { background: var(--ops-bg); color: #1e40af; border-top: 4px solid var(--ops-main); }
+    .lane-head.role-buyer { background: var(--buyer-bg); color: #5b21b6; border-top: 4px solid var(--buyer-main); }
+    .lane-head.role-hz { background: var(--hz-bg); color: #115e59; border-top: 4px solid var(--hz-main); }
+    .lane-head.role-factory { background: var(--factory-bg); color: #334155; border-top: 4px solid var(--factory-main); }
+    .lane-head.role-fin { background: var(--fin-bg); color: #92400e; border-top: 4px solid var(--fin-main); }
+    .lane-head.role-log { background: var(--log-bg); color: #065f46; border-top: 4px solid var(--log-main); }
+
+    .swimlane-stage {
+      position: relative;
+      border: 1px solid var(--border-strong);
+      border-top: none;
+      border-radius: 0 0 10px 10px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    /* Background lane stripes */
+    .swimlane-bg-cols {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: 1.18fr 0.94fr 1.08fr 0.84fr 1.16fr 1.18fr;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .swimlane-bg-col {
+      border-right: 1px dashed #cbd5e1;
+      height: 100%;
+    }
+
+    .swimlane-bg-col:nth-child(even) {
+      background: rgba(248, 250, 252, 0.72);
+    }
+
+    .swimlane-bg-col:last-child {
+      border-right: none;
+    }
+
+    .swimlane-grid {
+      position: relative;
+      z-index: 6;
+      display: grid;
+      grid-template-columns: 1.18fr 0.94fr 1.08fr 0.84fr 1.16fr 1.18fr;
+      padding: 16px 0 20px;
+      row-gap: 28px;
+      align-items: center;
+    }
+
+    .swimlane-grid .cell {
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Phase watermark strip on empty sides in early rows */
+    .stage-note-box {
+      background: rgba(248, 250, 252, 0.96);
+      border: 1px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 13px 16px;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      width: 100%;
+      line-height: 1.65;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .stage-note-box .stage-note-title {
+      color: var(--text-main);
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+
+    .stage-note-box strong {
+      color: var(--text-main);
+      font-weight: 700;
+    }
+
+    /* ==================== NODE CARD STYLES ==================== */
+    .flow-node {
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid var(--border-strong);
+      border-left-width: 5px;
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.2s ease, border-color 0.16s ease;
+      cursor: pointer;
+    }
+
+    .flow-node:hover,
+    .flow-node.selected {
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .flow-node.selected {
+      outline: 2.5px solid rgba(37, 99, 235, 0.35);
+      outline-offset: 2px;
+    }
+
+    .flow-node.dimmed {
+      opacity: 0.22;
+      filter: grayscale(0.35);
+    }
+
+    .flow-node.spotlight {
+      box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.18), var(--shadow-md);
+    }
+
+    .flow-node[data-role="ops"] { border-color: var(--ops-border); border-left-color: var(--ops-main); }
+    .flow-node[data-role="buyer"] { border-color: var(--buyer-border); border-left-color: var(--buyer-main); }
+    .flow-node[data-role="hz"] { border-color: var(--hz-border); border-left-color: var(--hz-main); }
+    .flow-node[data-role="factory"] { border-color: var(--factory-border); border-left-color: var(--factory-main); }
+    .flow-node[data-role="fin"] { border-color: var(--fin-border); border-left-color: var(--fin-main); background: #fffdf5; }
+    .flow-node[data-role="log"] { border-color: var(--log-border); border-left-color: var(--log-main); }
+
+    .flow-node[data-audit="true"] {
+      background: linear-gradient(180deg, #ffffff 0%, #fff8f9 100%);
+    }
+
+    .flow-node.terminal-end {
+      background: linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%);
+      border-color: #34d399;
+      border-left-color: #059669;
+    }
+
+    .node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+      flex-wrap: wrap;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 5px;
+      letter-spacing: 0.3px;
+    }
+
+    [data-role="ops"] .step-num { background: var(--ops-bg); color: var(--ops-main); }
+    [data-role="buyer"] .step-num { background: var(--buyer-bg); color: var(--buyer-main); }
+    [data-role="hz"] .step-num { background: var(--hz-bg); color: var(--hz-main); }
+    [data-role="factory"] .step-num { background: var(--factory-bg); color: var(--factory-main); }
+    [data-role="fin"] .step-num { background: #fef3c7; color: #b45309; }
+    [data-role="log"] .step-num { background: var(--log-bg); color: var(--log-main); }
+
+    .node-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .badge-audit {
+      background: var(--audit-bg);
+      color: var(--audit-main);
+      border: 1px solid var(--audit-border);
+    }
+
+    .badge-sla {
+      background: #fef3c7;
+      color: #b45309;
+      border: 1px solid #fcd34d;
+    }
+
+    .badge-ok {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #86efac;
+    }
+
+    .badge-sync {
+      background: #ede9fe;
+      color: #6d28d9;
+      border: 1px solid #c4b5fd;
+    }
+
+    .node-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.38;
+    }
+
+    .node-desc {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .doc-checklist {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .doc-tag {
+      font-size: 11px;
+      font-weight: 600;
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      padding: 1.5px 6px;
+      border-radius: 4px;
+    }
+
+    /* SVG & Edge Labels Overlay */
+    .connector-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+      overflow: visible;
+    }
+
+    .edge-labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 7;
+    }
+
+    .edge-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      transition: opacity 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .edge-pill.pill-warn {
+      background: #fffbeb;
+      border-color: #f59e0b;
+      color: #b45309;
+    }
+
+    .edge-pill.pill-sync {
+      background: #f5f3ff;
+      border-color: #a78bfa;
+      color: #6d28d9;
+      font-size: 10.5px;
+      padding: 1px 7px;
+    }
+
+    .edge-pill.pill-ok {
+      background: #f0fdfa;
+      border-color: #2dd4bf;
+      color: #0f766e;
+    }
+
+    .edge-pill.dimmed {
+      opacity: 0.22;
+    }
+
+    /* ==================== VIEW 2: 4-PHASE PANORAMA ==================== */
+    .phase-stage {
+      min-width: 1100px;
+      position: relative;
+      padding: 8px 4px 12px;
+    }
+
+    .phase-rows {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 38px;
+    }
+
+    .phase-row {
+      display: grid;
+      grid-template-columns: 168px 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .phase-meta {
+      background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .phase-meta .p-index {
+      font-size: 11px;
+      font-weight: 700;
+      color: #93c5fd;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .phase-meta .p-name {
+      font-size: 15px;
+      font-weight: 800;
+      margin-top: 3px;
+      line-height: 1.3;
+    }
+
+    .phase-meta .p-range {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+
+    .phase-cards {
+      display: grid;
+      gap: 26px;
+      align-items: stretch;
+    }
+
+    .phase-cards.cols-5 {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .phase-cards.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .phase-cards .flow-node {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+
+    .role-tag-inline {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #f1f5f9;
+      color: #334155;
+    }
+
+    /* ==================== BOTTOM SUMMARY CARDS ==================== */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .summary-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .summary-card h3 {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .summary-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .summary-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      line-height: 1.5;
+    }
+
+    .summary-list .bullet-tag {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 5px;
+      margin-top: 1px;
+    }
+
+    @media (max-width: 1024px) {
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Print Styles */
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .page-shell {
+        max-width: 100%;
+        gap: 10px;
+      }
+      .toolbar-actions,
+      .filter-bar {
+        display: none !important;
+      }
+      .header-card,
+      .diagram-panel,
+      .summary-card {
+        box-shadow: none;
+        border-color: #94a3b8;
+      }
+      .diagram-panel {
+        overflow: visible;
+        padding: 10px;
+      }
+      .scope-alert-bar {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .flow-node,
+      .lane-head,
+      .phase-meta,
+      .badge,
+      .step-num,
+      .doc-tag {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Top Header & Scope Banner -->
+    <header class="header-card">
+      <div class="scope-alert-bar">
+        <div class="scope-pill-eu">
+          <span class="eu-tag">EU ONLY · 适用范围</span>
+          <span>本流程<strong>仅适用于欧洲站点（EU）</strong>HZ 采购与出货作业</span>
+        </div>
+        <div class="scope-pill-exclude">
+          <span>⚠️ 站点例外：<strong>UK（英国）/ JP（日本）</strong>采购流程按原采购出货流程执行</span>
+        </div>
+      </div>
+
+      <div class="header-main">
+        <div class="title-block">
+          <h1>欧洲站点 HZ 采购及出货全流程图</h1>
+          <p>涵盖计划建档、邮件下单、工厂交付、14个日历日付款与货权转移、五单清关回传留底及上架售卖全链路（共 16 步）</p>
+        </div>
+
+        <div class="toolbar-actions">
+          <div class="view-tabs" role="tablist" aria-label="流程图视图切换">
+            <button type="button" class="view-tab active" data-view="swimlane" role="tab" aria-selected="true">
+              <span>🏊 跨部门泳道流程图</span>
+            </button>
+            <button type="button" class="view-tab" data-view="phase" role="tab" aria-selected="false">
+              <span>🗺️ 四阶段全景流程图</span>
+            </button>
+          </div>
+          <button type="button" class="btn-action" id="btn-print" title="打印或另存为 PDF">
+            <span>🖨️ 打印 / 导出 PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="filter-group" id="role-filters">
+          <span class="filter-label">角色与管控高亮：</span>
+          <button type="button" class="filter-chip active" data-filter="all">全部步骤 (16)</button>
+          <button type="button" class="filter-chip" data-filter="ops"><span class="dot" style="background:var(--ops-main)"></span>运营端 (7)</button>
+          <button type="button" class="filter-chip" data-filter="buyer"><span class="dot" style="background:var(--buyer-main)"></span>李旭球 (1)</button>
+          <button type="button" class="filter-chip" data-filter="hz"><span class="dot" style="background:var(--hz-main)"></span>HZ 合作方 (4)</button>
+          <button type="button" class="filter-chip" data-filter="factory"><span class="dot" style="background:var(--factory-main)"></span>工厂 (1)</button>
+          <button type="button" class="filter-chip" data-filter="fin"><span class="dot" style="background:var(--fin-main)"></span>财务端 (1)</button>
+          <button type="button" class="filter-chip" data-filter="log"><span class="dot" style="background:var(--log-main)"></span>物流端 (2)</button>
+          <button type="button" class="filter-chip" data-filter="audit"><span class="dot" style="background:var(--audit-main)"></span>📌 留底备查 · HZ抽查追溯 (3)</button>
+        </div>
+        <div class="legend-hint">
+          <span>💡 点击任意流程节点可高亮上下游流转路径</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Flowchart Canvas -->
+    <main class="diagram-panel">
+      <!-- ==================== VIEW 1: SWIMLANE FLOWCHART ==================== -->
+      <section id="view-swimlane" class="view-section active" aria-label="跨部门泳道流程图">
+        <div class="swimlane-wrapper">
+          <div class="swimlane-headers">
+            <div class="lane-head role-ops">
+              <span>运营端</span>
+              <span class="lane-sub">计划发起 · 调拨 · 售卖</span>
+            </div>
+            <div class="lane-head role-buyer">
+              <span>李旭球</span>
+              <span class="lane-sub">采购邮件下单对接</span>
+            </div>
+            <div class="lane-head role-hz">
+              <span>HZ（合作方）</span>
+              <span class="lane-sub">接单 · 排产 · 货权转移</span>
+            </div>
+            <div class="lane-head role-factory">
+              <span>工厂</span>
+              <span class="lane-sub">生产与交付通知</span>
+            </div>
+            <div class="lane-head role-fin">
+              <span>财务端</span>
+              <span class="lane-sub">14日历日付款 · 流水留底</span>
+            </div>
+            <div class="lane-head role-log">
+              <span>物流端</span>
+              <span class="lane-sub">五项清关单证 · 回传留底</span>
+            </div>
+          </div>
+
+          <div class="swimlane-stage" id="swimlane-stage">
+            <div class="swimlane-bg-cols" aria-hidden="true">
+              <div class="swimlane-bg-col"></div>
+              <div class="swimlane-bg-col"></div>
+              <div class="swimlane-bg-col"></div>
+              <div class="swimlane-bg-col"></div>
+              <div class="swimlane-bg-col"></div>
+              <div class="swimlane-bg-col"></div>
+            </div>
+
+            <svg class="connector-svg" id="swimlane-svg" aria-hidden="true"></svg>
+            <div class="edge-labels-layer" id="swimlane-labels" aria-hidden="true"></div>
+
+            <div class="swimlane-grid">
+              <!-- Row 1: Step 01 + Scope Reminder Box on right -->
+              <div class="cell" style="grid-row:1; grid-column:1;">
+                <article class="flow-node" data-step="1" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">STEP 01</span>
+                    <span class="badge badge-ok">流程起点</span>
+                  </div>
+                  <div class="node-title">ERP 新建采购计划</div>
+                  <div class="node-desc">运营端在 ERP 系统中新建欧洲站点采购计划</div>
+                </article>
+              </div>
+
+              <div class="cell" style="grid-row:1 / span 3; grid-column:3 / span 4; align-self:start; padding-top:4px;">
+                <div class="stage-note-box">
+                  <div class="stage-note-title">📋 欧洲站点（EU）专项合规与追溯要求说明</div>
+                  <div>1. <strong>站点边界</strong>：本流程仅适用于<strong>欧洲站点</strong>；UK / JP 站点采购流程按原采购出货流程执行。</div>
+                  <div>2. <strong>全程留底备查</strong>：在线采购登记表（步骤 04）、财务付款流水（步骤 11）、物流清关五项资料（步骤 15）均须完整留底，<strong>HZ 后续会随时进行抽查和追溯</strong>。</div>
+                  <div>3. <strong>货权与付款红线</strong>：收到 HZ 可提货通知后，财务端须在 <strong>14 个日历日内</strong>完成付款并提供流水；HZ 确认收款出具凭证并转移货权后，方可按需正常调拨。</div>
+                </div>
+              </div>
+
+              <!-- Row 2: Step 02 -->
+              <div class="cell" style="grid-row:2; grid-column:1;">
+                <article class="flow-node" data-step="2" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">STEP 02</span>
+                  </div>
+                  <div class="node-title">网页生成 HZ 采购批次表格</div>
+                  <div class="node-desc">在网页端生成本次采购对应的《HZ 采购批次表格》</div>
+                </article>
+              </div>
+
+              <!-- Row 3: Step 03 -->
+              <div class="cell" style="grid-row:3; grid-column:1;">
+                <article class="flow-node" data-step="3" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">STEP 03</span>
+                  </div>
+                  <div class="node-title">上传 HZ 采购批次表格（附件）</div>
+                  <div class="node-desc">在 ERP 采购计划中上传《HZ 采购批次表格》作为附件</div>
+                </article>
+              </div>
+
+              <!-- Row 4: Step 04 -->
+              <div class="cell" style="grid-row:4; grid-column:1;">
+                <article class="flow-node" data-step="4" data-role="ops" data-audit="true">
+                  <div class="node-top">
+                    <span class="step-num">STEP 04</span>
+                    <div class="node-badges">
+                      <span class="badge badge-audit">📌 留底备查 ①</span>
+                    </div>
+                  </div>
+                  <div class="node-title">填写在线表格作为留底</div>
+                  <div class="node-desc">按要求填写在线登记表格留底（与通知李旭球同步进行）</div>
+                </article>
+              </div>
+
+              <!-- Row 5: Step 05 -> Step 06 -> Step 07 -->
+              <div class="cell" style="grid-row:5; grid-column:1;">
+                <article class="flow-node" data-step="5" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">STEP 05</span>
+                    <span class="badge badge-sync">⚡ 同时动作</span>
+                  </div>
+                  <div class="node-title">同时通知 李旭球</div>
+                  <div class="node-desc">填写留底表格的同时，通知李旭球启动邮件下单</div>
+                </article>
+              </div>
+
+              <div class="cell" style="grid-row:5; grid-column:2;">
+                <article class="flow-node" data-step="6" data-role="buyer">
+                  <div class="node-top">
+                    <span class="step-num">STEP 06</span>
+                  </div>
+                  <div class="node-title">通过邮件联系 HZ 下单</div>
+                  <div class="node-desc">李旭球通过邮件发送采购批次附件联系 HZ 进行下单</div>
+                </article>
+              </div>
+
+              <div class="cell" style="grid-row:5; grid-column:3;">
+                <article class="flow-node" data-step="7" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">STEP 07</span>
+                    <span class="badge badge-ok">✅ 下单成功</span>
+                  </div>
+                  <div class="node-title">HZ 收到附件并回复</div>
+                  <div class="node-desc">HZ 收到邮件附件并回复确认，即视为正式下单成功</div>
+                </article>
+              </div>
+
+              <!-- Row 6: Step 08 -> Step 09 -->
+              <div class="cell" style="grid-row:6; grid-column:3;">
+                <article class="flow-node" data-step="8" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">STEP 08</span>
+                  </div>
+                  <div class="node-title">HZ 把订单下给工厂</div>
+                  <div class="node-desc">HZ 将确认后的采购订单下发至生产工厂排产</div>
+                </article>
+              </div>
+
+              <div class="cell" style="grid-row:6; grid-column:4;">
+                <article class="flow-node" data-step="9" data-role="factory">
+                  <div class="node-top">
+                    <span class="step-num">STEP 09</span>
+                  </div>
+                  <div class="node-title">工厂交付通知 HZ</div>
+                  <div class="node-desc">工厂完成生产备货后，向 HZ 发送交付通知</div>
+                </article>
+              </div>
+
+              <!-- Row 7: Step 10 -> Step 11 -->
+              <div class="cell" style="grid-row:7; grid-column:3;">
+                <article class="flow-node" data-step="10" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">STEP 10</span>
+                    <span class="badge badge-sla">📦 可提货</span>
+                  </div>
+                  <div class="node-title">HZ 通知我们可提货</div>
+                  <div class="node-desc">HZ 向我方发出可提货通知（同步触发 14 个日历日付款周期）</div>
+                </article>
+              </div>
+
+              <div class="cell" style="grid-row:7; grid-column:5;">
+                <article class="flow-node" data-step="11" data-role="fin" data-audit="true">
+                  <div class="node-top">
+                    <span class="step-num">STEP 11</span>
+                    <div class="node-badges">
+                      <span class="badge badge-sla">⏱ 14个日历日内</span>
+                      <span class="badge badge-audit">📌 留底备查 ②</span>
+                    </div>
+                  </div>
+                  <div class="node-title">财务付款完毕并提供付款流水留底</div>
+                  <div class="node-desc">财务端须在 <strong>14个日历日内</strong>付款完毕，并提供<strong>付款流水</strong>作为留底（<strong>HZ 后续会随时抽查和追溯</strong>）</div>
+                </article>
+              </div>
+
+              <!-- Row 8: Step 13 <- Step 12 -->
+              <div class="cell" style="grid-row:8; grid-column:1;">
+                <article class="flow-node" data-step="13" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">STEP 13</span>
+                  </div>
+                  <div class="node-title">我们可按需正常调拨</div>
+                  <div class="node-desc">取得收款凭证与货权后，运营/供应链可按需正常调拨</div>
+                </article>
+              </div>
+
+              <div class="cell" style="grid-row:8; grid-column:3;">
+                <article class="flow-node" data-step="12" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">STEP 12</span>
+                    <span class="badge badge-ok">📜 货权转移</span>
+                  </div>
+                  <div class="node-title">出具收款凭证并转移货权</div>
+                  <div class="node-desc">HZ 收到款项后，向我方提供<strong>收到款项的凭证</strong>并正式<strong>转移货权</strong>给我们</div>
+                </article>
+              </div>
+
+              <!-- Row 9: Step 14 -->
+              <div class="cell" style="grid-row:9; grid-column:6;">
+                <article class="flow-node" data-step="14" data-role="log">
+                  <div class="node-top">
+                    <span class="step-num">STEP 14</span>
+                    <span class="badge badge-ok">📄 五单齐备</span>
+                  </div>
+                  <div class="node-title">物流端准备五项出货清关单证</div>
+                  <div class="doc-checklist">
+                    <span class="doc-tag">① 装箱清单</span>
+                    <span class="doc-tag">② 报关单</span>
+                    <span class="doc-tag">③ 放行单</span>
+                    <span class="doc-tag">④ 提单/运单（运输证明）</span>
+                    <span class="doc-tag">⑤ 税金单</span>
+                  </div>
+                </article>
+              </div>
+
+              <!-- Row 10: Step 15 -->
+              <div class="cell" style="grid-row:10; grid-column:6;">
+                <article class="flow-node" data-step="15" data-role="log" data-audit="true">
+                  <div class="node-top">
+                    <span class="step-num">STEP 15</span>
+                    <span class="badge badge-audit">📌 留底备查 ③</span>
+                  </div>
+                  <div class="node-title">相关资料回传表格作为留底</div>
+                  <div class="node-desc">有相关单证资料即及时回传至表格作为留底，方便后续 <strong>HZ 抽查和追溯</strong></div>
+                </article>
+              </div>
+
+              <!-- Row 11: Step 16 -->
+              <div class="cell" style="grid-row:11; grid-column:1;">
+                <article class="flow-node terminal-end" data-step="16" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">STEP 16</span>
+                    <span class="badge badge-ok">🎯 流程闭环</span>
+                  </div>
+                  <div class="node-title">运营端正常售卖</div>
+                  <div class="node-desc">单证回传归档及货物上架完成后，欧洲站点运营端正常售卖</div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: 4-PHASE PANORAMA ==================== -->
+      <section id="view-phase" class="view-section" aria-label="四阶段全景流程图">
+        <div class="phase-stage" id="phase-stage">
+          <svg class="connector-svg" id="phase-svg" aria-hidden="true"></svg>
+          <div class="edge-labels-layer" id="phase-labels" aria-hidden="true"></div>
+
+          <div class="phase-rows">
+            <!-- Phase 1 -->
+            <div class="phase-row">
+              <div class="phase-meta">
+                <span class="p-index">PHASE 01</span>
+                <div class="p-name">计划发起与在线留底</div>
+                <div class="p-range">步骤 01 – 05 · 运营端</div>
+              </div>
+              <div class="phase-cards cols-5">
+                <article class="flow-node" data-pstep="1" data-step="1" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">01</span>
+                    <span class="role-tag-inline">运营端</span>
+                  </div>
+                  <div class="node-title">ERP 新建采购计划</div>
+                  <div class="node-desc">在 ERP 系统新建欧洲站点采购计划</div>
+                </article>
+
+                <article class="flow-node" data-pstep="2" data-step="2" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">02</span>
+                    <span class="role-tag-inline">运营端</span>
+                  </div>
+                  <div class="node-title">网页生成 HZ 采购批次表格</div>
+                  <div class="node-desc">网页端生成对应《HZ 采购批次表格》</div>
+                </article>
+
+                <article class="flow-node" data-pstep="3" data-step="3" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">03</span>
+                    <span class="role-tag-inline">运营端</span>
+                  </div>
+                  <div class="node-title">采购计划上传批次表格附件</div>
+                  <div class="node-desc">在采购计划上传《HZ 采购批次表格》（作为附件）</div>
+                </article>
+
+                <article class="flow-node" data-pstep="4" data-step="4" data-role="ops" data-audit="true">
+                  <div class="node-top">
+                    <span class="step-num">04</span>
+                    <span class="badge badge-audit">📌 留底 ①</span>
+                  </div>
+                  <div class="node-title">需填写在线表格作为留底</div>
+                  <div class="node-desc">运营端填写在线登记表格留存备查</div>
+                </article>
+
+                <article class="flow-node" data-pstep="5" data-step="5" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">05</span>
+                    <span class="badge badge-sync">⚡ 同时通知</span>
+                  </div>
+                  <div class="node-title">同时通知 李旭球</div>
+                  <div class="node-desc">填表留底的同时通知李旭球跟进邮件下单</div>
+                </article>
+              </div>
+            </div>
+
+            <!-- Phase 2 -->
+            <div class="phase-row">
+              <div class="phase-meta">
+                <span class="p-index">PHASE 02</span>
+                <div class="p-name">邮件下单与工厂交付</div>
+                <div class="p-range">步骤 06 – 10 · 李旭球 / HZ / 工厂</div>
+              </div>
+              <div class="phase-cards cols-5">
+                <article class="flow-node" data-pstep="6" data-step="6" data-role="buyer">
+                  <div class="node-top">
+                    <span class="step-num">06</span>
+                    <span class="role-tag-inline">李旭球</span>
+                  </div>
+                  <div class="node-title">邮件联系 HZ 进行下单</div>
+                  <div class="node-desc">李旭球通过邮件发送附件联系 HZ 下单</div>
+                </article>
+
+                <article class="flow-node" data-pstep="7" data-step="7" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">07</span>
+                    <span class="badge badge-ok">✅ 下单成功</span>
+                  </div>
+                  <div class="node-title">HZ 收到附件并回复</div>
+                  <div class="node-desc">HZ 收到附件并邮件回复即视为下单成功</div>
+                </article>
+
+                <article class="flow-node" data-pstep="8" data-step="8" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">08</span>
+                    <span class="role-tag-inline">HZ</span>
+                  </div>
+                  <div class="node-title">HZ 把订单下给工厂</div>
+                  <div class="node-desc">HZ 向生产工厂下达正式生产订单</div>
+                </article>
+
+                <article class="flow-node" data-pstep="9" data-step="9" data-role="factory">
+                  <div class="node-top">
+                    <span class="step-num">09</span>
+                    <span class="role-tag-inline">工厂</span>
+                  </div>
+                  <div class="node-title">工厂交付通知 HZ</div>
+                  <div class="node-desc">工厂生产完工后通知 HZ 可交付</div>
+                </article>
+
+                <article class="flow-node" data-pstep="10" data-step="10" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">10</span>
+                    <span class="badge badge-sla">📦 可提货</span>
+                  </div>
+                  <div class="node-title">HZ 通知我们可提货</div>
+                  <div class="node-desc">HZ 通知我方可提货，触发 14 个日历日付款期</div>
+                </article>
+              </div>
+            </div>
+
+            <!-- Phase 3 -->
+            <div class="phase-row">
+              <div class="phase-meta">
+                <span class="p-index">PHASE 03</span>
+                <div class="p-name">限期付款与货权转移</div>
+                <div class="p-range">步骤 11 – 13 · 财务端 / HZ / 运营端</div>
+              </div>
+              <div class="phase-cards cols-3">
+                <article class="flow-node" data-pstep="11" data-step="11" data-role="fin" data-audit="true">
+                  <div class="node-top">
+                    <span class="step-num">11 · 财务端</span>
+                    <div class="node-badges">
+                      <span class="badge badge-sla">⏱ 14个日历日内</span>
+                      <span class="badge badge-audit">📌 留底 ②</span>
+                    </div>
+                  </div>
+                  <div class="node-title">14个日历日内付款完毕 & 提供流水留底</div>
+                  <div class="node-desc">财务端需在 <strong>14个日历日内</strong>付款完毕，并提供<strong>付款流水</strong>作为留底（<strong>HZ 后续会随时抽查和追溯</strong>）</div>
+                </article>
+
+                <article class="flow-node" data-pstep="12" data-step="12" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">12 · HZ</span>
+                    <span class="badge badge-ok">📜 凭证 + 货权转移</span>
+                  </div>
+                  <div class="node-title">HZ 提供收款凭证并转移货权</div>
+                  <div class="node-desc">HZ 收到款项后，向我方出具<strong>收到款项的凭证</strong>并将<strong>货权转移</strong>给我们</div>
+                </article>
+
+                <article class="flow-node" data-pstep="13" data-step="13" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">13 · 运营端</span>
+                  </div>
+                  <div class="node-title">我们可按需正常调拨</div>
+                  <div class="node-desc">货权转移完成后，我方可按照业务需求正常安排货物调拨</div>
+                </article>
+              </div>
+            </div>
+
+            <!-- Phase 4 -->
+            <div class="phase-row">
+              <div class="phase-meta">
+                <span class="p-index">PHASE 04</span>
+                <div class="p-name">物流五单回传与售卖</div>
+                <div class="p-range">步骤 14 – 16 · 物流端 / 运营端</div>
+              </div>
+              <div class="phase-cards cols-3">
+                <article class="flow-node" data-pstep="14" data-step="14" data-role="log">
+                  <div class="node-top">
+                    <span class="step-num">14 · 物流端</span>
+                    <span class="badge badge-ok">📄 五项单证</span>
+                  </div>
+                  <div class="node-title">物流端准备齐全五项运输清关资料</div>
+                  <div class="doc-checklist">
+                    <span class="doc-tag">① 装箱清单</span>
+                    <span class="doc-tag">② 报关单</span>
+                    <span class="doc-tag">③ 放行单</span>
+                    <span class="doc-tag">④ 提单/运单（运输证明）</span>
+                    <span class="doc-tag">⑤ 税金单</span>
+                  </div>
+                </article>
+
+                <article class="flow-node" data-pstep="15" data-step="15" data-role="log" data-audit="true">
+                  <div class="node-top">
+                    <span class="step-num">15 · 物流端</span>
+                    <span class="badge badge-audit">📌 留底 ③</span>
+                  </div>
+                  <div class="node-title">有相关资料即回传表格作为留底</div>
+                  <div class="node-desc">物流端有相关单证资料即回传表格留底，方便后续 <strong>HZ 抽查和追溯</strong></div>
+                </article>
+
+                <article class="flow-node terminal-end" data-pstep="16" data-step="16" data-role="ops">
+                  <div class="node-top">
+                    <span class="step-num">16 · 运营端</span>
+                    <span class="badge badge-ok">🎯 流程闭环</span>
+                  </div>
+                  <div class="node-title">运营端正常售卖</div>
+                  <div class="node-desc">全链路资料留底与入库调拨完成后，运营端正常开展欧洲站点售卖</div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Quick-Reference Cards -->
+    <section class="summary-grid" aria-label="关键规则与留底清单速查">
+      <div class="summary-card">
+        <h3>🌍 站点适用范围与边界</h3>
+        <ul class="summary-list">
+          <li>
+            <span class="bullet-tag" style="background:#dcfce7;color:#15803d;">适用</span>
+            <span><strong>欧洲站点（EU）</strong>：所有走 HZ 渠道的欧洲站点采购计划，严格执行本 16 步建档、付款货权交割与单证回传流程。</span>
+          </li>
+          <li>
+            <span class="bullet-tag" style="background:#fef3c7;color:#b45309;">不适用</span>
+            <span><strong>UK（英国）/ JP（日本）站点</strong>：不适用本流程，继续按<strong>原采购出货流程</strong>执行。</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="summary-card">
+        <h3>📌 三大留底节点（供 HZ 随时抽查追溯）</h3>
+        <ul class="summary-list">
+          <li>
+            <span class="bullet-tag" style="background:#fff1f2;color:#e11d48;">留底 ①</span>
+            <span><strong>运营端（步骤 03–04）</strong>：ERP 采购计划上传《HZ采购批次表格》附件，并填写<strong>在线表格</strong>作为留底。</span>
+          </li>
+          <li>
+            <span class="bullet-tag" style="background:#fff1f2;color:#e11d48;">留底 ②</span>
+            <span><strong>财务端（步骤 11）</strong>：提货通知后 <strong>14个日历日内</strong>付款完毕，并提供<strong>付款流水</strong>留底备查。</span>
+          </li>
+          <li>
+            <span class="bullet-tag" style="background:#fff1f2;color:#e11d48;">留底 ③</span>
+            <span><strong>物流端（步骤 15）</strong>：清关运输五项资料齐备或取得后，<strong>有相关资料即回传表格</strong>作为留底。</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="summary-card">
+        <h3>📑 关键里程碑与物流五单核对表</h3>
+        <ul class="summary-list">
+          <li>
+            <span class="bullet-tag" style="background:#f0fdfa;color:#0f766e;">下单确认</span>
+            <span>李旭球邮件发送附件后，以 <strong>HZ 收到附件并邮件回复</strong>作为下单成功标志。</span>
+          </li>
+          <li>
+            <span class="bullet-tag" style="background:#eff6ff;color:#1d4ed8;">调拨前提</span>
+            <span>须取得 HZ 出具的<strong>收款凭证</strong>及<strong>货权转移确认</strong>后，方可按需正常调拨。</span>
+          </li>
+          <li>
+            <span class="bullet-tag" style="background:#ecfdf5;color:#065f46;">物流五单</span>
+            <span>① 装箱清单 · ② 报关单 · ③ 放行单 · ④ 提单/运单（运输证明）· ⑤ 税金单。</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      let activeView = "swimlane";
+      let activeFilter = "all";
+      let selectedStep = null;
+
+      // Swimlane edges definition: [fromStep, toStep, routingMode, labelText, pillClass]
+      const SWIMLANE_EDGES = [
+        { from: 1, to: 2, mode: "v" },
+        { from: 2, to: 3, mode: "v" },
+        { from: 3, to: 4, mode: "v" },
+        { from: 4, to: 5, mode: "v-dashed", label: "⚡ 同时", pillClass: "pill-sync" },
+        { from: 5, to: 6, mode: "h-right" },
+        { from: 6, to: 7, mode: "h-right" },
+        { from: 7, to: 8, mode: "v" },
+        { from: 8, to: 9, mode: "h-right" },
+        { from: 9, to: 10, mode: "z-down", label: "工厂完工交付" },
+        { from: 10, to: 11, mode: "h-right", label: "⏱ 14个日历日内付款", pillClass: "pill-warn" },
+        { from: 11, to: 12, mode: "l-down-left", label: "支付款项 + 付款流水留底" },
+        { from: 12, to: 13, mode: "h-left", label: "收款凭证 + 转移货权", pillClass: "pill-ok" },
+        { from: 13, to: 14, mode: "l-down-right", label: "启动出货清关 · 准备五项核心单证" },
+        { from: 14, to: 15, mode: "v" },
+        { from: 15, to: 16, mode: "l-down-left", label: "资料回传表格留底完毕 · 正常上架售卖", pillClass: "pill-ok" }
+      ];
+
+      // Phase panorama edges
+      const PHASE_EDGES = [
+        { from: 1, to: 2, mode: "h-right" },
+        { from: 2, to: 3, mode: "h-right" },
+        { from: 3, to: 4, mode: "h-right" },
+        { from: 4, to: 5, mode: "h-dashed" },
+        { from: 5, to: 6, mode: "row-wrap", label: "邮件发送采购批次附件下单" },
+        { from: 6, to: 7, mode: "h-right" },
+        { from: 7, to: 8, mode: "h-right" },
+        { from: 8, to: 9, mode: "h-right" },
+        { from: 9, to: 10, mode: "h-right" },
+        { from: 10, to: 11, mode: "row-wrap", label: "⏱ 触发 14 个日历日付款倒计时", pillClass: "pill-warn" },
+        { from: 11, to: 12, mode: "h-right" },
+        { from: 12, to: 13, mode: "h-right" },
+        { from: 13, to: 14, mode: "row-wrap", label: "货权已转移 · 进入物流五单准备与回传留底" },
+        { from: 14, to: 15, mode: "h-right" },
+        { from: 15, to: 16, mode: "h-right" }
+      ];
+
+      function getRelativeBox(el, container) {
+        const er = el.getBoundingClientRect();
+        const cr = container.getBoundingClientRect();
+        const left = er.left - cr.left;
+        const top = er.top - cr.top;
+        const width = er.width;
+        const height = er.height;
+        return {
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          width,
+          height,
+          cx: left + width / 2,
+          cy: top + height / 2
+        };
+      }
+
+      // Build rounded orthogonal SVG path from array of {x, y} waypoints
+      function buildRoundedPath(pts, radius) {
+        if (pts.length < 2) return "";
+        if (pts.length === 2) {
+          return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+        }
+        let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const prev = pts[i - 1];
+          const curr = pts[i];
+          const next = pts[i + 1];
+
+          const dx1 = curr.x - prev.x;
+          const dy1 = curr.y - prev.y;
+          const len1 = Math.hypot(dx1, dy1);
+
+          const dx2 = next.x - curr.x;
+          const dy2 = next.y - curr.y;
+          const len2 = Math.hypot(dx2, dy2);
+
+          if (len1 < 1 || len2 < 1) {
+            d += ` L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+            continue;
+          }
+
+          const r = Math.min(radius, len1 / 2 - 0.5, len2 / 2 - 0.5);
+          if (r <= 1) {
+            d += ` L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+            continue;
+          }
+
+          const p1x = curr.x - (dx1 / len1) * r;
+          const p1y = curr.y - (dy1 / len1) * r;
+          const p2x = curr.x + (dx2 / len2) * r;
+          const p2y = curr.y + (dy2 / len2) * r;
+
+          d += ` L ${p1x.toFixed(1)} ${p1y.toFixed(1)} Q ${curr.x.toFixed(1)} ${curr.y.toFixed(1)} ${p2x.toFixed(1)} ${p2y.toFixed(1)}`;
+        }
+        const last = pts[pts.length - 1];
+        d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+        return d;
+      }
+
+      function createDefs(prefix) {
+        const defs = document.createElementNS(SVG_NS, "defs");
+        const configs = [
+          { id: `${prefix}-arrow-default`, color: "#64748b" },
+          { id: `${prefix}-arrow-active`, color: "#2563eb" },
+          { id: `${prefix}-arrow-sync`, color: "#7c3aed" }
+        ];
+        configs.forEach((cfg) => {
+          const marker = document.createElementNS(SVG_NS, "marker");
+          marker.setAttribute("id", cfg.id);
+          marker.setAttribute("viewBox", "0 0 10 10");
+          marker.setAttribute("refX", "8.5");
+          marker.setAttribute("refY", "5");
+          marker.setAttribute("markerWidth", "6.5");
+          marker.setAttribute("markerHeight", "6.5");
+          marker.setAttribute("orient", "auto-start-reverse");
+
+          const path = document.createElementNS(SVG_NS, "path");
+          path.setAttribute("d", "M 0 1.2 L 9 5 L 0 8.8 z");
+          path.setAttribute("fill", cfg.color);
+          marker.appendChild(path);
+          defs.appendChild(marker);
+        });
+        return defs;
+      }
+
+      function isStepMatchingFilter(el) {
+        if (activeFilter === "all") return true;
+        if (activeFilter === "audit") return el.getAttribute("data-audit") === "true";
+        return el.getAttribute("data-role") === activeFilter;
+      }
+
+      function renderDiagram(stageId, svgId, labelsId, selectorAttr, edges, prefix) {
+        const stage = document.getElementById(stageId);
+        const svg = document.getElementById(svgId);
+        const labelsLayer = document.getElementById(labelsId);
+        if (!stage || !svg || !labelsLayer) return;
+
+        const stageRect = stage.getBoundingClientRect();
+        if (stageRect.width === 0 || stageRect.height === 0) return;
+
+        svg.innerHTML = "";
+        labelsLayer.innerHTML = "";
+        svg.setAttribute("viewBox", `0 0 ${stageRect.width} ${stageRect.height}`);
+        svg.appendChild(createDefs(prefix));
+
+        const nodeMap = {};
+        stage.querySelectorAll(`[${selectorAttr}]`).forEach((el) => {
+          const step = Number(el.getAttribute(selectorAttr));
+          nodeMap[step] = {
+            el,
+            box: getRelativeBox(el, stage),
+            matchesFilter: isStepMatchingFilter(el)
+          };
+        });
+
+        edges.forEach((edge) => {
+          const src = nodeMap[edge.from];
+          const dst = nodeMap[edge.to];
+          if (!src || !dst) return;
+
+          const a = src.box;
+          const b = dst.box;
+          let pts = [];
+          let labelPos = null;
+          const gapPad = 3; // tiny breathing room before target border
+
+          if (edge.mode === "v" || edge.mode === "v-dashed") {
+            pts = [
+              { x: a.cx, y: a.bottom },
+              { x: b.cx, y: b.top - gapPad }
+            ];
+            labelPos = { x: a.cx + 42, y: (a.bottom + b.top) / 2 };
+          } else if (edge.mode === "h-right" || edge.mode === "h-dashed") {
+            pts = [
+              { x: a.right, y: a.cy },
+              { x: b.left - gapPad, y: b.cy }
+            ];
+            labelPos = { x: (a.right + b.left) / 2, y: (a.cy + b.cy) / 2 };
+          } else if (edge.mode === "h-left") {
+            pts = [
+              { x: a.left, y: a.cy },
+              { x: b.right + gapPad, y: b.cy }
+            ];
+            labelPos = { x: (a.left + b.right) / 2, y: (a.cy + b.cy) / 2 };
+          } else if (edge.mode === "z-down") {
+            const midY = (a.bottom + b.top) / 2;
+            pts = [
+              { x: a.cx, y: a.bottom },
+              { x: a.cx, y: midY },
+              { x: b.cx, y: midY },
+              { x: b.cx, y: b.top - gapPad }
+            ];
+            labelPos = { x: (a.cx + b.cx) / 2, y: midY };
+          } else if (edge.mode === "l-down-left") {
+            pts = [
+              { x: a.cx, y: a.bottom },
+              { x: a.cx, y: b.cy },
+              { x: b.right + gapPad, y: b.cy }
+            ];
+            labelPos = { x: (a.cx + b.right) / 2, y: b.cy };
+          } else if (edge.mode === "l-down-right") {
+            pts = [
+              { x: a.cx, y: a.bottom },
+              { x: a.cx, y: b.cy },
+              { x: b.left - gapPad, y: b.cy }
+            ];
+            labelPos = { x: (a.cx + b.left) / 2, y: b.cy };
+          } else if (edge.mode === "row-wrap") {
+            const midY = (a.bottom + b.top) / 2;
+            pts = [
+              { x: a.cx, y: a.bottom },
+              { x: a.cx, y: midY },
+              { x: b.cx, y: midY },
+              { x: b.cx, y: b.top - gapPad }
+            ];
+            labelPos = { x: (a.cx + b.cx) / 2, y: midY };
+          }
+
+          const isConnectedToSelected =
+            selectedStep !== null && (edge.from === selectedStep || edge.to === selectedStep);
+          const isDimmedByFilter =
+            activeFilter !== "all" && !src.matchesFilter && !dst.matchesFilter;
+          const isDimmedBySelection =
+            selectedStep !== null && !isConnectedToSelected;
+
+          const path = document.createElementNS(SVG_NS, "path");
+          path.setAttribute("d", buildRoundedPath(pts, 9));
+          path.setAttribute("fill", "none");
+
+          const isSync = edge.mode === "v-dashed" || edge.mode === "h-dashed";
+          if (isConnectedToSelected) {
+            path.setAttribute("stroke", "#2563eb");
+            path.setAttribute("stroke-width", "2.8");
+            path.setAttribute("marker-end", `url(#${prefix}-arrow-active)`);
+          } else if (isSync) {
+            path.setAttribute("stroke", "#7c3aed");
+            path.setAttribute("stroke-width", "2");
+            path.setAttribute("stroke-dasharray", "5 4");
+            path.setAttribute("marker-end", `url(#${prefix}-arrow-sync)`);
+          } else {
+            path.setAttribute("stroke", "#64748b");
+            path.setAttribute("stroke-width", "1.85");
+            path.setAttribute("marker-end", `url(#${prefix}-arrow-default)`);
+          }
+
+          if (isDimmedByFilter || isDimmedBySelection) {
+            path.setAttribute("opacity", "0.18");
+          }
+
+          svg.appendChild(path);
+
+          if (edge.label && labelPos) {
+            const pill = document.createElement("div");
+            pill.className = "edge-pill" + (edge.pillClass ? ` ${edge.pillClass}` : "");
+            if (isDimmedByFilter || isDimmedBySelection) {
+              pill.classList.add("dimmed");
+            }
+            pill.style.left = `${labelPos.x}px`;
+            pill.style.top = `${labelPos.y}px`;
+            pill.textContent = edge.label;
+            labelsLayer.appendChild(pill);
+          }
+        });
+      }
+
+      function applyNodeStates() {
+        document.querySelectorAll(".flow-node").forEach((node) => {
+          const step = Number(node.getAttribute("data-step"));
+          const matchesFilter = isStepMatchingFilter(node);
+
+          node.classList.toggle("selected", selectedStep === step);
+
+          let connected = false;
+          if (selectedStep !== null) {
+            connected =
+              step === selectedStep ||
+              SWIMLANE_EDGES.some(
+                (e) =>
+                  (e.from === selectedStep && e.to === step) ||
+                  (e.to === selectedStep && e.from === step)
+              );
+          }
+
+          const shouldDim =
+            (activeFilter !== "all" && !matchesFilter) ||
+            (selectedStep !== null && !connected);
+
+          node.classList.toggle("dimmed", shouldDim);
+          node.classList.toggle("spotlight", activeFilter === "audit" && matchesFilter);
+        });
+      }
+
+      function redrawAll() {
+        applyNodeStates();
+        if (activeView === "swimlane") {
+          renderDiagram("swimlane-stage", "swimlane-svg", "swimlane-labels", "data-step", SWIMLANE_EDGES, "sw");
+        } else {
+          renderDiagram("phase-stage", "phase-svg", "phase-labels", "data-pstep", PHASE_EDGES, "ph");
+        }
+      }
+
+      // View switcher
+      document.querySelectorAll(".view-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.getAttribute("data-view");
+          if (!target || target === activeView) return;
+          activeView = target;
+
+          document.querySelectorAll(".view-tab").forEach((t) => {
+            const isAct = t.getAttribute("data-view") === activeView;
+            t.classList.toggle("active", isAct);
+            t.setAttribute("aria-selected", String(isAct));
+          });
+
+          document.getElementById("view-swimlane").classList.toggle("active", activeView === "swimlane");
+          document.getElementById("view-phase").classList.toggle("active", activeView === "phase");
+
+          requestAnimationFrame(redrawAll);
+        });
+      });
+
+      // Role & audit filters
+      document.querySelectorAll("#role-filters .filter-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const f = chip.getAttribute("data-filter") || "all";
+          activeFilter = activeFilter === f && f !== "all" ? "all" : f;
+          selectedStep = null;
+
+          document.querySelectorAll("#role-filters .filter-chip").forEach((c) => {
+            c.classList.toggle("active", c.getAttribute("data-filter") === activeFilter);
+          });
+
+          redrawAll();
+        });
+      });
+
+      // Node click selection to highlight upstream/downstream path
+      document.querySelectorAll(".flow-node").forEach((node) => {
+        node.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const step = Number(node.getAttribute("data-step"));
+          selectedStep = selectedStep === step ? null : step;
+          redrawAll();
+        });
+      });
+
+      document.addEventListener("click", () => {
+        if (selectedStep !== null) {
+          selectedStep = null;
+          redrawAll();
+        }
+      });
+
+      // Print button
+      document.getElementById("btn-print").addEventListener("click", () => {
+        redrawAll();
+        window.print();
+      });
+
+      window.addEventListener("beforeprint", redrawAll);
+      window.addEventListener("resize", () => requestAnimationFrame(redrawAll));
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(() => requestAnimationFrame(redrawAll));
+        ro.observe(document.getElementById("swimlane-stage"));
+        ro.observe(document.getElementById("phase-stage"));
+      }
+
+      // Initial render
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", redrawAll);
+      } else {
+        redrawAll();
+      }
+      window.addEventListener("load", redrawAll);
+    })();
+  </script>
+</body>
+</html>

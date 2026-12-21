@@ -1,0 +1,19 @@
+{
+  "headline": "合成样本里的使用体验随温室窗框而异",
+  "dev": {
+    "pain_points": [{"fact_id": "F-T01", "title": "夹口与窗框适配", "what_to_test": "分别在窄框与宽框上反复开合，观察滑脱"}],
+    "battery_platform_note": null,
+    "competitors": [{"fact_ids": ["F-B01"], "text": "原话提到夹具从温室窗框滑脱"}]
+  },
+  "ops": {
+    "scene_cards": [
+      {"title": "温室通风窗固定", "evidence_ids": ["R-00003"], "who": "温室用户", "where": "利兹的温室", "task": "固定通风窗", "concern": "夹具滑脱", "listing_use": "视频展示测量窗框与安装步骤", "anti_return_tip": "说明适配的窗框尺寸并建议购买前测量", "tier": "listing"},
+      {"title": "夜风下的固定灵感", "evidence_ids": ["Y-00001"], "who": "夹具用户", "where": "温室通风窗", "task": "在有风时固定窗户", "concern": "夜间大风", "listing_use": "先用台架确认固定表现，再考虑演示", "anti_return_tip": "不要承诺未经测试的抗风效果", "tier": "inspiration"}
+    ],
+    "local_terms": [{"term": "mist clip", "meaning_zh": "合成样本里的雾夹叫法", "fact_id": "F-K01"}],
+    "anti_return": [{"text": "购买前测量窗框", "evidence_ids": ["R-00003"]}]
+  },
+  "actions": [{"type": "test", "text": "拿样比较不同窗框的夹持表现", "basis": ["F-T01"]}],
+  "leads": [{"text": "测试垫片能否减少滑动", "evidence_ids": ["R-00002"]}],
+  "limitations": ["全部原话均为合成数据，不能用于真实商品页面。"]
+}

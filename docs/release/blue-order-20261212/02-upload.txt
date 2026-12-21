@@ -1,0 +1,9 @@
+node tmp/blue-order-release-20261212/upload.cjs
+
+Remote command (archive bytes on SSH stdin):
+set -eu
+umask 077
+mkdir /var/tmp/blue-order-20261212T0349Z
+cd /var/tmp/blue-order-20261212T0349Z
+cat > application.tar.gz
+printf '%s\n' '64592788cfb2eb371b6bc8d2860e78292847926d25ca4b423e295ffefd8fe706  application.tar.gz' | sha256sum -c -

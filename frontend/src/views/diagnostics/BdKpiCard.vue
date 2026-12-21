@@ -45,7 +45,7 @@ const arrow = (direction: string | null): string => (direction === 'up' ? '▲' 
     </header>
     <div class="bd-kpi__hero">
       <p class="bd-kpi__value" :class="{ 'bd-kpi__value--loss': loss }" :title="value === null ? t('bd.value.unknown') : valueText">
-        <span class="bd-kpi__num">{{ valueText }}</span>
+        <span v-if="loss" aria-hidden="true" class="bd-loss-glyph">⚠</span><span class="bd-kpi__num">{{ valueText }}</span>
       </p>
       <div class="bd-kpi__spark">
         <EChart v-if="sparkKnown" :option="spark" height="34px" :label="t('bd.kpi.spark', { metric: label })" />

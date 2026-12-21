@@ -21,6 +21,7 @@ const props = defineProps<{
   allowedSort: readonly string[]
   /** Pinning is released below the `sm` breakpoint. */
   pinned: boolean
+  selectedRowKey?: string | null
   disabled?: boolean
 }>()
 
@@ -60,10 +61,14 @@ function hasDetail(row: ReviewsRow): boolean {
 }
 
 const pin = (position: 'left' | 'right'): boolean | 'left' | 'right' => (props.pinned && bp.atLeast('sm') ? position : false)
+
+function rowClassName({ row }: { row: ReviewsRow }): string {
+  return props.selectedRowKey != null && row.rowKey === props.selectedRowKey ? 'rv-row--selected' : ''
+}
 </script>
 
 <template>
-  <el-table class="rv-table" :data="rows" row-key="rowKey" size="small" border max-height="var(--yfn-table-max-h)">
+  <el-table class="rv-table" :data="rows" row-key="rowKey" size="small" border max-height="var(--yfn-table-max-h)" :row-class-name="rowClassName">
     <el-table-column
       v-for="column in columns"
       :key="column.key"

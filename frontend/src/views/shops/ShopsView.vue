@@ -126,6 +126,10 @@ function setPage(value: number): void {
 function setPageSize(value: number): void {
   qs.patchApplied({ pageSize: value, page: 1 })
 }
+
+function rowClassName({ row }: { row: ShopRecord }): string {
+  return inspectedKey.value !== null && `${row.shopId}:${row.siteId}` === inspectedKey.value ? 'st__row--selected' : ''
+}
 </script>
 
 <template>
@@ -169,6 +173,7 @@ function setPageSize(value: number): void {
     <section v-table-viewport class="st__ledger" :aria-label="t('shops.title')">
       <header class="st__head">
         <div class="st__head-main">
+          <h2 class="st__head-title">{{ t('shops.title') }}</h2>
           <AppliedScope :chips="chips" :provisional="shownEcho === null" />
         </div>
         <div class="st__head-meta">
@@ -186,7 +191,7 @@ function setPageSize(value: number): void {
         :empty-title="t('shops.empty')"
         @retry="shops.retry"
       >
-        <el-table :data="shops.data.value?.rows ?? []" :row-key="(row: ShopRecord) => `${row.shopId}:${row.siteId}`" size="small" border max-height="var(--yfn-table-max-h)">
+        <el-table :data="shops.data.value?.rows ?? []" :row-key="(row: ShopRecord) => `${row.shopId}:${row.siteId}`" size="small" border max-height="var(--yfn-table-max-h)" :row-class-name="rowClassName">
           <el-table-column :label="t('shop.name')" min-width="200" :fixed="fixed ? 'left' : false">
             <template #default="{ row }"><span class="st__name">{{ row.shopName }}</span></template>
           </el-table-column>
@@ -348,6 +353,18 @@ function setPageSize(value: number): void {
   border-radius: 0;
   border-left: 0;
   border-right: 0;
+}
+
+.st__ledger :deep(.el-table .el-table__cell) {
+  padding: 4px 0;
+}
+
+.st__ledger :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--yfn-table-row-hover);
+}
+
+.st__ledger :deep(.el-table__row.st__row--selected > td.el-table__cell) {
+  background: var(--yfn-table-row-selected);
 }
 
 .st__foot {

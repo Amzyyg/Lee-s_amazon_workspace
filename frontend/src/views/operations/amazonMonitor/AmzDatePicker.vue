@@ -59,13 +59,13 @@ function onChange(event: Event): void {
 .dp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
 .dp__step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 26px; border: 1px solid var(--yfn-border-strong); border-radius: var(--yfn-radius-sm); background: var(--yfn-surface-panel); color: var(--yfn-text-body); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; transition: var(--yfn-transition-colors); }
 .dp__step:hover:not(:disabled) { border-color: var(--yfn-gray-400); background: var(--yfn-surface-subtle); color: var(--yfn-text-primary); }
-.dp__step:disabled { cursor: not-allowed; opacity: 0.4; }
+.dp__step:disabled { cursor: not-allowed; background: var(--yfn-disabled-bg); border-color: var(--yfn-disabled-border); color: var(--yfn-text-disabled); }
 .dp__input { height: 26px; padding: 0 6px; border: 1px solid var(--yfn-border-strong); border-radius: var(--yfn-radius-sm); background: var(--yfn-surface-panel); color: var(--yfn-text-primary); font: inherit; font-size: var(--yfn-fs-sm); font-weight: var(--yfn-fw-medium); font-variant-numeric: tabular-nums; transition: var(--yfn-transition-colors); }
 .dp__input:hover:not(:disabled) { border-color: var(--yfn-gray-400); }
 .dp__input:focus-visible, .dp__step:focus-visible, .dp__latest:focus-visible { border-color: var(--yfn-brand-500); outline: none; box-shadow: var(--yfn-brand-focus-glow); }
 .dp__latest { height: 26px; padding: 0 8px; border: 1px solid var(--yfn-brand-200); border-radius: var(--yfn-radius-sm); background: var(--yfn-brand-50); color: var(--yfn-brand-700); font: inherit; font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-semibold); white-space: nowrap; cursor: pointer; transition: var(--yfn-transition-colors); }
 .dp__latest:hover:not(:disabled) { border-color: var(--yfn-brand-500); }
-.dp__latest:disabled { cursor: not-allowed; opacity: 0.6; }
+.dp__latest:disabled { cursor: not-allowed; background: var(--yfn-disabled-bg); border-color: var(--yfn-disabled-border); color: var(--yfn-text-disabled); }
 .dp__live { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; height: 22px; border: 1px solid var(--yfn-brand-200); border-radius: var(--yfn-radius-sm); background: var(--yfn-brand-50); color: var(--yfn-brand-700); font-size: 11px; font-weight: var(--yfn-fw-semibold); white-space: nowrap; }
 .dp__live::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--yfn-brand-600); }
 </style>

@@ -1,0 +1,10 @@
+node tmp/workbench-performance-release-20261210/upload.cjs
+
+Remote command (archive bytes on SSH stdin):
+set -eu
+umask 077
+rm -rf /var/tmp/performance-roster-20261210T0940Z
+mkdir /var/tmp/performance-roster-20261210T0940Z
+cd /var/tmp/performance-roster-20261210T0940Z
+cat > application.tar.gz
+printf '%s\n' '733d1a974d105922b8bf08def0ab7089ce1a6bb79682c2e255c051dfbba782e3  application.tar.gz' | sha256sum -c -

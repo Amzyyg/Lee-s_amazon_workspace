@@ -1,0 +1,30 @@
+Hozelock 采购订单生成器 · 服务器第 2–4 步：安装与上线（需你明确授权后逐步执行）
+
+在项目根目录执行，每次只跑一步，看完结果再跑下一步。
+
+第 2 步 装 Python 虚拟环境组件（apt 安装 python3.12-venv；顺带只读查看自定义防火墙链）
+   node deploy/hozelock-po/run.cjs apt
+   结果：tmp/hozelock-po-20261215/server/03-apt.json（ok 为 true 才继续）
+
+第 3 步 打包上传并启动服务
+   node deploy/hozelock-po/run.cjs install
+   本机先打包：后端 8 个文件 + 前端构建产物 + 初始价格表（10 张产品图 + 16 张配件格图），
+   密码只以哈希形式写进服务器 /etc/hozelock-po/hozelock-po.env（仅 root 可读），不出现在命令行和结果里。
+   服务器上会做：
+   - 新建系统用户 hozelock-po（不能登录）
+   - 程序放 /opt/hozelock-po/app（旧版本留在 app.old），依赖装在 /opt/hozelock-po/venv（腾讯 pip 镜像）
+   - 数据放 /opt/hozelock-po/data：首次装才放初始价格表；以后重装不碰已有订单和价格
+     （例外：老库第一次升级到「配件格图」版本时，按 SKU + 配件名补上配件格图片，结果见回执 cellPics；
+      升级到「手填授权费」版本时，服务启动会给产品表加一列，原有价格照旧按比例算）
+   - systemd 服务 hozelock-po，开机自启，端口 6985，内存上限 256M，只允许写 data 目录
+   结果：tmp/hozelock-po-20261215/server/04-install.json（ok、envIntact 为 true，active 为 active）
+   注意：每次重装都会换新的登录会话密钥，已登录的人需要重新登录。
+
+第 4 步 从本机外网验收
+   node deploy/hozelock-po/run.cjs verify
+   结果：tmp/hozelock-po-20261215/server/05-verify.json
+   如果 port6985 显示 timeout：要在腾讯云控制台的安全组里放行 TCP 6985 入站，放行后再跑一次本步。
+
+上线后访问：http://42.194.143.38:6985
+
+回退：服务器上 sudo systemctl disable --now hozelock-po 即停用，不影响工作台和数据库。

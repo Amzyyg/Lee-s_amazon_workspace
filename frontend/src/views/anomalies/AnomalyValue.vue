@@ -16,5 +16,5 @@ const view = computed(() => cellView(props.value, props.format))
     <span aria-hidden="true">&mdash;</span><span class="yfn-sr-only">{{ t('anomalies.value.missing') }}</span>
   </span>
   <span v-else-if="view.kind === 'zero'" class="an-v an-v--zero yfn-num" :title="t('anomalies.value.zeroTitle')">{{ view.text }}</span>
-  <span v-else class="an-v yfn-num" :class="{ 'an-v--neg': signed && view.negative }">{{ view.text }}</span>
+  <span v-else class="an-v yfn-num" :class="{ 'an-v--neg': signed && view.negative }"><span v-if="signed && view.negative" aria-hidden="true" class="an-v__glyph">▼</span>{{ view.text }}</span>
 </template>

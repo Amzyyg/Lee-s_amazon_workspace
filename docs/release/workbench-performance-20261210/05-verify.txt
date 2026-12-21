@@ -1,0 +1,71 @@
+set -eu
+sudo -n python3 - <<'PY'
+import json, re, socket, subprocess, urllib.request
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench/current').resolve()
+assert root.name == 'performance-roster-20261210T0940Z', f'unexpected release: {root.name}'
+
+services = {}
+for svc in ['api', 'agent', 'web']:
+    unit = 'yfn-workbench-' + svc
+    subprocess.run(['systemctl', 'is-active', '--quiet', unit], check=True)
+    services[unit] = 'active'
+    if svc == 'api':
+        pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', unit]).decode().strip()
+        assert Path('/proc', pid, 'cwd').resolve() == (root / 'backend').resolve()
+
+def fetch(port, route, headers):
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{route}', headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return r.status, json.load(r)
+
+cfg = json.loads((root / 'private/backend.local.json').read_text(encoding='utf-8-sig'))
+api_headers = {
+    'X-Yfn-Local-Key': cfg['LocalPreview']['Key'],
+    'X-Yfn-Internal-Service': 'agent',
+    'Accept': 'application/json',
+}
+
+st, health = fetch(5080, '/api/health', api_headers)
+assert st == 200 and health['status'] == 'ok'
+
+agent_cfg = json.loads((root / 'private/agent/runtime.json').read_text(encoding='utf-8-sig'))
+st_ag, ag_health = fetch(5091, '/api/agent/health', {'X-Yfn-Agent-Key': agent_cfg['internalKey']})
+assert st_ag == 200 and ag_health['status'] == 'ok'
+
+st_qs, qs = fetch(5080, '/api/performance-goals/quarter-sheet?year=2026&quarter=4', api_headers)
+assert st_qs == 200 and qs['roster']['rosterRevision'].startswith('seed/2026/4') and isinstance(qs['availableRows'], list)
+
+st_ov, ov = fetch(5080, '/api/performance-goals/overview?mode=quarter&year=2026&quarter=4', api_headers)
+assert st_ov == 200 and len(ov['rosters']) == 1 and isinstance(ov['listingCount'], int)
+
+st_au, au = fetch(5080, '/api/performance-goals/audit?limit=5&offset=0', api_headers)
+assert st_au == 200 and len(au['actions']) == 11
+
+st_om, om = fetch(5080, '/api/operations/overview/monthly?month=2026-12', api_headers)
+assert st_om == 200 and om['filters']['month'] == '2026-12'
+
+containers = subprocess.check_output(['docker', 'ps', '--format', '{{.Names}}:{{.Status}}']).decode().strip().splitlines()
+conn = cfg['Cache']['Redis']['Connection']
+pwd = re.search(r'(?:^|,)password=([^,]+)', conn, re.I).group(1).encode()
+with socket.create_connection(('127.0.0.1', 6379), timeout=4) as s:
+    s.sendall(b'*2\r\n$4\r\nAUTH\r\n$' + str(len(pwd)).encode() + b'\r\n' + pwd + b'\r\n')
+    assert s.recv(1024).startswith(b'+OK')
+    s.sendall(b'*1\r\n$4\r\nPING\r\n')
+    assert s.recv(1024).startswith(b'+PONG')
+
+print(json.dumps({
+    'ok': True,
+    'release': root.name,
+    'apiMode': health.get('mode'),
+    'services': services,
+    'quarterSheetRevision': qs['roster']['rosterRevision'],
+    'activeCount': len(qs['roster']['active']),
+    'overviewListingCount': ov['listingCount'],
+    'auditActionCount': len(au['actions']),
+    'opsMonthlyOperators': len(om['operators']),
+    'redis': 'PONG',
+    'containers': containers,
+}))
+PY

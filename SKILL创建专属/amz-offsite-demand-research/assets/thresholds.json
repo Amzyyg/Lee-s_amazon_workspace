@@ -1,0 +1,17 @@
+{
+  "probe_reddit_min_threads": 10,
+  "supplement_min_posts": 10,
+  "supplement_min_trees": 5,
+  "supplement_window_days": 365,
+  "min_local_threads_for_full_report": 5,
+  "trend_min_window_days": 60,
+  "trend_min_threads_per_half": 10,
+  "max_candidates": 400,
+  "youtube_probe_budget_units": 300,
+  "youtube_collect_budget_units": 3000,
+  "reddit_max_pages": 20,
+  "comment_tree_max_posts": 40,
+  "youtube_max_videos": 25,
+  "youtube_max_comments_per_video": 200,
+  "note": "to calibrate after the first real runs"
+}

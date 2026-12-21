@@ -3,6 +3,7 @@
 // "Reload display" and the date picker only read saved data. The single dispatch here is one operator-confirmed manual
 // snapshot of this scope, requested from the server, which gates it and records the accepted request itself.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ElPopconfirm as epPopconfirm } from 'element-plus/es/components/popconfirm/index'
 import {
   fetchCompetitorConfig, fetchCompetitorProducts, fetchCompetitorRefreshRun, isCompetitorRunFinished,
   saveCompetitorConfig, startCompetitorRefresh,
@@ -11,12 +12,16 @@ import {
 import { toApiError } from '../../../api/http'
 import type { ScopeRef } from '../../../types/operations'
 import { t } from '../../../i18n'
+import { registerLocalElementPlus } from '../../../plugins/elementPlus'
 import { isIsoDate } from '../top100/top100Format'
 import { addDaysIso } from '../operationsFormat'
 import CompetitorDayComparison from './CompetitorDayComparison.vue'
 import {
   addWatchItems, couponView, parseAsinInput, removeWatchItem, sameWatchItems, setWatchEnabled, stateText,
 } from './competitorCards'
+import 'element-plus/theme-chalk/el-popconfirm.css'
+
+registerLocalElementPlus(epPopconfirm)
 
 const props = defineProps<{ scope: ScopeRef }>()
 
@@ -279,7 +284,6 @@ onBeforeUnmount(() => { configController?.abort(); productsController?.abort(); 
       <div class="cp-toolbar__lead">
         <div class="cp-toolbar__title-row">
           <h2>{{ t('cm.title') }}</h2>
-          <span class="od-pill">{{ t('cm.schedule') }}</span>
           <template v-if="state">
             <span class="od-pill yfn-num">{{ t('cm.summary', { enabled: enabledCount, total: state.config.items.length }) }}</span>
             <span class="od-pill" :class="{ 'od-pill--brand': runOpen, 'od-pill--danger': !!state.lastRun?.errorCode }">

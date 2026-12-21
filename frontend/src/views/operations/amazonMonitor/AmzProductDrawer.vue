@@ -15,8 +15,8 @@ import AmzStars from './AmzStars.vue'
 import { cleanSourceText, isSkippedDetail, offerChips, orDash, priceText, safeHttpUrl } from './amazonMonitorModel'
 
 const props = withDefaults(
-  defineProps<{ targetId: string | null; runId: string | null; asin: string | null; active?: boolean; refreshToken?: number; removed?: boolean }>(),
-  { active: true, refreshToken: 0, removed: false },
+  defineProps<{ targetId: string | null; runId: string | null; asin: string | null; active?: boolean; suspended?: boolean; refreshToken?: number; removed?: boolean }>(),
+  { active: true, suspended: false, refreshToken: 0, removed: false },
 )
 const emit = defineEmits<{ close: [] }>()
 
@@ -40,7 +40,7 @@ const detail = computed<AmzProductDetail | null>(() => {
   const q = query.value
   return data !== null && q !== null && data.targetId === q.targetId && data.run.id === q.runId && data.product.asin === q.asin ? data : null
 })
-const open = computed(() => props.asin !== null)
+const open = computed(() => props.asin !== null && !props.suspended)
 const deal = computed(() => {
   const product = detail.value?.product
   if (!product) return '—'

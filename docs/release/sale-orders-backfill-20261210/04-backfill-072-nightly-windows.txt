@@ -1,0 +1,18 @@
+# sale-orders-backfill-20261210 step 04: sync 2-line 023 empty-slice fix + enable permanent order projection cron + enable nightly window backfill for 072 sales performance (2025-01-01..2026-08-23, 600 days)
+# 目的：① 同步本地已单测通过的 sale_orders_project.py（2 行 data.total==0 && rows==null 空退款日兼容）并跑 1 轮将 5 个 2025 年零退款日记入账本（pending_before 清零至 0）；② 在青龙启用常驻订单/退款投影定时任务（每 15 分钟错峰运行）；③ 在青龙创建并启用 072 销售表现夜间纯空闲窗口自动补采任务（每晚 19:02 启动至 01:30 自动停机让锁、凌晨 02:32 续跑至 07:45 自动停机让锁，从 2026-08-23 向 2025-01-01 倒序推进，由现有每分钟 yfn_project.py 边采边自动投影入 mart.reporting_sales_daily）。
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-04.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/04-backfill-072-nightly.stdout.txt
+# 约束：只更新刚新增的 sale_orders_project.py 单文件与新增青龙任务，不修改任何既有采集/投影脚本及 daily_runtime.json / raw_runtime.json；072 严格只在 19:00-01:30 与 02:30-07:45 两段纯空闲窗口运行（白天时段绝不抢每 15 分钟今昨销售刷新锁，凌晨绝不抢 01:46 日常回看锁）；不回显任何凭据。
+
+## 服务器端执行动作（按序）
+1. **同步 `sale_orders_project.py` 两行空切片修复并清零 5 个零退款日账本**：
+   - 原子更新 `/opt/yfn-qinglong/data/scripts/yfn_new/sale_orders_project.py`（核对 SHA256），执行 1 轮 `yfn_sale_orders_project.py --config /ql/data/yfn-new-private/reporting_runtime.json --batch-cap 20 --max-passes 2`，确认 `failed = 0` 且 `pending_before = 0`（`708` 天 `api_023` 在 `mart.sale_order_publications` 中完整 708 片）。
+2. **在云端青龙创建并启用常驻订单/退款投影定时任务（1 条常驻任务）**：
+   - 名称：`YFN 订单与退款加工（每15分钟错峰）`
+   - 命令：`yfn_new/yfn_sale_orders_project.py --config /ql/data/yfn-new-private/reporting_runtime.json`
+   - 排班：`7,22,37,52 * * * *`（独立隧道端口 `16993` + 独立咨询锁 `yfn-sale-orders-project`，自动消化每日凌晨 `00:46/00:48` 新增的订单与退款）。
+3. **在云端青龙创建并启用 `072` 销售表现夜间双空窗临时补采任务**：
+   - 名称：`YFN 临时补采-072销售表现（夜间双空窗 2025-01..2026-08）`
+   - 命令：`yfn_new/yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 072 --start 2025-01-01 --end 2026-08-23 --order desc`
+   - 排班：两条窗口内按小时自动续接且 `allow_multiple_instances=0`：`2 19-23,0 * * *`（晚间空窗 `19:02` 启动、若青龙超时则整点自动续接，跑至 `01:30` 内置黑窗守卫自动退出松锁）与 `32 2-6 * * *`（凌晨空窗 `02:32` 自动续跑，跑至 `07:45` 自动退出松锁）；每晚合计约 11.7 小时纯空闲窗口，预计今晚 + 明晚自动跑完 600 天 × 8 维度（4,800 个单元），边采边由每分钟 `yfn_project.py`（`batch_cap=100`）实时投影进 `mart.reporting_sales_daily`。
+4. **跑完收尾（Step 05）**：待 `072` 600 天全部补齐后，派 Flash 只读对账 2025-01-01 至今销售表现 8 维度连续性，执行 `ANALYZE`，禁用临时补采任务并将 `backfill_runtime.json` 的 `backfill_enabled` 置回 `false`。

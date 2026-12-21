@@ -59,6 +59,7 @@ async function onClose(tab: PageTab): Promise<void> {
   <nav class="pt" :aria-label="t('shell.pageTabs')">
     <ul ref="list" class="pt__list">
       <li v-for="tab in store.tabs" :key="tab.key" class="pt__tab" :class="{ 'pt__tab--on': tab.key === activeKey }">
+        <span v-if="tab.key === activeKey" class="pt__dot" aria-hidden="true" />
         <RouterLink :to="tab.to" class="pt__link" :aria-current="tab.key === activeKey ? 'page' : undefined" :title="label(tab)">{{ label(tab) }}</RouterLink>
         <button
           v-if="store.tabs.length > 1"
@@ -78,16 +79,17 @@ async function onClose(tab: PageTab): Promise<void> {
 <style scoped>
 .pt {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   min-width: 0;
   height: 100%;
 }
 
 .pt__list {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-end;
+  gap: 3px;
   min-width: 0;
+  height: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -100,39 +102,51 @@ async function onClose(tab: PageTab): Promise<void> {
 }
 
 .pt__tab {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   flex: none;
   align-items: center;
-  max-width: 176px;
-  height: 28px;
-  border: 1px solid transparent;
-  border-radius: var(--yfn-radius-md);
+  max-width: 196px;
+  height: 30px;
+  border: 1px solid var(--yfn-border-subtle);
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
   color: var(--yfn-text-secondary);
-  background: transparent;
+  background: var(--yfn-surface-sunken);
   transition: var(--yfn-transition-colors);
 }
 
 .pt__tab:hover {
-  background: var(--yfn-gray-75);
+  background: var(--yfn-table-row-hover);
   color: var(--yfn-text-primary);
 }
 
 .pt__tab--on,
 .pt__tab--on:hover {
-  background: var(--yfn-surface-panel);
+  background: var(--yfn-surface-pure);
   border-color: var(--yfn-brand-200);
-  box-shadow: var(--yfn-shadow-xs);
-  color: var(--yfn-brand-600);
+  box-shadow: inset 0 2px 0 var(--yfn-brand-600), 0 1px 0 var(--yfn-surface-pure);
+  color: var(--yfn-brand-700);
+}
+
+.pt__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 9px;
+  margin-right: -3px;
+  border-radius: 50%;
+  background: var(--yfn-brand-600);
 }
 
 .pt__link {
   min-width: 0;
-  padding: 0 4px 0 10px;
+  padding: 0 5px 0 10px;
   overflow: hidden;
   color: inherit;
   font-size: var(--yfn-fs-sm);
   font-weight: var(--yfn-fw-medium);
-  line-height: 26px;
+  line-height: 28px;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-decoration: none;
@@ -148,13 +162,13 @@ async function onClose(tab: PageTab): Promise<void> {
 }
 
 .pt__link:focus-visible {
-  outline: none;
-  box-shadow: var(--yfn-focus-ring-inset);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -2px;
   border-radius: var(--yfn-radius-sm);
 }
 
 .pt__tab--on .pt__link {
-  font-weight: var(--yfn-fw-semibold);
+  font-weight: var(--yfn-fw-bold);
 }
 
 .pt__close {
@@ -171,19 +185,19 @@ async function onClose(tab: PageTab): Promise<void> {
   background: transparent;
   color: var(--yfn-text-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
   transition: var(--yfn-transition-colors);
 }
 
 .pt__close:hover {
-  background: var(--yfn-gray-100);
+  background: var(--yfn-surface-head);
   color: var(--yfn-text-primary);
 }
 
 .pt__close:focus-visible {
-  outline: none;
-  box-shadow: var(--yfn-focus-ring-inset);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -1px;
 }
 </style>

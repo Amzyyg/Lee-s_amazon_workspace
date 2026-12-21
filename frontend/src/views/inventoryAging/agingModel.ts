@@ -15,6 +15,7 @@ import {
   type AgingSummary,
 } from '../../types/inventoryAging'
 import { formatCount, formatDecimal } from '../../utils/format'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 
 /* ---------- exact decimal display ---------- */
 
@@ -166,12 +167,12 @@ const BUCKET_LABEL: Record<AgingBucketKey, MessageKey> = {
 }
 
 /** Bucket colours run monotonically from fresh to aged risk; they are fixed per bucket so the rings and ledger read identically. */
-const BUCKET_COLOR: Record<AgingBucketKey, { token: string; fallback: string }> = {
-  age0To30: { token: '--yfn-success-600', fallback: '#1d7a45' },
-  age31To60: { token: '--yfn-chart-2', fallback: '#0f8a84' },
-  age61To90: { token: '--yfn-brand-600', fallback: '#2650d2' },
-  age91To180: { token: '--yfn-chart-3', fallback: '#c2700a' },
-  ageOver180: { token: '--yfn-danger-600', fallback: '#b42f25' },
+const BUCKET_COLOR_TOKEN: Record<AgingBucketKey, string> = {
+  age0To30: '--yfn-success-600',
+  age31To60: '--yfn-chart-2',
+  age61To90: '--yfn-brand-600',
+  age91To180: '--yfn-chart-3',
+  ageOver180: '--yfn-danger-600',
 }
 
 export function bucketLabel(key: AgingBucketKey): string {
@@ -213,11 +214,11 @@ export function buildBucketRows(buckets: readonly AgingBucket[]): AgingBucketRow
   const wan = t('aging.unit.rmbW')
   const rows: AgingBucketRow[] = AGING_BUCKET_KEYS.map((key) => {
     const bucket = byKey.get(key)
-    const color = BUCKET_COLOR[key]
+    const token = BUCKET_COLOR_TOKEN[key]
     return {
       key,
       label: bucketLabel(key),
-      color: cssToken(color.token, color.fallback),
+      color: `var(${token})`,
       present: bucket !== undefined,
       quantity: metricCell(bucket?.quantity, formatPieces, pieces),
       value: metricCell(bucket?.value, formatWan, wan),
@@ -251,6 +252,8 @@ export type DonutState = 'ok' | 'partial' | 'unavailable' | 'empty'
 export interface DonutEntry {
   key: string
   label: string
+  /** Full unstripped label (e.g. raw category name) for tooltips and aria-label. */
+  rawLabel: string
   color: string
   /** Formatted value (pieces or RMB W); null when the segment is incomplete. */
   text: string | null
@@ -273,7 +276,8 @@ export interface DonutModel {
 interface DonutInput {
   key: string
   label: string
-  color: string
+  rawLabel?: string
+  token: string
   metric: AgingMetric | undefined
   extra?: string | null
 }
@@ -295,7 +299,12 @@ function tooltipIndex(params: unknown): number {
 }
 
 function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
-  const surface = cssToken('--yfn-surface-panel', '#ffffff')
+  const surface = cssToken('--yfn-surface-panel', '')
+  const tipBg = cssToken('--yfn-surface-overlay', '')
+  const tipBorder = cssToken('--yfn-border-strong', '')
+  const tipText = cssToken('--yfn-text-primary', '')
+  const monoFont = cssToken('--yfn-font-mono', '')
+  const shadowColor = cssToken('--yfn-scrim', '')
   const measured = inputs.map((input) => {
     const complete = input.metric !== undefined && metricComplete(input.metric)
     const number = complete && input.metric !== undefined ? metricNumber(input.metric) : Number.NaN
@@ -314,7 +323,7 @@ function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
     work = [
       ...head,
       {
-        input: { key: '__others', label: t('aging.category.others', { count: tail.length }), color: cssToken('--yfn-chart-4', '#5b6475'), metric: undefined, extra: null },
+        input: { key: '__others', label: t('aging.category.others', { count: tail.length }), token: '--yfn-chart-4', metric: undefined, extra: null },
         complete: true,
         number: sum,
       },
@@ -338,7 +347,8 @@ function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
     return {
       key: input.key,
       label: input.label,
-      color: input.color,
+      rawLabel: input.rawLabel ?? input.label,
+      color: `var(${input.token})`,
       text,
       hint,
       share: allKnown && entry.complete ? formatShare(entry.number, total) : null,
@@ -362,7 +372,7 @@ function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
     const data = work.map((entry) => ({
       name: entry.input.label,
       value: entry.number,
-      itemStyle: { color: entry.input.color },
+      itemStyle: { color: cssToken(entry.input.token, '') || undefined },
     }))
     const series: PieSeriesOption = {
       type: 'pie',
@@ -372,13 +382,13 @@ function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
       minAngle: 3,
       label: { show: false },
       labelLine: { show: false },
-      itemStyle: { borderColor: surface, borderWidth: 2.5, borderRadius: 3 },
+      itemStyle: { borderColor: surface || undefined, borderWidth: 2.5, borderRadius: 3 },
       emphasis: {
         scale: true,
         scaleSize: 4,
         itemStyle: {
           shadowBlur: 10,
-          shadowColor: 'rgba(17, 24, 39, 0.16)',
+          shadowColor: shadowColor || undefined,
         },
       },
       data,
@@ -389,6 +399,10 @@ function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
       tooltip: {
         trigger: 'item',
         confine: true,
+        backgroundColor: tipBg || undefined,
+        borderColor: tipBorder || undefined,
+        borderWidth: 1,
+        textStyle: { color: tipText || undefined, fontSize: 12, fontFamily: monoFont || undefined },
         formatter: (params: unknown): string => {
           const entry = entries[tooltipIndex(params)]
           if (entry === undefined) return ''
@@ -407,25 +421,28 @@ function buildDonut(inputs: DonutInput[], config: DonutConfig): DonutModel {
 /** Value by age: bucket value (quantity x unit value), RMB W. */
 export function buildValueDonut(buckets: readonly AgingBucket[]): DonutModel {
   const byKey = new Map<AgingBucketKey, AgingBucket>(buckets.map((bucket) => [bucket.key, bucket]))
-  const inputs = AGING_BUCKET_KEYS.map((key): DonutInput => {
-    const color = BUCKET_COLOR[key]
-    return { key, label: bucketLabel(key), color: cssToken(color.token, color.fallback), metric: byKey.get(key)?.value }
-  })
+  const inputs = AGING_BUCKET_KEYS.map((key): DonutInput => ({
+    key,
+    label: bucketLabel(key),
+    token: BUCKET_COLOR_TOKEN[key],
+    metric: byKey.get(key)?.value,
+  }))
   return buildDonut(inputs, { format: formatWan, unit: t('aging.unit.rmbW') })
 }
 
 /** Quantity by age: bucket pieces. */
 export function buildQuantityDonut(buckets: readonly AgingBucket[]): DonutModel {
   const byKey = new Map<AgingBucketKey, AgingBucket>(buckets.map((bucket) => [bucket.key, bucket]))
-  const inputs = AGING_BUCKET_KEYS.map((key): DonutInput => {
-    const color = BUCKET_COLOR[key]
-    return { key, label: bucketLabel(key), color: cssToken(color.token, color.fallback), metric: byKey.get(key)?.quantity }
-  })
+  const inputs = AGING_BUCKET_KEYS.map((key): DonutInput => ({
+    key,
+    label: bucketLabel(key),
+    token: BUCKET_COLOR_TOKEN[key],
+    metric: byKey.get(key)?.quantity,
+  }))
   return buildDonut(inputs, { format: formatPieces, unit: t('aging.unit.pcs') })
 }
 
 const CATEGORY_TOKENS = ['--yfn-chart-1', '--yfn-chart-2', '--yfn-chart-3', '--yfn-chart-5', '--yfn-chart-6', '--yfn-chart-7', '--yfn-chart-8'] as const
-const CATEGORY_FALLBACKS = ['#2650d2', '#0f8a84', '#c2700a', '#8a4fb3', '#b4386f', '#4f8a1f', '#7a5a3a'] as const
 export const CATEGORY_MAX_SEGMENTS = 7
 
 export function categoryLabel(category: AgingCategory): string {
@@ -434,13 +451,19 @@ export function categoryLabel(category: AgingCategory): string {
 
 /** >90-day pieces by category. An unknown category stays its own segment; the ring needs the >90 total to be known. */
 export function buildCategoryDonut(categories: readonly AgingCategory[], over90Quantity: AgingMetric): DonutModel {
-  const inputs = categories.map((category, index): DonutInput => ({
-    key: `${category.categoryCode ?? ''}\u0000${category.categoryName ?? ''}\u0000${index}`,
-    label: categoryLabel(category),
-    color: cssToken(CATEGORY_TOKENS[index % CATEGORY_TOKENS.length] ?? '--yfn-chart-1', CATEGORY_FALLBACKS[index % CATEGORY_FALLBACKS.length] ?? '#2650d2'),
-    metric: category.quantity,
-    extra: category.skuCount === null ? null : (formatCount(category.skuCount) ?? String(category.skuCount)),
-  }))
+  const unknownLabel = t('aging.category.unknown')
+  const inputs = categories.map((category, index): DonutInput => {
+    const raw = categoryLabel(category)
+    const display = category.categoryName === null && category.categoryCode === null ? unknownLabel : categoryDisplayName(raw)
+    return {
+      key: `${category.categoryCode ?? ''}\u0000${category.categoryName ?? ''}\u0000${index}`,
+      label: display,
+      rawLabel: raw,
+      token: CATEGORY_TOKENS[index % CATEGORY_TOKENS.length] ?? '--yfn-chart-1',
+      metric: category.quantity,
+      extra: category.skuCount === null ? null : (formatCount(category.skuCount) ?? String(category.skuCount)),
+    }
+  })
   return buildDonut(inputs, { format: formatPieces, unit: t('aging.unit.pcs'), gate: over90Quantity, maxSegments: CATEGORY_MAX_SEGMENTS })
 }
 

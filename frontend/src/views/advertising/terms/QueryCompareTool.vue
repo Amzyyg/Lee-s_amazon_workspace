@@ -18,7 +18,7 @@ function submit(): void {
 <template>
   <WhatIfFrame :title="t('simType.queryCompare')">
     <form class="qc yfn-qf-inline" @submit.prevent="submit">
-      <QueryField :label="t('terms.queryCompare.label')" width="xl" :hint="t('terms.queryCompare.hint')">
+      <QueryField :label="t('terms.queryCompare.label')" width="xl">
         <template #default="{ id }">
           <el-input :id="id" v-model="query" clearable :placeholder="t('terms.queryCompare.placeholder')" />
         </template>

@@ -1,0 +1,2 @@
+# Redis 校验可用性观察。本机只读脚本在两分钟内每秒核对一次事务快照指纹，不查业务表，不写入原库。用于估算相同请求重访时仍能命中的上限。
+python -u tmp/全站提速与Redis-20261215/../网站提速测量-20261209/q_admin_ro.py tmp/全站提速与Redis-20261215/snapshot-frequency.sql > tmp/全站提速与Redis-20261215/snapshot-sample.md

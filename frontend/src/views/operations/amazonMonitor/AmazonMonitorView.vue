@@ -3,7 +3,7 @@
 // refresh) over three date-driven desks of stored amz_monitor data. The global switch is a settings flag only: never an
 // online / freshness claim. Data flow: options -> active desk (KeepAlive) -> exactly one content request per resolved query.
 // The board owns its own palette (CSS custom properties on .cmb); nothing here changes global styles.
-import { computed, nextTick, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { fetchAmzOptions } from '../../../api/amazonMonitor'
 import { useRequest } from '../../../composables/useRequest'
 import { t } from '../../../i18n'
@@ -20,7 +20,7 @@ import AmzManageTarget from './AmzManageTarget.vue'
 import AmzTargetActions from './AmzTargetActions.vue'
 import AmzGroupEditor from './AmzGroupEditor.vue'
 import { UNGROUPED, useAmzGroups, type AmzLocalGroup } from './useAmzGroups'
-import type { AmzTarget, AmzTargetAction } from '../../../types/amazonMonitor'
+import type { AmzOptions, AmzTarget, AmzTargetAction } from '../../../types/amazonMonitor'
 
 const tab = ref<AmzTab>('shop')
 /** Gallery first: the merchandise is the content; the ledger is the alternate view of the same response. */
@@ -49,12 +49,25 @@ useAmzAutoRefresh(refreshAll)
 void options.run(null)
 
 const data = computed(() => options.data.value)
-const shopTargets = computed(() => targetsOfType(data.value?.targets ?? [], 'shop'))
-const asinTargets = computed(() => targetsOfType(data.value?.targets ?? [], 'asin'))
-const keywordTargets = computed(() => targetsOfType(data.value?.targets ?? [], 'keyword'))
+// Preserve mounted KeepAlive desk identity & non-data UI state across options refreshes without ever rendering stale options/data.
+const mountedCatalog = shallowRef<AmzOptions | null>(null)
+watch(options.data, (value) => { if (value !== null) mountedCatalog.value = value }, { flush: 'sync' })
+const deskMounted = computed(() => mountedCatalog.value !== null && mountedCatalog.value.targets.length > 0)
+const deskActive = computed(() => data.value !== null && data.value.targets.length > 0)
+const deskTargets = computed(() => mountedCatalog.value?.targets ?? [])
+const shopTargets = computed(() => targetsOfType(deskTargets.value, 'shop'))
+const asinTargets = computed(() => targetsOfType(deskTargets.value, 'asin'))
+const keywordTargets = computed(() => targetsOfType(deskTargets.value, 'keyword'))
 const shownShops = computed(() => shopTargets.value.filter(matches))
 const shownKeywords = computed(() => keywordTargets.value.filter(matches))
-const counts = computed<Record<AmzTab, number>>(() => ({ shop: shopTargets.value.length, asin: asinTargets.value.length, keyword: keywordTargets.value.length }))
+const counts = computed<Record<AmzTab, number>>(() => {
+  const fresh = data.value?.targets ?? []
+  return {
+    shop: targetsOfType(fresh, 'shop').length,
+    asin: targetsOfType(fresh, 'asin').length,
+    keyword: targetsOfType(fresh, 'keyword').length,
+  }
+})
 const loading = computed(() => options.phase.value === 'loading' || panel.value?.loading === true)
 const createSites = computed(() => data.value?.createSites ?? [])
 const createReason = computed(() => switches.disabledReason.value || (createSites.value.length === 0 ? t('amz.add.unavailable') : ''))
@@ -163,6 +176,7 @@ const pendingSubject = computed(() => {
 
       <div :id="panelId" class="cmb-body" role="tabpanel" :aria-labelledby="tabId(tab)">
         <AmzRequestState
+          v-if="!deskActive"
           :phase="options.phase.value"
           :error="options.error.value"
           :has-data="data !== null"
@@ -170,27 +184,26 @@ const pendingSubject = computed(() => {
           :empty-title="t('amz.targets.noneAll')"
           :empty-detail="t('amz.targets.noneAllDetail')"
           @retry="refreshAll"
-        >
-          <div v-if="data" class="cmb-body__panel">
-            <KeepAlive>
-              <AmzShopDay v-if="tab === 'shop'" key="shop" ref="panel" v-model:layout="layout" :targets="shownShops" :filtered="!!groupFilter">
-                <template #target-switch="{ target }">
-                  <AmzTargetActions v-if="target" :target="target" :reason="switches.disabledReason.value" :busy="mutationLocked" @open="manage" @toggle="switches.ask" />
-                </template>
-              </AmzShopDay>
-              <AmzAsinDay v-else-if="tab === 'asin'" key="asin" ref="panel" v-model:layout="layout" :targets="asinTargets">
-                <template #target-switch="{ target }">
-                  <AmzTargetActions v-if="target" :target="target" :reason="switches.disabledReason.value" :busy="mutationLocked" @open="manage" @toggle="switches.ask" />
-                </template>
-              </AmzAsinDay>
-              <AmzKeywords v-else key="keyword" ref="panel" :targets="shownKeywords" :filtered="!!groupFilter">
-                <template #target-switch="{ target }">
-                  <AmzTargetActions v-if="target" :target="target" :reason="switches.disabledReason.value" :busy="mutationLocked" @open="manage" @toggle="switches.ask" />
-                </template>
-              </AmzKeywords>
-            </KeepAlive>
-          </div>
-        </AmzRequestState>
+        />
+        <div v-if="deskMounted" v-show="deskActive" class="cmb-body__panel">
+          <KeepAlive>
+            <AmzShopDay v-if="tab === 'shop'" key="shop" ref="panel" v-model:layout="layout" :targets="shownShops" :filtered="!!groupFilter" :suspended="!deskActive">
+              <template #target-switch="{ target }">
+                <AmzTargetActions v-if="target" :target="target" :reason="switches.disabledReason.value" :busy="mutationLocked" @open="manage" @toggle="switches.ask" />
+              </template>
+            </AmzShopDay>
+            <AmzAsinDay v-else-if="tab === 'asin'" key="asin" ref="panel" v-model:layout="layout" :targets="asinTargets" :suspended="!deskActive">
+              <template #target-switch="{ target }">
+                <AmzTargetActions v-if="target" :target="target" :reason="switches.disabledReason.value" :busy="mutationLocked" @open="manage" @toggle="switches.ask" />
+              </template>
+            </AmzAsinDay>
+            <AmzKeywords v-else key="keyword" ref="panel" :targets="shownKeywords" :filtered="!!groupFilter" :suspended="!deskActive">
+              <template #target-switch="{ target }">
+                <AmzTargetActions v-if="target" :target="target" :reason="switches.disabledReason.value" :busy="mutationLocked" @open="manage" @toggle="switches.ask" />
+              </template>
+            </AmzKeywords>
+          </KeepAlive>
+        </div>
       </div>
     </div>
 

@@ -124,7 +124,6 @@ function entryText(mover: RankMover): string | null {
           <p v-else class="od-note t100m__empty">{{ panel.empty }}</p>
         </section>
       </div>
-      <p class="od-note">{{ t('ops.t100.movers.note', { prior: props.priorDate }) }}</p>
     </template>
   </section>
 </template>

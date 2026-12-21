@@ -1,0 +1,42 @@
+{
+  "format": "One UTF-8 JSON object per line. Unknown fields, including author identifiers, are discarded.",
+  "files": {
+    "reddit_posts.jsonl": {
+      "fields": {
+        "id": {"type": "nonempty_text"},
+        "subreddit": {"type": "nonempty_text"},
+        "created_utc": {"type": "utc_timestamp"},
+        "title": {"type": "nonempty_text"},
+        "selftext": {"type": "text", "required": false, "default": ""},
+        "score": {"type": "integer", "required": false, "default": 0},
+        "num_comments": {"type": "integer", "required": false, "default": 0},
+        "window": {"type": "window"}
+      }
+    },
+    "reddit_comments.jsonl": {
+      "fields": {
+        "id": {"type": "nonempty_text"},
+        "post_id": {"type": "nonempty_text"},
+        "parent_id": {"type": "nullable_id", "required": false, "default": null},
+        "subreddit": {"type": "nonempty_text"},
+        "created_utc": {"type": "utc_timestamp"},
+        "body": {"type": "text"},
+        "score": {"type": "integer", "required": false, "default": 0},
+        "window": {"type": "window"}
+      }
+    },
+    "youtube_comments.jsonl": {
+      "fields": {
+        "comment_id": {"type": "nonempty_text"},
+        "video_id": {"type": "nonempty_text"},
+        "video_title": {"type": "nonempty_text"},
+        "channel_title": {"type": "nonempty_text"},
+        "parent_id": {"type": "nullable_id", "required": false, "default": null},
+        "text": {"type": "text"},
+        "like_count": {"type": "integer", "required": false, "default": 0},
+        "published_at": {"type": "iso_timestamp"},
+        "is_video_author": {"type": "boolean"}
+      }
+    }
+  }
+}

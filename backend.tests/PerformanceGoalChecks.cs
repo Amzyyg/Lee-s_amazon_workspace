@@ -634,6 +634,276 @@ public static class PerformanceGoalChecks
         assert(PerformanceGoalActuals.ResolveClaims([], autoNames, autoMonths, [], autoFrom, autoTo).Length == 0,
             "No matching sales records do not fabricate an identity or a zero actual");
         RunQuarter(assert);
+        RunRoster(assert);
+    }
+
+    private static void RunRoster(Action<bool, string> assert)
+    {
+        // ---------------------------------------------------------------- frozen seed and the inheritance chain
+        QuarterRosterSeedEntry[] seeds =
+        [
+            new(0, "Alice"), new(0, "Bob"), new(0, "遗留"),
+            new(2025, "Carol"), new(2026, "Dave"),
+        ];
+        var cutover = ResolveQuarterRoster(2026, 1, [], seeds);
+        assert(cutover.Source.Kind == RosterSourceSeed && RosterToken(cutover.Source) == "seed/2026/1"
+            && cutover.Active.SequenceEqual(["Alice", "Bob", "Dave", "遗留"]) && cutover.Removed.Count == 0,
+            "Cutover without any stored snapshot resolves the frozen seed: the all-year owner set plus that year's planned names, and no other year's seed name");
+
+        var emptySaved = ResolveQuarterRoster(2026, 1, [new QuarterRosterSnapshot(2026, 1, 1, [], [])], seeds);
+        assert(emptySaved.Source.Kind == RosterSourceSaved && RosterToken(emptySaved.Source) == "saved/2026/1/1"
+            && emptySaved.Active.Count == 0 && emptySaved.Removed.Count == 0,
+            "A saved snapshot with no names is a real empty roster: it stops the inheritance chain where the frozen seed would have answered");
+
+        var priorYearClose = new QuarterRosterSnapshot(2025, 4, 7, ["Carol"], ["Bob"]);
+        var borrowed = ResolveQuarterRoster(2026, 1, [priorYearClose], seeds);
+        assert(borrowed.Source is { Kind: RosterSourceInherited, SourceYear: 2025, SourceQuarter: 4, SourceRevision: 7 }
+            && RosterToken(borrowed.Source) == "inherited/2026/1/2025/4/7"
+            && borrowed.Active.SequenceEqual(["Carol"]) && borrowed.Removed.Count == 0,
+            "Q1 borrows the nearest strictly earlier saved quarter across the year boundary and inherits none of its local removals");
+
+        var savedChild = new QuarterRosterSnapshot(2026, 1, 1, ["Alice", "Bob"], []);
+        var child = ResolveQuarterRoster(2026, 1, [priorYearClose, savedChild], seeds);
+        var afterChild = ResolveQuarterRoster(2026, 2, [priorYearClose, savedChild], seeds);
+        assert(child.Source is { Kind: RosterSourceSaved, Revision: 1 } && child.Active.SequenceEqual(["Alice", "Bob"])
+            && afterChild.Source is { Kind: RosterSourceInherited, SourceQuarter: 1, SourceRevision: 1 }
+            && RosterToken(child.Source) != RosterToken(borrowed.Source),
+            "A materialized quarter is an independent saved child: it wins over the borrowed predecessor and is what the next quarter inherits");
+
+        assert(RosterToken(new QuarterRosterSource(RosterSourceInherited, 2026, 1, 0, 2025, 4, 7)) == RosterToken(borrowed.Source)
+            && RosterToken(child.Source) != RosterToken(new QuarterRosterSource(RosterSourceSaved, 2026, 1, 2))
+            && RosterToken(child.Source) != RosterToken(borrowed.Source),
+            "The roster token is stable for an untouched source and retires on the first save of a borrowed quarter or on any competing save");
+
+        var drawer = ClassifyQuarterRoster(borrowed, new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["Carol"] = 2, ["Bob"] = 3, ["Eve"] = 1,
+        }, seeds);
+        assert(drawer.Year == 2026 && drawer.Quarter == 1 && drawer.RosterRevision == RosterToken(borrowed.Source)
+            && drawer.Active.SequenceEqual([new RosterNameDto("Carol", 2, false)])
+            && drawer.Removed.Count == 0
+            && drawer.Candidates.SequenceEqual([new RosterNameDto("Bob", 3, false), new RosterNameDto("Eve", 1, true)]),
+            "Candidates are the current raw owners that are neither active nor removed, and only a name the frozen seed never held is new");
+
+        var withRemoval = ResolveQuarterRoster(2026, 1, [new QuarterRosterSnapshot(2026, 1, 2, ["Alice"], ["Bob"])], seeds);
+        var removedDrawer = ClassifyQuarterRoster(withRemoval,
+            new Dictionary<string, int>(StringComparer.Ordinal) { ["Alice"] = 1, ["Bob"] = 2, ["Eve"] = 3 }, seeds);
+        assert(removedDrawer.Removed.SequenceEqual([new RosterNameDto("Bob", 2, false)])
+            && removedDrawer.Candidates.SequenceEqual([new RosterNameDto("Eve", 3, true)]
+            ),
+            "A removed name keeps its raw listing count and never reappears as a candidate");
+
+        // ---------------------------------------------------------------- roster-only and combined saves
+        static JsonElement Doc(string value) => JsonSerializer.Deserialize<JsonElement>(value);
+        var rosterOnly = Doc("""{"note":"名单","rows":[],"roster":{"rosterRevision":"inherited/2026/1/2025/4/7","add":["Bob"],"remove":["Carol"]}}""");
+        assert(PerformanceGoalQueries.ParseQuarterSheet(rosterOnly, 2026, 1, out _, out var rosterRows, out var rosterDelta) is null
+            && rosterRows.Length == 0 && rosterDelta?.RosterRevision == "inherited/2026/1/2025/4/7"
+            && rosterDelta.Add.SequenceEqual(["Bob"]) && rosterDelta.Remove.SequenceEqual(["Carol"]),
+            "A membership-only save parses with no target rows and keeps the exact token the client read");
+
+        var combined = Doc("""{"note":"","rows":[{"operator":"Alice","planRevision":"0","months":[{"month":1,"salesTarget":"0","profitTarget":null}]}],"roster":{"rosterRevision":"saved/2026/1/1","add":["Alice"],"remove":[]}}""");
+        assert(PerformanceGoalQueries.ParseQuarterSheet(combined, 2026, 1, out _, out var combinedRows, out var combinedDelta) is null
+            && combinedRows.Length == 1 && combinedRows[0].Operator == "Alice"
+            && combinedRows[0].Cells[0] == new GoalTargetCell(1, 0m, null) && combinedDelta is not null
+            && combinedDelta.Add.SequenceEqual(["Alice"]),
+            "A combined save parses the membership change and the target row together and keeps an explicit zero distinct from null");
+
+        assert(PerformanceGoalQueries.ParseQuarterSheet(Doc("""{"rows":[],"roster":{"rosterRevision":"","add":[],"remove":[]}}"""), 2026, 1, out _, out _, out _)?.Code == "invalidRoster"
+            && PerformanceGoalQueries.ParseQuarterSheet(Doc("""{"rows":[],"roster":{"rosterRevision":"saved/2026/1/1","add":[],"remove":[]}}"""), 2026, 1, out _, out _, out var emptyDeltaRows) is null
+            && emptyDeltaRows is not null && emptyDeltaRows.RosterRevision == "saved/2026/1/1"
+            && PerformanceGoalQueries.ParseQuarterSheet(Doc("""{"rows":[]}"""), 2026, 1, out _, out _, out _)?.Code == "invalidRows",
+            "A roster half without a token is refused, an unchanged membership is a valid body, and a request with neither membership nor rows is refused");
+
+        assert(!TryRosterDelta([], null, ["Bob"], [], out _, out var missingToken) && missingToken == "rosterRevisionRequired"
+            && !TryRosterDelta([], "tok", ["Bob", "Bob"], [], out _, out var duplicateName) && duplicateName == "duplicateRosterName"
+            && !TryRosterDelta([], "tok", ["Bob"], ["Bob"], out _, out var overlap) && overlap == "overlappingRosterChange"
+            && !TryRosterDelta([], "tok", ["A\tB"], [], out _, out var untypable) && untypable == "invalidRosterName"
+            && !TryRosterDelta([], "tok", [], ["__unassigned__"], out _, out var reservedName) && reservedName == "invalidRosterName"
+            && !TryRosterDelta([], "tok", [], ["  "], out _, out var blankName) && blankName == "invalidRosterName",
+            "One unusable name rejects the whole membership change before anything is written: missing token, duplicate, add-and-remove, untypable, reserved or blank");
+
+        var legacyKey = new string('x', 81);
+        assert(TryRosterDelta([legacyKey], "tok", [legacyKey], [], out var restoreDelta, out _)
+            && restoreDelta.Add.SequenceEqual([legacyKey])
+            && TryRosterDelta([], "tok", [" 张三 ", "Alice"], [" Bob "], out var trimmedDelta, out _)
+            && trimmedDelta.Add.SequenceEqual(["Alice", "张三"]) && trimmedDelta.Remove.SequenceEqual(["Bob"]),
+            "A frozen seed key current typing limits would reject is still restorable by its exact name; every other name is trimmed and stored as an ordinal set");
+
+        var moved = ApplyRosterDelta(["Carol"], [], new QuarterRosterDelta("tok", ["Bob"], ["Carol"]));
+        var repeated = ApplyRosterDelta(moved.Active, moved.Removed, new QuarterRosterDelta("tok", ["Bob"], ["Carol"]));
+        var back = ApplyRosterDelta(moved.Active, moved.Removed, new QuarterRosterDelta("tok", ["Carol"], []));
+        assert(moved.Changed == 2 && moved.Active.SequenceEqual(["Bob"]) && moved.Removed.SequenceEqual(["Carol"])
+            && repeated.Changed == 0 && repeated.Active.SequenceEqual(moved.Active) && repeated.Removed.SequenceEqual(moved.Removed)
+            && back.Changed == 1 && back.Active.SequenceEqual(["Bob", "Carol"]) && back.Removed.Count == 0,
+            "A removal and an addition move together, repeating the same membership is a zero-change round trip, and a restoration leaves the removed section");
+
+        GoalPersonRow dupA = new("pgp_dup_a", "Eve", "active", 1, default, default);
+        var dupLedger = new PerformanceGoalQueries.QuarterTargets([dupA, dupA with { PersonId = "pgp_dup_b" }],
+            [new GoalPlanRow(2026, "pgp_dup_a", [2], 1, default), new GoalPlanRow(2026, "pgp_dup_b", [2], 1, default)],
+            [new GoalTargetRow(2026, 2, "pgp_dup_a", 100m, null, "active", null, null),
+             new GoalTargetRow(2026, 2, "pgp_dup_b", 200m, null, "active", null, null)]);
+        var dupCell = dupLedger.Cells.Single();
+        assert(dupCell is { Operator: "Eve", Month: 2, Sales: null, SalesConflict: true }
+            && dupLedger.Warnings([2]).Count() == 1
+            && !dupLedger.Warnings([2], names: new HashSet<string>(StringComparer.Ordinal)).Any()
+            && dupLedger.Warnings([2], names: new HashSet<string>(["Eve"], StringComparer.Ordinal)).Count() == 1,
+            "Duplicate identities under one exact name conflict the month instead of summing twice, and the roster name filter scopes the warning away");
+        // ---------------------------------------------------------------- mixed-quarter listing and invariant team totals
+        var at = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var mixedListing = new Current.Listing("acct", "us", "LIST-1", "SKU", "ASIN", "Item", "0", "Alice", at, 1, 1);
+        var febFact = new Current.Fact("acct", "us", "SKU", "ASIN", new DateOnly(2026, 2, 10), "CNY", 100m, 10m, 2m, -5m, true);
+        var mayFact = febFact with { Day = new DateOnly(2026, 5, 10), Sales = 300m, Profit = 30m, Units = 3m, Spend = -7m };
+        var rawRows = Current.Attribute([mixedListing], [febFact, mayFact]);
+        var quarterScopes = new Current.QuarterScopes([(2026, 1, ["Bob"]), (2026, 2, ["Alice", "Bob"])]);
+        var quarterRows = rawRows
+            .Select(row => row with { EffectiveOperator = quarterScopes.Bucket(row.Fact.Day, row.RawOperator) }).ToArray();
+        assert(quarterRows.Select(row => row.Operator).SequenceEqual([UnassignedOperator, "Alice"])
+            && quarterRows.All(row => row.RawOperator == "Alice" && row.Listing == mixedListing),
+            "The projection buckets each fact by its own business-day quarter: one physical listing is kept in one quarter and excluded in another without rewriting its raw owner");
+
+        var quarterCoverage = new Current.CoverageDay[]
+        {
+            new("acct", "scope", new DateOnly(2026, 2, 10), true),
+            new("acct", "scope", new DateOnly(2026, 5, 10), true),
+        };
+        var rosterData = new Current.Data([mixedListing], [], quarterRows, ["acct"], quarterCoverage, new RateBook(), [], 0, null, quarterScopes);
+        var plainData = rosterData with { Facts = rawRows, Scopes = null };
+        var wholeWindow = new Current.Window(rosterData, new DateOnly(2026, 2, 10), new DateOnly(2026, 5, 10));
+        var teamWithRoster = wholeWindow.Aggregate(quarterRows);
+        var teamWithoutRoster = new Current.Window(plainData, new DateOnly(2026, 2, 10), new DateOnly(2026, 5, 10)).Aggregate(rawRows);
+        var ownerPart = new Current.Window(rosterData, new DateOnly(2026, 5, 10), new DateOnly(2026, 5, 10))
+            .Aggregate(quarterRows.Where(row => row.Operator == "Alice"));
+        var unassignedPart = new Current.Window(rosterData, new DateOnly(2026, 2, 10), new DateOnly(2026, 2, 10))
+            .Aggregate(quarterRows.Where(row => row.Operator == UnassignedOperator));
+        assert(teamWithRoster is { Sales: { Known: 400m }, Profit: { Known: 40m }, Units: { Known: 5m } }
+            && teamWithRoster.Sales.Known == teamWithoutRoster.Sales.Known
+            && teamWithRoster.Profit.Known == teamWithoutRoster.Profit.Known
+            && teamWithRoster.Units.Known == teamWithoutRoster.Units.Known
+            && ownerPart.Sales is { Full: 300m } && ownerPart.Profit.Full == 30m
+            && unassignedPart.Sales.Full == 100m && unassignedPart.Profit.Full == 10m
+            && ownerPart.Sales.Full + unassignedPart.Sales.Full == teamWithRoster.Sales.Known,
+            "Excluding a winner partitions its sales and profit between the owner and the unassigned bucket while the team actuals stay identical");
+
+        (int Year, int Quarter)[] bothQuarters = [(2026, 1), (2026, 2)];
+        assert(rosterData.TeamListingCount(bothQuarters) == 1 && plainData.TeamListingCount(bothQuarters) == 1
+            && rosterData.ListingCount("Alice", bothQuarters) == 1
+            && rosterData.ListingCount(UnassignedOperator, bothQuarters) == 1
+            && rosterData.ListingCount("Bob", bothQuarters) == 0
+            && rosterData.ListingCount("Alice") == 1,
+            "A listing that changes bucket is still one physical listing: the team count stays unique and unchanged, and a member without links counts zero");
+
+        var febWindow = new Current.Window(rosterData, new DateOnly(2026, 2, 10), new DateOnly(2026, 2, 10));
+        var mayWindow = new Current.Window(rosterData, new DateOnly(2026, 5, 10), new DateOnly(2026, 5, 10));
+        var unassignedRows = Current.ListingRows(rosterData, febWindow, UnassignedOperator, new HashSet<string>(StringComparer.Ordinal));
+        var ownerRows = Current.ListingRows(rosterData, mayWindow, "Alice", new HashSet<string>(StringComparer.Ordinal));
+        var excludedRows = Current.ListingRows(rosterData, febWindow, "Alice", new HashSet<string>(StringComparer.Ordinal));
+        var listingOnlyRows = Current.ListingRows(rosterData with { Facts = [] }, mayWindow, "Alice", new HashSet<string>(StringComparer.Ordinal));
+        assert(unassignedRows.Length == 1 && unassignedRows[0] is { MatchKind: "sku", ListingId: "LIST-1", Sales: "100.00" }
+            && ownerRows.Length == 1 && ownerRows[0] is { ListingId: "LIST-1", Sales: "300.00" }
+            && excludedRows.Length == 0
+            && listingOnlyRows.Length == 1 && listingOnlyRows[0] is { MatchKind: "listingOnly", Sales: null },
+            "Each drill-down shows the mixed-quarter listing exactly once, in the bucket its quarter put it in, and only a link without a fact falls back to listing-only");
+
+        GoalPersonRow mixedPerson = new("pgp_mixed", "Alice", "active", 1, at, at);
+        var mixedLedger = new PerformanceGoalQueries.QuarterTargets([mixedPerson],
+            [new GoalPlanRow(2026, "pgp_mixed", [2, 5], 1, at)],
+            [new GoalTargetRow(2026, 2, "pgp_mixed", 1000m, 100m, "active", null, null),
+             new GoalTargetRow(2026, 5, "pgp_mixed", 3000m, 300m, "active", null, null)]);
+        var eligibleCells = mixedLedger.Cells
+            .Where(cell => quarterScopes.Member((2026, PerformanceGoals.QuarterOf(cell.Month)), cell.Operator)).ToArray();
+        var excludedCells = mixedLedger.Cells.Except(eligibleCells).ToArray();
+        assert(mixedLedger.Cells.Length == 2 && eligibleCells.Length == 1 && excludedCells.Length == 1
+            && eligibleCells[0].Month == 5 && excludedCells[0].Month == 2
+            && TargetSum(eligibleCells.Select(cell => cell.Sales)) == (3000m, "complete")
+            && TargetSum(excludedCells.Select(cell => cell.Sales)) == (1000m, "complete"),
+            "A saved cell of a month whose roster excludes the name is not an eligible cell of that quarter, while the stored amount itself stays untouched");
+
+        // ---------------------------------------------------------------- Q1 reference year and live monthly membership
+        var referenceScopes = new Current.QuarterScopes([(2025, 4, ["Bob"]), (2026, 1, ["Bob"])]);
+        var referenceRows = Current.Attribute([mixedListing],
+        [
+            new Current.Fact("acct", "us", "SKU", "ASIN", new DateOnly(2025, 11, 10), "CNY", 50m, 5m, 1m, -1m, true),
+            febFact,
+        ]).Select(row => row with { EffectiveOperator = referenceScopes.Bucket(row.Fact.Day, row.RawOperator) }).ToArray();
+        var referenceData = new Current.Data([mixedListing], [], referenceRows, ["acct"],
+            [new("acct", "scope", new DateOnly(2025, 11, 10), true), new("acct", "scope", new DateOnly(2026, 2, 10), true)],
+            new RateBook(), [], 0, null, referenceScopes);
+        var priorQuarterWindow = new Current.Window(referenceData, new DateOnly(2025, 11, 10), new DateOnly(2025, 11, 10));
+        var excludedReference = priorQuarterWindow.Aggregate(referenceRows.Where(row => row.Operator == UnassignedOperator), owner: "Alice");
+        var memberReference = priorQuarterWindow.Aggregate([], owner: "Bob");
+        assert(excludedReference.Sales is { Full: null, Known: null, State: "unknown" }
+            && memberReference.Sales is { Full: 0m, State: "complete" },
+            "A Q1 sheet references the prior-year Q4 roster: an operator outside it reports unavailable reference amounts while a member still reports its measured zero");
+
+        assert(OperationsMonthlyOverview.TryFilter("2026-02", null, null, new DateOnly(2026, 2, 20),
+                out var monthlyFilter, out var monthlyScope) && monthlyScope!.ActualTo == new DateOnly(2026, 2, 19),
+            "February 2026 resolves to its elapsed actual window");
+        GoalPersonRow[] monthlyPeople =
+        [
+            new("pgp_alice", "Alice", "active", 1, at, at),
+            new("pgp_carol", "Carol", "active", 1, at, at),
+            new("pgp_dana", "Dana", "active", 1, at, at),
+        ];
+        GoalPlanRow[] monthlyPlans =
+        [
+            new(2026, "pgp_alice", [2], 1, at),
+            new(2026, "pgp_carol", [2], 1, at),
+        ];
+        GoalTargetRow[] monthlyTargets =
+        [
+            new(2026, 2, "pgp_alice", 1000m, 100m, "active", null, null),
+            new(2026, 2, "pgp_carol", 9000m, 900m, "active", null, null),
+        ];
+        var monthlyRoster = ResolveQuarterRoster(2026, 1, [new QuarterRosterSnapshot(2026, 1, 1, ["Alice", "Dana"], [])], seeds);
+        var homeListing = new Current.Listing("acct", "us", "LIST-A", "SKU-A", "ASIN-A", "Home item", "0", "Alice", at, 1, 1);
+        var otherListing = homeListing with { Id = "LIST-B", Sku = "SKU-B", Asin = "ASIN-B", Owner = "Bob" };
+        var monthlyScopes = new Current.QuarterScopes([(2026, 1, monthlyRoster.Active)]);
+        var monthlyRows = Current.Attribute([homeListing, otherListing],
+        [
+            new Current.Fact("acct", "us", "SKU-A", "ASIN-A", new DateOnly(2026, 2, 10), "CNY", 100m, 10m, 2m, -5m, true),
+            new Current.Fact("acct", "us", "SKU-B", "ASIN-B", new DateOnly(2026, 2, 11), "CNY", 200m, 20m, 4m, -7m, false),
+        ]).Select(row => row with { EffectiveOperator = monthlyScopes.Bucket(row.Fact.Day, row.RawOperator) }).ToArray();
+        var monthlyDays = Enumerable.Range(0, monthlyScope!.ActualTo!.Value.DayNumber - monthlyScope.ActualFrom!.Value.DayNumber + 1)
+            .Select(offset => monthlyScope.ActualFrom!.Value.AddDays(offset)).ToArray();
+        var monthlyData = new Current.Data([homeListing, otherListing], [], monthlyRows, ["acct"],
+            [.. monthlyDays.Select(day => new Current.CoverageDay("acct", "scope", day, true))],
+            new RateBook(), [], 0, null, monthlyScopes);
+        static JsonElement Wire(object value) => JsonSerializer.SerializeToElement(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var home = Wire(OperationsMonthlyOverview.BuildCurrent(monthlyFilter!, monthlyScope, monthlyPeople, monthlyPlans, monthlyTargets, monthlyData, monthlyRoster));
+        var homeOperators = home.GetProperty("operators").EnumerateArray().ToArray();
+        var homeOverall = home.GetProperty("overall");
+        assert(homeOperators.Select(row => row.GetProperty("name").GetString()).SequenceEqual(["Alice", "Dana", "未分配"])
+            && homeOperators.Single(row => row.GetProperty("name").GetString() == "Alice").GetProperty("id").GetString() == "pgp_alice"
+            && homeOperators.Single(row => row.GetProperty("name").GetString() == "Dana").GetProperty("id").GetString() == "pgp_dana"
+            && home.GetProperty("personnelStatus").GetString() == "partial",
+            "Monthly membership is the effective roster: every active name gets a card, including a hand-added member with no listing and no saved cell, and an excluded name gets none");
+        assert(homeOverall.GetProperty("sales").GetString() == "300" && homeOverall.GetProperty("units").GetString() == "6"
+            && homeOverall.GetProperty("adSpend").GetString() == "12" && homeOverall.GetProperty("salesTarget").GetString() == "1000.00"
+            && homeOperators.Single(row => row.GetProperty("id").GetString() == UnassignedOperator)
+                .GetProperty("metrics").GetProperty("sales").GetString() == "200",
+            "Overall actuals keep every scoped fact, the excluded winner lands in the unassigned bucket, and the team target sums only cells this quarter's roster holds");
+        var filteredHome = Wire(OperationsMonthlyOverview.BuildCurrent(monthlyFilter! with { Category = "hose" },
+            monthlyScope, monthlyPeople, monthlyPlans, monthlyTargets, monthlyData, monthlyRoster));
+        assert(filteredHome.GetProperty("operators").EnumerateArray()
+                .Single(row => row.GetProperty("name").GetString() == "Alice").GetProperty("hasMonthlyTarget").GetBoolean()
+            && filteredHome.GetProperty("overall").GetProperty("salesTarget").ValueKind == JsonValueKind.Null
+            && filteredHome.GetProperty("targetsStatus").GetString() == "not_applicable",
+            "A category filter still lists the roster with its saved targets but suppresses the comparison");
+        var partialHome = Wire(OperationsMonthlyOverview.BuildCurrent(monthlyFilter!, monthlyScope, monthlyPeople, monthlyPlans, monthlyTargets,
+            monthlyData with { Coverage = [.. monthlyDays.Skip(1).Select(day => new Current.CoverageDay("acct", "scope", day, true))] }, monthlyRoster));
+        var partialHomeAlice = partialHome.GetProperty("operators").EnumerateArray()
+            .Single(row => row.GetProperty("name").GetString() == "Alice");
+        assert(partialHome.GetProperty("overall").GetProperty("sales").ValueKind == JsonValueKind.Null
+            && partialHomeAlice.GetProperty("knownActuals").GetProperty("sales").GetString() == "100"
+            && partialHomeAlice.GetProperty("actualState").GetString() == "partialCoverage"
+            && partialHome.GetProperty("coverage").GetProperty("missingDates")[0].GetString() == "2026-02-01",
+            "A missing published day keeps the labelled known subtotal and never promotes the month to a full actual");
+        var unknownHome = Wire(OperationsMonthlyOverview.BuildCurrent(monthlyFilter!, monthlyScope, monthlyPeople, monthlyPlans, monthlyTargets,
+            monthlyData with { UnknownShops = 1 }, monthlyRoster));
+        assert(unknownHome.GetProperty("overall").GetProperty("sales").ValueKind == JsonValueKind.Null
+            && unknownHome.GetProperty("targetsStatus").GetString() == "not_applicable"
+            && unknownHome.GetProperty("dataStatus").GetString() == "partial",
+            "Unknown shop membership keeps the roster cards but manufactures no actual and no comparable target");
     }
 
     private static void RunQuarter(Action<bool, string> assert)
@@ -745,15 +1015,15 @@ public static class PerformanceGoalChecks
 
         const string cell = """{"month":1,"salesTarget":"0","profitTarget":null}""";
         string Body(string content, string op = "Alice") => $$"""{"rows":[{"operator":"{{op}}","planRevision":"0","months":[{{content}}]}]}""";
-        assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell, " Alice ")), 2024, 1, out var reason, out var rows) is null
+        assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell, " Alice ")), 2024, 1, out var reason, out var rows, out _) is null
             && rows[0].Operator == "Alice" && rows[0].Cells[0] == new GoalTargetCell(1, 0m, null) && reason.Contains("Q1"), "PUT parses normalized operator, explicit zero and clear");
-        assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body("""{"month":1,"salesTarget":"0"}""")), 2024, 1, out _, out _)?.Code == "invalidTarget"
-            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell + "," + cell)), 2024, 1, out _, out _)?.Code == "duplicateMonth"
-            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell.Replace("1,", "4,"))), 2024, 1, out _, out _)?.Code == "invalidMonth",
+        assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body("""{"month":1,"salesTarget":"0"}""")), 2024, 1, out _, out _, out _)?.Code == "invalidTarget"
+            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell + "," + cell)), 2024, 1, out _, out _, out _)?.Code == "duplicateMonth"
+            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell.Replace("1,", "4,"))), 2024, 1, out _, out _, out _)?.Code == "invalidMonth",
             "PUT rejects missing amount keys, duplicate months and cross-quarter months");
-        assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell.Replace("null", "null,\"extra\":true"))), 2024, 1, out _, out _)?.Code == "invalidCell"
-            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell).Replace("{\"rows\"", "{\"rogue\":0,\"rows\"")), 2024, 1, out _, out _)?.Code == "invalidBody"
-            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell)[..^2] + "," + Body(cell, " Alice ")[9..]), 2024, 1, out _, out _)?.Code == "duplicateOperator",
+        assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell.Replace("null", "null,\"extra\":true"))), 2024, 1, out _, out _, out _)?.Code == "invalidCell"
+            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell).Replace("{\"rows\"", "{\"rogue\":0,\"rows\"")), 2024, 1, out _, out _, out _)?.Code == "invalidBody"
+            && PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell)[..^2] + "," + Body(cell, " Alice ")[9..]), 2024, 1, out _, out _, out _)?.Code == "duplicateOperator",
             "PUT rejects unknown keys and normalized duplicate operators");
 
         const string aliceNbsp = "Alice\u00A0";
@@ -765,7 +1035,7 @@ public static class PerformanceGoalChecks
             && OperatorLockKey(exact) != OperatorLockKey("Alice") && OperatorLockKey(exact) != OperatorLockKey(padded),
             "Listing extraction, operator parsing and advisory locks preserve leading/trailing NBSP");
         assert(PerformanceGoalQueries.ParseQuarterSheet(Json(Body(cell)[..^2] + "," + Body(cell, " " + aliceNbsp + " ")[9..]),
-                2024, 1, out _, out var distinctRows) is null && distinctRows.Select(r => r.Operator).SequenceEqual(["Alice", aliceNbsp])
+                2024, 1, out _, out var distinctRows, out _) is null && distinctRows.Select(r => r.Operator).SequenceEqual(["Alice", aliceNbsp])
             && PerformanceGoalQueries.NormalizeAuditOperator(" " + aliceNbsp + " ") == aliceNbsp
             && PerformanceGoalQueries.NormalizeAuditOperator(" Alice ") == "Alice"
             && PerformanceGoalQueries.NormalizeAuditOperator(" \u00A0 ") == "\u00A0"
@@ -821,15 +1091,18 @@ public static class PerformanceGoalChecks
         JsonElement Wire(object value) => JsonSerializer.SerializeToElement(value, options);
         assert(Wire(new PerformanceContextDto("CNY", "Asia/Shanghai", "2024-02-01", "2024-01-31", 2024, 1, 2, 2000, 2100, [2024]))
             .GetProperty("availableYears")[0].GetInt32() == 2024, "Context wire years remain numeric");
-        assert(Wire(new PerformanceOverviewDto("CNY", middle, totals, [new(2, sales, profit)], [new("Alice", "Alice", null, false, 2, totals)], []))
+        assert(Wire(new PerformanceOverviewDto("CNY", middle, totals, 2, [new QuarterRosterDto(2024, 1, "seed/2024/1", [], [], [])],
+                [new(2, sales, profit)], [new("Alice", "Alice", null, false, 2, totals)], []))
             .GetProperty("team").GetProperty("profit").GetProperty("actual").GetString() == "-10.00", "Overview wire actuals are signed decimal strings");
         assert(Wire(new PerformanceOperatorListingsDto("CNY", middle, "Alice", "Alice", 2, totals, detail, 50, 0, 2, []))
             .GetProperty("rows")[0].GetProperty("matchKind").GetString() == "sku", "Listing drill wire exposes match kind");
         var sheet = new PerformanceSheetDto(2024, 1, 2023, 4, "CNY", [1, 2, 3],
-            [new("Alice", null, "0", 2, new(2023, 4, null, null, null, null, null, "unknown"), [new(1, "0.00", null, true)])], []);
+            new QuarterRosterDto(2024, 1, "seed/2024/1", [], [], []),
+            [new("Alice", null, "0", 2, new(2023, 4, null, null, null, null, null, "unknown"), [new(1, "0.00", null, true)])], [], []);
         assert(Wire(sheet).GetProperty("rows")[0].GetProperty("months")[0].GetProperty("conflicted").GetBoolean()
-            && Wire(new PerformanceSheetSaveResponse(2024, 1, 1, 1, [new("Alice", "p", "1")], []))
-                .GetProperty("revisions")[0].GetProperty("planRevision").GetString() == "1", "Sheet conflict and save revision preserve exact wire types");
+            && Wire(sheet).GetProperty("roster").GetProperty("rosterRevision").GetString() == "seed/2024/1"
+            && Wire(new PerformanceSheetSaveResponse(2024, 1, 1, 1, [new("Alice", "p", "1")], "seed/2024/1", 0, []))
+                .GetProperty("revisions")[0].GetProperty("planRevision").GetString() == "1", "Sheet conflict, roster token and save revision preserve exact wire types");
         app.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

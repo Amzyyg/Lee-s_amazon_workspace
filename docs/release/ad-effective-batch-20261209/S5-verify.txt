@@ -1,0 +1,6 @@
+提交后立即执行正常业务请求，保存 S5-live-http.json 并核对。失败、超时或无会话，立即按 README 回滚。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='S5-verify'
+node docs/release/ad-effective-batch-20261209/run.cjs S5-verify
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

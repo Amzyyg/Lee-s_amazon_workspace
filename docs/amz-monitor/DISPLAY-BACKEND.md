@@ -48,7 +48,7 @@
 - 原published优先规则保持。成功读取时间明确不是采集时间；本轮不改采集频率、不派发任务、不读写业务库。云库没有新记录时仍显示真实旧日期。
 - 验证：原监控38/38通过；新增真实Vue＋合成API/时钟刷新7/7通过（10分钟/隐藏恢复/清理、店铺与ASIN同批次/详情/分页/新批次、关键词日期/小时/范围、KeepAlive迟到/取消、失败保留、空转有数据）。首轮新增6项中1项因离线宿主计入Vue注释而定位小时按钮失败，只修测试文字提取、未放宽断言；最终7项通过。生产/测试类型通过、Vite资源构建通过，仅既有大包提示。没有浏览器视觉或真实10分钟业务轮询验收。
 - 本机供应核验发现Vite商品模块仍为旧缓存；先核对进程身份（相对路径使首个检查拒绝，未停进程），再只重启Vite28132→**12480**，后台任务`bc5c54c0-84ec-4975-945d-ea731b7ab6d2`。API25148、Agent21352及三隧道身份保持；6关键模块新标记/HTTP200通过，业务API请求0。刷新`http://127.0.0.1:5174/operations/amazon-monitor`即可；云端应用未发布。
-- 证据：本会话scratch `amz-refresh/{typecheck,test-types-final,tests-first,refresh-final,build}.log`、`runtime-before/after.json`；本地供应回执[refresh-local-modules](../../tmp/amz-monitor/refresh-local-modules.json)。刷新契约见[接口契约](./DISPLAY-CONTRACT.md)。以下为开关阶段记录，本轮未重复开关操作。
+- 证据：本会话scratch `amz-refresh/{typecheck,test-types-final,tests-first,refresh-final,build}.log`、`runtime-before/after.json`；本地供应回执[refresh-local-modules](../../artifacts/2026-12/amz-monitor/refresh-local-modules.json)。刷新契约见[接口契约](./DISPLAY-CONTRACT.md)。以下为开关阶段记录，本轮未重复开关操作。
 
 ## 开关启用结果（2026-11-18 10:45 +08）
 

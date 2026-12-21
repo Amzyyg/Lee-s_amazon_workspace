@@ -1,0 +1,125 @@
+# 本地执行 node tmp/经营库存云端发布-20261215/phase.cjs 06-business
+# 仅启动回环监听的经营服务，用云端既有配置核对渠道、模型和只读工具，不向模型发送请求，旧网页和 API 保持不变。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/redis-fresh-20261215-r1'
+new=root/'releases/biz-stock-20261215-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/biz-stock-20261215-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+r={'ok':False}
+try:
+    assert current.is_symlink() and current.resolve(strict=True)==old and sha(old/api)=='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+    assert sha(web)=='e295dfb757a30a878bfd698badec7504ec2b4576c83e6ab398e2229b8eb841ef' and not web.is_symlink()
+    assert services()==[True]*3 and redis() and not os.path.lexists(unit)
+    manifest=new/'release-manifest.json'
+    assert sha(manifest)=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+    files=json.loads(manifest.read_bytes())['files']
+    assert len(files)==253 and (new/'private').resolve(strict=True)==priv.parent
+    for name,meta in files.items():assert sha(new/name)==meta['sha256']
+    import urllib.request as ur, urllib.error as ue,urllib.parse as up
+    http=ur.build_opener(ur.ProxyHandler({}))
+    base='http://127.0.0.1:'
+    origin='http://42.194.143.38:18080'
+    def req(port,path,headers=None,data=None,timeout=12):
+        h={'Accept':'application/json','Host':'42.194.143.38:18080'} if port==18080 else {'Accept':'application/json'}
+        h.update(headers or {})
+        if data!=None:h['Content-Type']='application/json'
+        q=ur.Request(base+str(port)+path,headers=h,data=json.dumps(data).encode() if data!=None else None)
+        try:
+            with http.open(q,timeout=timeout) as response:return response.status,response.read(8*1024*1024)
+        except ue.HTTPError as e:return e.code,e.read(8192)
+    def wait(port,path='/api/health',status=200):
+        for i in range(75):
+            try:
+                code,b=req(port,path,timeout=2)
+                if code==status and (status!=200 or json.loads(b)['status']=='ok'):return
+            except Exception:pass
+            time.sleep(.25)
+        raise RuntimeError('health')
+    def home(path):
+        code,b=req(18080,'/');return code==200 and hashlib.sha256(b).hexdigest()==sha(path/'frontend/index.html')
+    ops=new/'ops'
+    oldweb=ops/'before.conf'
+    newweb=ops/'gateway.conf'
+    assert sha(oldweb)=='e295dfb757a30a878bfd698badec7504ec2b4576c83e6ab398e2229b8eb841ef'
+    assert sha(old/api)=='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+    assert sha(old/'frontend/index.html')=='94f96b97b35877feee5093ade9d2130b6a27ae5e46fc44bb870b13ccfc32b2a3'
+    assert sha(ops/'business.service')==hashlib.sha256("[Unit]\nDescription=YFN business chat loopback\nAfter=network-online.target yfn-workbench-api.service\nWants=yfn-workbench-api.service\nStartLimitIntervalSec=60\nStartLimitBurst=4\n[Service]\nUser=yfn-workbench\nGroup=yfn-workbench\nWorkingDirectory=/opt/yfn-workbench/releases/biz-stock-20261215-r1/business\nRuntimeDirectory=yfn-workbench-business/private\nRuntimeDirectoryMode=0700\nUMask=0077\nExecStartPre=/usr/bin/python3 -I /opt/yfn-workbench/releases/biz-stock-20261215-r1/ops/channel-config.py\nExecStart=/opt/yfn-node/current/bin/node /opt/yfn-workbench/releases/biz-stock-20261215-r1/business/server.mjs /run/yfn-workbench-business/private/service.json\nRestart=on-failure\nRestartSec=4\nEnvironment=NODE_ENV=production\nNoNewPrivileges=yes\nPrivateTmp=true\nProtectHome=yes\nProtectSystem=strict\nRestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n[Install]\nWantedBy=multi-user.target\n".encode()).hexdigest()
+    assert sha(ops/'channel-config.py')==hashlib.sha256("from pathlib import Path\nimport json,os,sys\np=Path('/opt/yfn-workbench/shared/private/api')\nsettings=json.loads((p/'agent/models.json').read_text('utf-8-sig'))\nchannels=[]\nfor src in settings['channels']:\n    if not src.get('enabled') or not src.get('apiKey') or not src.get('baseUrl','').startswith('https://'):continue\n    if src.get('protocol') not in ('openai-completions','openai-responses','anthropic-messages'):continue\n    models=[{'id':i['id'],'reasoning':i.get('reasoningMode','none')!='none'} for i in src['models'] if i.get('enabled') and i.get('id')]\n    if models:channels.append(dict(id=src['id'],baseUrl=src['baseUrl'],api=src['protocol'],apiKey=src['apiKey'],models=models))\nif not channels:sys.exit(1)\nconfig={'origin':'http://42.194.143.38:18080','port':5092,'channels':channels,'localKey':json.loads((p/'backend.local.json').read_text('utf-8-sig'))['LocalPreview']['Key']}\nos.umask(0o077)\nout=Path('/run/yfn-workbench-business/private/service.json')\nout.write_text(json.dumps(config))\n".encode()).hexdigest()
+    def switch(src,dest):
+        assert current.is_symlink() and current.resolve(strict=True)==src
+        link=root/('.biz-current-'+str(os.getpid()));link.symlink_to(dest);os.replace(link,current)
+    def gateway(src,dest):
+        assert sha(web)==sha(src) and not web.is_symlink()
+        run('/usr/sbin/nginx','-t','-c',str(dest))
+        tmp=root/('.biz-gateway-'+str(os.getpid()));shutil.copyfile(dest,tmp);tmp.chmod(0o644);os.replace(tmp,web)
+        run('systemctl','reload','yfn-workbench-web')
+    def restartApi(target):
+        run('systemctl','restart','yfn-workbench-api',timeout=50);wait(5080)
+        pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api')
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==target/'backend'
+    def restore():
+        if current.resolve(strict=True)==new:
+            switch(new,old);restartApi(old)
+        assert current.resolve(strict=True)==old
+        if sha(web)==sha(newweb):gateway(newweb,oldweb)
+        assert sha(web)==sha(oldweb)
+        if unit.is_file() and sha(unit)==sha(ops/'business.service'):run('systemctl','disable','--now',svc,timeout=45)
+        wait(5080);assert home(old) and all(services()) and redis()
+        r['restored']=True
+    assert sha(newweb)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e'
+    def chatcheck():
+        wait(5092,'/api/agent/v2/models',401)
+        assert active(svc) and sha(unit)==sha(ops/'business.service')
+        assert json.loads(req(5092,'/api/agent/v2/models')[1])['code']=='loginRequired'
+        pid=run('systemctl','show','-p','MainPID','--value',svc)
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==new/'business'
+        conf=Path('/run/yfn-workbench-business/private/service.json')
+        assert stat.S_IMODE(conf.stat().st_mode)==0o600 and stat.S_IMODE(conf.parent.stat().st_mode)==0o700 and conf.stat().st_uid==priv.stat().st_uid
+        snippet="""import fs from 'node:fs'; import {listModels} from './pi.mjs';import {tools} from './data.mjs';
+        const cfg=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));
+        const m=listModels(cfg.channels);
+        if(!m.length || !m.every(x=>x.ready) || cfg.port!==5092 || cfg.origin!=='http://42.194.143.38:18080')process.exit(2);
+        console.log(JSON.stringify({channels:cfg.channels.length,models:m.length,tools:tools.length}));"""
+        r['business']=json.loads(run(node,'--input-type=module','-e',snippet,str(conf),cwd=new/'business',user='yfn-workbench',group='yfn-workbench',extra_groups=[],timeout=24))
+        assert r['business']['tools']==10 and r['business']['models']>=1
+    assert home(old) and not os.path.lexists('/run/yfn-workbench-business/private')
+    with socket.socket() as test:test.bind(('127.0.0.1',5092))
+    r['phase']='unit-install'
+    os.umask(0o022)
+    with unit.open('xb') as fd:fd.write((ops/'business.service').read_bytes())
+    try:
+        run('systemctl','daemon-reload',timeout=35)
+        r['phase']='unit-run'
+        run('systemctl','start',svc,timeout=45)
+        r['phase']='unit-check'
+        chatcheck()
+        assert services()==[True]*3 and current.resolve(strict=True)==old and sha(web)==sha(oldweb)
+        r.update(ok=True,phase='loopback-ready',auth=401,stillOn=old.name)
+    except Exception:
+        r['unitResult']=run('systemctl','show','-p','Result','--value',svc)
+        if sha(unit)==sha(ops/'business.service'):
+            run('systemctl','stop',svc,timeout=35);unit.unlink();run('systemctl','daemon-reload',timeout=35)
+            r['removedNewUnit']=True
+        raise
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

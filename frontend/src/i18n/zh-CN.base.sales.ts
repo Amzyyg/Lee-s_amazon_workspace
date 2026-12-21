@@ -1,0 +1,30 @@
+// Sales base messages, split out of zh-CN.ts so only a route that needs them loads them.
+import type { en } from './en'
+
+export const zhCNBaseSales: Partial<Record<keyof typeof en, string>> = {
+  "filter.owner": "负责人",
+  "sales.title": "销售表现",
+  'sales.cmp.points': '{value} 个百分点',
+  'sales.cmp.details': '{metric}对比详情',
+  'sales.cmp.current': '当前期',
+  'sales.cmp.change': '变化',
+  "sales.source.salesAnalysis": "销售表现",
+  "sales.source.productAnalyzeMultiIndex": "产品表现",
+  "sales.sourceLabel": "数据来源",
+  "sales.terms": "ASIN／SKU",
+  "sales.termsHint": "每行一个或用逗号分隔，模糊匹配。已填{count}项，最多{max}项。",
+  "sales.results": "销售查询结果",
+  "sales.empty": "没有符合条件的销售记录",
+  "sales.coverage.title": "来源覆盖",
+  "sales.coverage.missingCount": "缺少{count}个字段",
+  "sales.coverage.missing": "缺少字段",
+  "sales.coverage.available": "可用字段",
+  "sales.coverage.noneListed": "未列出",
+  "sales.filter.compare": "对比",
+  "sales.query": "查询",
+  "sales.metric.orders": "总订单",
+  "sales.metric.adOrders": "广告",
+  "sales.metric.organicOrders": "自然",
+  "sales.category.level": "第{level}级",
+  "sales.category.levelShort": "{level}级",
+}

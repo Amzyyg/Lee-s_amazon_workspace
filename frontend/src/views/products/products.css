@@ -52,7 +52,8 @@
 }
 
 .pd-seg-btn:disabled {
-  opacity: 0.5;
+  background: var(--yfn-disabled-bg);
+  color: var(--yfn-text-disabled);
   cursor: not-allowed;
 }
 
@@ -109,7 +110,9 @@
 }
 
 .pd-btn:disabled {
-  opacity: 0.55;
+  background: var(--yfn-disabled-bg);
+  border-color: var(--yfn-disabled-border);
+  color: var(--yfn-text-disabled);
   cursor: not-allowed;
 }
 
@@ -278,39 +281,35 @@
   white-space: nowrap;
 }
 
-/* Overview 4-Column KPI Strip */
+/* Overview 4-Column Telemetry KPI Strip (3px left accent cards) */
 .pd-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--yfn-surface-panel);
-  border: 1px solid var(--yfn-border);
-  border-radius: var(--yfn-radius-panel);
-  overflow: hidden;
-  box-shadow: var(--yfn-shadow-panel);
+  gap: 8px;
 }
 
 .pd-kpi-cell {
-  padding: 10px 12px;
-  border-right: 1px solid var(--yfn-border-subtle);
+  padding: 9px 11px 9px 13px;
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  box-shadow: var(--yfn-shadow-panel);
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
   gap: 5px;
   position: relative;
   min-width: 0;
-}
-
-.pd-kpi-cell:last-child {
-  border-right: none;
+  overflow: hidden;
 }
 
 .pd-kpi-cell::before {
   content: '';
   position: absolute;
   top: 0;
+  bottom: 0;
   left: 0;
-  right: 0;
-  height: 2px;
+  width: 3px;
   background: var(--yfn-border-strong);
 }
 
@@ -703,8 +702,10 @@
 }
 
 .pd-status-tile:disabled {
+  background: var(--yfn-disabled-bg);
+  border-color: var(--yfn-disabled-border);
+  color: var(--yfn-text-disabled);
   cursor: not-allowed;
-  opacity: 0.72;
 }
 
 .pd-tile-head {
@@ -913,7 +914,8 @@
 .pd-table {
   width: 100%;
   min-width: 1140px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--yfn-fs-base);
   font-variant-numeric: tabular-nums;
   text-align: left;
@@ -938,18 +940,29 @@
 }
 
 .pd-table tbody tr {
-  border-bottom: 1px solid var(--yfn-table-border);
   background: var(--yfn-table-row-bg);
   transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
 }
 
-.pd-table tbody tr:hover:not(.pd-state-row) {
+.pd-table tbody tr:hover:not(.pd-state-row):not(.is-selected),
+.pd-table tbody tr:hover:not(.pd-state-row):not(.is-selected) > td {
   background: var(--yfn-table-row-hover);
 }
 
+.pd-table tbody tr.is-selected,
+.pd-table tbody tr.is-selected > td {
+  background: var(--yfn-table-row-selected);
+}
+
+.pd-table tbody tr.is-selected > td.pd-col-thumb {
+  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
+}
+
 .pd-table tbody td {
-  padding: 7px 10px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--yfn-table-border);
   border-right: 1px solid var(--yfn-table-cell-divider);
+  background: var(--yfn-table-row-bg);
   vertical-align: middle;
   color: var(--yfn-text-primary);
   white-space: nowrap;
@@ -964,18 +977,50 @@
 }
 
 .pd-col-thumb {
+  position: sticky;
+  left: 0;
+  z-index: 2;
   width: 52px;
+  min-width: 52px;
+  max-width: 52px;
 }
 
 .pd-col-info {
+  position: sticky;
+  left: 52px;
+  z-index: 2;
   min-width: 260px;
   max-width: 340px;
   white-space: normal !important;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
 }
 
 .pd-col-action {
+  position: sticky;
+  right: 0;
+  z-index: 2;
   text-align: right;
   width: 72px;
+  min-width: 72px;
+  box-shadow: var(--yfn-table-pin-inset-right);
+}
+
+.pd-table thead th.pd-col-thumb,
+.pd-table thead th.pd-col-info,
+.pd-table thead th.pd-col-action {
+  z-index: 4;
+}
+
+@media (max-width: 767px) {
+  .pd-col-thumb,
+  .pd-col-info,
+  .pd-col-action {
+    position: static;
+    left: auto;
+    right: auto;
+    z-index: auto;
+    box-shadow: none;
+  }
 }
 
 .pd-state-cell {
@@ -1345,6 +1390,37 @@
   justify-content: flex-end;
 }
 
+/* Shimmer skeleton utility for loading states */
+.pd-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.pd-skel--table {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.pd-skel-bar {
+  display: block;
+  height: 12px;
+  border-radius: var(--yfn-radius-sm);
+  background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: pd-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes pd-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-skel-bar { animation: none; }
+}
+
 @media (max-width: 1180px) {
   .pd-dim-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1355,13 +1431,6 @@
   .pd-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .pd-kpi-cell:nth-child(2) {
-    border-right: none;
-  }
-  .pd-kpi-cell:nth-child(1),
-  .pd-kpi-cell:nth-child(2) {
-    border-bottom: 1px solid var(--yfn-border-subtle);
-  }
   .pd-structure-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1370,13 +1439,6 @@
 @media (max-width: 720px) {
   .pd-kpi-strip {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .pd-kpi-cell {
-    border-right: none;
-    border-bottom: 1px solid var(--yfn-border-subtle);
-  }
-  .pd-kpi-cell:last-child {
-    border-bottom: none;
   }
   .pd-dist-grid {
     grid-template-columns: minmax(0, 1fr);

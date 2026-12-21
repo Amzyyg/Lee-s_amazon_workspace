@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { noteFirstPageRequestDispatched } from '../../api/http'
 import PageFrame from '../../components/layout/PageFrame.vue'
 import StateNotice from '../../components/state/StateNotice.vue'
 import McpFieldTable from './McpFieldTable.vue'
@@ -26,6 +27,8 @@ async function loadCatalog() {
   loading.value = true
   error.value = false
   try {
+    // This page's own read bypasses src/api/http.ts; tell the first-page gate so background work may start afterwards.
+    noteFirstPageRequestDispatched('mcp/catalog.json')
     const response = await fetch(`${import.meta.env.BASE_URL}mcp/catalog.json`)
     if (!response.ok) throw new Error('Catalog unavailable')
     catalog.value = await response.json() as Catalog

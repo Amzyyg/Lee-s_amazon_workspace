@@ -1,0 +1,17 @@
+# reporting-current-20261214 第 09 步：公开视图改读新表（0043）
+
+## 前提（已满足）
+- 新表已补齐、ANALYZE 完成；轻量比对 8,035 个范围 0 差异、列结构一致（07-parity-light.stdout.txt）。
+- 08b 逐条测速（新表，首跑/再跑）：销售月表 0.20/0.06 s、总览 0.35/0.06 s、销售下拉 0.15/0.09 s；
+  广告概览 1.57 s、异常 0.77 s、单 ASIN 证据 0.77 s；广告活动列表 2.38/1.79 s、1.70/1.62 s；单 ASIN 活动明细 2.25/2.24 s、2.45/2.23 s（超 2 秒门槛）。
+- 旧视图同两条广告语句：4 秒内把库内存推到 737–763MB，被看门狗取消，无法安全计时；未崩溃。
+- 未做：四个带登录的完整 HTTP 请求计时（第 11 步线上核验时补）。
+
+## 执行（本机）：node .\tmp\当前版表落地-20261214\release\exec-09.cjs
+- 先核：库名 yfn_data；两视图指纹仍是原版 1bb0b2d2… / ec3c1481…；快速漂移 = 0。任一不符即停，不改。
+- 执行 0043：一个短事务，lock_timeout 1 秒、语句上限 120 秒，只把 mart.reporting_ad_daily / mart.reporting_sales_daily 改成 SELECT * FROM 候选视图，并重申原有读取授权。
+- 后核：新指纹、ACL/属主不变、依赖视图仍能出计划、两视图 LIMIT 1 可读（只读、关并行、30 秒上限）。
+- 回执：release/09-switch-views.stdout.txt
+
+## 回滚（另行授权）：node .\tmp\当前版表落地-20261214\release\exec-09.cjs rollback
+- 执行 database/rollbacks/0043_down_reporting_current.sql，两视图一次换回 0036 / 0008 原定义；新表与青龙整理脚本不动。回执 RB-views.stdout.txt。

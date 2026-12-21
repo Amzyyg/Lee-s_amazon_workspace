@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { ElInputNumber as epInputNumber } from 'element-plus/es/components/input-number/index'
 import { t } from '../../../i18n'
+import { registerLocalElementPlus } from '../../../plugins/elementPlus'
 import type { AmzCreateTarget, AmzTargetConfig, AmzTargetType } from '../../../types/amazonMonitor'
+import 'element-plus/theme-chalk/el-input-number.css'
+
+registerLocalElementPlus(epInputNumber)
 
 // Mount only after the editor has its initial values. Fields have no API or dialog of their own.
 const props = defineProps<{ type: AmzTargetType; sites: string[]; locked: boolean; globalEnabled: boolean | null; initial?: AmzTargetConfig }>()

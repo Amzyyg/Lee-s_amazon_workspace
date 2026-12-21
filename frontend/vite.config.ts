@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { createAuthGate, createBackendSessionVerifier, readAgentServiceKey } from './server/auth-gate.ts'
+import { createAuthGate, createBackendSessionVerifier } from './server/auth-gate.ts'
 
 export default defineConfig(({ command }) => {
   // Read only in the Node dev server; never export credentials through VITE_* or define.
@@ -12,15 +12,12 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [vue(), {
       // The browser gate (frontend/server/auth-gate.ts) runs before Vite's proxy, so an unauthenticated request is refused
-      // before any transport key is injected and before it reaches the API or the Agent. See docs/admin-login.md.
+      // before any transport key is injected and before it reaches the API. See docs/admin-login.md.
       name: 'local-api-auth-gate',
       configureServer(server) {
         if (!key) return
-        const agentRuntime = fileURLToPath(new URL('../private/agent/runtime.json', import.meta.url))
         const gate = createAuthGate({
           localKey: key,
-          // Read only this subproject's internal transport secret; it never reaches the browser or the API.
-          readServiceKey: () => readAgentServiceKey(agentRuntime),
           verifySession: createBackendSessionVerifier(key),
         })
         server.middlewares.use((req, res, next) => { void gate(req, res, next) })
@@ -29,19 +26,16 @@ export default defineConfig(({ command }) => {
     server: {
       host: '127.0.0.1', port: 5174, strictPort: true, cors: false,
       proxy: {
-        '^/api/agent(?:/|$)': {
-          target: 'http://127.0.0.1:5091', changeOrigin: true,
+        // Business Agent v2 has its own loopback service; the browser session gate still runs first.
+        // No transport key is injected: keep Origin and Cookie, clear Authorization and every inbound X-Yfn-* header.
+        '^/api/agent/v2/': {
+          target: 'http://127.0.0.1:5092', changeOrigin: true,
           configure(proxy) {
             proxy.on('proxyReq', req => {
-              // Read only this subproject's internal transport key; never expose it to the browser.
-              let agentKey = ''
-              try {
-                const runtime = JSON.parse(readFileSync(fileURLToPath(new URL('../private/agent/runtime.json', import.meta.url)), 'utf8'))
-                if (typeof runtime.internalKey === 'string') agentKey = runtime.internalKey
-              } catch { /* An unprepared Agent remains unauthorized, without affecting the workbench. */ }
-              req.setHeader('X-Yfn-Agent-Key', agentKey)
-              req.removeHeader('X-Yfn-Local-Key')
-              req.removeHeader('X-Yfn-Internal-Service')
+              req.removeHeader('Authorization')
+              for (const name of req.getHeaderNames()) {
+                if (name.toLowerCase().startsWith('x-yfn-')) req.removeHeader(name)
+              }
             })
           },
         },
@@ -51,6 +45,19 @@ export default defineConfig(({ command }) => {
               // The API key is a transport key added by this gateway after the gate accepted the request.
               if (key) req.setHeader('X-Yfn-Local-Key', key)
             })
+          },
+        },
+      },
+    },
+    // Stable vendor chunk for the core Vue framework; Element Plus, ECharts/ZRender (src/components/metrics/chartEngineBundle.ts)
+    // and app code split by static reachability so route-local Element Plus widgets and MessageBox never join startup chunks.
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return null
+            if (/[\\/]node_modules[\\/](vue|@vue|vue-router|pinia)[\\/]/.test(id)) return 'vendor-vue'
+            return null
           },
         },
       },

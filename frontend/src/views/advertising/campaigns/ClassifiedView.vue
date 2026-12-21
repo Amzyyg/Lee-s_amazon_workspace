@@ -15,6 +15,7 @@ import type {
   AdsCategoryCampaignsRequest,
   AdsScope,
   CampaignListResponse,
+  CampaignRow,
   CampaignSortField,
   TargetingCategory,
 } from '../../../types/advertising'
@@ -24,21 +25,25 @@ import { isResultStale } from '../../../utils/stale'
 import CampaignRowCells from './CampaignRowCells.vue'
 import LedgerHead from './LedgerHead.vue'
 import TotalCells from './TotalCells.vue'
-import { LEDGER_COLUMN_COUNT } from './ledgerColumns'
+import { campaignRowKey, LEDGER_COLUMN_COUNT } from './ledgerColumns'
 
-const props = defineProps<{
-  scope: AdsScope
-  sort: SortSpec<CampaignSortField> | null
-  pageSize: number
-  compare: boolean
-  startDate: string
-  endDate: string
-  /** Changes whenever filters / sort / page size / comparison change: every category pager returns to page 1. */
-  resetKey: string
-  /** Re-query counter (Apply on an unchanged query). */
-  revision: number
-}>()
-const emit = defineEmits<{ sort: [value: SortSpec<string>] }>()
+const props = withDefaults(
+  defineProps<{
+    scope: AdsScope
+    sort: SortSpec<CampaignSortField> | null
+    pageSize: number
+    compare: boolean
+    startDate: string
+    endDate: string
+    /** Changes whenever filters / sort / page size / comparison change: every category pager returns to page 1. */
+    resetKey: string
+    /** Re-query counter (Apply on an unchanged query). */
+    revision: number
+    selectedKey?: string | null
+  }>(),
+  { selectedKey: null },
+)
+const emit = defineEmits<{ sort: [value: SortSpec<string>]; select: [row: CampaignRow | null] }>()
 
 const sections = useRequest(fetchSections)
 // Compare the serialized scope (a string), not a freshly built array: the parent rebuilds the scope object on every sort /
@@ -112,6 +117,22 @@ function pageCount(count: number | null): number | null {
 const categoryLabel = (category: string): string => t(`category.${category}` as MessageKey)
 const sectionMessage = (section: AdTypeSection): string =>
   section.status === 'excluded' ? (section.reason ?? t('ads.section.excluded')) : (section.reason ?? t('ads.section.notConnected'))
+
+function isInnerControl(target: EventTarget | null, currentTarget: EventTarget | null): boolean {
+  if (!(target instanceof Element) || target === currentTarget) return false
+  const interactive = target.closest('a, button, input, select, textarea, [role="button"]')
+  return interactive !== null && interactive !== currentTarget
+}
+function onRowClick(row: CampaignRow, event: MouseEvent): void {
+  if (isInnerControl(event.target, event.currentTarget)) return
+  emit('select', props.selectedKey === campaignRowKey(row) ? null : row)
+}
+function onRowKeydown(row: CampaignRow, event: KeyboardEvent): void {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (isInnerControl(event.target, event.currentTarget)) return
+  event.preventDefault()
+  emit('select', props.selectedKey === campaignRowKey(row) ? null : row)
+}
 </script>
 
 <template>
@@ -179,7 +200,12 @@ const sectionMessage = (section: AdTypeSection): string =>
                 <TotalCells :line="line" :share="index === 0 ? cat.share : null" :compare="compare" />
               </tr>
               <template v-if="open.includes(cat.category) && (cat.campaignCount ?? 0) > 0">
-                <tr v-if="!loadOf(cat.category)"><td :colspan="LEDGER_COLUMN_COUNT" class="ads-empty" role="status">{{ t('state.loading') }}</td></tr>
+                <tr v-if="!loadOf(cat.category)">
+                  <td :colspan="LEDGER_COLUMN_COUNT" class="ads-empty" role="status">
+                    <span class="ads-skel-bar" aria-hidden="true" />
+                    <span class="yfn-sr-only">{{ t('state.loading') }}</span>
+                  </td>
+                </tr>
                 <tr v-else-if="loadOf(cat.category)?.error">
                   <td :colspan="LEDGER_COLUMN_COUNT" class="ads-empty" role="alert">
                     {{ loadOf(cat.category)?.error?.reason ?? loadOf(cat.category)?.error?.message }}
@@ -193,7 +219,14 @@ const sectionMessage = (section: AdTypeSection): string =>
                   <tr v-if="loadOf(cat.category)!.data!.rows.length === 0"><td :colspan="LEDGER_COLUMN_COUNT" class="ads-empty">{{ t('campaigns.empty') }}</td></tr>
                   <tr
                     v-for="(row, index) in loadOf(cat.category)!.data!.rows"
-                    :key="`${row.identity.marketId}:${row.identity.campaignId}:${row.identity.currency}`"
+                    :key="campaignRowKey(row)"
+                    tabindex="0"
+                    class="ads-row-pick"
+                    :data-campaign-key="campaignRowKey(row)"
+                    :aria-selected="selectedKey === campaignRowKey(row)"
+                    :class="{ 'is-scope': selectedKey === campaignRowKey(row) }"
+                    @click="onRowClick(row, $event)"
+                    @keydown="onRowKeydown(row, $event)"
                   >
                     <CampaignRowCells
                       :row="row"

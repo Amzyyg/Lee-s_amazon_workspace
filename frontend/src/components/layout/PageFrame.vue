@@ -20,25 +20,29 @@ withDefaults(defineProps<{
         'frame--dense': dense,
         'frame--master': !!$slots.master,
         'frame--aside': !!$slots.aside,
+        'frame--split': !!$slots.main || !!$slots.side,
+        'frame--has-command': !!$slots.query || !!$slots.scope,
         'frame--inline-tabs': inlineTabs && !!$slots.tabs,
       },
     ]"
   >
-    <header class="frame__mast">
-      <div class="frame__header">
-        <div class="frame__titles">
-          <slot name="leading" />
-          <h1 class="frame__title">{{ title }}</h1>
+    <div class="frame__deck">
+      <header class="frame__mast">
+        <div class="frame__header">
+          <div class="frame__titles">
+            <slot name="leading" />
+            <h1 class="frame__title">{{ title }}</h1>
+          </div>
+          <div v-if="$slots.context" class="frame__context"><slot name="context" /></div>
+          <div v-if="$slots.tabs && inlineTabs" class="frame__tabs frame__tabs--inline"><slot name="tabs" /></div>
+          <div v-if="$slots.actions" class="frame__actions"><slot name="actions" /></div>
         </div>
-        <div v-if="$slots.context" class="frame__context"><slot name="context" /></div>
-        <div v-if="$slots.tabs && inlineTabs" class="frame__tabs frame__tabs--inline"><slot name="tabs" /></div>
-        <div v-if="$slots.actions" class="frame__actions"><slot name="actions" /></div>
+        <div v-if="$slots.tabs && !inlineTabs" class="frame__tabs"><slot name="tabs" /></div>
+      </header>
+      <div v-if="$slots.query || $slots.scope" class="frame__command">
+        <div v-if="$slots.query" class="frame__query"><slot name="query" /></div>
+        <div v-if="$slots.scope" class="frame__scope"><slot name="scope" /></div>
       </div>
-      <div v-if="$slots.tabs && !inlineTabs" class="frame__tabs"><slot name="tabs" /></div>
-    </header>
-    <div v-if="$slots.query || $slots.scope" class="frame__command">
-      <div v-if="$slots.query" class="frame__query"><slot name="query" /></div>
-      <div v-if="$slots.scope" class="frame__scope"><slot name="scope" /></div>
     </div>
     <div v-if="$slots.notices" class="frame__notices"><slot name="notices" /></div>
     <div class="frame__workspace">
@@ -46,7 +50,13 @@ withDefaults(defineProps<{
       <div class="frame__canvas" :class="{ 'frame__canvas--summary': !!$slots.summary, 'frame__canvas--trend': !!$slots.trend }">
         <section v-if="$slots.summary" class="frame__summary"><slot name="summary" /></section>
         <section v-if="$slots.trend" class="frame__trend"><slot name="trend" /></section>
-        <div class="frame__body"><slot /></div>
+        <div class="frame__body">
+          <div v-if="$slots.main || $slots.side" class="frame__split">
+            <div class="frame__split-main"><slot name="main" /></div>
+            <aside v-if="$slots.side" class="frame__split-side"><slot name="side" /></aside>
+          </div>
+          <slot />
+        </div>
       </div>
       <aside v-if="$slots.aside" class="frame__aside"><slot name="aside" /></aside>
     </div>
@@ -58,18 +68,26 @@ withDefaults(defineProps<{
 .frame {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: 100%;
-  padding: 0 var(--yfn-canvas-px) 12px;
+  padding: 0 var(--yfn-canvas-px) 16px;
+}
+
+.frame__deck {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0 calc(var(--yfn-canvas-px) * -1);
+  background: var(--yfn-surface-panel);
+  border-bottom: 1px solid var(--yfn-border);
 }
 
 .frame__mast {
   min-width: 0;
-  margin: 0 calc(var(--yfn-canvas-px) * -1);
-  padding: 0 var(--yfn-canvas-px);
-  background: var(--yfn-surface-panel);
-  border-bottom: 1px solid var(--yfn-border);
+  padding: 5px var(--yfn-canvas-px);
 }
 
 .frame__header {
@@ -77,9 +95,9 @@ withDefaults(defineProps<{
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  min-height: 36px;
-  padding: 3px 0;
+  gap: 4px 10px;
+  min-height: 30px;
+  padding: 1px 0;
 }
 
 .frame__titles {
@@ -170,11 +188,9 @@ withDefaults(defineProps<{
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 7px 10px;
-  background: var(--yfn-surface-panel);
-  border: 1px solid var(--yfn-border);
-  border-radius: var(--yfn-radius-panel);
-  box-shadow: var(--yfn-shadow-panel);
+  padding: 7px var(--yfn-canvas-px);
+  background: var(--yfn-surface-head);
+  border-top: 1px solid var(--yfn-border-subtle);
   min-width: 0;
 }
 
@@ -218,11 +234,21 @@ withDefaults(defineProps<{
 .frame__notices,
 .frame__canvas,
 .frame__body,
+.frame__split-main,
+.frame__split-side,
 .frame__aside,
 .frame__master {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+}
+
+.frame__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -280,6 +306,9 @@ withDefaults(defineProps<{
   .frame--master.frame--aside .frame__workspace {
     grid-template-columns: 252px minmax(0, 1fr) 300px;
   }
+  .frame__split {
+    grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
+  }
   .frame--analysis .frame__canvas--summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
@@ -306,7 +335,7 @@ withDefaults(defineProps<{
 
 @media (max-width: 767px) {
   .frame {
-    padding: 0 var(--yfn-canvas-px) 8px;
+    padding: 0 var(--yfn-canvas-px) 12px;
   }
   .frame__titles {
     flex-basis: 100%;
@@ -315,7 +344,7 @@ withDefaults(defineProps<{
     flex-basis: auto;
   }
   .frame__command {
-    padding: 7px 8px;
+    padding: 6px var(--yfn-canvas-px);
   }
 }
 </style>

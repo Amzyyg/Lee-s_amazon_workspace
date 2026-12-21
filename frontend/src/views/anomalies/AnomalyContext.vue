@@ -14,6 +14,7 @@ defineProps<{ response: AnomalyResponse | null; loading: boolean }>()
       <span class="an-ctx__k">{{ t('anomalies.ctx.endDate', { date: response.endDate }) }}</span>
       <span class="an-ctx__k">{{ t('anomalies.ctx.d7', { ...response.windows.d7 }) }}</span>
       <span class="an-ctx__k">{{ t('anomalies.ctx.d14', { ...response.windows.d14 }) }}</span>
+      <span class="an-ctx__k">{{ response.stockAsOf ? t('anomalies.ctx.stockAsOf', { time: response.stockAsOf }) : t('anomalies.ctx.stockUnknown') }}</span>
     </template>
   </div>
 </template>

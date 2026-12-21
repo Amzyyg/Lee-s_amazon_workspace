@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>skill-factory · 技能介绍</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; max-width: 56rem; padding: 2rem clamp(1rem, 5vw, 4rem); color: #173642; background: #faf9f5; font: 1rem/1.7 system-ui, sans-serif }
+header { border-bottom: 3px solid #20746b; padding-bottom: 1rem }
+h1 { margin: .25rem 0; overflow-wrap: anywhere }
+h2 { color: #185e57; font-size: 1.2rem; margin-bottom: .3rem }
+p, ol { margin: .3rem 0 }
+li { padding-bottom: .35rem }
+footer { margin-top: 2rem; border-top: 1px solid #9cadac; padding-top: .75rem }
+</style>
+</head>
+<body>
+<header><h1>skill-factory</h1><p>创建、制作或修改 Skill（技能）时使用：把业务判断、工具操作、流程或知识问答做成任何电脑都能用的技能，一次一问，试过再交付文件夹、压缩包和介绍页。</p><p>版本：2.0.0</p></header>
+<main>
+<section><h2>什么时候用</h2>
+<p>把业务判断、工具操作、多人流程或知识解答整理成技能。已有技能在某个例子上给错结果时，也从这里开始。</p>
+</section>
+<section><h2>需要什么</h2>
+<p>新建时带来一个实际任务和一份可公开的示例输入。修改时带来现有技能、失败时说的话、实际结果和期望结果。敏感内容先换成虚构样本。</p>
+</section>
+<section><h2>怎么做</h2>
+<ol>
+<li>接题。确认谁在什么情况下使用、拿到结果后要做什么。修改时先读现有规则和原验收样例，定位出错步骤。</li>
+<li>访谈。按 references/interview-and-rules.md 每轮问一个关键问题，对影响结果的矛盾给出理由和建议；提议一个名字。按需读 references/type-cards.md。问清任务结果是否也要做成网页。</li>
+<li>定验收。与用户写下一句触发语、具体输入和可观察结果。修改时保留旧例，加入本次失败例。</li>
+<li>写初稿或补丁。在约定的输出目录新建或更新技能。按 references/templates-and-checks.md 写入口、使用说明和变更记录，按需增加规则、脚本或报告模板。只改影响目标的部分。</li>
+<li>请用户用自己的说法试一遍，对照验收样例；有偏差就回到第 4 步，直到用户确认。记录实际试过的样例和结果。</li>
+<li>生成介绍页。以定稿入口和最新变更记录为来源，运行 scripts/render_one_pager.py 或照手工步骤制作单文件离线介绍页。每个技能都交介绍页。</li>
+<li>检查。运行 scripts/check_and_pack.py 或逐项手查。修复失败项，逐行审阅忽略项。修改工厂自身时另做篇幅及类型卡自检。</li>
+<li>交付。在约定的输出目录（the agreed output folder）交付完整技能文件夹和已复查的干净压缩包，告诉用户从哪里开始、哪些操作已执行。将值得跨技能复用的发现按 references/pending-lessons.md 登记。</li>
+</ol>
+</section>
+<section><h2>会得到什么</h2>
+<p>一个可复制的技能文件夹、一份压缩包、一张介绍技能的离线网页，以及普通用户能照着试的说明。用户要求网页结果时，另附针对该任务的报告模板。</p>
+</section>
+<section><h2>验收样例</h2>
+<p>触发语：“帮我做个统计报名人数的技能。” 输入：虚构名单中有两条小林和一条阿禾，用户确认同名算同一人。预期：用户用新技能试该名单时得到 2 人；介绍页说明这条去重规则，交付包中能找到用法和验收例。</p>
+</section>
+</main>
+<footer>「观己 · 无界 · Lee」</footer>
+</body>
+</html>

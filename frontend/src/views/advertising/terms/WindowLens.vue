@@ -78,7 +78,7 @@ function onMetrics(value: CampaignMetricKey[]): void {
     <div class="wl__row">
       <div class="wl__field">
         <span class="wl__label" aria-hidden="true">{{ t('identity.label') }}</span>
-        <el-radio-group :model-value="identityMode" size="small" :disabled="disabled" :aria-label="t('identity.label')" @update:model-value="onMode">
+        <el-radio-group class="yfn-seg" :model-value="identityMode" size="small" :disabled="disabled" :aria-label="t('identity.label')" @update:model-value="onMode">
           <el-radio-button v-for="mode in IDENTITY_MODES" :key="mode" :value="mode">{{ modeLabel(mode) }}</el-radio-button>
         </el-radio-group>
       </div>

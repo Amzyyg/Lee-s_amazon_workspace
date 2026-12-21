@@ -1,0 +1,83 @@
+# 本地执行 node tmp/旧Agent退役-20261216/phase.cjs 07-verify
+# 只读复核服务、版本、链接、青龙任务与磁盘使用量，若有部分未删则报告实际清单。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,json,re,traceback,urllib.request as ur,urllib.parse as up
+root=Path('/opt/yfn-workbench');rels=root/'releases'
+KEEP={'stock-stages-20261216-r1','biz-stock-20261215-r1','workbench-20261209T101500Z'}
+def run(*a,timeout=60):return sp.run(a,check=True,stdout=sp.PIPE,stderr=sp.DEVNULL,text=True,timeout=timeout).stdout.strip()
+SENS=re.compile(r'(key|token|secret|passw|bearer)',re.I)
+TOK=re.compile(r'[A-Za-z0-9+/=_\-]{16,}')
+def red(s):
+    s=s or ''
+    return '<redacted>' if SENS.search(s) else TOK.sub(lambda m:'<redacted>' if re.search(r'\d',m.group()) and re.search(r'[A-Za-z]',m.group()) and '/' not in m.group() else m.group(),s)
+import time,hashlib,shutil
+root=Path('/opt/yfn-workbench');conf=root/'nginx.conf';U='yfn-workbench-agent'
+NEW='706e92435b3b7b8d9a514d187f9e3955f1011feadbf6d8c951318fbbe1538ce9'
+def sh(*a,timeout=90):
+    p=sp.run(a,check=False,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=timeout);return p.returncode,p.stdout.strip()
+def ports():
+    loc=[l.split()[3] for l in sh('ss','-ltnH')[1].splitlines() if len(l.split())>3]
+    return sorted({int(x.rsplit(':',1)[1]) for x in loc}&{5080,5091,5092,5174,18080})
+def code(path):
+    req=ur.Request('http://127.0.0.1:18080'+path,headers={'Host':'42.194.143.38'})
+    try:
+        with ur.build_opener(ur.ProxyHandler({})).open(req,timeout=15) as resp:return resp.status
+    except ur.HTTPError as e:return e.code
+    except Exception as e:return type(e).__name__
+def units():
+    out={}
+    for u in ('api','web','agent','business'):
+        n='yfn-workbench-'+u
+        out[u]={'active':sh('systemctl','is-active',n)[1],'enabled':sh('systemctl','is-enabled',n)[1],
+                'pid':sh('systemctl','show','-p','MainPID','--value',n)[1]}
+    return out
+def probe():return {'units':units(),'ports':ports(),'root':code('/'),'v2':code('/api/agent/v2/conversations'),'api':code('/api/overview/summary')}
+def healthy():
+    assert hashlib.sha256(conf.read_bytes()).hexdigest()==NEW,'NGINX'
+    p=probe()
+    u=p['units']
+    assert u['agent']['active']=='inactive' and u['agent']['enabled']=='disabled','OLD_AGENT'
+    assert all(u[k]['active']=='active' and int(u[k]['pid'])>0 for k in ('api','web','business')),'SERVICE'
+    assert p['ports']==[5080,5092,18080] and (p['root'],p['v2'],p['api'])==(200,401,401),'HTTP_PORT'
+    for k in KEEP-{'workbench-20261209T101500Z'}:
+        assert (rels/k/'business/node_modules').resolve(strict=True)==rels/'workbench-20261209T101500Z/agent/node_modules','DEPS'
+        assert (rels/k/'private').resolve(strict=True)==root/'shared/private/api','PRIVATE'
+    return p
+r={'ok':False,'step':'07-verify'}
+
+try:
+    r['current']=(root/'current').resolve(strict=True).name
+    r['remaining']=sorted(p.name for p in rels.iterdir())
+    r['sizeMiB']=int(run('du','-sm',str(rels)).split()[0])
+    r['nginxTest']=sh('nginx','-t','-c',str(conf))[0]
+    r['backup']=(root/'shared/backup/agent-retire-20261216/nginx.conf.before').is_file()
+    r['broken']=[str(x) for k in KEEP for x in (rels/k).rglob('*') if x.is_symlink() and not x.exists()]
+    r['after']=healthy()
+    # qinglong
+    target=json.loads((root/'shared/private/api/backend.local.json').read_text(encoding='utf-8-sig'))['Collection']['Target']
+    http=ur.build_opener(ur.ProxyHandler({}))
+    def ql(route,token=None):
+        h={'Authorization':'Bearer '+token} if token else {}
+        with http.open(ur.Request('http://127.0.0.1:15700'+route,headers=h),timeout=20) as resp:data=json.load(resp)
+        assert data.get('code')==200,'ql';return data['data']
+    def arr(v):return v if isinstance(v,list) else v.get('data')
+    token=ql('/open/auth/token?'+up.urlencode({'client_id':target['ClientId'],'client_secret':target['ClientSecret']}))['token']
+    crons=arr(ql('/open/crons',token))
+    def row(t):return {'id':t.get('id'),'name':t.get('name'),'command':red(t.get('command')),'schedule':t.get('schedule'),'isDisabled':t.get('isDisabled'),'last':t.get('last_execution_time')}
+    r['ql']={'total':len(crons),
+        'i094':[row(t) for t in crons if re.search(r'--interface\s+094\b',t.get('command') or '')],
+        'releaseRefs':[row(t) for t in crons if '/opt/yfn-workbench/releases/' in (t.get('command') or '')],
+        'suspects':[row(t) for t in crons if t.get('isDisabled') or (t.get('schedule') or '').strip()=='@once'
+                    or re.search(r'总|废弃|串行',t.get('name') or '') or re.search(r'\ball\b',t.get('command') or '')]}
+    r['ids']=[row(x) for x in crons if x.get('id') in (53,122)]
+    assert set(r['remaining'])==KEEP and r['current']=='stock-stages-20261216-r1','REMAINDER'
+    assert not r['broken'] and r['backup'] and r['nginxTest']==0,'CONFIG'
+    assert len(crons)==122 and [x['id'] for x in r['ql']['i094']]==[53] and not r['ql']['i094'][0]['isDisabled'],'CRONS'
+    r['ok']=True
+except Exception as exc:
+    r.update(error=str(exc) if isinstance(exc,AssertionError) else type(exc).__name__,
+             lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=='<stdin>'])
+print(json.dumps(r,ensure_ascii=False,default=str))
+PY

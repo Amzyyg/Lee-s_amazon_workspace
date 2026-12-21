@@ -1,0 +1,23 @@
+# 本地执行 node tmp/工作台细节发布-20261217/phase.cjs 02-upload
+# 仅上传到独立暂存目录，核对归档大小和 SHA-256。
+python3 - 3<&0 <<'PY' || printf '%s\n' '{"ok":false,"error":"python"}'
+from pathlib import Path
+import os,json,hashlib,traceback
+r={'ok':False}
+try:
+    with os.fdopen(3,'rb') as stream:raw=stream.read()
+    root=Path('/opt/yfn-workbench')
+    assert (root/'current').resolve(strict=True)==root/'releases/stock-stages-20261216-r1'
+    upload=Path('/var/tmp/details-20261217-r1')
+    os.umask(0o077)
+    upload.mkdir()
+    dest=upload/'payload.tar.gz'
+    with dest.open('xb') as f:f.write(raw)
+    r.update(bytes=dest.stat().st_size,sha256=hashlib.sha256(dest.read_bytes()).hexdigest())
+    assert r['bytes']==8924925 and r['sha256']=='f243c8d7f16c592ae7d2e59a2b6e8fe8d8ae044c2fa338864fb9bb1d85318799'
+    r['ok']=True
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY
+exit 0

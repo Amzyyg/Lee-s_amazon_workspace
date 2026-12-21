@@ -1,0 +1,72 @@
+set -eu
+sudo -n python3 - <<'PY'
+import hashlib, json, os, re, subprocess, tarfile, tempfile
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench')
+release = 'order-time-20261212T0032Z'
+old = root / 'releases/performance-roster-20261210T1002Z'
+new = root / 'releases' / release
+archive = Path('/var/tmp') / release / 'application.tar.gz'
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+assert (root / 'current').resolve() == old and not new.exists()
+
+with archive.open('rb') as raw:
+    assert sha(raw.read()) == 'cc742d03605027555eb55937eac93e0425fcf10677dbb10ae723ed4dc1ceadf5'
+    raw.seek(0)
+    with tarfile.open(fileobj=raw, mode='r:gz') as tar:
+        members = tar.getmembers()
+        assert all(m.isfile() or m.isdir() for m in members)
+        manifest_bytes = tar.extractfile('release-manifest.json').read()
+        assert sha(manifest_bytes) == 'a453bfccc43abd458007b2c80299fd9f0144d3e5e48dc1e3b92d3488195e5006'
+        manifest = json.loads(manifest_bytes)
+        files = manifest['files']
+        assert manifest['releaseId'] == release and len(files) == 235
+        assert sorted(m.name for m in members if m.isfile()) == sorted([*files, 'release-manifest.json'])
+
+        stage = Path(tempfile.mkdtemp(prefix='.order-time-stage-', dir=new.parent))
+        for name, meta in files.items():
+            assert not Path(name).is_absolute() and '..' not in Path(name).parts and Path(name).parts[0] in ('frontend', 'backend')
+            data = tar.extractfile(name).read()
+            assert len(data) == meta['bytes'] and sha(data) == meta['sha256']
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            target.chmod(0o644)
+        (stage / 'release-manifest.json').write_bytes(manifest_bytes)
+        (stage / 'release-manifest.json').chmod(0o644)
+
+kept = 0
+old_assets = old / 'frontend/assets'
+if old_assets.is_dir():
+    for src in sorted(old_assets.iterdir()):
+        rel = 'frontend/assets/' + src.name
+        if rel not in files and src.is_file() and not src.is_symlink() and re.fullmatch(r'[A-Za-z0-9_.-]+', src.name):
+            os.link(src, stage / rel)
+            kept += 1
+
+for name in ['agent', 'deploy', 'docs', 'private']:
+    target = (old / name).resolve(strict=True)
+    assert target.is_relative_to(root)
+    (stage / name).symlink_to(target, target_is_directory=True)
+
+assert (stage / 'private').resolve() == root / 'shared/private/api'
+assert (stage / 'agent/node_modules').is_dir()
+assert sha((stage / 'frontend/index.html').read_bytes()) == 'b2b02d194d44b09081b89ef26b2f56b44bd566200f37738194c950dbbaf72503'
+
+stage.chmod(0o755)
+for p in ['backend/Yfn.Workbench.Api.dll', 'agent/src/main.mjs', 'frontend/index.html', 'private/backend.local.json']:
+    subprocess.run(['sudo', '-u', 'yfn-workbench', 'test', '-r', str(stage / p)], check=True)
+
+assert (root / 'current').resolve() == old
+stage.rename(new)
+print(json.dumps({
+    'candidate': release,
+    'verifiedFiles': len(files),
+    'retainedOldAssets': kept,
+    'active': old.name,
+}))
+PY

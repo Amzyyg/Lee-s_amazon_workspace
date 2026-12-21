@@ -116,10 +116,25 @@ function matchLabel(value: string): string {
 function metricsOf(row: TermItem) {
   return row.metrics
 }
+
+function rowClassName({ row }: { row: TermItem }): string {
+  return selection.has(props.kind, row.itemKey) ? 'tt__row--selected' : ''
+}
 </script>
 
 <template>
-  <el-table :data="rows" row-key="itemKey" size="small" border max-height="var(--yfn-table-max-h)" :default-sort="defaultSort" @sort-change="onSortChange">
+  <el-table
+    class="tt__table"
+    :data="rows"
+    row-key="itemKey"
+    size="small"
+    border
+    highlight-current-row
+    :row-class-name="rowClassName"
+    max-height="var(--yfn-table-max-h)"
+    :default-sort="defaultSort"
+    @sort-change="onSortChange"
+  >
     <el-table-column :fixed="fixed ? 'left' : false" width="44" align="center">
       <template #header>
         <el-checkbox
@@ -193,14 +208,14 @@ function metricsOf(row: TermItem) {
           v-else
           :label="t('terms.noTargetId')"
           :tone="kind === 'targets' ? 'warning' : 'neutral'"
-          :title="kind === 'targets' ? t('terms.noTargetIdHint') : t('terms.noTargetIdHintSearchTerm')"
+         
         />
       </template>
     </el-table-column>
     <el-table-column :label="t('terms.related')" width="110">
       <template #default="{ row }">
         <span v-if="row.related" class="yfn-num">{{ row.related.relatedCampaignCount ?? t('value.unknown') }}</span>
-        <span v-else-if="relatedPending" class="tt__pending">{{ relatedPending }}</span>
+        <span v-else-if="relatedPending" class="tt__pending"><span aria-hidden="true">&#x26a0; </span>{{ relatedPending }}</span>
         <span v-else class="yfn-muted">{{ t('terms.relationNone') }}</span>
       </template>
     </el-table-column>
@@ -262,5 +277,22 @@ function metricsOf(row: TermItem) {
 :deep(.tt__period) {
   background: var(--yfn-period-head-bg) !important;
   color: var(--yfn-period-head-fg);
+}
+
+.tt__table :deep(.el-table__row td) {
+  height: 29px;
+  padding: 2px 0;
+}
+
+.tt__table :deep(tr.tt__row--selected > td.el-table__cell) {
+  background: var(--yfn-table-row-checked);
+}
+
+.tt__table :deep(tr.tt__row--selected > td.el-table__cell:first-child) {
+  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
+}
+
+.tt__table :deep(tr.current-row > td.el-table__cell) {
+  background: var(--yfn-table-row-selected) !important;
 }
 </style>

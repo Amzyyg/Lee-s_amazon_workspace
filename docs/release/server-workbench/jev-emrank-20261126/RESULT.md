@@ -43,7 +43,7 @@
 - private继续指向 `/opt/yfn-workbench/shared/private/api`，没有上传或恢复本机private。
 - 后续若需回退，应先核对新鲜服务/当前版本及空闲API，只回退代码并重启API；不重放本批次、不恢复旧私有数据。
 - 分步TXT：本目录01、01b、02、02b、03…06；每次远端执行前已提供TXT且核对上步回执。
-- 脱敏回执：[01b基线](../../../../tmp/jev-emrank-20261126/01b-preflight.json)、[02b公开快照](../../../../tmp/jev-emrank-20261126/02b-snapshot.json)、[上传](../../../../tmp/jev-emrank-20261126/03-upload.json)、[安装](../../../../tmp/jev-emrank-20261126/04-install.json)、[启用](../../../../tmp/jev-emrank-20261126/05-activate.json)、[实际只读核验](../../../../tmp/jev-emrank-20261126/06-verify.json)、[前端生产解析](../../../../tmp/jev-emrank-20261126/07-parser.json)、[实际包清单](../../../../tmp/jev-emrank-20261126/manifest.json)。
+- 脱敏回执：[01b基线](../../../../artifacts/2026-12/jev-emrank-20261126/01b-preflight.json)、[02b公开快照](../../../../artifacts/2026-12/jev-emrank-20261126/02b-snapshot.json)、[上传](../../../../artifacts/2026-12/jev-emrank-20261126/03-upload.json)、[安装](../../../../artifacts/2026-12/jev-emrank-20261126/04-install.json)、[启用](../../../../artifacts/2026-12/jev-emrank-20261126/05-activate.json)、[实际只读核验](../../../../artifacts/2026-12/jev-emrank-20261126/06-verify.json)、[前端生产解析](../../../../artifacts/2026-12/jev-emrank-20261126/07-parser.json)、[实际包清单](../../../../artifacts/2026-12/jev-emrank-20261126/manifest.json)。
 
 ## 剩余边界
 

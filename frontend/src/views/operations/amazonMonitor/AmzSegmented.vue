@@ -50,5 +50,5 @@ function onKey(event: KeyboardEvent, index: number): void {
 .seg__opt:hover:not(:disabled) { color: var(--yfn-text-primary); }
 .seg__opt[aria-checked="true"] { background: var(--yfn-surface-panel); color: var(--yfn-brand-700); font-weight: var(--yfn-fw-semibold); box-shadow: var(--yfn-seg-shadow); }
 .seg__opt:focus-visible { outline: none; box-shadow: var(--yfn-focus-ring); }
-.seg__opt:disabled { cursor: not-allowed; opacity: 0.6; }
+.seg__opt:disabled { cursor: not-allowed; color: var(--yfn-text-disabled); }
 </style>

@@ -265,17 +265,16 @@ public static class ReadPathPerformanceChecks
     {
         var sql = SalesQueries.OptionsFactSql();
         bool Has(string text) => sql.Contains(text, StringComparison.Ordinal);
-        assert(Count(sql, "FROM mart.reporting_sales_daily") == 1 && Has("SELECT DISTINCT owner,category FROM mart.reporting_sales_daily"),
-            "Owners and fact category members share one unbounded distinct read of the fact history");
-        assert(!Has("business_date") && !Has("source_key"), "No history or source bound is added to the options");
+        assert(!Has("mart.reporting_sales_daily") && !Has("fact_values") && !Has("business_date") && !Has("source_key")
+            && Count(sql, "FROM mart.reporting_sales_option_members") == 1 && Has("members AS MATERIALIZED ("),
+            "Owners and fact category members come from one stored option-member read, with no history or source bound");
+        assert(Count(sql, "regexp_split_to_table") == 0,
+            "No member split runs at query time: stored members are already split");
         assert(Count(sql, "FROM mart.product_categories") == 1 && Has("dictionary AS MATERIALIZED ("),
             "The category dictionary view is read once");
-        assert(Count(sql, "regexp_split_to_table") == 1 && Has("FROM (SELECT DISTINCT category FROM fact_values WHERE category IS NOT NULL) f"),
-            "The member split runs once per distinct published category string");
-        assert(Count(sql, "c.state='Active'") == 2 && Count(sql, "UNION") == 2 && Count(sql, "UNION ALL") == 1
-            && Has("WHERE NULLIF(btrim(member),'') IS NOT NULL"),
-            "Active dictionary entries and fact-only members keep the former UNION and blank-member rules");
-        assert(Has("FROM fact_values WHERE owner IS NOT NULL GROUP BY owner") && Has("ORDER BY 1,2,3,4"),
+        assert(Count(sql, "c.state='Active'") == 2 && Count(sql, "UNION") == 2 && Count(sql, "UNION ALL") == 1,
+            "Active dictionary entries and fact-only members keep the former UNION and global active-name suppression");
+        assert(Has("FROM members WHERE part='owner' AND value IS NOT NULL GROUP BY value") && Has("ORDER BY 1,2,3,4"),
             "Owners stay the distinct non-null set, in a deterministic order");
 
         var (owners, categories) = SalesQueries.SplitOptionRows(
@@ -315,8 +314,10 @@ public static class ReadPathPerformanceChecks
             // has exactly one FROM, and everything from that FROM to the end is pinned exactly: the snapshot view alone,
             // then (category statement only) the grouping sets and ordering — no WHERE, JOIN or subquery can sit there.
             var totalsTail = "\nFROM " + view + " f";
-            var categoriesTail = "\nFROM " + view + " f\nGROUP BY GROUPING SETS ((f.category_code), ())" +
-                "\nORDER BY GROUPING(f.category_code), f.category_code NULLS LAST";
+            var categoriesTail = "\nFROM " + view + " f\n" +
+                "GROUP BY GROUPING SETS ((f.category_code), (NULLIF(btrim(f.unit), '')), ())" +
+                "\nORDER BY GROUPING(f.category_code), GROUPING(NULLIF(btrim(f.unit), '')), " +
+                "f.category_code NULLS LAST, unit_key NULLS LAST";
             assert(Count(totals, "FROM") == 1 && totals.EndsWith(totalsTail, StringComparison.Ordinal)
                 && Count(categories, "FROM") == 1 && categories.EndsWith(categoriesTail, StringComparison.Ordinal),
                 $"{label}: both statements aggregate the same unfiltered snapshot, and the category one carries the grand total");
@@ -332,39 +333,155 @@ public static class ReadPathPerformanceChecks
                     $"{label}: the totals expression '{expression}' is selected identically by the category statement");
             var totalGates = GatePattern.Matches(totals).Select(m => m.Value).ToArray();
             var categoryGates = GatePattern.Matches(categories).Select(m => m.Value).ToArray();
-            assert(totalGates.Length == 8 && totalGates.SequenceEqual(categoryGates),
+            assert(totalGates.Length == (fba ? 13 : 11) && totalGates.SequenceEqual(categoryGates),
                 $"{label}: every gated balance sum of the totals statement is the same expression in the category statement");
-            assert(categories.Contains("GROUPING(f.category_code) AS is_total", StringComparison.Ordinal),
-                $"{label}: the grand-total row is identified by GROUPING()");
+            assert(categories.Contains("GROUPING(f.category_code) AS category_grouping", StringComparison.Ordinal)
+                && categories.Contains("GROUPING(NULLIF(btrim(f.unit), '')) AS unit_grouping", StringComparison.Ordinal)
+                && categories.Contains("GROUP BY GROUPING SETS ((f.category_code), (NULLIF(btrim(f.unit), '')), ())", StringComparison.Ordinal),
+                $"{label}: category, unit and grand-total rows are distinct GROUPING() sets in one scan");
         }
 
-        var bucket = new Dictionary<string, object?> { ["is_total"] = 0, ["category_code"] = "C1", ["row_count"] = 2L };
-        var unclassified = new Dictionary<string, object?> { ["is_total"] = 0, ["category_code"] = null, ["row_count"] = 1L };
-        var grand = new Dictionary<string, object?> { ["is_total"] = 1, ["category_code"] = null, ["row_count"] = 3L };
-        assert(ReferenceEquals(OverviewQueries.StockTotalRow([bucket, unclassified, grand]), grand),
-            "The grand-total row is found and an unclassified (NULL code) bucket is never mistaken for it");
-        assert(Equals(OverviewQueries.StockTotalRow([new() { ["is_total"] = 1L, ["row_count"] = 0L }])["row_count"], 0L),
+        var bucket = new Dictionary<string, object?>
+        {
+            ["category_grouping"] = 0, ["unit_grouping"] = 1, ["category_code"] = "C1",
+            ["unit_key"] = null, ["row_count"] = 2L, ["unit_variants"] = 2L, ["rows_without_unit"] = 0L,
+            ["label_variants"] = 1L, ["rows_without_label"] = 0L, ["label_name"] = "Cat", ["available"] = 10m
+        };
+        var unclassified = new Dictionary<string, object?>
+        {
+            ["category_grouping"] = 0, ["unit_grouping"] = 1, ["category_code"] = null,
+            ["unit_key"] = null, ["row_count"] = 1L, ["unit_variants"] = 1L, ["rows_without_unit"] = 0L,
+            ["label_variants"] = 0L, ["rows_without_label"] = 1L, ["label_name"] = null, ["available"] = 1m
+        };
+        var unitBucket = new Dictionary<string, object?>
+        {
+            ["category_grouping"] = 1, ["unit_grouping"] = 0, ["category_code"] = null,
+            ["unit_key"] = "pcs", ["row_count"] = 2L, ["unit_variants"] = 1L, ["rows_without_unit"] = 0L,
+            ["available"] = 8m
+        };
+        var unknownUnit = new Dictionary<string, object?>
+        {
+            ["category_grouping"] = 1, ["unit_grouping"] = 0, ["category_code"] = null,
+            ["unit_key"] = null, ["row_count"] = 1L, ["unit_variants"] = 0L, ["rows_without_unit"] = 1L,
+            ["available"] = 5m
+        };
+        var grand = new Dictionary<string, object?>
+        {
+            ["category_grouping"] = 1, ["unit_grouping"] = 1, ["category_code"] = null,
+            ["unit_key"] = null, ["row_count"] = 3L, ["unit_variants"] = 2L, ["rows_without_unit"] = 1L,
+            ["available"] = 15m
+        };
+        assert(ReferenceEquals(OverviewQueries.StockTotalRow([bucket, unclassified, unitBucket, unknownUnit, grand]), grand),
+            "The grand total is the only row where both GROUPING() flags are 1; NULL category and NULL unit buckets are distinct from it");
+        assert(Equals(OverviewQueries.StockTotalRow([new() { ["category_grouping"] = 1L, ["unit_grouping"] = 1L, ["row_count"] = 0L }])["row_count"], 0L),
             "An empty snapshot's grand-total row is used as a zero-row total");
         var missingRejected = false;
-        try { OverviewQueries.StockTotalRow([bucket, unclassified]); }
+        try { OverviewQueries.StockTotalRow([bucket, unclassified, unitBucket, unknownUnit]); }
         catch (InvalidOperationException) { missingRejected = true; }
         var emptyRejected = false;
         try { OverviewQueries.StockTotalRow([]); }
         catch (InvalidOperationException) { emptyRejected = true; }
         var duplicateRejected = false;
-        try { OverviewQueries.StockTotalRow([grand, new() { ["is_total"] = 1, ["row_count"] = 3L }]); }
+        try { OverviewQueries.StockTotalRow([grand, new() { ["category_grouping"] = 1, ["unit_grouping"] = 1, ["row_count"] = 3L }]); }
         catch (InvalidOperationException) { duplicateRejected = true; }
         assert(missingRejected && emptyRejected && duplicateRejected,
             "A missing or repeated grand-total row is a broken statement contract and fails explicitly; no other query replaces it");
+
+        var unitsMethod = typeof(OverviewQueries).GetMethod("StockUnits", Private)!;
+        var categoriesMethod = typeof(OverviewQueries).GetMethod("StockCategories", Private)!;
+        var balances = new (string Key, string Column)[] { ("available", "available") };
+        List<object> Units(params Dictionary<string, object?>[] rows) =>
+            (List<object>)unitsMethod.Invoke(null, [rows.ToList(), balances])!;
+        List<object> Categories(params Dictionary<string, object?>[] rows) =>
+            (List<object>)categoriesMethod.Invoke(null, [rows.ToList(), balances])!;
+
+        var units = Units(bucket, unclassified, unitBucket, unknownUnit, grand);
+        var knownUnitEntry = (Dictionary<string, object?>)units[0];
+        var unknownUnitEntry = (Dictionary<string, object?>)units[1];
+        assert(units.Count == 2 && Equals(knownUnitEntry["unit"], "pcs") && Equals(knownUnitEntry["unitState"], "single")
+            && Equals(knownUnitEntry["rows"], 2L)
+            && System.Text.Json.JsonSerializer.Serialize(knownUnitEntry["totals"]) == "{\"available\":{\"value\":\"8\",\"state\":\"present\"}}",
+            "Each exact unit keeps its own single-unit totals; category and grand-total rows are never selected as unit buckets");
+        assert(Equals(unknownUnitEntry["unit"], null) && Equals(unknownUnitEntry["unitState"], "missing")
+            && Equals(unknownUnitEntry["rows"], 1L)
+            && System.Text.Json.JsonSerializer.Serialize(unknownUnitEntry["totals"]) == "{\"available\":{\"value\":null,\"state\":\"missing\"}}",
+            "The unknown-unit bucket keeps its row count with all metrics missing, even when its rows carry values");
+
+        var categoryBuckets = Categories(bucket, unclassified, unitBucket, unknownUnit, grand);
+        assert(categoryBuckets.Count == 2
+            && Equals(((Dictionary<string, object?>)categoryBuckets[0])["key"], "C1")
+            && Equals(((Dictionary<string, object?>)categoryBuckets[1])["key"], "unclassified")
+            && categoryBuckets.Cast<Dictionary<string, object?>>().All(c => Equals(c["kind"], "category") || Equals(c["kind"], "unclassified")),
+            "Unit buckets and the grand total never leak into byCategory; a NULL category stays an unclassified bucket");
     }
 
     private static void OverviewFreshness(Action<bool, string> assert)
     {
         var query = typeof(OverviewQueries).GetMethods(Private).Where(m => m.Name == "Query").ToArray();
-        assert(query.Length == 1 && query[0].GetParameters().All(p => p.ParameterType != typeof(OverviewResultCache)),
-            "The Overview endpoint no longer receives the unversioned result cache");
-        assert(typeof(OverviewQueries).GetMethod("Cacheable", Private) is null,
-            "No Overview admission rule remains that could pin an answer for a TTL");
+        assert(query.Length == 1 && query[0].GetParameters().Any(p => p.ParameterType == typeof(OverviewResultCache)),
+            "The Overview endpoint receives the singleton versioned result cache");
+
+        const string prefix = "yfn:cache:v2:overview:";
+        const string route = "/api/overview/query";
+        const string operationsRoute = "/api/operations/overview";
+        const string admin = "admin";
+        const string snapshot = "100:105:101,103";
+        var day = new DateOnly(2026, 12, 15);
+        OverviewQuery Overview() => new()
+        {
+            Preset = "custom", StartDate = "2026-11-01", EndDate = "2026-11-30", IncludeToday = false,
+            DisplayCurrency = "CNY", SiteIds = ["UK", "FR"]
+        };
+        OverviewQuery MutateOverview(Action<OverviewQuery> change) { var q = Overview(); change(q); return q; }
+        var filter = new OperationsPeriodFilter(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), "hose", "01");
+        var overviewKey = OverviewResultCache.KeyFor(route, admin, Overview(), day, snapshot);
+        var operationsKey = OverviewResultCache.KeyFor(operationsRoute, admin, filter, day, snapshot);
+        assert(overviewKey == OverviewResultCache.KeyFor(route, admin, Overview(), day, snapshot)
+            && operationsKey == OverviewResultCache.KeyFor(operationsRoute, admin,
+                new OperationsPeriodFilter(filter.StartDate, filter.EndDate, filter.Category, filter.Shop), day, snapshot),
+            "The same normalized query, scope, day and complete snapshot always produce the same key");
+        assert(overviewKey.StartsWith(prefix, StringComparison.Ordinal) && operationsKey.StartsWith(prefix, StringComparison.Ordinal),
+            "Both Overview keys use the versioned overview cache prefix");
+        assert(!overviewKey.Contains("2026-11-30", StringComparison.Ordinal) && !overviewKey.Contains("CNY", StringComparison.Ordinal)
+            && !overviewKey.Contains("UK", StringComparison.Ordinal) && !operationsKey.Contains("hose", StringComparison.Ordinal)
+            && !operationsKey.Contains("2026-11-30", StringComparison.Ordinal),
+            "Keys carry only the digest, never raw filter values");
+
+        var variants = new (string Name, string Key)[]
+        {
+            ("site order", OverviewResultCache.KeyFor(route, admin, MutateOverview(q => q.SiteIds = ["FR", "UK"]), day, snapshot)),
+            ("query", OverviewResultCache.KeyFor(route, admin, MutateOverview(q => q.DisplayCurrency = "USD"), day, snapshot)),
+            ("business day", OverviewResultCache.KeyFor(route, admin, Overview(), day.AddDays(1), snapshot)),
+            ("snapshot in-progress list", OverviewResultCache.KeyFor(route, admin, Overview(), day, "100:105:101")),
+            ("route", OverviewResultCache.KeyFor(operationsRoute, admin, Overview(), day, snapshot)),
+            ("scope", OverviewResultCache.KeyFor(route, "agent", Overview(), day, snapshot)),
+            ("operations filter", operationsKey)
+        };
+        foreach (var (name, key) in variants)
+            assert(key != overviewKey, $"A different {name} never reuses another Overview answer");
+
+        const string payload = "{\"title\":\"经营概览\",\"rows\":[{\"name\":\"店铺\"}]}";
+        var blob = OverviewResultCache.Seal(overviewKey, payload);
+        assert(blob is { Length: > 0 } && OverviewResultCache.Open(overviewKey, blob) == payload,
+            "A sealed answer opens byte-identically for its own key, including Unicode text");
+        assert(OverviewResultCache.Open(overviewKey, null) is null && OverviewResultCache.Open(overviewKey, []) is null
+            && OverviewResultCache.Open(overviewKey, [1, 2, 3]) is null && OverviewResultCache.Open(overviewKey, blob![..^1]) is null,
+            "Missing, empty, invalid or truncated bytes are never usable");
+        var tampered = (byte[])blob!.Clone();
+        tampered[^1] = (byte)(tampered[^1] ^ 0x01);
+        assert(OverviewResultCache.Open(overviewKey, tampered) is null && OverviewResultCache.Open(operationsKey, blob) is null,
+            "Tampered bytes or a different key are rejected");
+
+        bool Usable(string key, string json)
+        {
+            var bytes = OverviewResultCache.Seal(key, json);
+            return bytes is not null && OverviewResultCache.Open(key, bytes) is not null;
+        }
+        assert(!Usable(overviewKey, "") && !Usable(overviewKey, "not json") && !Usable(overviewKey, "[]") && !Usable(overviewKey, "null"),
+            "Empty, malformed or non-object JSON is never usable as a stored answer");
+        var oversized = "{\"text\":\"" + new string('\u6C49', 349_526) + "\"}";
+        assert(System.Text.Encoding.UTF8.GetByteCount(oversized) > 1024 * 1024 && !Usable(overviewKey, oversized),
+            "A payload larger than 1 MiB of UTF-8 is rejected even when its character count is below 1 MiB");
     }
 
     private static void FbaInventoryPage(Action<bool, string> assert)

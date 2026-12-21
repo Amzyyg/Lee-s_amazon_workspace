@@ -316,7 +316,7 @@ export function amountCurrency(conversion: Conversion | null | undefined, source
 }
 
 export function shopLabel(shop: BdShop): string {
-  return formatShopSite(shop.shopName ?? shop.label, shop.siteCode ?? shop.marketName ?? shop.marketId) ?? `${shop.sourceAccount}/${shop.marketId}`
+  return formatShopSite(shop.shopName ?? shop.label, shop.siteCode ?? shop.marketName ?? shop.marketId) ?? shop.marketId
 }
 
 export function shopKey(shop: Pick<BdShop, 'sourceAccount' | 'marketId'>): string {

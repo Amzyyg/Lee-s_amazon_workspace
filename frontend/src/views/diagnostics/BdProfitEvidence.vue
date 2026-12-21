@@ -27,6 +27,7 @@ const windows = computed(() => {
   const range = (w: { start: string; end: string }): string => t('bd.window.range', { start: w.start, end: w.end })
   return t('bd.pe.windows', { current: range(d.window), baseline: range(d.baselineWindow) })
 })
+const arrow = (direction: string | null): string => (direction === 'up' ? '▲ ' : direction === 'down' ? '▼ ' : '')
 </script>
 
 <template>
@@ -43,14 +44,13 @@ const windows = computed(() => {
         </div>
         <div v-for="row in rows" :key="row.key" class="bd-matrix__row bd-pe__row" role="row">
           <span role="rowheader" class="bd-matrix__k">{{ row.label }}</span>
-          <span role="cell" class="bd-matrix__v" :class="{ 'bd-loss': row.polarity === 'higherBetter' && (Number(row.change.current) || 0) < 0 }">{{ row.current }}</span>
+          <span role="cell" class="bd-matrix__v" :class="{ 'bd-loss': row.polarity === 'higherBetter' && (Number(row.change.current) || 0) < 0 }"><span v-if="row.polarity === 'higherBetter' && (Number(row.change.current) || 0) < 0" aria-hidden="true" class="bd-loss-glyph">⚠</span>{{ row.current }}</span>
           <span role="cell" class="bd-matrix__v bd-muted">{{ row.previous }}</span>
           <span role="cell" class="bd-matrix__v" :class="`bd-tone--${row.view.tone}`">
-            {{ row.view.delta }}<small v-if="row.view.relative"> {{ row.view.relative }}</small><small v-else-if="row.view.note"> {{ row.view.note }}</small>
+            <span v-if="arrow(row.view.direction)" aria-hidden="true">{{ arrow(row.view.direction) }}</span>{{ row.view.delta }}<small v-if="row.view.relative"> {{ row.view.relative }}</small><small v-else-if="row.view.note"> {{ row.view.note }}</small>
           </span>
         </div>
       </div>
-      <p class="bd-note">{{ t('bd.pe.note') }}</p>
       <div class="bd-pe__more"><el-button size="small" @click="emit('bridge')">{{ t('bd.pe.bridge') }}</el-button></div>
     </template>
   </div>

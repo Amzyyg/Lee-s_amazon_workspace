@@ -7,6 +7,7 @@ import { DATE_PRESETS, DEFAULT_PAGE_SIZE, PAGE_SIZES, type SortDirection } from 
 import {
   SALES_DISPLAY_CURRENCIES,
   type SalesQuery,
+  type SalesRow,
   type SalesSortField,
   type SalesSourceKey,
   type SalesTermField,
@@ -62,17 +63,43 @@ export function parseTerms(text: string): string[] {
   return [...new Set(text.split(/[\r\n,;\t\uff0c\uff1b]+/).map((term) => term.trim()).filter((term) => term.length > 0))]
 }
 
+/** Local (current-page) refinement: AND of the ASIN / SKU / owner inputs; each field passes when any of its comma/newline-separated terms is contained (case-insensitive). */
+export function matchesSalesLocalFilter(row: SalesRow, filter: { asin: string; sku: string; owner: string }): boolean {
+  const matches = (value: string | null, text: string): boolean => {
+    const terms = parseTerms(text).map((term) => term.toLowerCase())
+    if (terms.length === 0) return true
+    const hay = (value ?? '').toLowerCase()
+    return terms.some((term) => hay.includes(term))
+  }
+  return (
+    matches(row.identity.asin, filter.asin) &&
+    matches(row.identity.sku, filter.sku) &&
+    matches(row.identity.owner, filter.owner)
+  )
+}
+
 function decode(q: LocationQuery): SalesQuery {
   const d = salesDefaults()
-  const preset = readEnum(q, 'preset', DATE_PRESETS, d.preset)
-  const includeToday = readBool(q, 'today', d.includeToday)
+  const rawPreset = readString(q, 'preset')
+  const explicitFrom = readString(q, 'from', readString(q, 'startDate'))
+  const explicitTo = readString(q, 'to', readString(q, 'endDate'))
+  const today = localTodayIso()
+  const inferredToday = q.today === undefined && ((explicitTo !== '' && explicitTo >= today) || rawPreset === 'thisMonth')
+  const includeToday = inferredToday ? true : readBool(q, 'today', d.includeToday)
+  let preset = rawPreset === 'thisMonth' ? 'monthToDate' : readEnum(q, 'preset', DATE_PRESETS, d.preset)
+  if (rawPreset === '' && (explicitFrom !== '' || explicitTo !== '')) {
+    const defRange = resolvePreset(d.preset, includeToday)
+    if (explicitFrom !== (defRange?.start ?? d.startDate) || explicitTo !== (defRange?.end ?? d.endDate)) {
+      preset = 'custom'
+    }
+  }
   const resolved = preset === 'custom' ? null : resolvePreset(preset, includeToday)
   const sortField = readEnum<SalesSortField | ''>(q, 'sort', [...SORT_FIELDS, ''], 'sales')
   return {
     source: readEnum(q, 'source', SOURCES, d.source),
     preset,
-    startDate: readString(q, 'from', resolved?.start ?? d.startDate),
-    endDate: readString(q, 'to', resolved?.end ?? d.endDate),
+    startDate: explicitFrom || (resolved?.start ?? d.startDate),
+    endDate: explicitTo || (resolved?.end ?? d.endDate),
     includeToday,
     siteIds: readList(q, 'sites'),
     shopIds: readList(q, 'shops'),

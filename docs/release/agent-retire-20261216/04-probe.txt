@@ -1,0 +1,104 @@
+# 本地执行 node tmp/旧Agent退役-20261216/phase.cjs 04-probe
+# 只读：删旧发布目录前的最终核对，不改任何东西。
+# 1) 各发布目录大小（du -m --max-depth=1）；保留 stock-stages-20261216-r1（当前）、biz-stock-20261215-r1（回滚）、
+#    workbench-20261209T101500Z（当前版 agent/docs/deploy 与经营 Agent node_modules 软链目标），其余列为待删。
+# 2) 阻断检查：保留目录全深度软链（含 node_modules）、/opt/yfn-workbench 顶层与 shared 下软链、systemd / nginx / cron 文件、
+#    docker 容器挂载、进程 cwd/exe/cmdline/maps、shared/private 与 /run/yfn-workbench-business 文件中出现的待删目录名（只记文件路径，不输出内容）。
+# 3) 青龙：所有跑 --interface 094 的任务；所有禁用 / @once / 名称含 总 或 废弃 / 命令含 all 的任务（命令打码）。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,json,re,traceback,urllib.request as ur,urllib.parse as up
+root=Path('/opt/yfn-workbench');rels=root/'releases'
+KEEP={'stock-stages-20261216-r1','biz-stock-20261215-r1','workbench-20261209T101500Z'}
+def run(*a,timeout=60):return sp.run(a,stdout=sp.PIPE,stderr=sp.DEVNULL,text=True,timeout=timeout).stdout.strip()
+SENS=re.compile(r'(key|token|secret|passw|bearer)',re.I)
+TOK=re.compile(r'[A-Za-z0-9+/=_\-]{16,}')
+def red(s):
+    s=s or ''
+    return '<redacted>' if SENS.search(s) else TOK.sub(lambda m:'<redacted>' if re.search(r'\d',m.group()) and re.search(r'[A-Za-z]',m.group()) and '/' not in m.group() else m.group(),s)
+r={'ok':False,'step':'04-probe'}
+try:
+    cur=(root/'current').resolve(strict=True).name;r['current']=cur
+    assert cur=='stock-stages-20261216-r1','CURRENT_CHANGED'
+    names=sorted(p.name for p in rels.iterdir())
+    assert all((rels/n).is_dir() and not (rels/n).is_symlink() for n in names),'NON_DIR_ENTRY'
+    assert KEEP<=set(names),'KEEP_MISSING'
+    dele=[n for n in names if n not in KEEP]
+    du={}
+    for l in run('du','-m','--max-depth=1',str(rels),timeout=240).splitlines():
+        a,b=l.split('\t',1);du[Path(b).name]=int(a)
+    r['totalMB']=du.get('releases');r['keep']={n:du.get(n) for n in sorted(KEEP)}
+    r['delete']={n:du.get(n) for n in dele};r['deleteCount']=len(dele);r['deleteMB']=sum(du.get(n) or 0 for n in dele)
+    pat=re.compile(r'/opt/yfn-workbench/releases/('+'|'.join(re.escape(n) for n in dele)+r')(?=[/\s\'";:]|$)')
+    blockers=[]
+    def chk(src,txt):
+        for m in set(pat.findall(txt or '')):blockers.append({'src':src,'release':m})
+    # symlinks inside kept releases (full depth, no following), top level and shared
+    links=0
+    for k in sorted(KEEP):
+        for d,ds,fs in os.walk(rels/k):
+            for n in ds+fs:
+                q=Path(d)/n
+                if q.is_symlink():
+                    links+=1;chk('link:'+str(q.relative_to(rels)),os.path.realpath(q))
+    for base in (root,root/'shared'):
+        for q in base.iterdir():
+            if q.is_symlink():chk('link:'+str(q),os.path.realpath(q))
+    for d,ds,fs in os.walk(root/'shared'):
+        ds[:]=[x for x in ds if x not in ('logs',)]
+        for n in ds+fs:
+            q=Path(d)/n
+            if q.is_symlink():chk('link:'+str(q),os.path.realpath(q))
+    r['keptLinksScanned']=links
+    # config files
+    files=[]
+    for base in ('/etc/systemd/system','/lib/systemd/system','/etc/nginx','/etc/cron.d','/etc/cron.daily','/etc/cron.hourly','/var/spool/cron/crontabs','/run/yfn-workbench-business','/opt/yfn-workbench/shared/private','/etc/logrotate.d'):
+        b=Path(base)
+        if b.exists():files+=[p for p in b.rglob('*') if p.is_file() and not p.is_symlink() and p.stat().st_size<2_000_000]
+    files+=[Path('/etc/crontab'),root/'nginx.conf']
+    for p in files:
+        try:chk('file:'+str(p),p.read_text(errors='replace'))
+        except Exception:pass
+    r['filesScanned']=len(files)
+    # docker mounts
+    ids=run('docker','ps','-aq').split()
+    mounts=[]
+    if ids:
+        for c in json.loads(run('docker','inspect',*ids) or '[]'):
+            for m in c.get('Mounts',[]):
+                src=m.get('Source','')
+                if src.startswith('/opt/yfn-workbench'):mounts.append({'container':c.get('Name'),'source':src})
+                chk('docker:'+c.get('Name',''),src)
+    r['dockerContainers']=len(ids);r['dockerYfnMounts']=mounts
+    # processes
+    for pd in Path('/proc').iterdir():
+        if not pd.name.isdigit():continue
+        try:
+            txt=(pd/'cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace')
+            txt+=' '+os.readlink(pd/'cwd')+' '+os.readlink(pd/'exe')+' '+(pd/'maps').read_text(errors='replace')
+        except Exception:continue
+        chk('proc:'+pd.name,txt)
+    r['blockers']=blockers[:100];r['blockerCount']=len(blockers)
+    # qinglong
+    target=json.loads((root/'shared/private/api/backend.local.json').read_text(encoding='utf-8-sig'))['Collection']['Target']
+    http=ur.build_opener(ur.ProxyHandler({}))
+    def ql(route,token=None):
+        h={'Authorization':'Bearer '+token} if token else {}
+        with http.open(ur.Request('http://127.0.0.1:15700'+route,headers=h),timeout=20) as resp:data=json.load(resp)
+        assert data.get('code')==200,'ql';return data['data']
+    def arr(v):return v if isinstance(v,list) else v.get('data')
+    token=ql('/open/auth/token?'+up.urlencode({'client_id':target['ClientId'],'client_secret':target['ClientSecret']}))['token']
+    crons=arr(ql('/open/crons',token))
+    def row(t):return {'id':t.get('id'),'name':t.get('name'),'command':red(t.get('command')),'schedule':t.get('schedule'),'isDisabled':t.get('isDisabled'),'last':t.get('last_execution_time')}
+    r['ql']={'total':len(crons),
+        'i094':[row(t) for t in crons if re.search(r'--interface\s+094\b',t.get('command') or '')],
+        'releaseRefs':[row(t) for t in crons if '/opt/yfn-workbench/releases/' in (t.get('command') or '')],
+        'suspects':[row(t) for t in crons if t.get('isDisabled') or (t.get('schedule') or '').strip()=='@once'
+                    or re.search(r'总|废弃|串行',t.get('name') or '') or re.search(r'\ball\b',t.get('command') or '')]}
+    r['ok']=True
+except Exception as exc:
+    r.update(error=str(exc) if isinstance(exc,AssertionError) else type(exc).__name__,
+             lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=='<stdin>'])
+print(json.dumps(r,ensure_ascii=False,default=str))
+PY

@@ -316,7 +316,7 @@ function reload(): void {
         :empty-detail="t('fba.empty.coveredDetail')"
         @retry="rows.retry"
       >
-        <el-table :key="presentation" class="fb-table" :data="displayed?.rows ?? []" row-key="rowKey" size="small" border max-height="var(--yfn-table-max-h)">
+        <el-table :key="presentation" class="fb-table" :data="displayed?.rows ?? []" row-key="rowKey" size="small" border highlight-current-row max-height="var(--yfn-table-max-h)">
           <template v-if="presentation === 'register'">
             <FbaSheetColumn v-if="registerDate" :column="registerDate" :pinned="fixed" :sortable="sortFieldFor(registerDate) !== null"
               :arrow="sortArrow(registerDate)" :title="sortTitle(registerDate)" :blocked="versionConflict" @sort="toggleSort" />

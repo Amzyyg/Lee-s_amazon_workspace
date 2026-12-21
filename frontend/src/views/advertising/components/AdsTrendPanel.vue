@@ -32,11 +32,20 @@ watch(
 )
 
 const defs: readonly MetricDef<CampaignMetricKey>[] = TREND_METRIC_KEYS.map((key) => metricDef(CAMPAIGN_METRICS, key))
-const PALETTE = ['--yfn-chart-1', '--yfn-chart-2', '--yfn-chart-3', '--yfn-chart-4']
-const FALLBACK = ['#157f82', '#2a62c9', '#b26a00', '#4d5562']
-// Four hues x solid / dashed: the first four selected metrics are solid, the next four dashed, and so on.
-function styleOf(index: number): { color: string; dashed: boolean } {
-  return { color: cssToken(PALETTE[index % 4] ?? '--yfn-chart-1', FALLBACK[index % 4] ?? '#157f82'), dashed: Math.floor(index / 4) % 2 === 1 }
+const PALETTE = [
+  '--yfn-chart-1',
+  '--yfn-chart-2',
+  '--yfn-chart-3',
+  '--yfn-chart-4',
+  '--yfn-chart-5',
+  '--yfn-chart-6',
+  '--yfn-chart-7',
+  '--yfn-chart-8',
+] as const
+// Eight mineral hues x solid / dashed: reads live theme tokens from tokens.css with zero hex literals.
+function styleOf(index: number): { token: string; color: string; dashed: boolean } {
+  const token = PALETTE[index % PALETTE.length] ?? '--yfn-chart-1'
+  return { token, color: cssToken(token, ''), dashed: Math.floor(index / PALETTE.length) % 2 === 1 }
 }
 
 const active = computed(() => props.series?.[currencyIndex.value] ?? null)
@@ -54,6 +63,7 @@ const toNumber = (value: string | null): number | null => {
 interface Line {
   key: CampaignMetricKey
   def: MetricDef<CampaignMetricKey>
+  token: string
   color: string
   dashed: boolean
   current: Array<string | null>
@@ -91,8 +101,12 @@ const rangeText = (line: Line): string =>
 
 const option = computed<TrendChartOption>(() => {
   const dates = axis.value
-  const textColor = cssToken('--yfn-chart-text', '#4d5562')
-  const gridColor = cssToken('--yfn-chart-grid', '#e1e4e9')
+  const textColor = cssToken('--yfn-chart-text', '')
+  const gridColor = cssToken('--yfn-chart-grid', '')
+  const tipBg = cssToken('--yfn-surface-overlay', '')
+  const tipBorder = cssToken('--yfn-border-strong', '')
+  const tipText = cssToken('--yfn-text-primary', '')
+  const monoFont = cssToken('--yfn-font-mono', '')
   const plot = (values: Array<string | null>, line: Line) =>
     values.map((value, index) => {
       const n = toNumber(value)
@@ -106,6 +120,11 @@ const option = computed<TrendChartOption>(() => {
     grid: { left: 16, right: 16, top: 16, bottom: 28 },
     tooltip: {
       trigger: 'axis',
+      backgroundColor: tipBg || undefined,
+      borderColor: tipBorder || undefined,
+      borderWidth: 1,
+      textStyle: { color: tipText || undefined, fontSize: 12, fontFamily: monoFont || undefined },
+      axisPointer: { lineStyle: { color: gridColor || undefined, type: 'dashed' } },
       formatter: (params: unknown) => {
         const list = (Array.isArray(params) ? params : [params]) as Array<{ axisValueLabel?: string; seriesName?: string; data?: { text: string } }>
         const head = list[0]?.axisValueLabel ?? ''
@@ -113,9 +132,15 @@ const option = computed<TrendChartOption>(() => {
         return `<div><strong>${head}</strong></div>${rows}`
       },
     },
-    xAxis: { type: 'category', data: dates, axisLabel: { color: textColor } },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      axisLine: { lineStyle: { color: gridColor || undefined } },
+      axisTick: { show: false },
+      axisLabel: { color: textColor || undefined, fontFamily: monoFont || undefined, fontSize: 11 },
+    },
     // One hidden 0..1 axis: every metric is scaled to its own range, real values are in the legend and tooltip.
-    yAxis: { type: 'value', min: 0, max: 1, show: false, splitLine: { show: true, lineStyle: { color: gridColor } } },
+    yAxis: { type: 'value', min: 0, max: 1, show: false, splitLine: { show: true, lineStyle: { color: gridColor || undefined, type: 'dashed' } } },
     series: lines.value.flatMap((line) => {
       const base = {
         type: 'line' as const,
@@ -172,7 +197,7 @@ function toggle(key: CampaignMetricKey, on: boolean): void {
       </fieldset>
       <ul v-if="lines.length > 0" class="atp__legend">
         <li v-for="line in lines" :key="line.key">
-          <i class="atp__dot" :class="{ 'is-dashed': line.dashed }" :style="{ '--c': line.color }" aria-hidden="true" />
+          <i class="atp__dot" :class="{ 'is-dashed': line.dashed }" :style="{ '--c': `var(${line.token})` }" aria-hidden="true" />
           <strong>{{ t(line.def.labelKey) }}</strong>
           <span class="yfn-num ads-sub">{{ rangeText(line) }}</span>
         </li>

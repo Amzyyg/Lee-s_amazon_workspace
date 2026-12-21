@@ -2,6 +2,7 @@
 // Detail rows for verification: source shipment, linked delivery codes, actual start and receipt dates, and either
 // the duration or the reason the shipment is excluded. A missing value is a dash, never a zero.
 import { computed } from 'vue'
+import { useBreakpoint } from '../../composables/useBreakpoint'
 import { t, type MessageKey } from '../../i18n'
 import { TRANSIT_EXCLUSION_REASONS, type TransitExclusionReason, type TransitRow } from '../../types/fbaTransit'
 import IdText from '../../components/value/IdText.vue'
@@ -14,6 +15,9 @@ const props = withDefaults(
   }>(),
   { focusedLane: null },
 )
+
+const bp = useBreakpoint()
+const fixed = computed(() => bp.atLeast('md'))
 
 const REASON_KEYS: Record<TransitExclusionReason, MessageKey> = {
   cancelled: 'fbaTransit.reason.cancelled',
@@ -89,12 +93,21 @@ function codesText(row: TransitRow): string {
 </script>
 
 <template>
-  <el-table class="ft-table" :data="rows" :row-key="rowKey" :row-class-name="rowClass" size="small" border max-height="var(--yfn-table-max-h)">
-    <el-table-column :label="t('fbaTransit.col.received')" width="104">
+  <el-table
+    class="ft-table"
+    :data="rows"
+    :row-key="rowKey"
+    :row-class-name="rowClass"
+    size="small"
+    border
+    highlight-current-row
+    max-height="var(--yfn-table-max-h)"
+  >
+    <el-table-column :label="t('fbaTransit.col.received')" width="104" :fixed="fixed ? 'left' : false">
       <template #default="{ row }"><span class="yfn-num">{{ row.receivedDate }}</span></template>
     </el-table-column>
 
-    <el-table-column :label="t('fbaTransit.col.shipment')" min-width="230">
+    <el-table-column :label="t('fbaTransit.col.shipment')" min-width="230" :fixed="fixed ? 'left' : false">
       <template #default="{ row }">
         <span class="ft-ship" :title="row.shipmentName ?? undefined">
           <IdText :value="row.shipmentId" :label="t('fbaTransit.col.shipment')" :max="22" icon-copy />
@@ -152,7 +165,7 @@ function codesText(row: TransitRow): string {
 
     <el-table-column :label="t('fbaTransit.col.status')" min-width="190">
       <template #default="{ row }">
-        <span v-if="row.exclusionReason !== null" class="ft-clip ft-excluded" :title="reasonTitle(row)">{{ reasonText(row) }}</span>
+        <span v-if="row.exclusionReason !== null" class="ft-clip ft-excluded" :title="reasonTitle(row)"><span aria-hidden="true">&#x26a0; </span>{{ reasonText(row) }}</span>
         <span v-else class="ft-counted">{{ t('fbaTransit.status.counted') }}</span>
       </template>
     </el-table-column>

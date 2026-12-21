@@ -1,0 +1,83 @@
+{
+  "country": "DE",
+  "languages": [
+    "de"
+  ],
+  "regionCode": "DE",
+  "relevanceLanguage": "de",
+  "default_subreddits": [
+    "Handwerker",
+    "Garten",
+    "WerWieWas"
+  ],
+  "peak_months": [
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "locality_clues": {
+    "places": [
+      "Berlin",
+      "Hamburg",
+      "München",
+      "Köln",
+      "Frankfurt am Main",
+      "Leipzig",
+      "Dresden",
+      "Bayern"
+    ],
+    "retailers": [
+      "OBI",
+      "Hornbach",
+      "Bauhaus",
+      "toom",
+      "hagebaumarkt",
+      "Globus Baumarkt",
+      "HELLWEG",
+      "Raiffeisen-Markt"
+    ],
+    "regulations": [
+      "ElektroG",
+      "ElektroStoffV",
+      "VerpackG",
+      "Stiftung ear",
+      "Blauer Engel",
+      "GS-Zeichen",
+      "DGUV",
+      "§ 39 BNatSchG"
+    ],
+    "units": [
+      "mm",
+      "cm",
+      "Meter",
+      "Liter",
+      "kg",
+      "230 V",
+      "16 A",
+      "€"
+    ],
+    "plugs": [
+      "Schuko",
+      "Typ F",
+      "CEE 7/7",
+      "Schutzkontaktstecker",
+      "Eurostecker",
+      "Typ C",
+      "DIN VDE 0620",
+      "230-V-Steckdose"
+    ],
+    "strong_phrases": [
+      "ich wohne in Deutschland",
+      "hier in Bayern",
+      "bei mir in Berlin",
+      "mein Garten in Hamburg",
+      "ich nutze ihn in Köln",
+      "bei uns in Sachsen",
+      "ich bin in NRW",
+      "bei mir in München"
+    ]
+  },
+  "status": "draft, user confirms in plan"
+}

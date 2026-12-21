@@ -126,8 +126,20 @@ watch([selectedShop, endDate, currency, selectedAsin, wsState, ready], () => {
 
 const data = computed(() => screening.data.value)
 const shownData = computed(() => (data.value !== null && screening.dataParams.value !== null && JSON.stringify(screening.dataParams.value) === scopeKey.value ? data.value : null))
-const refreshing = computed(() => screening.phase.value === 'loading' && shownData.value !== null)
 const unit = computed(() => displayCurrency(shownData.value?.conversion) ?? null)
+const cohortKpis = computed(() => {
+  const d = shownData.value
+  if (d === null) return []
+  const salesLow = d.rows.filter((row) => row.salesState === 'low').length
+  const profitLoss = d.rows.filter((row) => row.profitState === 'loss').length
+  const cvrLower = d.rows.filter((row) => row.cvrComparison === 'lower').length
+  return [
+    { key: 'asin', label: t('dr.col.asin'), value: d.rows.length, glyph: '', warn: false, accent: '--yfn-chart-1', meta: t('dr.screen.count', { shown: d.rows.length, returned: d.rows.length, total: d.totalRows }) },
+    { key: 'salesLow', label: `${t('dr.col.salesState')} · ${t('dr.sales.low')}`, value: salesLow, glyph: salesLow > 0 ? '⚠' : '', warn: salesLow > 0, accent: '--yfn-warning-600', meta: t('dr.screen.pagerCount', { count: salesLow }) },
+    { key: 'profitLoss', label: `${t('dr.col.profitState')} · ${t('dr.profit.loss')}`, value: profitLoss, glyph: profitLoss > 0 ? '⚠' : '', warn: profitLoss > 0, accent: '--yfn-danger-600', meta: t('dr.screen.pagerCount', { count: profitLoss }) },
+    { key: 'cvrLower', label: `${t('dr.col.cvrCmp')} · ${t('dr.cmp.lower')}`, value: cvrLower, glyph: cvrLower > 0 ? '▼' : '', warn: cvrLower > 0, accent: '--yfn-chart-6', meta: t('dr.screen.pagerCount', { count: cvrLower }) },
+  ]
+})
 
 // ---- toolbar ----
 const pickerDate = computed({
@@ -234,7 +246,7 @@ function onWorkspaceUrl(state: DrRestore): void {
         </div>
       </template>
 
-      <div class="dr-page" :class="{ 'dr-page--refreshing': refreshing }" :aria-busy="screening.phase.value === 'loading'">
+      <div class="dr-page" :aria-busy="screening.phase.value === 'loading'">
         <StateNotice v-for="(notice, index) in urlNotices" :key="index" kind="partial" variant="banner" :title="notice" />
         <BdErrorState v-if="options.error.value && !opts" :error="options.error.value" @retry="options.retry" />
         <div v-else-if="!opts" class="bd-skeleton bd-skeleton--page" aria-busy="true"><span v-for="index in 4" :key="index" class="bd-skeleton__card" /><span class="bd-sr">{{ t('bd.options.loading') }}</span></div>
@@ -249,6 +261,16 @@ function onWorkspaceUrl(state: DrRestore): void {
           <ul v-if="shownData.warnings.length > 0" class="dr-warnings">
             <li v-for="warning in shownData.warnings" :key="warning" class="bd-note bd-note--warn">{{ reasonText(warning) }}</li>
           </ul>
+          <section v-if="selectedAsin === null" class="dr-kpis" :aria-label="t('dr.screen.label')">
+            <article v-for="card in cohortKpis" :key="card.key" class="dr-kpi" :style="{ '--dr-kpi-accent': `var(${card.accent})` }">
+              <h3 class="dr-kpi__label">{{ card.label }}</h3>
+              <p class="dr-kpi__value" :class="{ 'dr-kpi__value--warn': card.warn }">
+                <span v-if="card.glyph" aria-hidden="true" class="dr-kpi__glyph">{{ card.glyph }}</span>
+                <span class="dr-kpi__num">{{ card.value }}</span>
+              </p>
+              <p class="dr-kpi__meta">{{ card.meta }}</p>
+            </article>
+          </section>
           <DrScreenTable
             v-show="selectedAsin === null"
             :rows="shownData.rows"

@@ -37,7 +37,6 @@ const isAdDrill = (finding: BdFinding): boolean => finding.drill !== null && fin
           <span v-for="operand in row.finding.operands" :key="operand.name" class="bd-finding__op"><span class="bd-muted">{{ operandLabel(operand.name, operand.label) }}</span> {{ fmtOperand(operand) }}<small v-if="operand.unit === 'money' && unit && operand.value !== null"> {{ unit }}</small></span>
           <span class="bd-muted">{{ t('bd.finding.window', { start: row.finding.window.start, end: row.finding.window.end }) }}</span>
         </p>
-        <p v-if="row.folded" class="bd-muted">{{ t('bd.rules.folded') }}</p>
         <p v-if="caveatText(row.finding.caveat)" class="bd-muted">{{ caveatText(row.finding.caveat) }}</p>
       </li>
     </ul>

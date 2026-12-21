@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { t } from '../src/i18n'
 import { useCollectionStore } from '../src/stores/collection'
 import type { CollectionCapabilityKey } from '../src/types/collection'
+import { armFirstPageRequest, isFirstPageRequestPending, noteFirstPageRequestDispatched } from '../src/api/http'
 import { itemBody, jsonResponse, listBody, stubFetch, type StubCall } from './helpers'
 
 const KEY: CollectionCapabilityKey = 'recentTwoDayAdsSales'
@@ -193,5 +194,47 @@ describe('collection start requests', () => {
     await store.refresh()
     assert.equal(store.summary.kind, 'unavailable')
     assert.equal(store.startGate(KEY).disabled, true)
+  })
+})
+
+
+// ================================================================ shared poll scheduling (first-page gate)
+describe('shared status poll scheduling', () => {
+  const wait = async (): Promise<void> => { for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 20)) }
+  const statusReads = (): StubCall[] => calls.filter((call) => call.url.includes('/collection/status'))
+
+  it('waits for the page\'s own first request, then reads the status once for both subscribers', async () => {
+    noteFirstPageRequestDispatched('/api/synthetic-reset')
+    armFirstPageRequest()
+    const store = useCollectionStore()
+    store.startPolling()
+    store.startPolling()
+    await wait()
+    assert.equal(statusReads().length, 0, 'no background read while the page gate is still armed')
+    noteFirstPageRequestDispatched('/api/sales/rows')
+    await wait()
+    assert.equal(statusReads().length, 1, 'one initial status read for the shared start, not one per subscriber')
+    store.stopPolling()
+    store.stopPolling()
+  })
+
+  it('sends nothing when the shell exited before the deferred start ran', async () => {
+    noteFirstPageRequestDispatched('/api/synthetic-reset')
+    armFirstPageRequest()
+    const store = useCollectionStore()
+    store.startPolling()
+    store.stopPolling()
+    noteFirstPageRequestDispatched('/api/sales/rows')
+    await wait()
+    assert.equal(statusReads().length, 0, 'the last subscriber left before the deferred start')
+  })
+
+  it('keeps the gate armed for auth traffic and for the status read itself', () => {
+    armFirstPageRequest()
+    noteFirstPageRequestDispatched('/api/auth/session')
+    noteFirstPageRequestDispatched('/api/collection/status')
+    assert.equal(isFirstPageRequestPending(), true)
+    noteFirstPageRequestDispatched('/api/advertising/campaigns')
+    assert.equal(isFirstPageRequestPending(), false)
   })
 })

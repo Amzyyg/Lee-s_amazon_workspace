@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fetchDomesticRows, fetchDomesticSkuGroups } from '../../api/domesticInventory'
+import type { ReconciliationKey, ReconciliationRow } from '../../api/inventoryReconciliation'
 import DataState from '../../components/state/DataState.vue'
 import StateNotice from '../../components/state/StateNotice.vue'
 import ColumnGroupChooser from '../../components/table/ColumnGroupChooser.vue'
@@ -12,7 +13,7 @@ import { useQueryState } from '../../composables/useQueryState'
 import { useRequest } from '../../composables/useRequest'
 import { t } from '../../i18n'
 import type { SortSpec } from '../../types/common'
-import type { DomesticOptions, DomesticQueryBody, DomesticRow } from '../../types/domesticInventory'
+import type { DomesticOptions, DomesticQueryBody, DomesticRow, DomesticSkuGroup } from '../../types/domesticInventory'
 import { formatCount } from '../../utils/format'
 import { isResultStale } from '../../utils/stale'
 import DomesticFilters from './DomesticFilters.vue'
@@ -20,9 +21,26 @@ import DomesticRowInspector from './DomesticRowInspector.vue'
 import DomesticSkuTable from './DomesticSkuTable.vue'
 import DomesticTransitTable from './DomesticTransitTable.vue'
 import { DOMESTIC_ROW_KEY, domesticBody, domesticCodec, type DomesticView } from './domesticCodec'
-import { DOMESTIC_GROUPS, DOMESTIC_SKU_COLUMNS, defaultDomesticGroupKeys, groupOfDomesticColumn } from './domesticColumns'
+import {
+  DOMESTIC_GROUPS,
+  DOMESTIC_SKU_COLUMNS,
+  defaultDomesticGroupKeys,
+  groupOfDomesticColumn,
+  isDomesticObservedColumn,
+} from './domesticColumns'
+import {
+  dedupeReconciliationKeys,
+  formatDomesticDigits,
+  isPositiveDomesticDecimal,
+  reconciliationKeyOfRow,
+  reconciliationKeyOfSkuGroup,
+  summarizeDomesticPageByUnit,
+  type DomesticDecimalSum,
+  type DomesticUnitBucketSummary,
+} from './domesticSkuRows'
 import { FBA_IDENTITY_GROUP } from './fbaColumns'
 import { useDomesticSnapshot } from './useDomesticSnapshot'
+import { useInventoryReconciliation } from './useInventoryReconciliation'
 
 const props = defineProps<{ view: DomesticView; options: DomesticOptions }>()
 const route = useRoute()
@@ -48,6 +66,43 @@ watch([() => JSON.stringify(body.value), qs.revision], () => { void rows.run({ b
 const loading = computed(() => rows.phase.value === 'loading')
 const page = computed(() => rows.phase.value === 'success' ? displayed.value : null)
 const stale = computed(() => qs.isDirty.value || isResultStale(rows.phase.value, rows.dataParams.value, { body: body.value }))
+
+const reconciliationKeys = computed<ReconciliationKey[]>(() => {
+  const current = page.value
+  if (!current || !current.rows.length) return []
+  if (current.view === 'sku') return dedupeReconciliationKeys(current.rows.map(reconciliationKeyOfSkuGroup))
+  return dedupeReconciliationKeys(current.rows.map(reconciliationKeyOfRow))
+})
+const recon = useInventoryReconciliation('domestic', () => props.view, () => reconciliationKeys.value)
+function findSkuRecon(group: DomesticSkuGroup): ReconciliationRow | undefined {
+  const key = reconciliationKeyOfSkuGroup(group)
+  return key ? recon.find(key) : undefined
+}
+function findRowRecon(row: DomesticRow): ReconciliationRow | undefined {
+  const key = reconciliationKeyOfRow(row)
+  return key ? recon.find(key) : undefined
+}
+
+const unitBuckets = computed<DomesticUnitBucketSummary[]>(() => {
+  const current = page.value
+  if (!current || !current.rows.length) return []
+  return summarizeDomesticPageByUnit(current, recon.find, applied.value)
+})
+const selectedUnitKey = ref<string | null>(null)
+const activeUnit = computed<DomesticUnitBucketSummary | null>(() => {
+  const list = unitBuckets.value
+  if (!list.length) return null
+  return list.find(b => b.key === selectedUnitKey.value) ?? list[0] ?? null
+})
+function unitTabLabel(b: DomesticUnitBucketSummary): string {
+  if (b.kind === 'missing') return t('domestic.ws.unitMissingTab', { count: b.itemCount })
+  if (b.kind === 'mixed') return t('domestic.ws.unitMixedTab', { count: b.itemCount })
+  return t('domestic.ws.unitCountTab', { unit: b.unit ?? '', count: b.itemCount })
+}
+function fmtSum(s: DomesticDecimalSum): string {
+  return formatDomesticDigits(s.sum) ?? t('value.unknown')
+}
+
 const countText = computed(() => {
   const count = formatCount(page.value?.count ?? null)
   return count === null ? t('provenance.countUnavailable') : t(props.view === 'sku' ? 'domestic.ws.groupCount' : 'domestic.ws.recordCount', { count })
@@ -57,11 +112,12 @@ function apply(): void { if (qs.apply()) filterOpen.value = false }
 
 const selectedGroups = ref(defaultDomesticGroupKeys())
 const published = computed(() => new Set(page.value?.columns ?? props.options.columns))
-const availableColumns = computed(() => DOMESTIC_SKU_COLUMNS.filter(col => published.value.has(col.key)))
+const availableColumns = computed(() =>
+  DOMESTIC_SKU_COLUMNS.filter(col => isDomesticObservedColumn(col) || published.value.has(col.key)),
+)
 const groups = computed(() => DOMESTIC_GROUPS
   .filter(g => availableColumns.value.some(c => groupOfDomesticColumn(c) === g.key))
   .map(g => {
-    if (g.key === 'erp') return { ...g, labelKey: 'domestic.ws.erpColumns' as const }
     if (g.key === 'snapshot') return { ...g, labelKey: props.view === 'sku' ? 'domestic.ws.childTimes' as const : 'domestic.ws.sourceTimes' as const }
     if (g.key === 'classification' && props.view === 'sku') return { ...g, labelKey: 'domestic.ws.childClassification' as const }
     return g
@@ -83,12 +139,14 @@ function setSize(value: number): void { if (!loading.value && !versionConflict.v
 function refresh(): void {
   if (applied.value.page === 1) acceptNext()
   void rows.run({ body: body.value })
+  if (recon.error.value) recon.retry()
 }
 function reloadFromPageOne(): void {
   if (applied.value.page === 1) { refresh(); return }
   acceptNext()
   qs.patchApplied({ page: 1 }) // The applied-query watcher performs the one request.
 }
+const skuTable = ref<{ findWarehouseReconciliation: (row: DomesticRow) => ReconciliationRow | undefined } | null>(null)
 const inspectedKey = computed(() => {
   const entry = route.query[DOMESTIC_ROW_KEY]
   const key = Array.isArray(entry) ? entry[0] : entry
@@ -103,6 +161,11 @@ const inspectedRow = computed(() => {
     if (record) return record
   }
   return null
+})
+const inspectedRowRecon = computed(() => {
+  const row = inspectedRow.value
+  if (!row) return undefined
+  return props.view === 'sku' ? skuTable.value?.findWarehouseReconciliation(row) : findRowRecon(row)
 })
 function inspect(row: DomesticRow): void {
   if (!versionConflict.value) void router.push({ query: { ...route.query, [DOMESTIC_ROW_KEY]: row.rowKey } })
@@ -135,6 +198,101 @@ function closeInspector(): void {
       </div>
     </section>
 
+    <section v-if="page && activeUnit" class="dw-summary" :aria-label="t('domestic.ws.stageTitle')">
+      <header class="dw-summary__head">
+        <div class="dw-summary__left">
+          <h2 class="dw-summary__title">{{ t('domestic.ws.stageTitle') }}</h2>
+          <div class="dw-units" role="group" :aria-label="t('domestic.ws.unitPickerLabel')">
+            <button
+              v-for="bucket in unitBuckets"
+              :key="bucket.key"
+              type="button"
+              class="dw-unit-btn"
+              :class="{ 'dw-unit-btn--active': activeUnit.key === bucket.key }"
+              :aria-pressed="activeUnit.key === bucket.key"
+              @click="selectedUnitKey = bucket.key"
+            >
+              {{ unitTabLabel(bucket) }}
+            </button>
+          </div>
+        </div>
+        <span class="dw-summary__meta">{{ t('domestic.ws.stagePageOnly') }}</span>
+      </header>
+      <div class="dw-summary__body">
+        <div v-if="!activeUnit.comparable" class="dw-kpis">
+          <div class="dw-kpi dw-kpi--warn">
+            <span class="dw-kpi__label">{{ activeUnit.kind === 'mixed' ? t('domestic.sku.unitConflict') : t('domestic.ws.unitMissing') }}</span>
+            <span class="dw-kpi__val">{{ t('domestic.ws.unitNotSummed') }}</span>
+            <span class="dw-kpi__sub">{{ t(activeUnit.kind === 'mixed' ? 'domestic.ws.unitMixedSub' : 'domestic.ws.unitMissingSub', { count: activeUnit.itemCount }) }}</span>
+          </div>
+          <div class="dw-kpi dw-kpi--ref">
+            <span class="dw-kpi__label">{{ t('domestic.ws.groupObserved') }}</span>
+            <span class="dw-kpi__val">{{ recon.loading.value ? t('domestic.ws.reconLoading') : t('domestic.ws.unitNotSummed') }}</span>
+            <span class="dw-kpi__sub">{{ t('domestic.ws.kpiDocCoverage', { matched: activeUnit.matchedDocItems, unmatched: activeUnit.unmatchedDocItems }) }}</span>
+          </div>
+        </div>
+        <div v-else class="dw-kpis">
+          <div class="dw-kpi dw-kpi--brand">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiInStock') }}</span>
+            <span class="dw-kpi__val">{{ fmtSum(activeUnit.inStock) }}<span v-if="activeUnit.inStock.sum !== null" class="dw-kpi__unit">{{ activeUnit.unit }}</span></span>
+            <span class="dw-kpi__sub">{{ t('domestic.ws.kpiInStockSub', { available: fmtSum(activeUnit.available) }) }}<template v-if="activeUnit.inStock.missing > 0"> · {{ t('domestic.ws.kpiMissingCount', { count: activeUnit.inStock.missing }) }}</template></span>
+          </div>
+          <div class="dw-kpi dw-kpi--warn">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiReserved') }}</span>
+            <span class="dw-kpi__val">{{ fmtSum(activeUnit.reserved) }}<span v-if="activeUnit.reserved.sum !== null" class="dw-kpi__unit">{{ activeUnit.unit }}</span></span>
+            <span class="dw-kpi__sub">{{ t('domestic.ws.kpiReservedSub') }}<template v-if="activeUnit.reserved.missing > 0"> · {{ t('domestic.ws.kpiMissingCount', { count: activeUnit.reserved.missing }) }}</template></span>
+          </div>
+          <div class="dw-kpi">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiDefective') }}</span>
+            <span class="dw-kpi__val">{{ fmtSum(activeUnit.defective) }}<span v-if="activeUnit.defective.sum !== null" class="dw-kpi__unit">{{ activeUnit.unit }}</span></span>
+            <span class="dw-kpi__sub">{{ t('domestic.ws.kpiDefectiveSub') }}<template v-if="activeUnit.defective.missing > 0"> · {{ t('domestic.ws.kpiMissingCount', { count: activeUnit.defective.missing }) }}</template></span>
+          </div>
+          <div class="dw-kpi dw-kpi--brand">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiErpPlan') }}</span>
+            <span class="dw-kpi__val">{{ fmtSum(activeUnit.erpPlan) }}<span v-if="activeUnit.erpPlan.sum !== null" class="dw-kpi__unit">{{ activeUnit.unit }}</span></span>
+            <span class="dw-kpi__sub">{{ t('domestic.ws.kpiErpPlanSub') }}</span>
+          </div>
+          <div class="dw-kpi dw-kpi--danger">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiErpOrder') }}</span>
+            <span class="dw-kpi__val">{{ fmtSum(activeUnit.erpOrder) }}<span v-if="activeUnit.erpOrder.sum !== null" class="dw-kpi__unit">{{ activeUnit.unit }}</span></span>
+            <span class="dw-kpi__sub">{{ t('domestic.ws.kpiErpOrderSub', { total: fmtSum(activeUnit.refTotal) }) }}</span>
+          </div>
+          <div class="dw-kpi">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiDocTransit') }}</span>
+            <span class="dw-kpi__val">
+              <template v-if="activeUnit.scopeSuppressed">{{ t('domestic.ws.kpiScopeSuppressed') }}</template>
+              <template v-else-if="recon.loading.value && activeUnit.undelivered.reported === 0 && activeUnit.matchedDocItems === 0">{{ t('domestic.ws.reconLoading') }}</template>
+              <template v-else-if="recon.error.value && activeUnit.undelivered.reported === 0 && activeUnit.matchedDocItems === 0">{{ t('domestic.ws.reconFailedShort') }}</template>
+              <template v-else>{{ fmtSum(activeUnit.undelivered) }} / {{ fmtSum(activeUnit.awaitingReceipt) }}<span class="dw-kpi__unit">{{ activeUnit.unit }}</span></template>
+            </span>
+            <span class="dw-kpi__sub">
+              <template v-if="activeUnit.scopeSuppressed">{{ t('domestic.ws.kpiScopeSuppressedSub') }}</template>
+              <template v-else>
+                {{ t('domestic.ws.kpiDocCoverage', { matched: activeUnit.matchedDocItems, unmatched: activeUnit.unmatchedDocItems }) }}
+                <template v-if="activeUnit.missingHeaderRows > 0"> · {{ t('domestic.ws.missingHeaderTag', { count: activeUnit.missingHeaderRows }) }}</template>
+                <template v-if="activeUnit.unknownStatusRows > 0"> · {{ t('domestic.ws.unknownStatusTag', { count: activeUnit.unknownStatusRows }) }}</template>
+              </template>
+            </span>
+          </div>
+          <div class="dw-kpi dw-kpi--ref">
+            <span class="dw-kpi__label">{{ t('domestic.ws.kpiDocGap') }}</span>
+            <span class="dw-kpi__val">
+              <template v-if="activeUnit.scopeSuppressed">{{ t('domestic.ws.kpiScopeSuppressed') }}</template>
+              <template v-else-if="recon.loading.value && activeUnit.positiveGap.reported === 0">{{ t('domestic.ws.reconLoading') }}</template>
+              <template v-else-if="recon.error.value && activeUnit.positiveGap.reported === 0">{{ t('domestic.ws.reconFailedShort') }}</template>
+              <template v-else>{{ fmtSum(activeUnit.received) }} / {{ fmtSum(activeUnit.positiveGap) }}<span class="dw-kpi__unit">{{ activeUnit.unit }}</span></template>
+            </span>
+            <span class="dw-kpi__sub">
+              <template v-if="activeUnit.scopeSuppressed">{{ t('domestic.ws.kpiScopeSuppressedSub') }}</template>
+              <template v-else-if="isPositiveDomesticDecimal(activeUnit.excess.sum)">{{ t('domestic.ws.kpiDocExcessSub', { excess: formatDomesticDigits(activeUnit.excess.sum) ?? '' }) }}</template>
+              <template v-else>{{ t('domestic.ws.kpiDocFlowSub') }}</template>
+            </span>
+          </div>
+        </div>
+        <div class="dw-summary__foot">{{ t('domestic.ws.stageOverlapNote') }}</div>
+      </div>
+    </section>
+
     <div class="dw-stage">
       <section v-table-viewport="'.dw-grid--primary'" class="dw-result" :aria-label="t(view === 'sku' ? 'domestic.ws.skuBook' : 'domestic.ws.register')">
         <header class="dw-result__tools">
@@ -156,15 +314,21 @@ function closeInspector(): void {
             </div>
           </div>
         </header>
+        <div v-if="recon.error.value" class="dw-recon-alert" role="status">
+          <span>{{ t('domestic.ws.reconFailed', { reason: recon.error.value }) }}</span>
+          <el-button size="small" :disabled="recon.loading.value" @click="recon.retry">{{ t('domestic.ws.reconRetry') }}</el-button>
+        </div>
         <StateNotice v-if="versionConflict" kind="stale" variant="banner" :title="t('fba.version.changed')" :detail="t('fba.version.detail')">
           <template #actions><el-button size="small" :disabled="loading" @click="reloadFromPageOne">{{ t('fba.version.reload') }}</el-button></template>
         </StateNotice>
         <DataState :phase="rows.phase.value" :error="rows.error.value" :has-data="page !== null" :is-empty="!page?.rows.length"
           :meta="page" :stale="stale" :empty-title="t(view === 'sku' ? 'domestic.sku.empty' : 'domestic.empty')" @retry="rows.retry">
-          <DomesticSkuTable v-if="page?.view === 'sku'" :groups="page.rows" :inspected-key="inspectedKey" :columns="columns" :published="published"
-            :sort="applied.sort" :sortable="sortable" :locked="versionConflict" @sort="sort" @inspect="inspect" @close-evidence="closeInspector" />
+          <DomesticSkuTable v-if="page?.view === 'sku'" ref="skuTable" :groups="page.rows" :applied="applied" :inspected-key="inspectedKey" :columns="columns" :published="published"
+            :sort="applied.sort" :sortable="sortable" :locked="versionConflict" :find-reconciliation="findSkuRecon" :reconciliation-loading="recon.loading.value"
+            :reconciliation-error="recon.error.value" @sort="sort" @inspect="inspect" @close-evidence="closeInspector" @retry-reconciliation="recon.retry" />
           <DomesticTransitTable v-else-if="page?.view === 'warehouse'" :rows="page.rows" :inspected-key="inspectedKey" :columns="columns" :published="published"
-            :sort="applied.sort" :sortable="sortable" :locked="versionConflict" @sort="sort" @inspect="inspect" />
+            :sort="applied.sort" :sortable="sortable" :locked="versionConflict" :find-reconciliation="findRowRecon" :reconciliation-loading="recon.loading.value"
+            :reconciliation-error="recon.error.value" @sort="sort" @inspect="inspect" @retry-reconciliation="recon.retry" />
         </DataState>
         <footer class="dw-pager" :inert="loading || versionConflict">
           <TablePager :page="page?.page ?? applied.page" :page-size="page?.pageSize ?? applied.pageSize" :page-sizes="options.paging.sizes"
@@ -172,7 +336,7 @@ function closeInspector(): void {
             @update:page="setPage" @update:page-size="setSize" />
         </footer>
       </section>
-      <DomesticRowInspector v-if="page" :row-key="inspectedKey" :row="inspectedRow" :published="published" @close="closeInspector" />
+      <DomesticRowInspector v-if="page" :row-key="inspectedKey" :row="inspectedRow" :published="published" :reconciliation="inspectedRowRecon" @close="closeInspector" />
     </div>
   </div>
 </template>

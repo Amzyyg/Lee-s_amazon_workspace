@@ -39,7 +39,7 @@ public sealed class AdminAuthService
         return new AdminAuthService(credential);
     }
 
-    public AdminLoginResult Login(string username, string password, string clientKey, DateTimeOffset now)
+    public AdminLoginResult Login(string username, string password, string clientKey, DateTimeOffset now, string? userAgent = null)
     {
         if (credential is null) return new AdminLoginResult(AdminLoginStatus.NotConfigured, null, null, null);
 
@@ -58,13 +58,19 @@ public sealed class AdminAuthService
         }
 
         throttle.RecordSuccess(key);
-        var (token, session) = sessions.Create(credential.Username, now);
+        var (token, session) = sessions.Create(credential.Username, now, userAgent);
         return new AdminLoginResult(AdminLoginStatus.Succeeded, token, session, null);
     }
 
     public AdminSession? Current(string? token, DateTimeOffset now) => sessions.Validate(token, now);
 
     public bool Logout(string? token) => sessions.Revoke(token);
+
+    public IReadOnlyList<AdminSessionView> ListSessions(string? token, DateTimeOffset now) =>
+        Configured ? sessions.List(token, now) : Array.Empty<AdminSessionView>();
+
+    public AdminSessionRevokeResult RevokeOther(string? token, string? id, DateTimeOffset now) =>
+        Configured ? sessions.RevokeOther(token, id, now) : AdminSessionRevokeResult.Unauthorized;
 
     // Bounded to the endpoint's own client field length; the address comes from the socket, never from a header.
     private static string ThrottleKey(string clientKey) =>

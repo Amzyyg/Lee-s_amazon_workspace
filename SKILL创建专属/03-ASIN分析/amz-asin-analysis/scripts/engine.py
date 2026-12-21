@@ -1,51 +1,17 @@
-"""按固定业务日计算事实、判断边界和双格式共用表格。"""
-from __future__ import annotations
-
-import argparse
-import math
-import sys
+"""Compute report facts from a scoped mart bundle or offline exports."""
 from collections import defaultdict
-from datetime import datetime, timedelta
-from decimal import Decimal as D, ROUND_HALF_UP, localcontext
+from datetime import date
 from pathlib import Path
+import argparse
+import hashlib
 
-sys.dont_write_bytecode = True
-from data import (FILE_TABLES, METRICS, MONEY, VERSION, TZ, add_identity, identity, iso, json_read,
-                  json_text, load_inputs, preflight, recent_actions, write_outputs)
-from inventory import evaluate_stock
-from advertising import evaluate_ads
-from tables import report_tables
+from data import (FILE_TABLES, METRICS, MONEY, VERSION, add_identity, identity, json_read, json_text, latest_snapshot, load_inputs, preflight, write_outputs)
+from finance import avg, baseline, delta, display, num, prepare, ratio, ruler, shift, total
+from advertising import ad_report, key
+from inventory import evaluate_stock, regional_trend
 
-ZERO = D(0)
-CENT = D('0.01')
-STAGES = {'off_season': '平季守盘', 'pre_peak': '旺季预热', 'peak': '旺季冲量', 'clearance': '季末收尾'}
-WINDOWS = {'d': (0,), 'prev_day': (1,), 'prev_7d': tuple(range(7,0,-1)),
-           'prev_14d': tuple(range(14,0,-1)), 'same_weekday': (7,), 'same_weekday_4w': (28,21,14,7),
-           'recent_7d': tuple(range(6,-1,-1)), 'prior_7d': tuple(range(13,6,-1)),
-           'ad_14d': tuple(range(13,-1,-1)), 'ad_baseline_14d': tuple(range(14,0,-1)),
-           'ad_baseline_30d': tuple(range(30,0,-1))}
-RATIOS = {'units_per_order': ('units','orders'), 'net_margin': ('net_profit','sales'), 'acoas': ('ad_spend','sales'),
-          'acos': ('ad_spend','ad_sales'), 'sales_per_unit': ('sales','units'), 'realized_price': ('actual_sales','units'),
-          'realization_ratio': ('actual_sales','sales'), 'refund_rate': ('refunds','orders'), 'ad_order_share': ('ad_orders','orders'),
-          'ctr': ('clicks','impressions'), 'cpc': ('ad_spend','clicks'), 'ad_cvr': ('ad_orders','clicks')}
-BRIDGE_LABELS = ('销量变动（按基期实收单价）', '实收均价与折扣变动', '广告花费变动', '退款金额变动', '其他费用与结算残差')
-
-
-def total(values):
-    vals = list(values)
-    return sum(vals,ZERO) if vals and all(v is not None for v in vals) else None
-
-
-def divide(a,b):
-    return a / b if a is not None and b is not None and b > 0 else None
-
-
-def diff(a,b):
-    return a-b if a is not None and b is not None else None
-
-
-def day(d,n):
-    return (d-timedelta(days=n)).isoformat()
+ZERO = 0
+STAGES = {'off_season':'平季守盘','pre_peak':'旺季预热','peak':'旺季冲量','clearance':'季末收尾'}
 
 
 def group(rows,*fields):
@@ -55,220 +21,254 @@ def group(rows,*fields):
     return result
 
 
-def no_warnings(warnings):
-    return warnings in (None, '', '[]', '{}') or warnings == [] or warnings == {}
-
-
 def chosen_publications(rows):
     selected={}
     for r in rows:
-        if r.get('interface_code') != '072' or str(r.get('dimension','')).strip().lower() != 'asin':
+        if r.get('market_id') is not None or r.get('interface_code') != '072' or str(r.get('dimension','')).strip().lower() != 'asin':
             continue
-        key=(r.get('market_id'),r['business_date'],r.get('scope_key'))
+        day=r['business_date']
         rank=(r.get('published_at') or '', str(r.get('batch_id') or '').zfill(30))
-        if key not in selected or rank > selected[key][0]:
-            selected[key]=(rank,r)
-        elif rank == selected[key][0] and selected[key][1] != r:
+        if day not in selected or rank > selected[day][0]:
+            selected[day]=(rank,r)
+        elif rank == selected[day][0] and selected[day][1] != r:
             raise ValueError('Conflicting selected coverage rows')
-    return group((v[1] for v in selected.values()), 'market_id','business_date')
+    return {day:row for day,(_,row) in selected.items()}
 
 
-def market_days(rows, cover, dates, market, explicit_rows, fields):
+def market_days(rows, cover, dates, market, fields, market_sales_days):
     daily={}
     rows=group(rows,'market_id','business_date')
+    market_dates={r['business_date'] for r in market_sales_days if r['market_id']==market}
+    first=min(cover,default=None)
     for date in dates:
         now=rows.get((market,date),[])
-        publications=cover.get((market,date),[])
-        valid=[r for r in publications if r.get('projected_at') and r.get('row_count') is not None and
-               r.get('row_count') == r.get('projected_rows') and r['row_count'] >= 0 and no_warnings(r.get('warnings'))]
-        if explicit_rows:
-            covered=bool(now)
-        else:
-            batches={r.get('batch_id') for r in valid if r.get('batch_id') is not None}
-            matched=[r for r in now if r.get('batch_id') in batches]
-            covered=bool(valid) and len(publications)==len(valid) and len(matched)==len(now)
-            if covered and any(r.get('batch_id') is None for r in valid):
-                covered=False
+        inferred=(first is None or date<first) and bool(now)
+        publication=cover.get(date,{})
+        loaded=publication.get('projected_rows')
+        if loaded is None:
+            loaded=publication.get('row_count')
+        covered=inferred or ((loaded or 0)>0 and (bool(now) or date in market_dates))
         missing={k: None for k in fields}
         if covered and now:
             missing={k: total(r.get(k) for r in now) for k in fields}
         elif covered:
-            missing.update({k: ZERO for k in ('units','orders') if k in fields})
-        daily[date]=dict(covered=covered, confirmed_zero=covered and not now, rows=now, values=missing)
+            missing=dict.fromkeys(fields,ZERO)
+        daily[date]=dict(covered=covered, inferred=inferred, confirmed_zero=covered and not now, rows=now, values=missing)
     return daily
 
 
-def period(dates,daily,monetary):
-    observed=[daily[k]['values'] for k in dates if daily[k]['covered']]
-    coverage_count=len(observed)
-    known={k:sum(r[k] is not None for r in observed) for k in METRICS}
-    sums={k:total(r[k] for r in observed if r[k] is not None) if monetary or k not in MONEY else None for k in METRICS}
-    ratios={k:divide(sums[a],sums[b]) if known[a]==known[b]==coverage_count else None for k,(a,b) in RATIOS.items()}
-    return dict(start_date=min(dates),end_date=max(dates),dates=dates,requested_days=len(dates),covered_days=coverage_count,
-                totals=sums,daily_avg={k:divide(v,known[k]) for k,v in sums.items()},ratios=ratios,field_days=known,
-                state='complete' if coverage_count==len(dates) and all(known[k]==len(dates) and sums[k] is not None for k in METRICS) else
-                      'partial' if coverage_count else 'unavailable')
 
 
-def full_field(p,k,basis='totals'):
-    return p[basis][k] if p['field_days'][k] == p['requested_days'] else None
+def scope_id(meta):
+    return hashlib.sha256(key([meta[k] for k in ('source_account','market_id','asin')]).encode()).hexdigest()[:24]
 
 
-def bridge(current, baseline, basis, currency):
-    u0,r0,n0,a0,f0=(full_field(baseline,k,basis) for k in ('units','actual_sales','net_profit','ad_spend','refund_amount'))
-    u1,r1,n1,a1,f1=(full_field(current,k,basis) for k in ('units','actual_sales','net_profit','ad_spend','refund_amount'))
-    revenue,net=diff(r1,r0),diff(n1,n0)
-    ad,refund=diff(a0,a1),diff(f0,f1)
-    note=None
-    volume=price=None
-    if u0 is not None and u0>0 and u1 is not None and r0 is not None:
-        if u1==0 and r1==0:
-            volume,price,note=-r0,ZERO,'当日0件无成交单价变动'
-        elif u1>0:
-            volume=(u1-u0)*r0/u0
-            # Algebraically identical to the difference of the two realized prices times U1.
-            price=diff(revenue,volume)
-    split=total((volume,price,ad,refund))
-    residual=diff(net,split)
-    alt=diff(net,total((revenue,ad,refund)))
-    quant=lambda x: x.quantize(CENT,rounding=ROUND_HALF_UP) if x is not None else None
-    displayed=[quant(x) for x in (volume,price,ad,refund,residual)]
-    adj=None
-    if residual is not None:
-        displayed[4]=quant(net)-sum(displayed[:4],ZERO)
-        adj=displayed[4]-quant(residual)
-    return dict(currency=currency,current_dates=current['dates'],baseline_dates=baseline['dates'],basis=basis,
-                raw=dict(zip(BRIDGE_LABELS,(volume,price,ad,refund,residual))),display=dict(zip(BRIDGE_LABELS,displayed)),
-                net_delta=net,display_net_delta=quant(net),realized_sales_delta=revenue,net_residual=alt,
-                rounding_adjustment=adj,complete=residual is not None,note=note)
+def history_at(path, day):
+    entries = json_read(path) if path.is_file() else {}
+    prior = max((d for d in entries if d<day), default=None)
+    return dict(entries.get(prior,{}),date=prior)
 
 
-def poisson(mean):
-    if mean is None:
-        return None
-    if mean == 0:
-        return (0,0)
-    lam=float(mean)
-    mode=int(lam)
-    # Sum relative weights around the mode; avoids underflow of exp(-lambda).
-    weights={mode:1.0}
-    val=1.0
-    for k in range(mode,0,-1):
-        val*=k/lam
-        if val<1e-18:
-            break
-        weights[k-1]=val
-    val,k=1.0,mode
-    while True:
-        k+=1
-        val*=lam/k
-        if val<1e-18:
-            break
-        weights[k]=val
-    s=sum(weights.values()); cdf=0.0; lower=None
-    for k in sorted(weights):
-        cdf+=weights[k]/s
-        if lower is None and cdf>=0.025:
-            lower=k
-        if cdf>=0.975:
-            return lower,k
-    raise ArithmeticError('Could not compute the Poisson interval')
+def ledger(actions,nodes,prior,day):
+    old = prior.get('actions',{})
+    states = {n['id']:{k:n[k] for k in ('confirm','bid','budget','state','adjust')} for n in nodes}
+    active = {}
+    changes = []
+    for a in actions:
+        ident = a['id']
+        first = old.get(ident,{}).get('first',day)
+        age = (date.fromisoformat(day)-date.fromisoformat(first)).days
+        a.update(first=first,status=f'连续 {age} 天未做' if age else '新')
+        active[ident] = a
+    for ident,a in old.items():
+        old_state = prior.get('nodes',{}).get(ident,{})
+        now = states.get(ident,{})
+        changed = any(now.get(k) is not None and old_state.get(k) is not None and str(now[k])!=str(old_state[k]) for k in ('bid','budget','state','adjust'))
+        if changed or ident not in active:
+            changes.append(dict(subject=a['subject'],label=a.get('label',a.get('text')),status='已执行（数据推断）' if changed else '过期'))
+            if ident in active and changed:
+                active[ident].update(first=day,status='新')
+    changes.extend(dict(subject=a['subject'],label=a.get('label',a.get('text')),status=a['status']) for a in active.values())
+    return dict(actions=active,nodes=states),changes
 
 
-def current_listings(rows):
-    result=[]
-    for members in group(rows,'listing_id','sku','msku','fulfillment').values():
-        ordered=sorted(members,key=lambda r:(r.get('published_at') or '',str(r.get('row_no') or '').zfill(30)),reverse=True)
-        if not any(ordered[0].get(k) for k in ('listing_id','sku','msku')):
-            raise ValueError('Listing row has no listing/SKU identity')
-        result.append(ordered[0])
-    return result
-
-
-def business_lines(facts):
-    inv=facts['inventory']; sales=facts['sales_profit']; gates=facts['action_gates']
-    stage=STAGES[facts['meta']['stage']]
-    labels=[]
-    if sales['peak_zero']:
-        labels.append('旺季零销量或零订单')
-    if inv['consumption_triggered']:
-        labels.append('库存偏多·促消耗')
-    if gates['stockout_brake_active']:
-        labels.append('补货接力有缺口')
-    if not gates['core_judgment_allowed']:
-        return [f"状态：{stage}｜昨日销售未到"+('｜'+'、'.join(labels) if labels else ''),
-                '昨日销售尚未到齐，今日核心判断等数据到齐再做。','今日操作：先核对昨日销售是否已到齐。']
-    if sales['peak_zero']:
-        return [f"状态：{stage}｜"+'、'.join(labels),'旺季出现零销量或零订单，当日就要查。','今日操作：核对可售状态、挂牌和广告流量。']
-    if inv['consumption_triggered']:
-        return [f"状态：{stage}｜"+'、'.join(labels),'现货或库龄需要消化。','今日操作：检查现货可售、促销与折扣安排。']
-    if gates['stockout_brake_active']:
-        return [f"状态：{stage}｜补货接力有缺口",'预计现货先用完，已确认的下一批货更晚到。','今日操作：核对接力日期和在途批次。']
-    if (sales['inside_noise'] and inv['dos'] is not None and facts['periods']['d']['state']=='complete' and
-            facts['periods']['d']['totals']['net_profit']>=0):
-        return [f"状态：{stage}｜销量在常见波动内",'昨日销量在近期日常范围内。','今日正常，不用动']
-    return [f"状态：{stage}｜继续观察",'核对昨日订单、实际到手价与广告变化。','今日操作：先核对明细，不做急调。']
-
-
-def analyze(bundle, stage='off_season', remaining=None, actions=()):
-    if remaining is not None and remaining<0:
-        raise ValueError('days-to-season-end must be nonnegative')
-    tables=bundle['tables']; statuses=bundle['table_status']; meta=dict(bundle['meta'],stage=stage); end=iso(meta['as_of'])
-    dates=[day(end,n) for n in range(35,-1,-1)]
-    coverage=chosen_publications(tables['coverage'])
-    explicit=meta['adapter']=='files' and statuses['coverage']=={'state':'unavailable','reason':'not_provided'}
-    daily=market_days(tables['sales'],coverage,dates,meta['market_id'],explicit,METRICS)
-    money_rows=[r for datum in daily.values() if datum['covered'] for r in datum['rows'] if any(r.get(k) is not None for k in MONEY)]
-    currencies={r.get('currency') for r in money_rows}; currency=next(iter(currencies)) if len(currencies)==1 and None not in currencies else None
-    periods={k:period([day(end,n) for n in offsets],daily,currency is not None) for k,offsets in WINDOWS.items()}
-    today=daily[meta['as_of']]; vals=today['values']; allowed=today['covered']
-    mean=full_field(periods['prev_7d'],'units','daily_avg'); noise=poisson(mean)
-    peak=stage=='peak' and allowed and (vals['units']==0 or vals['orders']==0)
-    inventory=evaluate_stock(bundle,meta,end,remaining,currency,coverage,explicit,daily,noise)
-    advertising=evaluate_ads(bundle,meta,end,daily,periods,inventory,currency,actions)
-    gates=dict(core_judgment_allowed=allowed,restock_prompts_allowed=stage!='clearance',
-               stockout_brake_active=inventory['stockout_brake'],budget_expansion_allowed=allowed and inventory['expansion_supply_ok'],
-               cooldown=advertising['cooldowns'])
-    finance=dict(currency=currency,currency_status='single' if currency else 'mixed_or_unknown',peak_zero=peak,
-                 baseline_lambda=mean,poisson_95=noise,inside_noise=stage=='off_season' and noise is not None and vals['units'] is not None and noise[0]<=vals['units']<=noise[1],
-                 non_ad_orders=diff(vals['orders'],vals['ad_orders']),listing_rows=current_listings(tables['listings']), promotion_rows=tables['promotions'],
-                 bridges={'day_vs_prev_7d':bridge(periods['d'],periods['prev_7d'],'daily_avg',currency),
-                          'recent_vs_prior_7d':bridge(periods['recent_7d'],periods['prior_7d'],'totals',currency)})
-    cv=dict(requested_dates=dates,projected_dates=[] if explicit else [d for d,x in daily.items() if x['covered']],
-            missing_dates=[d for d,x in daily.items() if not x['covered']],row_bearing_dates=[d for d,x in daily.items() if x['rows']],
-            confirmed_zero_dates=[d for d,x in daily.items() if x['confirmed_zero']],core_judgment_allowed=allowed,
-            field_missing={k:[d for d,x in daily.items() if x['values'][k] is None] for k in METRICS})
-    facts=dict(schema_version=VERSION,meta=meta,coverage=cv,periods=periods,sales_profit=finance,
-               inventory=inventory,advertising=advertising,action_gates=gates)
-    facts['business_lines']=business_lines(facts)
-    facts['report_tables']=report_tables(facts,statuses)
-    return facts
+def analyze(bundle,stage='off_season',remaining=None,actions=(),role='普通款',peak_in=None,threshold=15,previous=None):
+    t,meta=bundle['tables'],bundle['meta']
+    day,market=meta['as_of'],meta['market_id']
+    dates=[shift(day,-i) for i in range(90,-1,-1)]
+    cover=chosen_publications(t['coverage'])
+    data=market_days(t['sales'],cover,dates,market,METRICS,t['market_sales_days'])
+    statuses=dict(bundle['table_status'])
+    if cover and dates[0]<min(cover):
+        statuses['coverage']=dict(statuses['coverage'],note=f'覆盖表只有约 {len(cover)} 天历史，更早按销售表推断')
+    elif not cover and any(row['inferred'] for row in data.values()):
+        statuses['coverage']=dict(statuses['coverage'],note='覆盖表没有本账户记录，按销售表推断哪天有数')
+    elif cover:
+        confirmed=sum(row['covered'] for row in data.values())
+        statuses['coverage']=dict(statuses['coverage'],note=f'覆盖表有 {len(cover)} 天账户日记录，本站确认覆盖 {confirmed} 天')
+    days=[dict(date=d,confirmed_zero=row['confirmed_zero'],**{k:num(v) for k,v in row['values'].items()}) for d,row in data.items()]
+    currencies={r.get('currency') for r in t['sales']}
+    currency=next(iter(currencies)) if len(currencies)==1 else None
+    if not currency:
+        for r in days:
+            if not r['confirmed_zero']:
+                r.update(dict.fromkeys(MONEY))
+    sp=defaultdict(list)
+    for r in t['product_links']:
+        if r['ad_type']=='SP' and r.get('asin')==meta['asin']:
+            sp[r['business_date']].append(r)
+    for r in days:
+        product=sp[r['date']]
+        r['sp_spend']=total(num(x.get('cost')) for x in product)
+        r['sp_impressions']=total(num(x.get('impressions')) for x in product)
+        if not product and r['ad_spend']==r['impressions']==0:
+            r['sp_spend']=r['sp_impressions']=0
+        r['stopped_campaigns']={x['campaign_id'] for x in product if (x.get('cost'),x.get('impressions'))==(0,0)
+                                and any(k in str(x.get('serving_status')).upper() for k in ('PAUSED','ARCHIVED','DISABLED'))}
+        r['spending_campaigns']={x['campaign_id'] for x in product if (num(x.get('cost')) or 0)>0}
+        r['stopped_campaigns']=sorted(r['stopped_campaigns'])
+        r['spending_campaigns']=sorted(r['spending_campaigns'])
+    regular=prepare(days,t['promotions'])
+    base=baseline(days)
+    br=base['rows']
+    b={k:avg(br,k) for k in (*METRICS,'price','organic','pre_refund')}
+    d=days[-1]
+    stock=evaluate_stock(bundle,stage,remaining,peak_in)
+    counts={dt:total(num(r.get('ad_orders')) for r in rows) for dt,rows in sp.items()}
+    spend={r['date']:r['sp_spend'] for r in days}
+    money=ruler(days,stage,role,stock['overstock'],t['parent_sales'],counts,threshold,sp_spend=spend)
+    peak_zero=stage=='peak' and d['orders']==0
+    promo_dates=[]
+    for r in reversed(days[:-3]):
+        if r['promo']: promo_dates.append(r['date'])
+        elif promo_dates: break
+    ads=ad_report(bundle,money,stock,stage,{r['date'] for r in br},previous or {},peak_zero,promo_dates)
+    history=days[:-1][-90:]
+    floor=[r['orders'] for r in history if r['orders'] is not None]
+    moved=[]
+    for k,label in [('impressions','曝光'),('clicks','点击'),('price','售价')]:
+        cur,ref=d[k],b[k]
+        if ref is not None and cur is not None and abs(cur-ref)>max(.05*ref if k=='price' else .35*ref, .01):
+            moved.append(label+('下降' if cur<ref else '上升'))
+    if br and d['promo']!=br[-1]['promo']:
+        moved.append('促销变化')
+    if ads['all_paused'] and d['sp_spend']==d['sp_impressions']==0 and b['ad_orders'] and b['ad_orders']>0:
+        moved.append('广告全停')
+    low=d['orders'] is not None and b['orders'] is not None and d['orders']<b['orders']
+    streak=b['orders'] is not None and all(r['orders'] is not None and r['orders']<b['orders'] for r in days[-3:])
+    verdict='拿不到' if d['orders'] is None or b['orders'] is None else '真出问题' if low and moved else '值得关注' if low and ((len(floor)>=9 and d['orders']<min(floor)) or streak) else '正常波动'
+    acts=list(ads['actions'])
+    def add(ident,verb,evidence,urgent=False):
+        labels={'stock':'补货核对','clear':'促消耗','peak-spend':'旺季花费核对','peak':'可售与流量核对',
+                'promo':'促销核对','compat':'页面兼容','quality':'质量核对'}
+        acts.append(dict(id=ident,subject=meta['asin'],label=labels[ident],text=verb,key=evidence,impact=None,urgent=urgent))
+    if stock['risk']:
+        add('stock','核对补货与在途到货日，暂停加码','预计可卖 '+display(stock['horizon'])+' 天',True)
+    elif stock['overstock']:
+        add('clear','核对清库存安排，建议考虑降价或做促销','可售 '+display(stock['available'])+' 件')
+    if stage=='peak' and b['ad_spend'] and d['ad_spend'] is not None and abs(d['ad_spend'])>2*abs(b['ad_spend']):
+        add('peak-spend','立即核对旺季广告花费','昨日花费 '+display(abs(d['ad_spend'])),True)
+    if peak_zero:
+        add('peak','立即核对可售状态和流量','总订单 0',True)
+    if verdict=='真出问题' and any('促销' in x for x in moved):
+        add('promo','核对促销起止和实际成交价','当日售价 '+display(d['price']))
+    reasons=t['returns']
+    bad_reviews=[r for r in t['reviews'] if str(r.get('review_day'))[:10]==day]
+    incompatible=any('NOT_COMPATIBLE' in str(r.get('reason','')).upper() for r in reasons)
+    brand_terms=[n for n in ads['nodes'] if n['kind']=='搜索词' and not n['shared'] and n['ad_orders']==0 and any(w in n['root'].split() for w in ('makita','bosch','dewalt','milwaukee','ryobi'))]
+    if incompatible and brand_terms:
+        add('compat','核对商品页兼容型号和品牌描述','不兼容退货；零单搜索词 '+brand_terms[0]['term'])
+    if bad_reviews:
+        add('quality','核查子 ASIN 新差评与质量反馈','新增 '+display(total(num(r.get('count')) for r in bad_reviews))+' 条')
+    if verdict=='值得关注':
+        acts=[a for a in acts if a['urgent'] or (stage=='clearance' and a['id']=='clear')]
+    if d['orders'] is None:
+        acts=[a for a in acts if stage=='clearance' and a['id']=='clear']
+    visible={a['id'] for a in acts}
+    for n in ads['nodes']:
+        if n['action'] and n['id'] not in visible:
+            n.update(action=None,advice='只提示，继续观察')
+    for x in ads['harvest']:
+        if x['enabled'] and key(['收词',x['term']]) not in visible:
+            x.update(enabled=False,hold='当日销售数据不足' if d['orders'] is None else '销量仍在观察')
+    ads['actions']=[a for a in ads['actions'] if a['id'] in visible]
+    rates={r['currency']:num(r.get('rate')) for r in sorted(t['rates'],key=lambda x:str(x.get('rate_month'))) if str(r.get('rate_month'))[:7]==day[:7]}
+    fx=1 if currency=='EUR' else ratio(rates.get(currency),rates.get('EUR'))
+    for a in acts:
+        a['eur_day']=a['impact']*fx if None not in (a['impact'],fx) else None
+    acts.sort(key=lambda a:(not a['urgent'],a['eur_day'] is None,-(a['eur_day'] or 0),a['id']))
+    entry,changes=ledger(acts,ads['nodes'],previous or {},day)
+    volume=delta(d['units'],b['units'])
+    base_price=ratio(b['sales'],b['units'])
+    volume=volume*base_price if None not in (volume,base_price) else None
+    price=delta(delta(d['sales'],b['sales']),volume)
+    ad=delta(d['ad_spend'],b['ad_spend'])
+    refund=delta(d['refund_amount'],b['refund_amount'])
+    residual=delta(delta(d['net_profit'],b['net_profit']),total([volume,price,ad,refund]))
+    siblings=[r for r in t['parent_sales'] if r.get('asin')!=meta['asin']]
+    def peer_orders(dates):
+        return ratio(total(total(num(r.get('orders')) for r in siblings if r['business_date']==dt) for dt in dates),len(dates))
+    sib_delta=delta(peer_orders([day]),peer_orders([r['date'] for r in br]))
+    if role=='推广款' and d['price'] is not None and b['price'] is not None and d['price']<b['price'] and sib_delta is not None and sib_delta<0:
+        moved.append('A 降价后 B 单量也下降')
+    return dict(schema_version=VERSION,meta=dict(meta,stage=stage,role=role,currency=currency),days=days,regular=regular,base=base,benchmark=b,stock=stock,money=money,ads=ads,
+                verdict=verdict,causes=moved,actions=acts,changes=changes,entry=entry,compact=verdict=='正常波动' and not acts and stock['healthy'],
+                snapshot_times=dict(shops=latest_snapshot(t['shops']), listings=latest_snapshot(t['listings']),
+                                    inventory=stock['snapshot_at'], domestic=stock['domestic_snapshot_at']),
+                season_signals=dict(month=day[5:7],daily_orders={str(n):avg(days[-n:],'orders') for n in (7,30,60,90)},prior_year=next((r.get('velocity') for r in t['prior_year'] if r.get('market_id')==market and r.get('asin')==meta['asin']),None),title=next((r.get('title') for r in t['listings'] if r.get('title')),None)),
+                returns=reasons,reviews=bad_reviews,brands=[n['term'] for n in brand_terms],promotions=t['promotions'],sibling=sib_delta,
+                stock_balance=stock['balances'].get(day), eu_trend=regional_trend(bundle,stock['markets'],{r['date'] for r in br}),
+                profit_bridge=dict(zip(('销量','价格','广告','退款','其他费用'),(volume,price,ad,refund,residual))),statuses=statuses,fx=fx)
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     add_identity(parser)
-    for name in FILE_TABLES:
-        parser.add_argument('--'+name.replace('_','-'))
-    for name in ('bundle','relay-plan','recent-actions'):
-        parser.add_argument('--'+name)
-    parser.add_argument('--out-dir',required=True)
-    parser.add_argument('--overwrite',action='store_true')
-    parser.add_argument('--stage',choices=tuple(STAGES),default='off_season')
+    for name in (*FILE_TABLES,'bundle','relay_plan','recent_actions','out_dir','config','work_dir','judgment'):
+        parser.add_argument('--'+name.replace('_','-'),required=name=='out_dir')
+    parser.add_argument('--stage',choices=STAGES)
+    parser.add_argument('--role',choices=('普通款','推广款'),default='普通款')
     parser.add_argument('--days-to-season-end',type=int)
+    parser.add_argument('--days-to-peak',type=int)
+    parser.add_argument('--overwrite',action='store_true')
     args=parser.parse_args()
     try:
         scope=identity(args)
-        paths=[getattr(args,k) for k in (*FILE_TABLES,'bundle','relay_plan','recent_actions')]
-        out,=preflight((Path(args.out_dir)/'facts.json',),args.overwrite,paths)
         bundle=load_inputs(args,scope)
-        actions=recent_actions(json_read(args.recent_actions),iso(scope['as_of'])) if args.recent_actions else []
-        with localcontext() as context:
-            context.prec=60
-            fact=analyze(bundle,args.stage,args.days_to_season_end,actions)
-        write_outputs([(out,json_text(fact))],args.overwrite)
+        work=Path(args.work_dir or args.out_dir)
+        ledger_path=work/('ledger-'+scope_id(scope)+'.json')
+        prior=history_at(ledger_path,scope['as_of'])
+        config=json_read(args.config) if args.config else {}
+        threshold=num(config.get('fee_unit_excess',15))
+        if any(x is not None and x<0 for x in (threshold,args.days_to_peak,args.days_to_season_end)):
+            raise ValueError('Timing and threshold must be nonnegative')
+        remaining=args.days_to_season_end
+        estimated=False
+        if remaining is None and args.judgment:
+            judgment=json_read(args.judgment)
+            if judgment.get('scope')!=scope or args.stage and judgment.get('stage')!=args.stage:
+                raise ValueError('Season estimate must use the same scope and stage')
+            remaining=judgment.get('days_to_season_end')
+            if remaining is not None and (type(remaining) is not int or remaining<0):
+                raise ValueError('Season estimate must be a nonnegative integer')
+            estimated=remaining is not None
+        scenarios={s:analyze(bundle,s,remaining,role=args.role,peak_in=args.days_to_peak,threshold=threshold,previous=prior) for s in ([args.stage] if args.stage else STAGES)}
+        facts=dict(schema_version=VERSION,scope=scope,requested_stage=args.stage,remaining=remaining,remaining_estimated=estimated,prior_date=prior['date'],scenarios=scenarios)
+        inputs=[getattr(args,k) for k in (*FILE_TABLES,'bundle','relay_plan','recent_actions','config','judgment')]
+        out,=preflight([Path(args.out_dir)/'facts.json'],args.overwrite,inputs)
+        snapshot=work/'snapshots'/scope_id(scope)/(scope['as_of']+'.json')
+        if not snapshot.exists():
+            preflight([snapshot],False,inputs)
+            raw=json_read(args.bundle) if args.bundle else dict(bundle,tables=dict(bundle['tables']))
+            if not args.bundle:
+                rows=[dict(r,report_kind=r.get('source_report_kind',r['report_kind'])) for r in raw['tables']['ad_daily'] if r['report_kind']!='product']
+                raw['tables']['ad_daily']=rows+bundle['tables']['product_links']
+                raw['tables'].pop('product_links',None)
+                raw['tables'].pop('target_history',None)
+            write_outputs([(snapshot,json_text(raw))],False)
+        write_outputs([(out,json_text(facts))],args.overwrite)
     except (ValueError, KeyError, OSError, ArithmeticError) as error:
-        parser.exit(2, f'Analysis failed: {error}\n')
+        parser.exit(2,f'Analysis failed: {error}\n')
 
 
 if __name__=='__main__':

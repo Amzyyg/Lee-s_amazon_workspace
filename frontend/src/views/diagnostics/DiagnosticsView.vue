@@ -138,7 +138,6 @@ watch([selectedShop, endDate, currency, ready], () => {
 
 const data = computed(() => dashboard.data.value)
 const shownData = computed(() => (data.value !== null && dashboard.dataParams.value !== null && JSON.stringify(dashboard.dataParams.value) === scopeKey.value ? data.value : null))
-const refreshing = computed(() => dashboard.phase.value === 'loading' && shownData.value !== null)
 const unit = computed(() => displayCurrency(shownData.value?.conversion) ?? t('bd.currency.original'))
 
 // ---- toolbar ----
@@ -300,7 +299,7 @@ function openAsin(asin: string): void {
         </div>
       </template>
 
-      <div class="bd-cockpit" :class="{ 'bd-cockpit--refreshing': refreshing }" :aria-busy="dashboard.phase.value === 'loading'">
+      <div class="bd-cockpit" :aria-busy="dashboard.phase.value === 'loading'">
         <StateNotice v-for="(notice, index) in urlNotices" :key="index" kind="partial" variant="banner" :title="notice" />
         <BdErrorState v-if="options.error.value && !opts" :error="options.error.value" @retry="options.retry" />
         <div v-else-if="!opts" class="bd-skeleton bd-skeleton--page" aria-busy="true"><span v-for="index in 4" :key="index" class="bd-skeleton__card" /><span class="bd-sr">{{ t('bd.options.loading') }}</span></div>

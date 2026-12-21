@@ -1,0 +1,80 @@
+set -eu
+sudo -n python3 - <<'PY'
+import json, re, socket, subprocess, urllib.request
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench/current').resolve()
+assert root.name == 'blue-order-20261212T0349Z', f'unexpected release: {root.name}'
+
+services = {}
+for svc in ['api', 'agent', 'web']:
+    unit = 'yfn-workbench-' + svc
+    subprocess.run(['systemctl', 'is-active', '--quiet', unit], check=True)
+    services[unit] = 'active'
+    if svc == 'api':
+        pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', unit]).decode().strip()
+        assert Path('/proc', pid, 'cwd').resolve() == (root / 'backend').resolve()
+
+def fetch(port, route, headers):
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{route}', headers=headers)
+    with urllib.request.urlopen(req, timeout=50) as r:
+        return r.status, json.load(r)
+
+cfg = json.loads((root / 'private/backend.local.json').read_text(encoding='utf-8-sig'))
+api_headers = {
+    'X-Yfn-Local-Key': cfg['LocalPreview']['Key'],
+    'X-Yfn-Internal-Service': 'agent',
+    'Accept': 'application/json',
+}
+
+st, health = fetch(5080, '/api/health', api_headers)
+assert st == 200 and health['status'] == 'ok'
+
+agent_cfg = json.loads((root / 'private/agent/runtime.json').read_text(encoding='utf-8-sig'))
+st_ag, ag_health = fetch(5091, '/api/agent/health', {'X-Yfn-Agent-Key': agent_cfg['internalKey']})
+assert st_ag == 200 and ag_health['status'] == 'ok'
+
+import time, hashlib
+manifest=json.loads((root/'release-manifest.json').read_bytes())
+assert manifest['releaseId']==root.name and len(manifest['files'])==240
+for path,meta in manifest['files'].items():
+    assert hashlib.sha256((root/path).read_bytes()).hexdigest()==meta['sha256']
+base='/api/sales/order-time/'
+_,opts=fetch(5080,base+'options?countryCodes=DE',api_headers)
+assert any(s['code']=='DE' for s in opts['countries'])
+_,asins=fetch(5080,base+'asins?mode=search&q=B0',api_headers)
+assert len(asins['items'])>0
+cat=next(x['id'] for x in opts['categories'] if '工具品类' in x['label'])
+checks=[]
+def post(endpoint,data):
+    req=urllib.request.Request('http://127.0.0.1:5080'+base+endpoint,headers={**api_headers,'Content-Type':'application/json'},data=json.dumps(data).encode())
+    with urllib.request.urlopen(req,timeout=60) as r: return json.load(r)
+def check(data):
+    t=time.monotonic()
+    payload=post('query',data)
+    v=payload['current']
+    c=v['cells']
+    assert len(c)==7 and all(len(row)==24 for row in c) and v['total']['orders']>0
+    for k in ('orders','units'):
+        assert [sum(a[k] for a in row) for row in c]==[d[k] for d in v['byWeekday']]
+        assert [sum(row[i][k] for row in c) for i in range(24)]==[h[k] for h in v['byHour']]
+        assert sum(d[k] for d in v['byHour'])+v['missingHour'][k]==v['total'][k]
+        assert sum(s['current']['total'][k] for s in payload['sites'])==v['total'][k]
+    checks.append([data['countryCodes'],data['target'],v['period']['start'],v['period']['end'],v['total'],round(time.monotonic()-t,2)])
+    return payload
+period=dict(countryCodes=['DE'],periodMode='week',weeks=12,excludePromotions=False)
+counts=post('category-counts',period)['items']
+expected=next(i['orders'] for i in counts if i['id']==cat)
+category=check(dict(period,target='category',value=cat,compare='none'))
+assert category['current']['total']['orders']==expected
+multi=dict(period,countryCodes=['DE','UK'],target='all',value=None)
+r=check(dict(multi,compare='previous'))
+assert r['comparison'] and len(r['sites'])==2
+_,w,h=max((c['orders'],i,j) for i,row in enumerate(r['current']['cells']) for j,c in enumerate(row))
+cell=post('cell',dict(multi,weekday=w,hour=h))
+assert cell['total']==r['current']['cells'][w][h]
+excluded=check(dict(multi,compare='none',excludePromotions=True))['current']['period']
+assert excluded['calendarDays']==84-len(excluded['excludedDates'])
+assert root==Path('/opt/yfn-workbench/current').resolve()
+print(json.dumps(dict(release=root.name,services=services,files=len(manifest['files']),options=True,asinSearch=True,results=checks,cell=cell["total"],excluded=len(excluded["excludedDates"]),categoryCount=expected)))
+PY

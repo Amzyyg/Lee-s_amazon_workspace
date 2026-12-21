@@ -104,10 +104,9 @@ describe('task-7 precision-grid skeletons and token hygiene (raw source)', () =>
     assert.ok(order.every((idx, i) => idx > 0 && (i === 0 || idx > order[i - 1]!)), order.join(','))
   })
 
-  it('daily review and anomalies keep single-row segmented controls, compact sheet heads, Agent handoff and table viewport', () => {
-    const asinWs = src('views/diagnostics/BdAsinWorkspace.vue')
-    assert.equal((asinWs.match(/data-agent="investigate"/g) ?? []).length, 1)
-    assert.match(asinWs, /class="yfn-seg" :model-value="scope\.displayCurrency"/)
+  it('daily review and anomalies keep single-row segmented controls, compact sheet heads and table viewport', () => {
+    const asinPage = src('views/diagnostics/AsinDiagnosticsView.vue')
+    assert.match(asinPage, /<template v-if="scope" #query>[\s\S]*?class="yfn-seg" :model-value="scope\.displayCurrency"/)
     const drScreen = src('views/dailyReview/DrScreenTable.vue')
     assert.ok(drScreen.indexOf('class="dr-screen__head"') < drScreen.indexOf('class="dr-screen__bar"'))
     const anomalies = src('views/anomalies/AnomaliesView.vue')

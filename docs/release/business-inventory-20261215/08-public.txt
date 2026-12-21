@@ -1,0 +1,37 @@
+# 从本机向原公网入口发送无凭据 GET 请求，按正式清单校验页面、脚本、样式和匿名访问限制。
+node.exe "tmp/经营库存云端发布-20261215/public.cjs"
+
+<# 校验程序内容
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const dir=path.join(__dirname,'package'), origin='http://42.194.143.38:18080';
+const sha=data=>crypto.createHash('sha256').update(data).digest('hex');
+const m=fs.readFileSync(path.join(dir,'release-manifest.json'));assert.equal(sha(m),'a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea');
+const files=JSON.parse(m).files;
+const routes=['/','/inventory/domestic/warehouse','/inventory/fba/current','/agent/business','/agent','/login'];
+const assets=Object.keys(files).filter(f=>/^frontend\/assets\/(BusinessAgentView|DomesticInventoryView|FbaInventoryView|InventoryEvidenceDrawer|LoginView|SessionControl|index|vendor-vue)-[^/]+\.(js|css)$/.test(f));
+const gates=['/api/auth/devices','/api/inventory/domestic/options','/api/inventory/fba/options?mode=current','/api/inventory/evidence','/api/agent/v2/models','/api/agent/v2/sessions','/api/agent/settings'];
+const report={routes:[],assets:[],anonymous:{},ok:false},t=Date.now();
+let stage='';
+async function probe(url,code,file){
+  stage=url;
+  const res=await fetch(origin+url,{redirect:'manual',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});
+  assert.equal(res.status,code);
+  const buf=Buffer.from(await res.arrayBuffer());
+  if(file)assert.equal(sha(buf),files[file].sha256);
+  if(code===401)assert.match(res.headers.get('content-type')||'',/json/);
+  return buf;
+}
+(async()=>{
+  assert(assets.length>=15);
+  for(const name of routes){await probe(name,200,'frontend/index.html');report.routes.push(name)}
+  for(const key of assets){const name=key.slice(8);await probe(name,200,key);report.assets.push(name)}
+  const session=JSON.parse(await probe('/api/auth/session',200));assert(session.configured&&!session.authenticated);report.loginConfigured=true;
+  for(const name of gates){await probe(name,401);report.anonymous[name]=401}
+  report.ok=true;
+})().catch(err=>{process.exitCode=1;report.error=[err.name,err.cause?.code,stage,typeof err.actual==='number'?err.actual:null]}).finally(()=>{
+  report.ms=Date.now()-t;report.at=new Date().toISOString();
+  fs.writeFileSync(path.join(__dirname,'08-public.json'),JSON.stringify(report,null,2));
+  console.log(JSON.stringify({...report,assets:report.assets.length}));
+});
+#>

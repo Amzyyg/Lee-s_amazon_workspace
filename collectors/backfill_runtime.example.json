@@ -1,0 +1,10 @@
+{
+  "backfill_enabled": false,
+  "scope_confirmed": false,
+  "phase_id": "backfill-20250101-20260823",
+  "timezone": "Asia/Shanghai",
+  "config_path": "/ql/data/yfn-new-private/collector.json",
+  "warehouse_ids": [],
+  "allowed_interfaces": ["020", "023", "027", "072"],
+  "busy_retries": 3
+}

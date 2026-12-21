@@ -77,6 +77,10 @@ export interface TrendLabels {
   missing: string
   textColor: string
   gridColor: string
+  tipBg?: string
+  tipBorder?: string
+  tipText?: string
+  monoFont?: string
 }
 
 function escapeHtml(value: string): string {
@@ -99,6 +103,11 @@ export function buildTrendOption(axis: readonly SourceWeek[], series: readonly C
     tooltip: {
       trigger: 'axis',
       confine: true,
+      backgroundColor: labels.tipBg || undefined,
+      borderColor: labels.tipBorder || undefined,
+      borderWidth: 1,
+      textStyle: { color: labels.tipText || undefined, fontSize: 12, fontFamily: labels.monoFont || undefined },
+      axisPointer: { lineStyle: { color: labels.gridColor || undefined, type: 'dashed' } },
       formatter: (params: unknown) => {
         const index = dataIndexOf(params)
         if (index === null || !axis[index]) return ''
@@ -115,7 +124,7 @@ export function buildTrendOption(axis: readonly SourceWeek[], series: readonly C
       type: 'category',
       boundaryGap: false,
       data: axis.map(periodShort),
-      axisLabel: { color: labels.textColor },
+      axisLabel: { color: labels.textColor, fontFamily: labels.monoFont || undefined, fontSize: 11 },
       axisLine: { lineStyle: { color: labels.gridColor } },
     },
     yAxis: {
@@ -125,8 +134,8 @@ export function buildTrendOption(axis: readonly SourceWeek[], series: readonly C
       inverse: metric === 'rank',
       minInterval: 1,
       nameTextStyle: { color: labels.textColor },
-      axisLabel: { color: labels.textColor, formatter: (value: number) => formatVolume(String(value)) },
-      splitLine: { lineStyle: { color: labels.gridColor } },
+      axisLabel: { color: labels.textColor, fontFamily: labels.monoFont || undefined, formatter: (value: number) => formatVolume(String(value)) },
+      splitLine: { lineStyle: { color: labels.gridColor, type: 'dashed' } },
     },
     series: series.map((item) => ({
       id: item.id,

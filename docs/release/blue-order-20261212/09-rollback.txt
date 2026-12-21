@@ -1,0 +1,74 @@
+set -eu
+sudo -n python3 - <<'PY'
+import hashlib, json, os, subprocess, time, urllib.request
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench')
+old = root / 'releases/blue-order-20261212T0349Z'
+new = root / 'releases/order-time-20261212T0032Z'
+current = root / 'current'
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+def switch(target):
+    link = root / ('.select-workbench-' + str(os.getpid()))
+    link.symlink_to(target)
+    os.replace(link, current)
+
+assert current.is_symlink() and current.resolve() == old
+assert sha((new / 'backend/Yfn.Workbench.Api.dll').read_bytes()) == '33f290cb9d58c4aa33141c8a17df09876a9f5f72303ae86542fafa299006525b'
+index_bytes = (new / 'frontend/index.html').read_bytes()
+assert sha(index_bytes) == 'b2b02d194d44b09081b89ef26b2f56b44bd566200f37738194c950dbbaf72503'
+
+cfg = json.loads((new / 'private/backend.local.json').read_text(encoding='utf-8-sig'))
+api_headers = {
+    'X-Yfn-Local-Key': cfg['LocalPreview']['Key'],
+    'X-Yfn-Internal-Service': 'agent',
+    'Accept': 'application/json',
+}
+
+switch(new)
+try:
+    subprocess.run(['systemctl', 'restart', 'yfn-workbench-api.service'], check=True)
+    for i in range(30):
+        try:
+            req = urllib.request.Request('http://127.0.0.1:5080/api/health', headers=api_headers)
+            with urllib.request.urlopen(req, timeout=3) as r:
+                assert json.load(r)['status'] == 'ok'
+            break
+        except Exception:
+            if i == 29:
+                raise
+            time.sleep(1)
+
+    pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', 'yfn-workbench-api']).decode().strip()
+    assert Path('/proc', pid, 'cwd').resolve() == (new / 'backend').resolve()
+
+    qs_req = urllib.request.Request('http://127.0.0.1:5080/api/performance-goals/quarter-sheet?year=2026&quarter=4', headers=api_headers)
+    with urllib.request.urlopen(qs_req, timeout=10) as r:
+        qs = json.load(r)
+        assert isinstance(qs['roster']['rosterRevision'], str)
+
+    home_req = urllib.request.Request('http://127.0.0.1:18080/', headers={'Host': '42.194.143.38:18080', 'Cache-Control': 'no-cache'})
+    with urllib.request.urlopen(home_req, timeout=5) as r:
+        assert r.read() == index_bytes
+
+    for svc in ['web', 'agent', 'api']:
+        subprocess.run(['systemctl', 'is-active', '--quiet', 'yfn-workbench-' + svc], check=True)
+except BaseException:
+    assert current.resolve()==new
+    switch(old)
+    subprocess.run(['systemctl', 'restart', 'yfn-workbench-api.service'], check=True)
+    print('restored_previous_release', flush=True)
+    raise
+
+print(json.dumps({
+    'activated': new.name,
+    'previous': old.name,
+    'apiPid': pid,
+    'apiHealth': 'ok',
+    'quarterSheet': 'ok',
+    'gatewayHome': 'exact',
+}))
+PY

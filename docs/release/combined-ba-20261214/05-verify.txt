@@ -1,0 +1,73 @@
+set -eu
+sudo -n python3 - <<'PY'
+import json, re, socket, subprocess, urllib.request, urllib.error
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench/current').resolve()
+assert root.name == 'ba-launch-20261214T1310Z', f'unexpected release: {root.name}'
+
+services = {}
+for svc in ['api', 'agent', 'web']:
+    unit = 'yfn-workbench-' + svc
+    subprocess.run(['systemctl', 'is-active', '--quiet', unit], check=True)
+    services[unit] = 'active'
+    if svc == 'api':
+        pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', unit]).decode().strip()
+        assert Path('/proc', pid, 'cwd').resolve() == (root / 'backend').resolve()
+
+def fetch(port, route, headers):
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{route}', headers=headers)
+    with urllib.request.urlopen(req, timeout=50) as r:
+        return r.status, json.load(r)
+
+cfg = json.loads((root / 'private/backend.local.json').read_text(encoding='utf-8-sig'))
+api_headers = {
+    'X-Yfn-Local-Key': cfg['LocalPreview']['Key'],
+    'X-Yfn-Internal-Service': 'agent',
+    'Accept': 'application/json',
+}
+
+st, health = fetch(5080, '/api/health', api_headers)
+assert st == 200 and health['status'] == 'ok'
+
+agent_cfg = json.loads((root / 'private/agent/runtime.json').read_text(encoding='utf-8-sig'))
+st_ag, ag_health = fetch(5091, '/api/agent/health', {'X-Yfn-Agent-Key': agent_cfg['internalKey']})
+assert st_ag == 200 and ag_health['status'] == 'ok'
+
+import time, hashlib
+manifest=json.loads((root/'release-manifest.json').read_bytes())
+assert manifest['releaseId']==root.name and len(manifest['files'])==243
+for path,meta in manifest['files'].items():
+    assert hashlib.sha256((root/path).read_bytes()).hexdigest()==meta['sha256']
+def timed(route):
+    t=time.monotonic()
+    st,payload=fetch(5080,route,api_headers)
+    assert st==200, route
+    return payload, round(time.monotonic()-t,2)
+sales=[]
+for _ in range(2):
+    opts,secs=timed('/api/sales/options')
+    sales.append([secs,len(opts['owners']['options']),len(opts['categories']['options'])])
+tabs={}
+for tab in ['pareto','quadrant','decomp','breakeven','profit','season']:
+    for site in ['ALL','DE']:
+        payload,secs=timed('/api/business-analysis/%s?site=%s' % (tab,site))
+        keys=[k for k in payload if k!='meta']
+        assert keys and all(isinstance(payload[k],(list,dict)) for k in keys), (tab,site)
+        if site=='ALL': assert all(payload[k] for k in keys), tab
+        tabs['%s/%s' % (tab,site)]=[secs,{k:len(payload[k]) for k in keys},payload['meta']['data_as_of']]
+grains={}
+for grain in ['asin','category','father_asin','spu','sku','msku']:
+    payload,secs=timed('/api/business-analysis/profit?site=ALL&grain='+grain)
+    grains[grain]=[secs,len(payload['fin063_asin_month']) if 'fin063_asin_month' in payload else None]
+st,bad=None,None
+try:
+    fetch(5080,'/api/business-analysis/profit?grain=market',api_headers)
+except urllib.error.HTTPError as e:
+    st=e.code
+assert st==400, 'market grain must be rejected'
+_,ot=fetch(5080,'/api/sales/order-time/options?countryCodes=DE',api_headers)
+assert any(s['code']=='DE' for s in ot['countries'])
+assert root==Path('/opt/yfn-workbench/current').resolve()
+print(json.dumps(dict(release=root.name,services=services,files=len(manifest['files']),salesOptions=sales,businessAnalysis=tabs,profitGrains=grains,marketGrain=st,orderTimeOptions=True),ensure_ascii=False))
+PY

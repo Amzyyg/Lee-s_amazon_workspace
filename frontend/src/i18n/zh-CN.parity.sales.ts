@@ -1,0 +1,30 @@
+// Sales parity messages, split out of zh-CN.parity.ts so only a route that needs them loads them.
+import type { enParity } from './en.parity'
+
+export const zhCNParitySales: Partial<Record<keyof typeof enParity, string>> = {
+  'sales.highlight.label': "高亮异常",
+  'sales.highlight.hint': "只标记单个单元格，不标记整行：净利率或净利润低于0；广告CVR低于3%（严重）或高于3%且低于5%（警告）；ACOAS高于15%；退款率高于8%。恰好等于3%、5%、8%、15%不标记，未知值也从不标记。仅为显示辅助。",
+  'sales.flag.netMargin': "净利率低于0",
+  'sales.flag.netProfit': "净利润低于0",
+  'sales.flag.cvrSevere': "严重：广告CVR低于3%",
+  'sales.flag.cvrWarn': "警告：广告CVR高于3%且低于5%",
+  'sales.flag.acoas': "ACOAS高于15%",
+  'sales.flag.refundRate': "退款率高于8%",
+  'sales.asin.openDiagnostics': "在经营诊断中打开此ASIN（精确的店铺与站点）",
+  'sales.asin.noExactIdentity': "该行没有精确的来源账号，因此不提供诊断链接。",
+  'filter.category': '\u5206\u7c7b',
+  'sales.termField': '\u5339\u914d\u5b57\u6bb5',
+  'sales.termInput.asin': '\u8f93\u5165ASIN',
+  'sales.termInput.sku': '\u8f93\u5165SKU',
+  'sales.termsMore': '\u6279\u91cf\u8f93\u5165\uff08\u6bcf\u884c\u4e00\u4e2a\uff09',
+  'sales.termsPopupTitle': '\u6279\u91cf\u8f93\u5165\uff08{field}\uff09',
+  'sales.termsPopupPlaceholder': '\u6bcf\u884c\u4e00\u4e2a\uff0c\u6216\u7528\u9017\u53f7\u5206\u9694',
+  'sales.termsClear': '\u6e05\u7a7a',
+  'sales.termsMulti': '\u5171{count}\u9879',
+  'sales.categoryUnavailable': '\u670d\u52a1\u7aef\u6682\u672a\u63d0\u4f9b\u5206\u7c7b\u9009\u9879\u3002',
+  'sales.unconfirmed.categoryIds': '\u670d\u52a1\u7aef\u672a\u786e\u8ba4\u5206\u7c7b\u7b5b\u9009\uff0c\u5f53\u524d\u7ed3\u679c\u53ef\u80fd\u672a\u6309\u5206\u7c7b\u8fc7\u6ee4\u3002',
+  'sales.unconfirmed.termField': '\u670d\u52a1\u7aef\u672a\u786e\u8ba4\u6309SKU\u5339\u914d\uff0c\u5f53\u524d\u7ed3\u679c\u53ef\u80fd\u540c\u65f6\u5339\u914d\u4e86ASIN\u3002',
+  'metric.fullName.ctr': '\u70b9\u51fb\u7387',
+  'metric.fullName.cvr': '\u8f6c\u5316\u7387',
+  'metric.fullName.cpc': '\u5355\u6b21\u70b9\u51fb\u8d39\u7528',
+}

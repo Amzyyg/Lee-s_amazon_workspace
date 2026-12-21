@@ -40,7 +40,7 @@ const days = computed(() => [
               <strong class="cp-cmp-price" :title="priceView(day.product).title">{{ priceView(day.product).text }}</strong>
               <small>{{ priceView(day.product).label }}</small>
             </template>
-            <span v-else-if="day.loading" class="muted" role="status">{{ t('state.loading') }}</span>
+            <span v-else-if="day.loading" class="muted" role="status" aria-busy="true"><span class="od-skel-bar" aria-hidden="true" /><span class="yfn-sr-only">{{ t('state.loading') }}</span></span>
             <span v-else class="muted">{{ day.failed ? t('cm.readFailed') : t('cm.noDayData') }}</span>
           </td>
         </tr>
@@ -50,7 +50,7 @@ const days = computed(() => [
             <template v-if="day.product?.status === 'available' && day.product.subcategoryRanks.length">
               <span v-for="(rank, index) in day.product.subcategoryRanks" :key="index" class="rank">{{ rankText(rank) }}</span>
             </template>
-            <span v-else-if="day.loading" class="muted" role="status">{{ t('state.loading') }}</span>
+            <span v-else-if="day.loading" class="muted" role="status" aria-busy="true"><span class="od-skel-bar" aria-hidden="true" /><span class="yfn-sr-only">{{ t('state.loading') }}</span></span>
             <span v-else class="muted">{{ day.failed ? t('cm.readFailed') : day.product?.status === 'available' ? t('cm.category.none') : t('cm.noDayData') }}</span>
             <small v-if="day.product?.dataDate && day.product.dataDate !== day.date">{{ t('cm.sourceDate', { date: day.product.dataDate }) }}</small>
           </td>

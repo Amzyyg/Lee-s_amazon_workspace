@@ -4,7 +4,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from raw_plan import PlanError, page_request, pagination_step, records, scope_key, validate_request
+from raw_plan import PlanError, page_request, pagination_step, records, scope_key, validate_request, warehouse_scope_name
 
 root = Path(__file__).parent
 source = io.open(str(root / 'raw_collect.py'), encoding='utf-8').read()
@@ -76,6 +76,7 @@ def run(spec_id, api):
     namespace = {'sql': type('Sql', (), {'SQL': SqlText, 'Identifier': lambda *parts: '.'.join(parts)}),
                  'json': json, 'PlanError': PlanError, 'page_request': page_request,
                  'pagination_step': pagination_step, 'records': records, 'scope_key': scope_key,
+                 'warehouse_scope_name': warehouse_scope_name,
                  'validate_request': validate_request, 'jsonb': lambda value: value,
                  'redact': lambda payload: (payload, []), 'publish': publish,
                  'print': lambda text: events.append(json.loads(text))}

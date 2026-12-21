@@ -9,6 +9,7 @@ import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { t } from '../../i18n'
 import type { ReturnRow } from '../../types/reviews'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { formatDecimal } from '../../utils/format'
 import { dispositionLabel, returnStatusLabel, returnReasonLabel, safeHttpsUrl, sourceValueTip, valueStateOf } from './reviewsFormat'
 
@@ -144,7 +145,7 @@ const image = computed(() => safeHttpsUrl(props.row.imageUrl))
         <div>
           <dt>{{ t('reviews.field.category') }}</dt>
           <dd>
-            <span v-if="row.categoryName">{{ row.categoryName }}</span>
+            <span v-if="row.categoryName" :title="row.categoryName" :aria-label="row.categoryName">{{ categoryDisplayName(row.categoryName) }}</span>
             <ValueText v-else :state="valueStateOf(row.categoryName)" />
           </dd>
         </div>

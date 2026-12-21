@@ -9,8 +9,8 @@ const ps=s=>{const r=cp.spawnSync('powershell.exe',['-NoProfile','-NonInteractiv
 function owner(port){const raw=ps(`$ErrorActionPreference='Stop'; $ids=@(Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique); if($ids.Count -gt 1){exit 2}; if($ids.Count -eq 1){$p=Get-CimInstance Win32_Process -Filter "ProcessId=$($ids[0])"; [PSCustomObject]@{pid=$p.ProcessId;created=$p.CreationDate.ToUniversalTime().ToString('o');executable=$p.ExecutablePath;command=$p.CommandLine}|ConvertTo-Json -Compress}`);return raw?JSON.parse(raw):null;}
 function safe(p){return p?{pid:p.pid,created:p.created,executable:p.executable,commandSha256:sha(p.command)}:null;}
 function same(p,q){return JSON.stringify(safe(p))===JSON.stringify(safe(q));}
-function protect(){const names=['private/backend.local.json','private/admin-login.json','private/agent/runtime.json','private/agent/models.json'];return names.map(name=>({name,sha256:sha(fs.readFileSync(path.join(root,name)))}));}
-function kept(){return [5174,5091,15433,15701,15434].map(port=>({port,...safe(owner(port))}));}
+function protect(){const names=['private/backend.local.json','private/admin-login.json'];return names.map(name=>({name,sha256:sha(fs.readFileSync(path.join(root,name)))}));}
+function kept(){return [5174,5092,15433,15701,15434].map(port=>({port,...safe(owner(port))}));}
 function prepare(){
  need(!fs.existsSync(stateFile),'LOCAL_RUNTIME_ALREADY_PREPARED');
  for(const n of ['02-parity.json','04-diagnostic-parity.json']){const p=read(n);need(p.ok&&p.rows.every(r=>r.oldOnly===0&&r.newOnly===0),'SQL_PARITY_REQUIRED');}

@@ -163,7 +163,7 @@ export const enParity = {
   'ads.view.classified': 'Classified',
   'ads.targeting.label': 'Filter campaigns by targeting type',
   'ads.targeting.all': 'All targeting types',
-  'ads.compare.hint': 'Change = (current - previous) / previous over the equal-length period before the selected dates. Green is improvement, red is deterioration.',
+  'ads.compare.hint': 'Change = (current - previous) / previous over the equal-length period before the selected dates. Blue is improvement, red is deterioration.',
   'ads.range.title': 'Date range of the displayed data',
   'ads.range.previous': 'Previous period {start} ~ {end}',
   'ads.classified.hint': 'Grouped by ad type. SP is split into automatic, broad, phrase, exact, mixed and unclassified. Each campaign is in exactly one category; shares are of the whole filtered scope.',

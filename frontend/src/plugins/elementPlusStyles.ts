@@ -1,27 +1,19 @@
-// Stylesheets for the Element Plus subset registered in ./elementPlus.ts (side-effect imports only; main.ts loads this
-// before the project's own tokens/base CSS, exactly like the former full `element-plus/dist/index.css`).
-// Each `style/css` entry also pulls the CSS of the components it depends on (popper, scrollbar, overlay, tag, ...), and
-// `base` supplies the theme variables. Keep in sync with ELEMENT_COMPONENTS / ELEMENT_SERVICES.
+// Stylesheets for the startup Element Plus subset registered in ./elementPlus.ts (side-effect imports only; main.ts loads
+// this before the project's own tokens/base CSS). Low-frequency route-only components and MessageBox load their public
+// `style/css` entrypoints on demand alongside their consumers / `loadMessageBox()`.
 import 'element-plus/es/components/base/style/css'
 import 'element-plus/es/components/alert/style/css'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/checkbox/style/css'
 import 'element-plus/es/components/checkbox-group/style/css'
-import 'element-plus/es/components/collapse/style/css'
-import 'element-plus/es/components/collapse-item/style/css'
 import 'element-plus/es/components/config-provider/style/css'
 import 'element-plus/es/components/date-picker/style/css'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/drawer/style/css'
-import 'element-plus/es/components/empty/style/css'
-import 'element-plus/es/components/image/style/css'
 import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/pagination/style/css'
-import 'element-plus/es/components/popconfirm/style/css'
 import 'element-plus/es/components/popover/style/css'
-import 'element-plus/es/components/progress/style/css'
 import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-button/style/css'
 import 'element-plus/es/components/radio-group/style/css'
@@ -33,4 +25,3 @@ import 'element-plus/es/components/table-column/style/css'
 import 'element-plus/es/components/tabs/style/css'
 import 'element-plus/es/components/tag/style/css'
 import 'element-plus/es/components/tooltip/style/css'
-import 'element-plus/es/components/tree-select/style/css'

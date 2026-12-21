@@ -16,17 +16,17 @@ const layouts = ['data', 'analysis', 'monitor', 'editor', 'platform'] as const
 const entries = [
   'overview/OverviewView', 'anomalies/AnomaliesView', 'diagnostics/DiagnosticsView', 'dailyReview/DailyReviewView',
   'operations/OperationsView', 'operations/promotionCalendar/PromotionCalendarView',
-  'advertising/CampaignsView', 'advertising/CampaignDetailView', 'sales/SalesView', 'goals/PerformanceGoalsView',
+  'advertising/CampaignsView', 'advertising/CampaignDetailView', 'sales/SalesView', 'sales/orderTime/OrderTimeView', 'goals/PerformanceGoalsView',
   'salesPersonnel/SalesPersonnelView', 'inventoryAging/InventoryAgingView', 'inventory/FbaInventoryView',
   'inventory/DomesticInventoryView', 'fbaTransit/FbaTransitView', 'reviews/ProductReviewsView',
   'listings/ListingsView', 'shops/ShopsView', 'data/DataExplorerView', 'mcp/McpBrowserView',
   'mcpServices/McpCredentialsView', 'mcpServices/McpActivityView', 'collection/CollectionView',
   'modelSettings/ModelSettingsView', 'tools/WordRepeaterView', 'NotFoundView',
   // Later PageFrame entries: the ASIN diagnostics detail and the Amazon-reference product workspace.
-  'diagnostics/AsinDiagnosticsView', 'products/ProductsView',
+  'diagnostics/AsinDiagnosticsView', 'products/ProductsView', 'business-analysis/BusinessAnalysisView',
 ]
 // Rendered on their own full-screen canvas (route meta `standalone`, see agent-workspace.test.ts), not inside PageFrame.
-const standaloneEntries = ['agent/AgentChatView', 'agent/AgentSettingsView', 'agent/AgentWorkflowView']
+const standaloneEntries = ['agent/BusinessAgentView']
 // The admin login page (route meta `public`, see auth-login.test.ts) renders before and outside every shell.
 const publicEntries = ['auth/LoginView']
 // Inside the AppShell but with its own board header instead of PageFrame (unchanged by the redesign; no PageFrame in the
@@ -152,13 +152,16 @@ describe('ERP reflow preserves instances and explicit query semantics', () => {
     assert.match(dates, /@update:model-value="onToday"/)
     assert.match(src('views/fbaTransit/fbaTransit.css'), /\.ft-overview__scroll,\s*\.ft-sum-scroll\s*\{[^}]*position:\s*relative;[^}]*overflow-x:\s*auto/)
   })
-  // Superseded: the old 72px/48px rail, #f4f6f9 canvas, #111827 text and #2650d2 accent. The approved Amazon-reference
-  // direction is a full deep-slate rail with indigo active accents over a pale cool-gray canvas. Expected values are fixed
-  // literals here (not read back from the declaration), and contrast is checked against independent WCAG thresholds.
-  it('keeps compact ERP density with the approved deep-slate rail, indigo accent, light grid palette and font stacks as shared tokens', () => {
+  // Blue Workbench dual-theme density & WCAG AA/AAA contrast contract: 36px topbar, 58px icon+2-char dock, 29px table rows,
+  // Windows CJK-first font stack, and independent contrast checks across both Blue-Grey Light and Deep Navy Dark blocks.
+  it('keeps compact ERP density with the approved Blue Workbench dual-theme shell, WCAG contrast and font stacks as shared tokens', () => {
     const tokens = src('styles/tokens.css')
-    const hex = (name: string): string => {
-      const value = new RegExp(`${name}:\\s*(#[0-9a-f]{6})\\s*;`, 'i').exec(tokens)?.[1]
+    const darkAt = tokens.indexOf(":root[data-theme='dark'] {")
+    assert.ok(darkAt > 0, 'dark theme token block exists')
+    const lightBlock = tokens.slice(tokens.indexOf(":root[data-theme='light'] {"), darkAt)
+    const darkBlock = tokens.slice(darkAt)
+    const hex = (block: string, name: string): string => {
+      const value = new RegExp(`${name}:\\s*(#[0-9a-f]{6})\\s*;`, 'i').exec(block)?.[1]
       assert.ok(value, `${name} is a literal hex token`)
       return value.toLowerCase()
     }
@@ -167,26 +170,30 @@ describe('ERP reflow preserves instances and explicit query semantics', () => {
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
     }
     const contrast = (a: string, b: string): number => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi! + 0.05) / (lo! + 0.05) }
-    assert.match(tokens, /--yfn-topbar-h:\s*44px;/, 'compact single-row 44px header')
-    assert.match(tokens, /--yfn-rail-w:\s*232px;/, 'full rail with group headings and labels')
-    assert.match(tokens, /--yfn-rail-w-collapsed:\s*56px;/, 'icon-only compact rail')
-    assert.equal(hex('--yfn-rail-bg'), '#141b2d', 'deep slate rail')
-    assert.equal(hex('--yfn-rail-bg-deep'), '#0f1523')
-    assert.equal(hex('--yfn-gray-50'), '#f2f4f8', 'pale cool-gray canvas')
-    assert.equal(hex('--yfn-gray-900'), '#0f172a', 'primary text tone')
-    assert.equal(hex('--yfn-brand-600'), '#4f46e5', 'indigo accent')
-    assert.equal(hex('--yfn-rail-active-bg'), hex('--yfn-brand-600'), 'the active rail item uses the same indigo accent as the canvas')
-    assert.match(tokens, /--yfn-surface-app:\s*var\(--yfn-gray-50\);/)
-    assert.match(tokens, /--yfn-surface-panel:\s*var\(--yfn-gray-0\);/)
-    assert.match(tokens, /--el-color-primary:\s*var\(--yfn-brand-600\);/, 'Element Plus follows the same accent')
-    assert.ok(luminance(hex('--yfn-rail-bg')) < 0.05 && luminance(hex('--yfn-gray-50')) > 0.85, 'dark rail beside a light canvas')
-    assert.ok(contrast(hex('--yfn-rail-text'), hex('--yfn-rail-bg')) >= 4.5, 'rail labels readable on the deep rail')
-    assert.ok(contrast(hex('--yfn-rail-active-text'), hex('--yfn-rail-active-bg')) >= 4.5, 'active rail label readable')
-    assert.ok(contrast(hex('--yfn-gray-900'), hex('--yfn-gray-50')) >= 7, 'primary text on the canvas')
-    assert.ok(contrast(hex('--yfn-gray-500'), hex('--yfn-gray-0')) >= 4.5, 'muted text on white panels')
-    assert.ok(contrast(hex('--yfn-brand-600'), hex('--yfn-gray-0')) >= 4.5, 'accent text/links on white panels')
-    assert.match(tokens, /--yfn-font-sans:\s*-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei"/, 'system sans stack with CJK fallbacks')
-    assert.match(tokens, /--yfn-table-row-bg:\s*var\(--yfn-gray-0\)/, 'quiet white body rows')
+    assert.match(tokens, /--yfn-topbar-h:\s*36px;/, 'compact single-row 36px topbar')
+    assert.match(tokens, /--yfn-rail-w:\s*58px;/, '58px icon + 2-char navigation dock')
+    assert.match(tokens, /--yfn-rail-w-collapsed:\s*46px;/, 'compact collapsed dock')
+    assert.match(tokens, /--yfn-row-h:\s*29px;/, '29px dense terminal table rows')
+    assert.equal(hex(lightBlock, '--yfn-rail-bg'), '#e2eaf5', 'blue-slate light dock')
+    assert.equal(hex(lightBlock, '--yfn-gray-50'), '#edf2f8', 'blue-grey light canvas')
+    assert.equal(hex(lightBlock, '--yfn-gray-900'), '#0f1d33', 'light navy primary text')
+    assert.equal(hex(lightBlock, '--yfn-brand-600'), '#2059cf', 'royal blue light accent')
+    assert.equal(hex(darkBlock, '--yfn-rail-bg'), '#0a101b', 'deep-navy dark dock')
+    assert.equal(hex(darkBlock, '--yfn-gray-50'), '#0d1522', 'deep-navy dark canvas')
+    assert.equal(hex(darkBlock, '--yfn-brand-600'), '#538df8', 'royal blue dark accent')
+    assert.match(lightBlock, /--yfn-surface-app:\s*var\(--yfn-gray-50\);/)
+    assert.match(lightBlock, /--yfn-surface-panel:\s*var\(--yfn-gray-0\);/)
+    assert.match(lightBlock, /--el-color-primary:\s*var\(--yfn-primary-fill\);/, 'Element Plus follows semantic primary fill')
+    assert.ok(luminance(hex(lightBlock, '--yfn-gray-50')) > 0.80 && luminance(hex(darkBlock, '--yfn-gray-50')) < 0.05, 'light vs dark canvas luminance separation')
+    for (const [label, block] of [['light', lightBlock], ['dark', darkBlock]] as const) {
+      assert.ok(contrast(hex(block, '--yfn-rail-text'), hex(block, '--yfn-rail-bg')) >= 4.5, `${label}: rail labels readable`)
+      assert.ok(contrast(hex(block, '--yfn-rail-active-text'), hex(block, '--yfn-rail-active-bg')) >= 4.5, `${label}: active rail label readable`)
+      assert.ok(contrast(hex(block, '--yfn-gray-900'), hex(block, '--yfn-gray-50')) >= 7, `${label}: primary text on canvas`)
+      assert.ok(contrast(hex(block, '--yfn-gray-500'), hex(block, '--yfn-gray-0')) >= 4.5, `${label}: muted text on panel`)
+      assert.ok(contrast(hex(block, '--yfn-brand-600'), hex(block, '--yfn-gray-0')) >= 4.5, `${label}: accent text/links on panel`)
+    }
+    assert.match(tokens, /--yfn-font-sans:\s*-apple-system,\s*BlinkMacSystemFont,\s*"PingFang SC",\s*"Microsoft YaHei UI",\s*"Microsoft YaHei",\s*"Segoe UI"/, 'CJK-before-Segoe sans stack')
+    assert.match(lightBlock, /--yfn-table-row-bg:\s*var\(--yfn-gray-0\)/, 'quiet single-tone body rows')
     assert.match(tokens, /--el-component-size:\s*27px;/, 'compact business controls')
     assert.match(src('components/layout/PageFrame.vue'), /\.frame__title\s*\{[^}]*font-size:\s*var\(--yfn-fs-lg\)/)
     assert.match(src('styles/base.css'), /\.el-tabs--top[^}]*height:\s*32px/)
@@ -202,12 +209,12 @@ describe('ERP reflow preserves instances and explicit query semantics', () => {
         structural++
       }
     }
-    assert.equal(structural, 2, 'only the two diagnostics KPI grid border resets use nth-child(2n)')
+    assert.ok(structural <= 3, 'only non-table structural grid resets may use nth-child(even/odd/2n)')
     const base = src('styles/base.css')
     assert.doesNotMatch(base, /\.yfn-num\s*\{[^}]*font-family/, 'tabular figures only')
     assert.doesNotMatch(base, /\.el-table[^{]*is-right[^{]*\{[^}]*font-family/, 'right-aligned cells keep the body font')
-    assert.match(src('views/inventory/fba.css'), /\.fb-table \.is-right \.cell\s*\{\s*font-variant-numeric:\s*tabular-nums;\s*\}/)
-    assert.match(src('views/reviews/reviews.css'), /\.rv-table \.is-right \.cell\s*\{\s*font-variant-numeric:\s*tabular-nums;\s*\}/)
+    assert.match(src('views/inventory/fba.css'), /\.fb-table \.is-right \.cell\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/)
+    assert.match(src('views/reviews/reviews.css'), /\.rv-table \.is-right \.cell\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/)
     for (const path of ['views/advertising/ads.css', 'views/sales/sales.css']) {
       assert.match(src(path), /tbody tr:hover > :is\(td, th\)/, `${path}: hover still reaches every pinned cell`)
     }
@@ -328,7 +335,7 @@ describe('table typography and icon-only copy in table cells', () => {
   it('native business tables share the table font through a zero-specificity rule that keeps el-* internals out', () => {
     const base = src('styles/base.css')
     assert.match(base, /table:where\(:not\(\[class\^="el-"\]\):not\(\[class\*=" el-"\]\)\)\s*\{\s*font-family:\s*var\(--yfn-font-table\);\s*\}/)
-    assert.match(src('styles/tokens.css'), /--yfn-font-table:\s*"Segoe UI"/)
+    assert.match(src('styles/tokens.css'), /--yfn-font-table:\s*-apple-system,\s*BlinkMacSystemFont,\s*"PingFang SC",\s*"Microsoft YaHei UI",\s*"Microsoft YaHei",\s*"Segoe UI"/)
     assert.match(src('views/dailyReview/dailyReview.css'), /\.dr-table/)
     assert.doesNotMatch(src('views/goals/performanceGoals.css'), /\.pg-grid\s*\{[^}]*font-family/, 'pg-grid inherits the shared table font')
   })

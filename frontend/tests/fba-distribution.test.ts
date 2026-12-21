@@ -269,7 +269,7 @@ describe('fba distribution wiring', () => {
     assert.deepEqual(keys, ['nav.group.overview', 'nav.group.operations', 'nav.group.goals', 'nav.group.catalog', 'nav.group.tools', 'nav.group.settings'])
     const goals = NAVIGATION[2]!
     assert.deepEqual(goals.entries.map((entry) => (isNavSubgroup(entry) ? null : entry.routeName)), ['performance-goals'])
-    const inventory = NAVIGATION[1]!.entries.find(isNavSubgroup)!
+    const inventory = NAVIGATION[1]!.entries.filter(isNavSubgroup).find((group) => group.labelKey === 'nav.group.inventory')!
     assert.equal(inventory.labelKey, 'nav.group.inventory')
     assert.deepEqual(inventory.items.map((item) => item.routeName), ['domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit'])
     assert.ok(src('router/index.ts').includes("path: '/goals/performance'"))

@@ -36,7 +36,6 @@ const asOfText = computed(() => (data.value?.asOf ? (formatTimestamp(data.value.
         </span>
       </div>
       <div class="mms__head-right">
-        <span class="yfn-muted mms__note">{{ t('mcpsvc.month.note') }}</span>
         <el-button size="small" :loading="request.phase.value === 'loading'" @click="request.run({ at: Date.now() })">{{ t('mcpsvc.month.refresh') }}</el-button>
       </div>
     </header>

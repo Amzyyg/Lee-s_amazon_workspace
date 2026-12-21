@@ -65,7 +65,6 @@ const titleOf = (id: string): string => props.graph.byId.get(id)?.node.title ?? 
       </li>
       <li><span class="dr-dot dr-dot--action" aria-hidden="true">★</span>{{ t('dr.map.hasAction') }}</li>
     </ul>
-    <p class="bd-muted dr-map__hint">{{ t('dr.map.hintOutline') }}</p>
     <div ref="pane" class="dr-map__scroll">
       <div ref="canvas" class="dr-map__canvas">
         <section v-for="lane in DR_LANES" :key="lane" class="dr-lane" :class="`dr-lane--${lane}`" :aria-label="laneText(lane)">

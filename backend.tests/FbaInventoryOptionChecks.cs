@@ -1,3 +1,4 @@
+using System.Reflection;
 using Yfn.Workbench.Api.Modules;
 
 namespace Yfn.Workbench.Checks;
@@ -7,6 +8,10 @@ namespace Yfn.Workbench.Checks;
 // The rows below are exactly what OptionsSql returns per kind (kind, id, label, flag).
 public static class FbaInventoryOptionChecks
 {
+    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Static;
+    private static readonly Type Queries = typeof(FbaInventoryQueries);
+    private static string Sql(string member) => (string)Queries.GetField(member, Private)!.GetValue(null)!;
+
     public static void Run(Action<bool, string> assert)
     {
         Dictionary<string, object?> Row(string kind, string? id, string? label, bool? flag = null) => new()
@@ -67,5 +72,37 @@ public static class FbaInventoryOptionChecks
             empty.DailyWarehouses.Count == 0 && empty.MovementWarehouses.Count == 0 && empty.LedgerCountries.Count == 0 &&
             empty.LedgerDispositions.Count == 0 && empty.MovementEventTypes.Count == 0,
             "An empty published scope yields empty option sets");
+
+    // Chosen option SQL paths: mode=current reads only the current mart and api_107 publication rows, while no mode
+    // or any other value keeps the legacy three-mart statement and the three consumed publication datasets.
+    var currentSql = FbaInventoryQueries.OptionsDimensionsSql("current");
+    var currentPublications = FbaInventoryQueries.OptionsPublicationSqlFor("current");
+    assert(currentSql.Contains("mart.fba_inventory_current", StringComparison.Ordinal) &&
+        !currentSql.Contains("mart.fba_daily_ledger", StringComparison.Ordinal) &&
+        !currentSql.Contains("mart.fba_movement_event", StringComparison.Ordinal) &&
+        currentSql.Contains("'current_region'", StringComparison.Ordinal) &&
+        currentSql.Contains("'current_warehouse'", StringComparison.Ordinal) &&
+        currentSql.Contains("'current_owner'", StringComparison.Ordinal),
+        "The current option path reads only the current mart dimensions");
+    assert(currentPublications.Contains("mart.fba_publications", StringComparison.Ordinal) &&
+        currentPublications.Contains("'api_107'", StringComparison.Ordinal) &&
+        !currentPublications.Contains("api_177", StringComparison.Ordinal) &&
+        !currentPublications.Contains("api_180", StringComparison.Ordinal),
+        "The current option path reads only the api_107 publication row");
+    foreach (var legacyMode in new string?[] { null, "", "daily", "movements", "other" })
+    {
+        var legacySql = FbaInventoryQueries.OptionsDimensionsSql(legacyMode);
+        var legacyPublications = FbaInventoryQueries.OptionsPublicationSqlFor(legacyMode);
+        assert(legacySql == Sql("OptionsSql") &&
+            legacySql.Contains("mart.fba_inventory_current", StringComparison.Ordinal) &&
+            legacySql.Contains("mart.fba_daily_ledger", StringComparison.Ordinal) &&
+            legacySql.Contains("mart.fba_movement_event", StringComparison.Ordinal),
+            "No mode or other values retain the legacy three-mart option statement");
+        assert(legacyPublications == Sql("OptionsPublicationSql") &&
+            legacyPublications.Contains("'api_107'", StringComparison.Ordinal) &&
+            legacyPublications.Contains("'api_177'", StringComparison.Ordinal) &&
+            legacyPublications.Contains("'api_180'", StringComparison.Ordinal),
+            "Legacy options read publications only for the three consumed datasets");
+    }
     }
 }

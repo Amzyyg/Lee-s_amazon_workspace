@@ -63,7 +63,6 @@ function rowNotes(row: SharedUsageRow): string[] {
       </div>
       <div class="mug__meta">
         <p v-if="countingRule(group.providerId)" class="od-note">{{ t('mcpsvc.card.rule') }}：{{ countingRule(group.providerId) }}</p>
-        <p v-if="group.providerId === 'xydc'" class="od-note mug__xydc">{{ t('mcpsvc.usage.xydcNote') }}</p>
       </div>
       <ul class="mug__chips">
         <li v-for="chip in group.chips" :key="chip.chargeState">

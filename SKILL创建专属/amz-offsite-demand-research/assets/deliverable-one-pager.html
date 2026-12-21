@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title</title>
+  <style>
+    :root { --bg: #F4F6F9; --surface: #FFF; --primary: #0F2942; --accent: #2563EB;
+      --accent-soft: #EFF6FF; --text: #1E293B; --muted: #475569; --border: #E2E8F0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); line-height: 1.55;
+      font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: 15px; }
+    .page { max-width: 1080px; margin: auto; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; box-shadow: 0 8px 28px rgba(15,41,66,.06); }
+    header { color: #FFF; background: var(--primary); padding: 24px 28px; border-radius: 13px 13px 0 0; }
+    h1 { margin: 0; font-size: clamp(22px, 3.2vw, 30px); }
+    .scope, .badges { margin-top: 10px; }
+    .scope { color: #DCE7F4; font-size: 13px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+      border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+    main { padding: 24px 28px; display: grid; gap: 20px; overflow-wrap: anywhere; }
+    .finding { background: var(--accent-soft); border-left: 4px solid var(--accent); padding: 12px 16px;
+      font-weight: 600; color: var(--primary); }
+    h2 { color: var(--primary); margin: 0 0 8px; font-size: 1.1rem; }
+    h3 { margin: 0 0 6px; font-size: 1rem; }
+    p { margin: 0 0 .45em; }
+    p:last-child { margin-bottom: 0; }
+    .kpis, .actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 185px),1fr)); gap: 10px; }
+    .actions > h2 { grid-column: 1 / -1; }
+    .zone { border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .zone > h2 { font-size: 1.25rem; border-bottom: 2px solid var(--accent); padding-bottom: 6px; }
+    section section { margin-top: 14px; }
+    .card { border: 1px solid var(--border); border-radius: 8px; background: #FAFCFF; padding: 10px 12px; }
+    .card + .card { margin-top: 8px; }
+    .kpis .card, .actions .card { margin-top: 0; }
+    .kpis p { font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); padding: 8px; }
+    th { background: var(--accent-soft); }
+    .quote { border-left: 2px solid var(--border); padding-left: 10px; margin-block: 8px; }
+    blockquote { margin: 0; white-space: pre-wrap; }
+    .translation { margin-top: 4px; }
+    .source { color: var(--muted); font-size: .83em; }
+    a { color: #174AA8; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 8px; margin: 0; }
+    dd { margin: 0; }
+    dt { color: var(--muted); }
+    .caveat { background: #FFFBEB; border-left: 4px solid #D97706; padding: 12px 16px; }
+    @media (max-width: 600px) { body { padding: 8px; } main, header { padding: 16px; } }
+    @media print {
+      body { background: #FFF; padding: 0; font-size: 10pt; }
+      .page { box-shadow: none; border: 0; border-radius: 0; }
+      header { background: #FFF; color: var(--primary); border-bottom: 2px solid var(--primary); }
+      .scope { color: var(--muted); }
+      .badge { border-color: var(--border); }
+      main { display: block; padding: 12px 0; }
+      main > * { margin-bottom: 12px; }
+      h2, h3 { break-after: avoid; }
+      .card, .quote { break-inside: avoid; }
+      .table-wrap { overflow: visible; }
+      a { color: inherit; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>$title</h1>
+      <div class="scope">$scope</div>
+      <div class="badges">$badges</div>
+    </header>
+    <main>
+      <p class="finding">$headline</p>
+      $top
+      $development
+      $operations
+      $body
+      $caveats
+      $actions
+    </main>
+  </div>
+  $numbers
+</body>
+</html>

@@ -2,7 +2,7 @@
 // Primary ABA provider of one project + site (DESIGN.md 7.1). Exactly one; another provider is never called and
 // nothing switches automatically. A schemaUnconfirmed provider stays selectable with the server reason.
 // Keys are global: each row shows the shared ring counts (null = unreadable) and links to 服务密钥.
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../plugins/elementPlus'
 import { ref, watch } from 'vue'
 import { setPrimaryProvider } from '../../api/operations'
 import TagBadge from '../../components/value/TagBadge.vue'
@@ -35,7 +35,8 @@ async function save(): Promise<void> {
   const target = props.providers.find((item) => item.providerId === choice.value)
   if (!target || target.providerId === props.current) return
   try {
-    await ElMessageBox.confirm(t('ops.pv.confirm', { name: target.name }), t('ops.pv.title'), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('ops.pv.confirm', { name: target.name }), t('ops.pv.title'), {
       confirmButtonText: t('ops.confirm'),
       cancelButtonText: t('ops.cancel'),
       type: 'warning',

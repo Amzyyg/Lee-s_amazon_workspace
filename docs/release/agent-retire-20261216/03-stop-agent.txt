@@ -1,0 +1,56 @@
+# 本地执行 node tmp/旧Agent退役-20261216/phase.cjs 03-stop-agent
+# 停用旧 Agent：systemctl disable --now yfn-workbench-agent（5091）。unit 文件保留在磁盘上，可 enable --now 恢复。
+# 前置：nginx.conf sha=706e9243…（02 已完成），且 nginx.conf 内已无 5091 / 5174 / internal-gate / agent-key。
+# 核对：agent inactive + disabled、5091 不再监听；api / web / business 仍 active、5080 / 5092 / 18080 仍监听；
+# 18080 首页 200，未登录 /api/agent/v2/ 与 /api/ 均 401。不动 shared/private 下任何文件、不动其他服务。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,hashlib,json,time,traceback,urllib.request as ur
+root=Path('/opt/yfn-workbench');conf=root/'nginx.conf';U='yfn-workbench-agent'
+NEW='706e92435b3b7b8d9a514d187f9e3955f1011feadbf6d8c951318fbbe1538ce9'
+def sh(*a,timeout=90):
+    p=sp.run(a,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=timeout);return p.returncode,p.stdout.strip()
+def ports():
+    loc=[l.split()[3] for l in sh('ss','-ltnH')[1].splitlines() if len(l.split())>3]
+    return sorted({int(x.rsplit(':',1)[1]) for x in loc}&{5080,5091,5092,5174,18080})
+def code(path):
+    req=ur.Request('http://127.0.0.1:18080'+path,headers={'Host':'42.194.143.38'})
+    try:
+        with ur.build_opener(ur.ProxyHandler({})).open(req,timeout=15) as resp:return resp.status
+    except ur.HTTPError as e:return e.code
+    except Exception as e:return type(e).__name__
+def units():
+    out={}
+    for u in ('api','web','agent','business'):
+        n='yfn-workbench-'+u
+        out[u]={'active':sh('systemctl','is-active',n)[1],'enabled':sh('systemctl','is-enabled',n)[1],
+                'pid':sh('systemctl','show','-p','MainPID','--value',n)[1]}
+    return out
+def probe():return {'units':units(),'ports':ports(),'root':code('/'),'v2':code('/api/agent/v2/conversations'),'api':code('/api/overview/summary')}
+r={'ok':False,'step':'03-stop-agent'}
+try:
+    text=conf.read_text()
+    assert hashlib.sha256(conf.read_bytes()).hexdigest()==NEW,'NGINX_NOT_UPDATED'
+    assert not any(k in text for k in ('5091','5174','internal-gate','agent-key')),'NGINX_STILL_REFERS'
+    r['before']=b=probe()
+    if b['units']['agent']['active']=='inactive' and b['units']['agent']['enabled']=='disabled':
+        r.update(ok=True,skipped='already stopped',after=b)
+    else:
+        rc,out=sh('systemctl','disable','--now',U);r['disable']=out.splitlines()[-3:];assert rc==0,'DISABLE'
+        a=None
+        for _ in range(10):
+            time.sleep(1);a=probe()
+            if 5091 not in a['ports']:break
+        r['after']=a;u=a['units']
+        assert u['agent']['active']=='inactive' and u['agent']['enabled']=='disabled','AGENT_STATE'
+        assert all(u[k]['active']=='active' for k in ('api','web','business')),'OTHER_SERVICE_DOWN'
+        assert all(u[k]['pid']==b['units'][k]['pid'] for k in ('api','web','business')),'OTHER_SERVICE_RESTARTED'
+        assert a['ports']==[5080,5092,18080],'PORTS'
+        assert a['root']==200 and a['v2']==401 and a['api']==401,'HTTP'
+        r['ok']=True
+except Exception as exc:
+    r.update(error=str(exc) if isinstance(exc,AssertionError) else type(exc).__name__,
+             lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=='<stdin>'])
+print(json.dumps(r,ensure_ascii=False,default=str))
+PY

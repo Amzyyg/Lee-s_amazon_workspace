@@ -59,6 +59,7 @@ const datasetMeta = useRequest(fetchDataset)
 const previewRequest = computed<PreviewQuery | null>(() =>
   datasetId.value ? { datasetId: datasetId.value, page: page.value, pageSize: pageSize.value } : null,
 )
+const inspecting = ref<{ field: string; label: string; cell: PreviewCell } | null>(null)
 
 // Schema and rows belong to one dataset: they are dropped when another dataset opens, never shown under it.
 let loadedDataset: string | null = null
@@ -69,6 +70,7 @@ watch(
       schema.reset()
       preview.reset()
       datasetMeta.reset()
+      inspecting.value = null
     }
     loadedDataset = id
     if (id) {
@@ -82,6 +84,7 @@ watch(
 watch(
   [() => JSON.stringify(previewRequest.value), tab],
   () => {
+    inspecting.value = null
     if (tab.value === 'preview' && previewRequest.value) void preview.run(previewRequest.value)
   },
   { immediate: true },
@@ -147,8 +150,6 @@ function setPage(value: number): void {
 function setPageSize(value: number): void {
   void router.replace({ query: { ...route.query, size: String(value), page: undefined } })
 }
-
-const inspecting = ref<{ field: string; label: string; cell: PreviewCell } | null>(null)
 
 function inspect(field: string, cell: PreviewCell): void {
   inspecting.value = { field, label: dataFieldLabel(datasetId.value, field), cell }
@@ -287,6 +288,7 @@ const single = computed(() => bp.below('md'))
                       :dataset-id="datasetId"
                       :fields="preview.data.value?.fields ?? []"
                       :rows="preview.data.value?.rows ?? []"
+                      :selected-cell="inspecting?.cell ?? null"
                       @inspect="inspect"
                     />
                     <div class="dx__sheet-foot">
@@ -411,6 +413,7 @@ const single = computed(() => bp.below('md'))
   flex-direction: column;
   gap: 2px;
   padding: 7px var(--yfn-bar-px);
+  border-left: 3px solid var(--yfn-brand-600);
   border-right: 1px solid var(--yfn-border-subtle);
   min-width: 0;
 }
@@ -480,6 +483,14 @@ const single = computed(() => bp.below('md'))
   border-right: 0;
 }
 
+.dx__sheet :deep(.el-table .el-table__cell) {
+  padding: 4px 0;
+}
+
+.dx__sheet :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--yfn-table-row-hover);
+}
+
 .dx__cn {
   font-weight: var(--yfn-fw-medium);
   color: var(--yfn-text-primary);
@@ -518,6 +529,10 @@ const single = computed(() => bp.below('md'))
   }
   .dx__stat-cell:last-child {
     border-bottom: 0;
+  }
+  .dx__head-bar,
+  .dx__sheet-bar {
+    gap: 6px 8px;
   }
 }
 </style>

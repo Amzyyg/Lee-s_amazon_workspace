@@ -33,9 +33,8 @@ $script:AdsCampaignBody = '{"adType":"all","campaignState":"enabled","targetingM
 # and nothing else; it must be justified, and whichever list was used is recorded in the receipt.
 $script:ExcludedPaths = @()
 if ($AllowVolatileAsOf) { $script:ExcludedPaths = @('/asOf','/lastPublishedAt') }
-# Services that must be proven unchanged across stop/start. 5091 is included because another session moved it,
-# so its owner is re-grounded now rather than assumed from any earlier receipt.
-$keptPorts = @(5174, 5091, 15433, 15701, 15434)
+# Services that must be proven unchanged across stop/start. 5092 is the local business Agent.
+$keptPorts = @(5174, 5092, 15433, 15701, 15434)
 # Only a flag whitelist is accepted from the running command line, so no credential-bearing switch can be replayed.
 $allowedFlags = @('--urls', '--contentRoot', '--environment')
 $testArtifacts = @('Yfn.Workbench.Checks.dll', 'Yfn.Workbench.Checks.exe',
@@ -443,7 +442,7 @@ if ($Step -eq 'stop') {
     if (Owner 5080) { Die 'PORT_STILL_IN_USE' }
     foreach ($s in $state.kept) { if (-not (Same $s)) { Die "KEPT_SERVICE_CHANGED:$($s.port)" } }
     Save 'stopped.json' ([ordered]@{ at=[DateTimeOffset]::Now.ToString('o'); oldPid=$state.old.pid; portFree=$true; keptUnchanged=$true })
-    Write-Output 'STOPPED: 5080 free; frontend, 5091 and tunnels unchanged.'
+    Write-Output 'STOPPED: 5080 free; frontend, 5092 and tunnels unchanged.'
     exit 0
 }
 

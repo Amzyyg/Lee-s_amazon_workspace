@@ -2,7 +2,7 @@
 // The grouped allocation table of ONE page of whole groups. Grouping is presentational: every record stays its own row with
 // its own checkbox. A group checkbox selects the COMPLETE group (all of its rows in the month, also rows hidden by filters
 // or on other pages), and each site chip selects the rows of that site inside the complete group.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '../../i18n'
 import type { SpRow } from '../../types/salesPersonnel'
 import { rowAnomaly, selectionState, siteRowIds, type SpGroupMode, type SpViewGroup } from './spModel'
@@ -20,6 +20,10 @@ const emit = defineEmits<{ select: [ids: string[], on: boolean]; assign: [rowId:
 const COLUMNS = 11
 const pageIds = computed(() => props.entries.flatMap((entry) => entry.rows.map((row) => row.rowId)))
 const pageState = computed(() => selectionState(props.selection, pageIds.value))
+const activeRowId = ref<string | null>(null)
+function setActiveRow(rowId: string): void {
+  activeRowId.value = activeRowId.value === rowId ? null : rowId
+}
 
 function checked(event: Event): boolean {
   return (event.target as HTMLInputElement).checked
@@ -89,7 +93,7 @@ function previousChanged(row: SpRow): boolean {
                 <span v-for="name in entry.group.operators" :key="name" class="spt__chip">{{ name }}</span>
                 <span v-if="entry.group.unassigned > 0" class="spt__chip spt__chip--none">{{ t('sp.group.unassigned', { count: entry.group.unassigned }) }}</span>
               </span>
-              <el-tag v-if="entry.group.anomaly" size="small" type="warning" effect="dark">{{ t('sp.group.anomaly') }}</el-tag>
+              <el-tag v-if="entry.group.anomaly" size="small" type="warning" effect="plain">&#x26a0; {{ t('sp.group.anomaly') }}</el-tag>
               <span v-if="entry.group.sites.length > 0" class="spt__sites">
                 <span class="spt__gcount">{{ t('sp.group.sites') }}</span>
                 <button
@@ -113,12 +117,18 @@ function previousChanged(row: SpRow): boolean {
           v-for="row in entry.rows"
           :key="row.rowId"
           class="spt__row"
-          :class="{ 'spt__row--selected': selection.has(row.rowId), 'spt__row--anomaly': rowAnomaly(row, mode), 'spt__row--grouped': entry.group.multi }"
+          :class="{
+            'spt__row--selected': selection.has(row.rowId),
+            'spt__row--current': activeRowId === row.rowId,
+            'spt__row--anomaly': rowAnomaly(row, mode),
+            'spt__row--grouped': entry.group.multi,
+          }"
+          @click="setActiveRow(row.rowId)"
         >
-          <td class="spt__check">
+          <td class="spt__check" @click.stop>
             <input type="checkbox" :checked="selection.has(row.rowId)" :disabled="locked" :aria-label="t('sp.table.selectRow', { id: row.sku || row.asin || row.sequence || row.rowId })" @change="emit('select', [row.rowId], checked($event))" />
           </td>
-          <td>{{ row.sequence }}</td>
+          <td class="yfn-mono">{{ row.sequence }}</td>
           <td class="spt__wrap">{{ row.sku }}</td>
           <td class="yfn-mono">{{ row.asin }}</td>
           <td class="yfn-mono">{{ row.parentAsin }}</td>
@@ -126,9 +136,10 @@ function previousChanged(row: SpRow): boolean {
           <td>{{ row.site }}</td>
           <td class="spt__op" :class="{ 'spt__op--conflict': rowAnomaly(row, mode) }">
             <span class="spt__opwrap">
+              <span v-if="rowAnomaly(row, mode)" class="spt__warn-mark" aria-hidden="true">&#x26a0;</span>
               <span v-if="row.operatorName.trim() !== ''" class="spt__opname">{{ row.operatorName }}</span>
               <span v-else class="spt__none">{{ t('sp.unassigned') }}</span>
-              <select class="spt__assign" :disabled="locked || operators.length === 0" :aria-label="t('sp.assign.rowAria', { id: row.sku || row.asin || row.sequence || row.rowId })" :title="operators.length === 0 ? t('sp.assign.noOperators') : t('sp.assign.rowTitle')" @change="onAssign($event, row.rowId)">
+              <select class="spt__assign" :disabled="locked || operators.length === 0" :aria-label="t('sp.assign.rowAria', { id: row.sku || row.asin || row.sequence || row.rowId })" :title="operators.length === 0 ? t('sp.assign.noOperators') : t('sp.assign.rowTitle')" @click.stop @change="onAssign($event, row.rowId)">
                 <option value="" selected disabled>{{ t('sp.assign.placeholder') }}</option>
                 <option v-for="name in operators" :key="name" :value="name">{{ name }}</option>
               </select>
@@ -140,16 +151,16 @@ function previousChanged(row: SpRow): boolean {
               <el-tag v-if="previousChanged(row)" size="small" type="info" effect="plain">{{ t('sp.prev.changed') }}</el-tag>
             </template>
             <template v-else-if="row.previousStatus === 'conflict'">
-              <el-tag size="small" type="warning" effect="dark">{{ t('sp.prev.conflict') }}</el-tag>
+              <el-tag size="small" type="warning" effect="plain">&#x26a0; {{ t('sp.prev.conflict') }}</el-tag>
               <span class="spt__cands" :title="t('sp.prev.candidates')">{{ previousText(row) }}</span>
             </template>
             <span v-else class="spt__none">{{ t('sp.prev.missing') }}</span>
           </td>
           <td class="spt__flags">
-            <el-tag v-if="row.skuConflict" size="small" type="danger" effect="plain">{{ t('sp.flag.sku') }}</el-tag>
-            <el-tag v-if="row.asinConflict" size="small" type="danger" effect="plain">{{ t('sp.flag.asin') }}</el-tag>
+            <el-tag v-if="row.skuConflict" size="small" type="danger" effect="plain">&#x26a0; {{ t('sp.flag.sku') }}</el-tag>
+            <el-tag v-if="row.asinConflict" size="small" type="danger" effect="plain">&#x26a0; {{ t('sp.flag.asin') }}</el-tag>
           </td>
-          <td class="spt__actions">
+          <td class="spt__actions" @click.stop>
             <el-button link size="small" :disabled="locked" @click="emit('edit', row.rowId)">{{ t('sp.row.edit') }}</el-button>
             <el-button link size="small" type="danger" :disabled="locked" @click="emit('remove', row.rowId)">{{ t('sp.row.delete') }}</el-button>
           </td>
@@ -184,11 +195,16 @@ function previousChanged(row: SpRow): boolean {
 
 .spt__table th,
 .spt__table td {
-  padding: 5px var(--yfn-table-cell-px);
+  padding: 3px var(--yfn-table-cell-px);
   border-bottom: 1px solid var(--yfn-table-border);
   border-right: 1px solid var(--yfn-table-cell-divider);
   text-align: left;
   vertical-align: middle;
+}
+
+.spt__row td {
+  height: 29px;
+  box-sizing: border-box;
 }
 
 .spt__table th:last-child,
@@ -341,14 +357,16 @@ function previousChanged(row: SpRow): boolean {
 }
 
 .spt__site.is-all {
-  border-color: var(--yfn-brand-600);
-  background: var(--yfn-brand-600);
+  border-color: var(--yfn-primary-fill);
+  background: var(--yfn-primary-fill);
   color: var(--yfn-text-inverse);
 }
 
 .spt__site:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  background: var(--yfn-disabled-bg);
+  border-color: var(--yfn-disabled-border);
+  color: var(--yfn-text-disabled);
 }
 
 .spt__row td {
@@ -368,15 +386,28 @@ function previousChanged(row: SpRow): boolean {
 }
 
 .spt__row--selected td {
+  background: var(--yfn-table-row-checked);
+}
+
+.spt__row--current td,
+.spt__row--current:hover td {
   background: var(--yfn-table-row-selected);
 }
 
-.spt__row--selected td:first-child {
-  box-shadow: inset 2px 0 0 var(--yfn-table-row-accent);
+.spt__row--selected td:first-child,
+.spt__row--current td:first-child {
+  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
 }
 
 .spt__op--conflict {
   background: var(--yfn-danger-50) !important;
+}
+
+.spt__warn-mark {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--yfn-danger-600);
 }
 
 .spt__opwrap {
@@ -427,7 +458,9 @@ function previousChanged(row: SpRow): boolean {
 
 .spt__assign:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  background: var(--yfn-disabled-bg);
+  border-color: var(--yfn-disabled-border);
+  color: var(--yfn-text-disabled);
 }
 
 .spt__prev {

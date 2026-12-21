@@ -57,12 +57,23 @@ function onSort({ prop, order }: { prop: string | null; order: 'ascending' | 'de
 function display(column: DrScreenColumn, row: DrSummary): string {
   const value = column.get(row)
   switch (column.kind) {
-    case 'money': return fmt(value as string | null, 'money')
+    case 'money': {
+      const formatted = fmt(value as string | null, 'money')
+      return column.key.startsWith('netProfit') && value !== null && Number(value) < 0 ? `▼ ${formatted}` : formatted
+    }
     case 'count': return fmt(value as string | null, 'count')
     case 'ratio': return fmtPct(value as number | null)
     case 'rate': return fmtRate(value as number | null)
-    case 'sales': return salesStateText(String(value))
-    case 'profit': return profitStateText(String(value))
+    case 'sales': {
+      const s = String(value)
+      const g = s === 'normal' ? '▲ ' : s === 'low' ? '⚠ ' : ''
+      return `${g}${salesStateText(s)}`
+    }
+    case 'profit': {
+      const p = String(value)
+      const g = p === 'profit' ? '▲ ' : p === 'loss' ? '⚠ ' : p === 'breakeven' ? '■ ' : ''
+      return `${g}${profitStateText(p)}`
+    }
     case 'cmp': return `${COMPARISON_ARROW[String(value)] ?? ''} ${comparisonText(String(value))}`
     case 'coverage': return value === null ? '—' : coverageText(String(value))
     case 'plan': return value === null ? '—' : planStateText(String(value))

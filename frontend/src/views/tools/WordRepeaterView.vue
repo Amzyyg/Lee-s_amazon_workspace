@@ -247,7 +247,12 @@ function selectAll(event: FocusEvent): void {
               </button>
             </header>
             <ol class="wr-list" :aria-label="t('tools.wordRepeater.group.listLabel', { line: group.line })">
-              <li v-for="(item, index) in group.results" :key="item" class="wr-row">
+              <li
+                v-for="(item, index) in group.results"
+                :key="item"
+                class="wr-row"
+                :class="{ 'wr-row--copied': rowCopyState(group.index, item) === 'success' }"
+              >
                 <span class="wr-row__index yfn-num" aria-hidden="true">{{ index + 1 }}</span>
                 <span class="wr-row__text">{{ item }}</span>
                 <button
@@ -344,6 +349,7 @@ function selectAll(event: FocusEvent): void {
   min-height: 20px;
   padding: 0 7px;
   border: 1px solid var(--yfn-border);
+  border-left: 3px solid var(--yfn-brand-600);
   border-radius: var(--yfn-radius-sm);
   background: var(--yfn-surface-panel);
   font-family: var(--yfn-font-table-mono);
@@ -547,6 +553,7 @@ function selectAll(event: FocusEvent): void {
   min-height: 20px;
   padding: 0 7px;
   border: 1px solid var(--yfn-brand-200);
+  border-left: 3px solid var(--yfn-brand-600);
   border-radius: var(--yfn-radius-sm);
   background: var(--yfn-brand-50);
   color: var(--yfn-brand-700);
@@ -718,6 +725,12 @@ function selectAll(event: FocusEvent): void {
 .wr-row:hover,
 .wr-row:focus-within {
   background: var(--yfn-table-row-hover);
+}
+
+.wr-row--copied,
+.wr-row--copied:hover,
+.wr-row--copied:focus-within {
+  background: var(--yfn-table-row-selected);
 }
 
 .wr-row__index {

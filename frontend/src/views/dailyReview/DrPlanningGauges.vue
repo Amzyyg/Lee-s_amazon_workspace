@@ -48,7 +48,6 @@ const share = computed(() => p.value.observedAdShare)
           </span>
         </p>
         <p class="dr-plan__row"><span>{{ t('dr.plan.organic7') }}</span><span class="yfn-num">{{ fmt(p.observedOrganicOrders7, 'count') }}</span></p>
-        <p class="bd-muted">{{ t('dr.plan.observedNote') }}</p>
       </div>
       <div class="dr-plan__col dr-plan__col--plan">
         <h4 class="dr-detail__sub">{{ t('dr.plan.planning') }}</h4>

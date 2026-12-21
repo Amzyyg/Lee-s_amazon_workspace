@@ -82,14 +82,14 @@ public static class DomesticInventoryQueries
         ("reservedQuantity", "reserved_quantity"), ("reservedFCTransfer", "reserved_fc_transfer"),
         ("erpInboundWorking", "erp_inbound_working"), ("erpInboundWaitShipped", "erp_inbound_wait_shipped"),
         ("inboundQuantity", "inbound_quantity"), ("defectiveQuantity", "defective_quantity"),
-        ("poQuantity", "po_quantity"), ("purchaseQuantity", "purchase_quantity")
+        ("poQuantity", "po_quantity"), ("purchaseQuantity", "purchase_quantity"), ("plQuantity", "pl_quantity")
     ];
 
     private static readonly string[] Columns =
     [
         "image", "brand", "productName", "sku", "warehouse", "unit", "warehouseCountry",
         "availableQuantity", "inventoryQuantity", "reservedQuantity", "reservedFCTransfer",
-        "erpInboundWorking", "erpInboundWaitShipped", "inboundQuantity", "defectiveQuantity", "poQuantity", "purchaseQuantity",
+        "erpInboundWorking", "erpInboundWaitShipped", "inboundQuantity", "defectiveQuantity", "poQuantity", "purchaseQuantity", "plQuantity",
         "category", "owner", "productState", "sourceCreatedAt", "sourceUpdatedAt"
     ];
 
@@ -103,7 +103,7 @@ public static class DomesticInventoryQueries
         ["reservedQuantity"] = "f.reserved_quantity", ["reservedFCTransfer"] = "f.reserved_fc_transfer",
         ["erpInboundWorking"] = "f.erp_inbound_working", ["erpInboundWaitShipped"] = "f.erp_inbound_wait_shipped",
         ["inboundQuantity"] = "f.inbound_quantity", ["defectiveQuantity"] = "f.defective_quantity",
-        ["poQuantity"] = "f.po_quantity", ["purchaseQuantity"] = "f.purchase_quantity",
+        ["poQuantity"] = "f.po_quantity", ["purchaseQuantity"] = "f.purchase_quantity", ["plQuantity"] = "f.pl_quantity",
         ["sourceUpdatedAt"] = "f.source_updated_at"
     };
 
@@ -361,18 +361,19 @@ public static class DomesticInventoryQueries
     // never drift apart.
     private static string SkuGroupSelect()
     {
+        var unit = "nullif(btrim(m.unit), '') COLLATE \"C\"";
         var parts = new List<string>
         {
             "count(*) AS warehouse_count",
-            "count(DISTINCT m.unit) AS unit_variants",
+            "count(DISTINCT " + unit + ") AS unit_variants",
             "CASE WHEN count(DISTINCT m.product_name) = 1 AND count(m.product_name) = count(*) " +
             "THEN min(m.product_name) END AS group_product_name",
             "CASE WHEN count(DISTINCT m.image_url) = 1 AND count(m.image_url) = count(*) " +
             "THEN min(m.image_url) END AS group_image_url",
             "CASE WHEN count(DISTINCT m.brand_name) = 1 AND count(m.brand_name) = count(*) " +
             "THEN min(m.brand_name) END AS group_brand_name",
-            "CASE WHEN count(DISTINCT m.unit) = 1 AND count(m.unit) = count(*) " +
-            "THEN min(m.unit) END AS group_unit"
+            "CASE WHEN count(DISTINCT " + unit + ") = 1 AND count(" + unit + ") = count(*) " +
+            "THEN min(" + unit + ") END AS group_unit"
         };
         foreach (var (_, column) in SkuQuantityFields)
             parts.Add("sum(m." + column + ") AS " + column + "_sum, count(m." + column + ") AS " + column + "_reported");
@@ -397,13 +398,17 @@ public static class DomesticInventoryQueries
     private static object MapSkuGroup(Dictionary<string, object?> r, List<object> warehouses)
     {
         var count = Convert.ToInt32(r["warehouse_count"], CultureInfo.InvariantCulture);
+        var rawUnit = r.S("group_unit");
+        var unit = string.IsNullOrWhiteSpace(rawUnit) ? null : rawUnit.Trim();
+        var unitConflict = Convert.ToInt32(r["unit_variants"], CultureInfo.InvariantCulture) > 1;
+        var comparable = !unitConflict && unit is not null;
         var totals = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var (key, column) in SkuQuantityFields)
         {
             var reported = Convert.ToInt32(r[column + "_reported"], CultureInfo.InvariantCulture);
             totals[key] = new
             {
-                sum = Decimal(r.N(column + "_sum")),
+                sum = comparable ? Decimal(r.N(column + "_sum")) : null,
                 reported,
                 missing = count - reported
             };
@@ -416,10 +421,10 @@ public static class DomesticInventoryQueries
             productName = r.S("group_product_name"),
             imageUrl = r.S("group_image_url"),
             brandName = r.S("group_brand_name"),
-            unit = r.S("group_unit"),
+            unit = comparable ? unit : null,
             // Two different units in one group mean the per-balance sums are not comparable as one quantity;
             // the flag travels with the group so the UI can say so instead of labelling the sum with a unit.
-            unitConflict = Convert.ToInt32(r["unit_variants"], CultureInfo.InvariantCulture) > 1,
+            unitConflict,
             warehouseCount = count,
             totals,
             warehouses
@@ -594,7 +599,8 @@ public static class DomesticInventoryQueries
             inboundQuantity = Decimal(r.N("inbound_quantity")),
             defectiveQuantity = Decimal(r.N("defective_quantity")),
             poQuantity = Decimal(r.N("po_quantity")),
-            purchaseQuantity = Decimal(r.N("purchase_quantity"))
+            purchaseQuantity = Decimal(r.N("purchase_quantity")),
+            plQuantity = Decimal(r.N("pl_quantity"))
         },
         sourceCreatedAt = r.S("source_created_at"),
         sourceUpdatedAt = r.S("source_updated_at"),

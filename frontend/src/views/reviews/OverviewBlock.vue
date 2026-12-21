@@ -14,8 +14,6 @@ const props = defineProps<{
   block: ReviewsAggregateBlock | null
   loading: boolean
   failed: boolean
-  /** Static notes for this panel, shown under the content whatever the state is. */
-  notes: string[]
 }>()
 
 const rowsText = computed(() =>
@@ -45,12 +43,15 @@ const stateText = computed<string | null>(() => blockStateText(props.block, prop
     </header>
 
     <div class="rv-ovp__body">
-      <p v-if="stateText !== null" class="rv-ovp__state">{{ stateText }}</p>
+      <div v-if="loading && stateText !== null" class="rv-skel" role="status">
+        <span class="rv-skel__bar" style="width: 88%" />
+        <span class="rv-skel__bar" style="width: 72%" />
+        <span class="rv-skel__bar" style="width: 58%" />
+        <span class="yfn-sr-only">{{ stateText }}</span>
+      </div>
+      <p v-else-if="stateText !== null" class="rv-ovp__state">{{ stateText }}</p>
       <slot v-else />
     </div>
 
-    <footer v-if="notes.length > 0" class="rv-ovp__notes">
-      <p v-for="note in notes" :key="note" class="rv-ovp__note">{{ note }}</p>
-    </footer>
   </section>
 </template>

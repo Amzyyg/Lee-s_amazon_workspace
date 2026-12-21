@@ -9,7 +9,7 @@ import { t } from '../i18n'
     <section class="not-found__panel">
       <StateNotice kind="unavailable" :title="t('notFound.title')" :detail="t('notFound.detail')">
         <template #actions>
-          <RouterLink class="not-found__return" :to="{ name: 'adv-campaigns' }">{{ t('notFound.home') }}</RouterLink>
+          <RouterLink class="not-found__return" :to="{ name: 'overview' }">{{ t('notFound.home') }}</RouterLink>
         </template>
       </StateNotice>
     </section>

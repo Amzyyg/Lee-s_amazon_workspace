@@ -2,7 +2,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { fetchCollectionStatus, fetchRunHistory, startCollectionRun } from '../api/collection'
-import { ApiError, toApiError } from '../api/http'
+import { ApiError, firstPageRequestSettled, toApiError } from '../api/http'
 import { useRequest } from '../composables/useRequest'
 import { t } from '../i18n'
 import {
@@ -102,7 +102,12 @@ export const useCollectionStore = defineStore('collection', () => {
 
   function startPolling(): void {
     subscribers++
-    if (subscribers === 1) void refresh().then(schedule)
+    if (subscribers !== 1) return
+    // The page's own first read goes first: the shared poll starts on the next task after that read was dispatched, or at
+    // once when the page has no read of its own. Subscriber counting and the 5 s / 60 s cadence are unchanged.
+    void firstPageRequestSettled().then(() => {
+      if (subscribers > 0) void refresh().then(schedule)
+    })
   }
 
   function stopPolling(): void {

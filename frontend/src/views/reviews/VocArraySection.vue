@@ -3,13 +3,19 @@
 // array, `[]` means it reported no entries, and a non-empty array is read in full. Long arrays are windowed in
 // steps of 20 for rendering only; no entry text is truncated and no further request is made.
 import { computed, ref } from 'vue'
+import { ElCollapse as epCollapse } from 'element-plus/es/components/collapse/index'
 import CopyButton from '../../components/value/CopyButton.vue'
 import IdText from '../../components/value/IdText.vue'
 import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { t, type MessageKey } from '../../i18n'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
 import { formatDecimal } from '../../utils/format'
 import { returnReasonLabel, formatPoints, valueStateOf, type VocSectionEntry } from './reviewsFormat'
+import 'element-plus/theme-chalk/el-collapse.css'
+import 'element-plus/theme-chalk/el-collapse-item.css'
+
+registerLocalElementPlus(epCollapse)
 
 const props = defineProps<{
   titleKey: MessageKey

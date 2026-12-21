@@ -11,6 +11,7 @@ import { t } from '../../i18n'
 import { BD_DEFAULT_PAGE_SIZE, type BdAdChild, type BdCampaignRoot, type BdWindowMetrics, type DiagnosticsAdQuery, type DiagnosticsAsinQuery } from '../../types/businessDiagnostics'
 import type { Conversion } from '../../types/currency'
 import BdAdPriority from './BdAdPriority.vue'
+import InfoTip from '../../components/value/InfoTip.vue'
 import BdErrorState from './BdErrorState.vue'
 import { priorityChildren, priorSevenCompare } from './asinDiagnosis'
 import {
@@ -208,8 +209,8 @@ const totalPages = computed(() => (data.value === null ? 1 : Math.max(1, Math.ce
     <template v-else>
       <header class="bd-ads__level">
         <div>
-          <h5 class="bd-subtitle">{{ levelText(level ?? 'campaign') }}</h5>
-          <p class="bd-muted">{{ tx(`bd.ads.grain.${level}`, level ?? '') }} · {{ t('bd.ads.notAdditive') }}</p>
+          <h5 class="bd-subtitle">{{ levelText(level ?? 'campaign') }} <InfoTip :text="t('bd.ads.notAdditive')" /></h5>
+          <p class="bd-muted">{{ tx(`bd.ads.grain.${level}`, level ?? '') }}</p>
         </div>
         <div class="bd-ads__controls">
           <el-radio-group v-model="period" size="small" class="yfn-seg" :aria-label="t('bd.ads.period')">

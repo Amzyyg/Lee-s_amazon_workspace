@@ -8,12 +8,14 @@ import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { t } from '../../i18n'
 import type { VocRow } from '../../types/reviews'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { formatDecimal } from '../../utils/format'
 import VocArraySection from './VocArraySection.vue'
 import {
   bucketEntries,
   commentEntries,
   formatPoints,
+  healthLabel,
   healthTone,
   reviewEntries,
   safeHttpsUrl,
@@ -54,7 +56,7 @@ function openByDefault(entries: readonly unknown[] | null, longListStartsCollaps
         <div>
           <dt>{{ t('reviews.col.health') }}</dt>
           <dd>
-            <TagBadge v-if="row.pcxHealth !== null" :label="row.pcxHealth" :tone="healthTone(row.pcxHealth)" />
+            <TagBadge v-if="row.pcxHealth !== null" :label="healthLabel(row.pcxHealth) ?? row.pcxHealth" :tone="healthTone(row.pcxHealth)" />
             <ValueText v-else state="null" />
           </dd>
         </div>
@@ -133,7 +135,7 @@ function openByDefault(entries: readonly unknown[] | null, longListStartsCollaps
         <div>
           <dt>{{ t('reviews.field.category') }}</dt>
           <dd>
-            <span v-if="row.categoryName">{{ row.categoryName }}</span>
+            <span v-if="row.categoryName" :title="row.categoryName" :aria-label="row.categoryName">{{ categoryDisplayName(row.categoryName) }}</span>
             <ValueText v-else :state="valueStateOf(row.categoryName)" />
           </dd>
         </div>

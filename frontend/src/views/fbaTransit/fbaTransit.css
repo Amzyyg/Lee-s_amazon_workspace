@@ -481,16 +481,24 @@
 .ft-sum {
   width: 100%;
   min-width: 480px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--yfn-fs-sm);
   font-variant-numeric: tabular-nums;
   color: var(--yfn-text-body);
+}
+
+.ft-sum thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 
 .ft-sum th,
 .ft-sum td {
   padding: 5px 10px;
   border-top: 1px solid var(--yfn-table-border);
+  background: var(--yfn-table-row-bg);
   text-align: left;
   font-weight: inherit;
   line-height: 19px;
@@ -536,9 +544,18 @@
   cursor: pointer;
 }
 
+.ft-sum__row > :is(th, td) {
+  height: 29px;
+  box-sizing: border-box;
+}
+
 .ft-sum__row--active th,
 .ft-sum__row--active td {
-  background: var(--yfn-brand-50);
+  background: var(--yfn-table-row-selected);
+}
+
+.ft-sum__row--active th:first-child {
+  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
 }
 
 .ft-sum__row--dim {
@@ -566,6 +583,32 @@
 
 .ft-sum__lead {
   font-weight: var(--yfn-fw-semibold);
+}
+
+.ft-sum thead tr:first-child th:nth-child(1),
+.ft-sum tbody th.ft-sum__lead {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 64px;
+  min-width: 64px;
+}
+
+.ft-sum thead tr:first-child th:nth-child(2),
+.ft-sum tbody td.ft-sum__mode {
+  position: sticky;
+  left: 64px;
+  z-index: 2;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
+}
+
+.ft-sum thead tr:first-child th:nth-child(1),
+.ft-sum thead tr:first-child th:nth-child(2) {
+  z-index: 4;
+}
+
+.ft-sum__row:hover > :is(th, td) {
+  background: var(--yfn-table-row-hover);
 }
 
 .ft-sum__avg {
@@ -692,7 +735,11 @@
 }
 
 .ft-table .el-table__cell {
-  padding: 4px 0;
+  padding: 2px 0;
+}
+
+.ft-table .el-table__row td.el-table__cell {
+  height: 29px;
 }
 
 .ft-table .cell {
@@ -758,7 +805,16 @@
 }
 
 .ft-table .ft-row--lane-focus td.el-table__cell {
-  background: var(--yfn-brand-50);
+  background: var(--yfn-table-row-selected);
+}
+
+.ft-table .ft-row--lane-focus td.el-table__cell:first-child,
+.ft-table tr.current-row > td.el-table__cell:first-child {
+  box-shadow: inset 3px 0 0 var(--yfn-table-row-accent);
+}
+
+.ft-table tr.current-row > td.el-table__cell {
+  background: var(--yfn-table-row-selected) !important;
 }
 
 .ft-table .ft-row--lane-dim td.el-table__cell {

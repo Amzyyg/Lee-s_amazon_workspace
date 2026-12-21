@@ -6,7 +6,9 @@
 // the data was reloaded. Scope changes (month, selection, other actions) are disabled while a write or export is running.
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { assignSpOperator, deleteSpMonth, deleteSpRows, fetchSpMonths, fetchSpRows, fetchSpSettings } from '../../api/salesPersonnel'
+import AppliedScope from '../../components/layout/AppliedScope.vue'
 import PageFrame from '../../components/layout/PageFrame.vue'
+import type { ScopeChip } from '../../components/layout/scope'
 import StateNotice from '../../components/state/StateNotice.vue'
 import { useRequest } from '../../composables/useRequest'
 import { t } from '../../i18n'
@@ -188,6 +190,16 @@ const matchingCount = computed(() => visibleRowCount(view.value))
 const anomalyGroupCount = computed(() => groups.value.filter((g) => g.anomaly).length)
 const hiddenSelected = computed(() => hiddenSelectedCount(selection.value, view.value))
 const filtering = computed(() => filterActive(filter.value) || anomaliesOnly.value)
+const scopeChips = computed<ScopeChip[]>(() => {
+  const out: ScopeChip[] = []
+  if (filter.value.operator) out.push({ label: t('sp.filter.operator'), value: filter.value.operator === UNASSIGNED ? t('sp.unassigned') : filter.value.operator })
+  if (filter.value.shop) out.push({ label: t('sp.field.shop'), value: filter.value.shop })
+  if (filter.value.site) out.push({ label: t('sp.field.site'), value: filter.value.site })
+  if (filter.value.previous) out.push({ label: t('sp.filter.previous'), value: t(`sp.prev.status.${filter.value.previous}`) })
+  if (filter.value.text.trim()) out.push({ label: t('filter.text'), value: filter.value.text.trim() })
+  if (anomaliesOnly.value) out.push({ label: t('sp.filter.anomalies'), value: t('common.yes') })
+  return out
+})
 
 const shopOptions = computed(() => distinct(allRows.value, (r) => r.shop))
 const siteOptions = computed(() => distinct(allRows.value, (r) => r.site))
@@ -451,7 +463,7 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
       <el-button size="small" :disabled="locked || initialLoading" :loading="settings.phase.value === 'loading' || months.phase.value === 'loading' || rowsLoading" @click="reload">{{ t('sp.action.reload') }}</el-button>
     </template>
     <template #tabs>
-      <el-radio-group v-model="mode" size="small" :aria-label="t('sp.mode.label')">
+      <el-radio-group v-model="mode" class="yfn-seg" size="small" :aria-label="t('sp.mode.label')">
         <el-radio-button v-for="m in GROUP_MODES" :key="m" :value="m">{{ modeLabel(m) }}</el-radio-button>
       </el-radio-group>
     </template>
@@ -527,7 +539,24 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
     </template>
 
     <!-- primary states -->
-    <StateNotice v-if="pageLoading" kind="idle" :title="t('sp.loading')" />
+    <div v-if="pageLoading" class="sp__skel" role="status" aria-busy="true">
+      <span class="yfn-sr-only">{{ t('sp.loading') }}</span>
+      <div class="sp__skel-kpis" aria-hidden="true">
+        <div v-for="n in 5" :key="n" class="sp__skel-tile">
+          <span class="sp__skel-bar sp__skel-bar--sm" />
+          <span class="sp__skel-bar sp__skel-bar--lg" />
+        </div>
+      </div>
+      <div class="sp__skel-sheet" aria-hidden="true">
+        <div class="sp__skel-head" />
+        <div v-for="n in 8" :key="n" class="sp__skel-row">
+          <span class="sp__skel-cell sp__skel-cell--id" />
+          <span class="sp__skel-cell sp__skel-cell--wide" />
+          <span class="sp__skel-cell sp__skel-cell--md" />
+          <span class="sp__skel-cell sp__skel-cell--sm" />
+        </div>
+      </div>
+    </div>
     <StateNotice v-else-if="readError && (settings.data.value === null || months.data.value === null)" :kind="readError.kind === 'unavailable' ? 'unavailable' : 'error'" :title="readError.title" :detail="readError.detail">
       <template #actions><el-button size="small" @click="refresh({ settings: true, months: true })">{{ t('sp.retry') }}</el-button></template>
     </StateNotice>
@@ -541,7 +570,24 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
       </StateNotice>
 
       <template v-else>
-        <StateNotice v-if="rowsLoading && rowsView === null" kind="idle" :title="t('sp.loadingRows', { month: selectedMonth ?? '' })" />
+        <div v-if="rowsLoading" class="sp__skel" role="status" aria-busy="true">
+          <span class="yfn-sr-only">{{ t('sp.loadingRows', { month: selectedMonth ?? '' }) }}</span>
+          <div class="sp__skel-kpis" aria-hidden="true">
+            <div v-for="n in 5" :key="n" class="sp__skel-tile">
+              <span class="sp__skel-bar sp__skel-bar--sm" />
+              <span class="sp__skel-bar sp__skel-bar--lg" />
+            </div>
+          </div>
+          <div class="sp__skel-sheet" aria-hidden="true">
+            <div class="sp__skel-head" />
+            <div v-for="n in 8" :key="n" class="sp__skel-row">
+              <span class="sp__skel-cell sp__skel-cell--id" />
+              <span class="sp__skel-cell sp__skel-cell--wide" />
+              <span class="sp__skel-cell sp__skel-cell--md" />
+              <span class="sp__skel-cell sp__skel-cell--sm" />
+            </div>
+          </div>
+        </div>
         <StateNotice v-else-if="rowsError && rowsView === null" :kind="rowsError.kind === 'unavailable' ? 'unavailable' : 'error'" :title="rowsError.title" :detail="rowsError.detail">
           <template #actions><el-button size="small" @click="rows.retry">{{ t('sp.retry') }}</el-button></template>
         </StateNotice>
@@ -551,24 +597,40 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
           </StateNotice>
 
           <section class="sp__summary" :aria-label="t('sp.summary.label')">
-            <div class="sp__summary-top">
-              <dl class="sp__facts">
-                <div class="sp__fact-cell"><dt>{{ t('sp.summary.group') }}</dt><dd>{{ rowsView.targetGroup }}</dd></div>
-                <div class="sp__fact-cell"><dt>{{ t('sp.month') }}</dt><dd class="yfn-num">{{ rowsView.month }}</dd></div>
-                <div class="sp__fact-cell"><dt>{{ t('sp.summary.rows') }}</dt><dd class="yfn-num">{{ rowsView.totalRows }}</dd></div>
-                <div class="sp__fact-cell"><dt>{{ t('sp.summary.previous') }}</dt><dd class="yfn-num">{{ rowsView.previousMonth ?? t('sp.summary.noPrevious') }}</dd></div>
-                <div class="sp__fact-cell" :class="{ 'is-warn': anomalyGroupCount > 0 }">
-                  <dt>{{ t('sp.summary.anomalyGroups') }}</dt>
-                  <dd class="yfn-num" :class="{ 'sp__warn': anomalyGroupCount > 0 }">{{ anomalyGroupCount }}</dd>
-                </div>
-              </dl>
+            <dl class="sp__kpis">
+              <div class="sp__kpi sp__kpi--brand">
+                <dt class="sp__kpi-label">{{ t('sp.summary.group') }}</dt>
+                <dd class="sp__kpi-val">{{ rowsView.targetGroup }}</dd>
+              </div>
+              <div class="sp__kpi sp__kpi--brand">
+                <dt class="sp__kpi-label">{{ t('sp.month') }}</dt>
+                <dd class="sp__kpi-val yfn-mono">{{ rowsView.month }}</dd>
+              </div>
+              <div class="sp__kpi sp__kpi--info">
+                <dt class="sp__kpi-label">{{ t('sp.summary.rows') }}</dt>
+                <dd class="sp__kpi-val yfn-mono">{{ rowsView.totalRows }}</dd>
+              </div>
+              <div class="sp__kpi sp__kpi--info">
+                <dt class="sp__kpi-label">{{ t('sp.summary.previous') }}</dt>
+                <dd class="sp__kpi-val yfn-mono">{{ rowsView.previousMonth ?? t('sp.summary.noPrevious') }}</dd>
+              </div>
+              <div class="sp__kpi" :class="anomalyGroupCount > 0 ? 'sp__kpi--warn' : 'sp__kpi--brand'">
+                <dt class="sp__kpi-label">{{ t('sp.summary.anomalyGroups') }}</dt>
+                <dd class="sp__kpi-val yfn-mono" :class="{ 'sp__warn': anomalyGroupCount > 0 }">
+                  <span v-if="anomalyGroupCount > 0" class="sp__warn-sign" aria-hidden="true">&#x26a0;</span>
+                  {{ anomalyGroupCount }}
+                </dd>
+              </div>
+            </dl>
+            <div class="sp__summary-bar">
+              <div class="sp__summary-main">
+                <span class="sp__scope-stat yfn-num">{{ t('sp.pager.summary', { shown: matchingCount, groups: view.length }) }}</span>
+                <AppliedScope :chips="scopeChips" />
+                <p v-if="!filtering" class="sp__help">{{ t('sp.previousHelp') }}</p>
+              </div>
               <div class="sp__summary-actions">
-                <span v-if="rowsLoading" class="sp__busy" role="status">{{ t('sp.refreshing') }}</span>
                 <el-button size="small" type="primary" plain :disabled="addDisabled" :title="(rowsView.imports.length === 0) ? t('sp.row.noTemplate') : undefined" @click="openAdd">{{ t('sp.row.add') }}</el-button>
               </div>
-            </div>
-            <div class="sp__summary-foot">
-              <p class="sp__help">{{ t('sp.previousHelp') }}</p>
             </div>
           </section>
 
@@ -733,17 +795,37 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
   min-width: 17px;
   margin-left: 5px;
   padding: 0 5px;
+  border: 1px solid var(--yfn-warning-border);
   border-radius: var(--yfn-radius-sm);
-  background: var(--yfn-warning-600);
-  color: var(--yfn-text-inverse);
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
   font-size: var(--yfn-fs-xs);
   font-weight: var(--yfn-fw-bold);
-  line-height: 16px;
+  line-height: 15px;
 }
 
+/* Telemetry KPI cards + compact bar */
 .sp__summary {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.sp__kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.sp__kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: 9px 12px 9px 14px;
   border: 1px solid var(--yfn-border);
   border-radius: var(--yfn-radius-panel);
   background: var(--yfn-surface-panel);
@@ -751,45 +833,45 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
   overflow: hidden;
 }
 
-.sp__summary-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 0;
+.sp__kpi::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--yfn-brand-600);
 }
 
-.sp__facts {
-  display: flex;
-  flex-wrap: wrap;
-  flex: 1 1 auto;
-  margin: 0;
+.sp__kpi--info::before {
+  background: var(--yfn-info-600);
 }
 
-.sp__fact-cell {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  padding: 8px 14px;
-  border-right: 1px solid var(--yfn-border-subtle);
-  min-width: 112px;
-}
-
-.sp__fact-cell.is-warn {
+.sp__kpi--warn {
+  border-color: var(--yfn-warning-border);
   background: var(--yfn-warning-50);
 }
 
-.sp__facts dt {
+.sp__kpi--warn::before {
+  background: var(--yfn-warning-600);
+}
+
+.sp__kpi-label {
   font-size: var(--yfn-fs-xs);
   font-weight: var(--yfn-fw-semibold);
+  letter-spacing: var(--yfn-tracking-label);
   color: var(--yfn-text-muted);
 }
 
-.sp__facts dd {
+.sp__kpi-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   margin: 0;
-  font-size: var(--yfn-fs-md);
+  font-size: 18px;
   font-weight: var(--yfn-fw-bold);
+  line-height: 1.15;
+  letter-spacing: var(--yfn-tracking-tight);
   color: var(--yfn-text-primary);
   font-variant-numeric: tabular-nums;
 }
@@ -798,28 +880,124 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
   color: var(--yfn-warning-600);
 }
 
+.sp__warn-sign {
+  font-size: var(--yfn-fs-md);
+  line-height: 1;
+}
+
+.sp__summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 5px var(--yfn-bar-px);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  background: var(--yfn-surface-head);
+}
+
+.sp__summary-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.sp__scope-stat {
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-bold);
+  color: var(--yfn-text-primary);
+  white-space: nowrap;
+}
+
 .sp__summary-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px var(--yfn-bar-px);
   margin-left: auto;
 }
 
-.sp__summary-foot {
-  padding: 5px var(--yfn-bar-px);
-  background: var(--yfn-surface-head);
-  border-top: 1px solid var(--yfn-border-subtle);
+/* Fixed-height loading skeleton (matches KPI strip + dense table; zero stale data) */
+.sp__skel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.sp__busy {
-  padding: 1px 7px;
-  border: 1px solid var(--yfn-info-border);
+.sp__skel-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp__skel-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 60px;
+  padding: 9px 12px 9px 14px;
+  border: 1px solid var(--yfn-border);
+  border-left: 3px solid var(--yfn-border-strong);
+  border-radius: var(--yfn-radius-panel);
+  background: var(--yfn-surface-panel);
+}
+
+.sp__skel-bar,
+.sp__skel-head,
+.sp__skel-cell {
+  display: block;
   border-radius: var(--yfn-radius-sm);
-  background: var(--yfn-info-50);
-  color: var(--yfn-info-600);
-  font-size: var(--yfn-fs-xs);
-  font-weight: var(--yfn-fw-semibold);
+  background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: sp-shimmer 1.4s ease-in-out infinite;
+}
+
+.sp__skel-bar--sm { width: 46%; height: 11px; }
+.sp__skel-bar--lg { width: 68%; height: 19px; }
+
+.sp__skel-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  background: var(--yfn-surface-panel);
+}
+
+.sp__skel-head { height: 26px; width: 100%; }
+
+.sp__skel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 29px;
+}
+
+.sp__skel-cell { height: 13px; }
+.sp__skel-cell--id { flex: 0 0 110px; }
+.sp__skel-cell--wide { flex: 1 1 220px; }
+.sp__skel-cell--md { flex: 0 0 120px; }
+.sp__skel-cell--sm { flex: 0 0 72px; }
+
+@keyframes sp-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp__skel-bar,
+  .sp__skel-head,
+  .sp__skel-cell { animation: none; }
+}
+
+@media (max-width: 960px) {
+  .sp__kpis,
+  .sp__skel-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
 }
 
 .sp__help {
@@ -892,6 +1070,26 @@ const addDisabled = computed(() => locked.value || writesBlocked.value || (rowsV
   .sp__cluster--scope {
     padding-right: 0;
     border-right: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .sp__cluster {
+    width: 100%;
+  }
+  .sp__field {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .sp__ctl--sm,
+  .sp__ctl--md,
+  .sp__ctl--month,
+  .sp__ctl--lg {
+    width: 100%;
+  }
+  .sp__summary-actions {
+    margin-left: 0;
   }
 }
 </style>

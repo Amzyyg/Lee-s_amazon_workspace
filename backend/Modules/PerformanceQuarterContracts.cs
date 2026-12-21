@@ -69,10 +69,15 @@ public sealed record PerformanceOperatorDto(
     int ListingCount,
     PerformanceTotalsDto Totals);
 
+// ListingCount is the distinct physical listing count over the whole requested period: a listing that lands in two
+// quarter buckets is still one link. Rosters carries one resolved quarter roster per included quarter, in chronological
+// order, and describes the same membership the operators, team and month figures were computed with.
 public sealed record PerformanceOverviewDto(
     string Currency,
     PerformancePeriodDto Period,
     PerformanceTotalsDto Team,
+    int ListingCount,
+    IReadOnlyList<QuarterRosterDto> Rosters,
     IReadOnlyList<PerformanceMonthBreakdownDto> Months,
     IReadOnlyList<PerformanceOperatorDto> Operators,
     IReadOnlyList<string> Warnings);
@@ -143,7 +148,12 @@ public sealed record PerformanceSheetDto(
     int PrevQuarter,
     string Currency,
     IReadOnlyList<int> Months,
+    // Rows is the active membership only; AvailableRows carries the removed names, the candidates and every other
+    // nonactive name that still has a plan revision or a target cell, with the same cells and the original planRevision,
+    // so an exact typed-name re-entry restores what was stored instead of inventing a cell.
+    QuarterRosterDto Roster,
     IReadOnlyList<PerformanceSheetRowDto> Rows,
+    IReadOnlyList<PerformanceSheetRowDto> AvailableRows,
     IReadOnlyList<string> Warnings);
 
 // Raw JSON is kept as JsonElement on purpose: a missing key (Undefined) is a validation failure, while an explicit
@@ -155,7 +165,10 @@ public sealed record PerformanceSheetSaveRowInput(
     string? PlanRevision,
     IReadOnlyList<PerformanceSheetSaveCellInput>? Months);
 
-public sealed record PerformanceSheetSaveRequest(string? Note, IReadOnlyList<PerformanceSheetSaveRowInput>? Rows);
+// roster is optional so a target-only legacy save keeps working; the redesigned client always sends it, including for a
+// target-only change, because the token is what pins the roster the cells were entered against.
+public sealed record PerformanceSheetSaveRequest(string? Note, IReadOnlyList<PerformanceSheetSaveRowInput>? Rows,
+    QuarterRosterDelta? Roster = null);
 
 public sealed record PerformanceSavedRevisionDto(string Operator, string PersonId, string PlanRevision);
 
@@ -165,7 +178,49 @@ public sealed record PerformanceSheetSaveResponse(
     int SavedOperators,
     int SavedMonths,
     IReadOnlyList<PerformanceSavedRevisionDto> Revisions,
+    string RosterRevision,
+    int SavedRosterChanges,
     IReadOnlyList<string> Warnings);
+
+// One name in a quarter roster. ListingCount counts that owner's current raw listings whatever bucket they land in, so
+// the drawer can still explain an excluded name's links. IsNew is true only for a candidate, and only when the frozen
+// seed of that year never held the name - i.e. the owner was first seen after the seed was frozen.
+public sealed record RosterNameDto(string Operator, int ListingCount, bool IsNew);
+
+// The whole membership of one calendar quarter: the names that count, the names that stay excluded inside this quarter,
+// and the current raw owners that are neither (the candidate picker reads only Candidates).
+public sealed record QuarterRosterDto(
+    int Year,
+    int Quarter,
+    string RosterRevision,
+    IReadOnlyList<RosterNameDto> Active,
+    IReadOnlyList<RosterNameDto> Removed,
+    IReadOnlyList<RosterNameDto> Candidates);
+
+// One stored quarter snapshot (ops.performance_goal_quarter_roster). A row whose ActiveNames is empty is a real empty
+// roster, not a missing one: it stops the inheritance chain exactly like a full one does.
+public sealed record QuarterRosterSnapshot(int Year, int Quarter, long Revision, IReadOnlyList<string> ActiveNames,
+    IReadOnlyList<string> RemovedNames);
+
+// One frozen membership name (ops.performance_goal_roster_seed). SeedYear 0 is the frozen all-year Listing owner set;
+// any other SeedYear is that plan year's frozen PlannedNames.
+public sealed record QuarterRosterSeedEntry(int SeedYear, string OperatorName);
+
+// Where a quarter's effective roster comes from. The opaque rosterRevision is derived from this source alone, so the
+// same source always yields the same token and a moved source always yields a different one.
+public sealed record QuarterRosterSource(string Kind, int Year, int Quarter, long Revision, int? SourceYear = null,
+    int? SourceQuarter = null, long? SourceRevision = null);
+
+public sealed record QuarterRosterEffective(QuarterRosterSource Source, IReadOnlyList<string> Active,
+    IReadOnlyList<string> Removed);
+
+// The membership half of a quarter sheet save: exact names to add (restorations included) and to remove, against the
+// rosterRevision the client read.
+public sealed record QuarterRosterDelta(string RosterRevision, IReadOnlyList<string> Add, IReadOnlyList<string> Remove);
+
+// The membership after a delta was applied. Changed counts the distinct names that actually moved, so a save that only
+// repeats the current state reports zero.
+public sealed record QuarterRosterChange(IReadOnlyList<string> Active, IReadOnlyList<string> Removed, int Changed);
 
 public static class PerformanceQuarterRules
 {
@@ -381,6 +436,179 @@ public static class PerformanceQuarterRules
 
         return long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out revision);
     }
+
+    // ------------------------------------------------------------------ quarter roster
+
+    public const string RosterSourceSaved = "saved";
+    public const string RosterSourceInherited = "inherited";
+    public const string RosterSourceSeed = "seed";
+
+    // The rosterRevision is opaque to the client: it names the exact source of the projection, so a source that moved
+    // (this quarter saved, a nearer predecessor saved, a predecessor's snapshot edited) always yields a new token and an
+    // untouched source always yields the same one.
+    public static string RosterToken(QuarterRosterSource source) => source.Kind switch
+    {
+        RosterSourceSaved => string.Join("/", RosterSourceSaved, RosterNumber(source.Year), RosterNumber(source.Quarter),
+            RosterNumber(source.Revision)),
+        RosterSourceInherited => string.Join("/", RosterSourceInherited, RosterNumber(source.Year),
+            RosterNumber(source.Quarter), RosterNumber(source.SourceYear), RosterNumber(source.SourceQuarter),
+            RosterNumber(source.SourceRevision)),
+        _ => string.Join("/", RosterSourceSeed, RosterNumber(source.Year), RosterNumber(source.Quarter)),
+    };
+
+    // Precedence for one requested quarter: its own saved snapshot (even an empty one), then the active names of the
+    // nearest strictly earlier saved snapshot in any year, then the frozen legacy seed of the requested year. A borrowed
+    // roster has no local removals yet, so only the quarter's own snapshot can report a removed name.
+    public static QuarterRosterEffective ResolveQuarterRoster(int year, int quarter,
+        IEnumerable<QuarterRosterSnapshot> snapshots, IEnumerable<QuarterRosterSeedEntry> seeds)
+    {
+        var requested = year * 4 + quarter;
+        var predecessor = snapshots
+            .Where(snapshot => snapshot.Year * 4 + snapshot.Quarter <= requested)
+            .OrderByDescending(snapshot => snapshot.Year * 4 + snapshot.Quarter)
+            .FirstOrDefault();
+
+        if (predecessor is null)
+            return new QuarterRosterEffective(new QuarterRosterSource(RosterSourceSeed, year, quarter, 0),
+                FrozenSeedNames(year, seeds), []);
+
+        if (predecessor.Year == year && predecessor.Quarter == quarter)
+            return new QuarterRosterEffective(
+                new QuarterRosterSource(RosterSourceSaved, year, quarter, predecessor.Revision),
+                SortedNames(predecessor.ActiveNames), SortedNames(predecessor.RemovedNames));
+
+        return new QuarterRosterEffective(
+            new QuarterRosterSource(RosterSourceInherited, year, quarter, 0, predecessor.Year, predecessor.Quarter,
+                predecessor.Revision),
+            SortedNames(predecessor.ActiveNames), []);
+    }
+
+    // The drawer's three sections. Counts are current raw listings of that owner in whatever bucket they land, so an
+    // excluded name can still explain its links. Only a candidate can be new, and only when the frozen seed of that year
+    // never held the name.
+    public static QuarterRosterDto ClassifyQuarterRoster(QuarterRosterEffective effective,
+        IReadOnlyDictionary<string, int> listingCounts, IEnumerable<QuarterRosterSeedEntry> seeds)
+    {
+        var active = effective.Active.ToHashSet(StringComparer.Ordinal);
+        var removed = effective.Removed.ToHashSet(StringComparer.Ordinal);
+        var frozen = FrozenSeedNames(effective.Source.Year, seeds).ToHashSet(StringComparer.Ordinal);
+
+        return new QuarterRosterDto(
+            effective.Source.Year,
+            effective.Source.Quarter,
+            RosterToken(effective.Source),
+            effective.Active.Select(name => RosterRow(name, false, listingCounts)).ToArray(),
+            effective.Removed.Select(name => RosterRow(name, false, listingCounts)).ToArray(),
+            listingCounts.Keys.Where(name => !active.Contains(name) && !removed.Contains(name))
+                .Order(StringComparer.Ordinal)
+                .Select(name => RosterRow(name, !frozen.Contains(name), listingCounts)).ToArray());
+    }
+
+    // Structural check of the membership half of a save. An add name must be typable today or be the exact key of a name
+    // already in the removed section (a frozen seed entry can predate current typing limits); a remove only has to name
+    // a key. Both lists end up trimmed, ordinal, distinct and disjoint, so one save cannot name the same person twice or
+    // say add and remove together.
+    public static bool TryRosterDelta(IReadOnlyList<string> baselineRemoved, string? revision,
+        IReadOnlyList<string?>? add, IReadOnlyList<string?>? remove, out QuarterRosterDelta delta, out string errorCode)
+    {
+        delta = default!;
+        errorCode = "";
+
+        if (string.IsNullOrEmpty(revision))
+        {
+            errorCode = "rosterRevisionRequired";
+            return false;
+        }
+
+        var removed = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var raw in remove ?? [])
+        {
+            var name = (raw ?? "").Trim(' ');
+            if (name.Length == 0 || name == UnassignedOperator)
+            {
+                errorCode = "invalidRosterName";
+                return false;
+            }
+
+            if (!removed.Add(name))
+            {
+                errorCode = "duplicateRosterName";
+                return false;
+            }
+        }
+
+        var added = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var raw in add ?? [])
+        {
+            var name = (raw ?? "").Trim(' ');
+            if (!TryOperator(name, out _) && !baselineRemoved.Contains(name, StringComparer.Ordinal))
+            {
+                errorCode = "invalidRosterName";
+                return false;
+            }
+
+            if (!added.Add(name))
+            {
+                errorCode = "duplicateRosterName";
+                return false;
+            }
+
+            if (removed.Contains(name))
+            {
+                errorCode = "overlappingRosterChange";
+                return false;
+            }
+        }
+
+        delta = new QuarterRosterDelta(revision, [.. added], [.. removed]);
+        return true;
+    }
+
+    // Exact-name change on a baseline. A restoration leaves the removed section and counts again with its targets
+    // untouched; a removal only marks the name and never deletes a cell. A name already where the client wants it is no
+    // change at all, so repeating the current state writes no audit and increments no revision.
+    public static QuarterRosterChange ApplyRosterDelta(IReadOnlyList<string> activeNames,
+        IReadOnlyList<string> removedNames, QuarterRosterDelta delta)
+    {
+        var active = new SortedSet<string>(activeNames, StringComparer.Ordinal);
+        var removed = new SortedSet<string>(removedNames, StringComparer.Ordinal);
+        var changed = 0;
+
+        foreach (var name in delta.Remove)
+        {
+            if (!active.Remove(name)) continue;
+            removed.Add(name);
+            changed++;
+        }
+
+        foreach (var name in delta.Add)
+        {
+            if (active.Contains(name)) continue;
+            removed.Remove(name);
+            active.Add(name);
+            changed++;
+        }
+
+        return new QuarterRosterChange([.. active], [.. removed], changed);
+    }
+
+    private static RosterNameDto RosterRow(string name, bool isNew, IReadOnlyDictionary<string, int> listingCounts) =>
+        new(name, listingCounts.GetValueOrDefault(name), isNew);
+
+    // The frozen membership baseline of one plan year: the all-year Listing owner set plus that year's PlannedNames.
+    private static string[] FrozenSeedNames(int year, IEnumerable<QuarterRosterSeedEntry> seeds) => seeds
+        .Where(seed => seed.SeedYear == 0 || seed.SeedYear == year)
+        .Select(seed => seed.OperatorName)
+        .Distinct(StringComparer.Ordinal)
+        .Order(StringComparer.Ordinal)
+        .ToArray();
+
+    private static string[] SortedNames(IEnumerable<string> names) => names
+        .Distinct(StringComparer.Ordinal)
+        .Order(StringComparer.Ordinal)
+        .ToArray();
+
+    private static string RosterNumber(long? value) => (value ?? 0).ToString(CultureInfo.InvariantCulture);
 
     public static (decimal? Amount, string State) TargetSum(IEnumerable<decimal?> eligibleCells) =>
         TargetSum(eligibleCells, false);

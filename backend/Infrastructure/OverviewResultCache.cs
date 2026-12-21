@@ -1,26 +1,38 @@
+using System.Data;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using StackExchange.Redis;
 using Yfn.Workbench.Api.Modules;
 
 namespace Yfn.Workbench.Api.Infrastructure;
 
-// Former read cache for the Overview aggregate (POST /api/overview/query). NOT CONSULTED: the endpoint no longer reads or
-// writes it. Its key is only the normalized request plus a fixed access label, without any publication, snapshot,
-// category dictionary or exchange-rate version, and published facts can change in place, so a 60-second TTL cannot
-// prove a stored answer is the currently published state. The type stays registered only so the host configuration is
-// unchanged; any future result reuse needs complete per-source version evidence validated inside the query snapshot.
+// Both overview reads verify a candidate within the repeatable-read transaction and serve or store after commit.
+// On the primary, the key includes the complete pg_current_snapshot() text
+// for the same normalized full query, endpoint, Shanghai business day and access
+// boundary (administrator session vs internal agent). Entries are authenticated with a process-local HMAC bound to
+// their exact key, so corrupt, tampered or cross-key values are rejected. The Redis connection and options are fixed
+// for the process lifetime; the 60-second TTL is only an eviction bound, never freshness evidence.
 public sealed class OverviewResultCache : IDisposable
 {
-    private const string KeyNamespace = "yfn:cache:v1:overview:";
-    // Scope label of the single authorized local-preview access boundary. It is not a credential and never carries
-    // a key or token; it only keeps entries namespaced by the access scope the caller was authenticated in.
-    private const string Scope = "local-preview";
+    private const string KeyNamespace = "yfn:cache:v2:overview:";
+    private const int MacBytes = 32;
+    public const int MaxPayloadBytes = 1_048_576;
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan OperationBound = TimeSpan.FromMilliseconds(50);
+    private static readonly JsonSerializerOptions KeyJson = new();
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    // Per-process random material isolates builds and database targets; never logged or exposed in keys.
+    private static readonly string ProcessScope = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+    private static readonly byte[] PayloadKey = RandomNumberGenerator.GetBytes(32);
     private readonly ILogger<OverviewResultCache> _logger;
-    private readonly IConnectionMultiplexer? _redis;
+    private readonly Task<ConnectionMultiplexer>? _connect;
+    private int _connectFaultLogged;
 
     public OverviewResultCache(IConfiguration configuration, ILogger<OverviewResultCache> logger)
     {
@@ -28,68 +40,185 @@ public sealed class OverviewResultCache : IDisposable
         if (!configuration.GetValue("Cache:Redis:Enabled", false)) return;
         var connection = configuration["Cache:Redis:Connection"];
         if (string.IsNullOrWhiteSpace(connection))
-            throw new InvalidOperationException("Cache:Redis:Connection is required when the Overview cache is enabled.");
-        var options = ConfigurationOptions.Parse(connection);
-        // A cache must not hold up a database read: connect in the background and give up quickly.
-        options.AbortOnConnectFail = false;
-        options.ConnectTimeout = 2000;
-        options.SyncTimeout = 1000;
-        options.AsyncTimeout = 1000;
+        {
+            _logger.LogWarning("Overview cache disabled: {ErrorType}", "MissingConnection");
+            return;
+        }
         try
         {
-            _redis = ConnectionMultiplexer.Connect(options);
+            var options = ConfigurationOptions.Parse(connection);
+            // Connect off the request and transaction path; without a live connection every operation bypasses.
+            options.AbortOnConnectFail = false;
+            options.BacklogPolicy = BacklogPolicy.FailFast;
+            options.ConnectTimeout = 1000;
+            options.SyncTimeout = 50;
+            options.AsyncTimeout = 50;
+            _connect = ConnectionMultiplexer.ConnectAsync(options);
         }
         catch (Exception error) when (IsCacheFailure(error))
         {
-            _logger.LogWarning(error, "Overview cache connection failed; every read uses the database.");
+            _logger.LogWarning("Overview cache disabled: {ErrorType}", error.GetType().Name);
         }
     }
 
-    public bool Enabled => _redis is not null;
-
-    // The key is the hash of a canonical JSON object with a fixed property set. The marketplace ids keep the order of
-    // the request because the response echoes that order, and JSON serialization keeps them unambiguous.
-    public static string KeyFor(OverviewQuery query)
+    // Deterministic within the process; query is serialized in full including ordered arrays.
+    public static string KeyFor(string route, string scope, object query, DateOnly day, string snapshot)
     {
         var canonical = JsonSerializer.Serialize(new
         {
-            query.Preset, query.StartDate, query.EndDate, query.IncludeToday, query.DisplayCurrency, query.SiteIds
-        });
-        return KeyNamespace + Scope + ":" +
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+            v = 2, route, scope, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), snapshot, query
+        }, KeyJson);
+        return KeyNamespace + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    public async Task<string?> ReadAsync(string key)
+    // Blob layout: [32-byte MAC][payload UTF-8]. Only a non-empty JSON object within MaxPayloadBytes is sealed.
+    public static byte[]? Seal(string key, string json)
     {
-        if (_redis is not { IsConnected: true }) return null;
+        if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(json)) return null;
+        if (!IsJsonObject(json)) return null;
+        var payload = Encoding.UTF8.GetBytes(json);
+        if (payload.Length > MaxPayloadBytes) return null;
+        var blob = new byte[MacBytes + payload.Length];
+        Mac(key, payload).CopyTo(blob, 0);
+        payload.CopyTo(blob.AsSpan(MacBytes));
+        return blob;
+    }
+
+    public static string? Open(string key, byte[]? blob)
+    {
+        if (string.IsNullOrEmpty(key) || blob is null || blob.Length <= MacBytes) return null;
+        var length = blob.Length - MacBytes;
+        if (length > MaxPayloadBytes) return null;
+        var payload = blob.AsSpan(MacBytes, length);
+        if (!CryptographicOperations.FixedTimeEquals(Mac(key, payload), blob.AsSpan(0, MacBytes))) return null;
         try
         {
-            var value = await _redis.GetDatabase().StringGetAsync(key);
-            return value.HasValue ? value.ToString() : null;
+            var json = StrictUtf8.GetString(payload);
+            return IsJsonObject(json) ? json : null;
         }
-        catch (Exception error) when (IsCacheFailure(error))
+        catch (DecoderFallbackException)
         {
-            _logger.LogWarning(error, "Overview cache read failed; falling back to the database read.");
             return null;
         }
     }
 
-    public async Task WriteAsync(string key, string payload)
+    // Returns the verified key for this request or null to bypass. Database and request cancellation errors propagate.
+    public async Task<string?> BeginAsync(WorkbenchDbContext db, HttpContext http, object query, DateOnly day,
+        CancellationToken ct)
     {
-        if (_redis is not { IsConnected: true }) return;
+        ct.ThrowIfCancellationRequested();
+        if (Ready() is null) return null;
+        if (db.Database.CurrentTransaction?.GetDbTransaction() is not NpgsqlTransaction
+            { IsolationLevel: IsolationLevel.RepeatableRead })
+            return null;
+        var probe = (await ReadQueries.Rows(db, SalesSnapshotResultCache.SnapshotSql, null, ct)).Single();
+        var snapshot = probe.S("snapshot");
+        if (!SalesSnapshotResultCache.Verifiable(snapshot, probe["in_recovery"] is not false)) return null;
+        var access = string.Equals(http.Request.Headers[AdminAuthPipeline.InternalServiceHeader].ToString(), "agent",
+            StringComparison.Ordinal) ? "agent" : "admin";
+        var route = http.Request.Method + " " + http.Request.Path.Value;
+        return KeyFor(route, ProcessScope + ":" + access, query, day, snapshot!);
+    }
+
+    public async Task<string?> ReadAsync(string? key, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (key is null) return null;
+        var redis = Ready();
+        if (redis is null) return null;
         try
         {
-            await _redis.GetDatabase().StringSetAsync(key, payload, Ttl);
+            var value = await redis.GetDatabase().StringGetAsync(key).WaitAsync(OperationBound, ct);
+            return value.HasValue ? Open(key, (byte[]?)value) : null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception error) when (IsCacheFailure(error))
         {
-            _logger.LogWarning(error, "Overview cache write failed; the response is still returned.");
+            LogFailure("read", error);
+            return null;
         }
     }
 
-    public void Dispose() => _redis?.Dispose();
+    public async Task<bool> WriteAsync(string? key, string json, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (key is null) return false;
+        var blob = Seal(key, json);
+        if (blob is null) return false;
+        var redis = Ready();
+        if (redis is null) return false;
+        try
+        {
+            return await redis.GetDatabase().StringSetAsync(key, blob, Ttl).WaitAsync(OperationBound, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception error) when (IsCacheFailure(error))
+        {
+            LogFailure("write", error);
+            return false;
+        }
+    }
 
-    // Only transport and cache failures are absorbed. Query cancellation and database errors keep their own path.
+    private ConnectionMultiplexer? Ready()
+    {
+        if (_connect is null) return null;
+        if (_connect.IsCompletedSuccessfully) return _connect.Result is { IsConnected: true } redis ? redis : null;
+        if (_connect.IsFaulted && Interlocked.Exchange(ref _connectFaultLogged, 1) == 0)
+        {
+            var errorType = _connect.Exception?.GetBaseException().GetType().Name ?? "Unknown";
+            _logger.LogWarning("Overview cache connection failed: {ErrorType}", errorType);
+        }
+        return null;
+    }
+
+    private void LogFailure(string operation, Exception error) =>
+        _logger.LogWarning("Overview cache {Operation} failed: {ErrorType}", operation, error.GetType().Name);
+
+    private static byte[] Mac(string key, ReadOnlySpan<byte> payload)
+    {
+        var keyBytes = Encoding.UTF8.GetBytes(key);
+        var buffer = new byte[keyBytes.Length + 1 + payload.Length];
+        keyBytes.CopyTo(buffer, 0);
+        payload.CopyTo(buffer.AsSpan(keyBytes.Length + 1));
+        return HMACSHA256.HashData(PayloadKey, buffer);
+    }
+
+    private static bool IsJsonObject(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        var connect = _connect;
+        if (connect is null) return;
+        if (connect.IsCompletedSuccessfully)
+        {
+            connect.Result?.Dispose();
+            return;
+        }
+        _ = connect.ContinueWith(static task =>
+        {
+            if (task.IsCompletedSuccessfully) task.Result?.Dispose();
+            else _ = task.Exception;
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
     private static bool IsCacheFailure(Exception error) =>
-        error is RedisException or TimeoutException or SocketException or ObjectDisposedException;
+        error is RedisException or TimeoutException or SocketException or ObjectDisposedException
+            or ArgumentException or FormatException or OperationCanceledException;
 }

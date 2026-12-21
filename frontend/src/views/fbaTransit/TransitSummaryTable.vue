@@ -39,7 +39,6 @@ function isActive(index: number): boolean {
 <template>
   <div class="ft-sum-scroll">
     <table class="ft-sum">
-      <caption class="yfn-sr-only">{{ t('fbaTransit.summary.caption') }}</caption>
       <thead>
         <tr>
           <th rowspan="2" scope="col" class="ft-sum__lead">{{ t('fbaTransit.col.region') }}</th>

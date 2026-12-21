@@ -163,7 +163,7 @@ describe('ERP module tabs and filter segments remain distinct and scoped', () =>
   })
 
   it('no filter radio group in the app opts in; the mode switches do', () => {
-    const filters = ['views/anomalies/AnomalyFilterBar.vue', 'views/fbaTransit/TransitFilterBar.vue', 'views/operations/top100/T100Filters.vue', 'views/inventory/DomesticFilters.vue', 'views/inventory/CurrentStockPanel.vue', 'views/mcpServices/McpActivityFilters.vue', 'views/advertising/components/AdsFilterBar.vue']
+    const filters = ['views/anomalies/AnomalyFilterBar.vue', 'views/fbaTransit/TransitFilterBar.vue', 'views/inventory/DomesticFilters.vue', 'views/inventory/CurrentStockPanel.vue', 'views/mcpServices/McpActivityFilters.vue', 'views/advertising/components/AdsFilterBar.vue']
     for (const file of filters) assert.doesNotMatch(src(file), /yfn-seg/, file)
     assert.match(src('views/operations/OpSiteTabs.vue'), /<select id="ops-site-select" class="ost__select"/)
     assert.match(src('views/operations/promotionCalendar/PromotionCalendarView.vue'), /<el-radio-group v-model="mode" class="yfn-seg yfn-seg--sm"/)
@@ -247,7 +247,6 @@ describe('Element Plus business tables are bounded by max-height (header stays f
     ['views/data/RecordPreviewGrid.vue', [':data="rows"', 'class="grid"']],
     ['views/operations/promotionCalendar/PromotionCalendarView.vue', [':data="events"', 'row-key="key"', '@row-click="selected = $event"']],
     ['views/collection/CollectionView.vue', [':data="collection.historyData?.rows ?? []"', 'row-key="runId"']],
-    ['views/advertising/detail/DetailSubsetPanel.vue', [':data="request.data.value?.rows ?? []"', '@sort-change="onSortChange"']],
     ['views/advertising/components/UsageEvidencePanel.vue', [':data="request.data.value?.rows ?? []"']],
     ['views/advertising/components/CampaignTable.vue', [':data="rows"', ':row-key="rowKey"', ':default-sort="defaultSort"', '@sort-change="onSortChange"']],
     ['views/advertising/terms/TermTable.vue', [':data="rows"', 'row-key="itemKey"', ':default-sort="defaultSort"', '@sort-change="onSortChange"']],
@@ -269,7 +268,6 @@ describe('Element Plus business tables are bounded by max-height (header stays f
   }
 
   it('tables that were already bounded keep their own numeric limit', () => {
-    assert.ok(src('views/advertising/detail/BudgetUsagePanel.vue').includes(':max-height="360"'))
     assert.ok(src('views/advertising/terms/RelatedScopePanel.vue').includes(':max-height="280"'))
   })
 })
@@ -357,7 +355,7 @@ describe('native tables: bounded scroll box + sticky header group (declarations 
       assert.ok(groupZ > headZ && headZ > bodyZ, `${file}: ${groupZ} > ${headZ} > ${bodyZ}`)
       assert.ok(value(bodies(own, headSelector), 'background') !== null, `${file}: pinned header cell is opaque`)
     }
-    for (const file of ['views/operations/top100/T100Table.vue', 'views/operations/top100/T100SnapshotList.vue', 'views/operations/market/MtWeekTable.vue', 'views/mcpServices/McpRunsTable.vue', 'views/mcpServices/McpUsageGroups.vue']) {
+    for (const file of ['views/operations/top100/T100Table.vue', 'views/operations/market/MtWeekTable.vue', 'views/mcpServices/McpRunsTable.vue', 'views/mcpServices/McpUsageGroups.vue']) {
       assert.match(src(file), /class="od-table-wrap/, `${file}: wrapper`)
       assert.match(src(file), /<table class="od-table/, `${file}: table`)
     }

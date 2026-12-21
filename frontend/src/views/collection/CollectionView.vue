@@ -264,6 +264,18 @@ const backfillTitle = computed(() => {
   border-right: 0;
 }
 
+.col__history :deep(.el-table .el-table__cell) {
+  padding: 4px 0;
+}
+
+.col__history :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--yfn-table-row-hover);
+}
+
+.col__history :deep(.el-table__row.current-row > td.el-table__cell) {
+  background: var(--yfn-table-row-selected);
+}
+
 .col__history :deep(.pager) {
   min-height: var(--yfn-foot-h);
   padding: 4px var(--yfn-bar-px);

@@ -1,0 +1,83 @@
+{
+  "country": "NL",
+  "languages": [
+    "nl"
+  ],
+  "regionCode": "NL",
+  "relevanceLanguage": "nl",
+  "default_subreddits": [
+    "thenetherlands",
+    "Klussers",
+    "GroeneVingers"
+  ],
+  "peak_months": [
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "locality_clues": {
+    "places": [
+      "Amsterdam",
+      "Rotterdam",
+      "Utrecht",
+      "Den Haag",
+      "Eindhoven",
+      "Groningen",
+      "Tilburg",
+      "Friesland"
+    ],
+    "retailers": [
+      "GAMMA",
+      "Praxis",
+      "Karwei",
+      "HORNBACH Nederland",
+      "Hubo",
+      "Toolstation Nederland",
+      "Welkoop",
+      "Intratuin"
+    ],
+    "regulations": [
+      "NEN 1010",
+      "NEN 3140",
+      "NVWA",
+      "Stichting OPEN",
+      "Wecycle",
+      "KEMA-KEUR",
+      "Afvalfonds Verpakkingen",
+      "ACM ConsuWijzer"
+    ],
+    "units": [
+      "mm",
+      "cm",
+      "meter",
+      "liter",
+      "kg",
+      "230 V",
+      "16 A",
+      "€"
+    ],
+    "plugs": [
+      "randaarde",
+      "Schuko",
+      "type F",
+      "CEE 7/7",
+      "Eurostekker",
+      "type C",
+      "geaarde stekker",
+      "230 V-stopcontact"
+    ],
+    "strong_phrases": [
+      "ik woon in Nederland",
+      "hier in Friesland",
+      "in mijn tuin in Utrecht",
+      "ik gebruik hem in Rotterdam",
+      "bij mij in Amsterdam",
+      "in mijn schuur in Groningen",
+      "ik woon in Eindhoven",
+      "hier in Den Haag"
+    ]
+  },
+  "status": "draft, user confirms in plan"
+}

@@ -1,0 +1,77 @@
+node tmp/blue-order-release-20261212/public.cjs
+
+# Read-only probe source (anonymous, no account cookies):
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const files = require('./files.json');
+
+const base = 'http://42.194.143.38:18080';
+const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
+
+async function request(route) {
+  return fetch(base + route, {
+    redirect: 'error',
+    headers: { 'Cache-Control': 'no-cache' },
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+async function exact(route, name) {
+  const response = await request(route);
+  const body = Buffer.from(await response.arrayBuffer());
+  if (response.status !== 200 || sha256(body) !== files[name].sha256) {
+    throw new Error('Public content mismatch ' + route + ' ' + response.status);
+  }
+  return body;
+}
+
+async function verify() {
+  const html = await exact('/', 'index.html');
+  const pages = ['/login','/sales/order-time', '/overview', '/goals/performance', '/sales', '/advertising/campaigns'];
+  for (const route of pages) await exact(route, 'index.html');
+  const entry = [...html.toString().matchAll(/(?:src|href)="\/(assets\/[^" ]+)"/g)].map(m => m[1]);
+  if (entry.length < 2) throw new Error('Entry assets missing');
+  const features = Object.keys(files).filter(name =>
+    /^assets\/(OrderTimeView|LoginView|PerformanceGoalsView|OverviewView|SalesView|CampaignsView|workbenchBoot)-/.test(name)
+  );
+  if (features.filter(n => n.includes('OrderTimeView-')).length < 2 || features.length < 8) throw new Error('Feature assets missing: ' + features.length);
+  const checkedAssets = [...new Set([...entry, ...features])];
+  for (const name of checkedAssets) await exact('/' + name, name);
+
+  const auth = await request('/api/auth/session');
+  if (auth.status !== 200 || !auth.headers.get('content-type')?.includes('json')) {
+    throw new Error('Session status ' + auth.status);
+  }
+  const session = await auth.json(); if (!session.configured || session.authenticated) throw Error('Session config');
+
+  const protectedPaths = ['/api/sales/order-time/options?countryCodes=DE','/api/sales/order-time/asins?mode=search&q=B0','/api/sales/order-time/query','/api/sales/order-time/cell','/api/sales/order-time/category-counts','/api/modules', '/api/performance-goals/overview?mode=quarter&year=2026&quarter=4'];
+  const protectedStatuses = {};
+  for (const p of protectedPaths) {
+    const res = await request(p);
+    if (![401, 403].includes(res.status)) throw new Error('Unexpected public API status ' + p + ' ' + res.status);
+    protectedStatuses[p] = res.status;
+    await res.body?.cancel();
+  }
+
+  const receipt = {
+    checkedAt: new Date().toISOString(),
+    origin: base,
+    release: 'blue-order-20261212T0349Z',
+    routes: ['/', ...pages],
+    indexSha256: files['index.html'].sha256,
+    entryAssets: entry.length,
+    featureAssets: features.length,
+    totalVerifiedAssets: checkedAssets.length,
+    sessionStatus: auth.status,
+    anonymousProtectedStatuses: protectedStatuses,
+  };
+  fs.writeFileSync(path.join(__dirname, '06-public.json'), JSON.stringify(receipt, null, 2) + '\n');
+  console.log(JSON.stringify(receipt));
+}
+
+verify().catch(e => {
+  console.error(e.message);
+  process.exitCode = 1;
+});

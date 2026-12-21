@@ -1,0 +1,14 @@
+业绩管理 每季本组名单 —— 迁移 0041 激活步骤总览（12-10，用户已授权在服务器正式库执行 0041 并重启本机 API）
+==========================================================================================
+目标库：42.194.143.38 上的 yfn_data（yfn_admin）。线上网站不重启、不发布。每个 TXT 只执行一次，读回执通过再做下一步。
+
+顺序：
+  02-db-preflight.txt  服务器 只读预检                       -> tmp/performance-roster-activation/02-preflight.json
+  03-db-apply.txt      服务器 执行 0041 一次（02 absent 才可）-> 03-apply.json
+  04-db-verify.txt     服务器 只读结构/权限 + 回滚式探针        -> 04-verify.json
+  05-stop-api.txt      本机   只停 5080 上的旧 API（PID 19440）
+  06-start-api.txt     本机   编译并在 Kettu 终端前台启动新 API
+  07-verify-http.txt   本机   只读 GET 健康与业绩接口
+
+禁止：重试 03、DROP、手工补列、改隧道 / Vite / 青龙 / 采集、通过 API 写示例数据、回显 private 内容。
+回滚：0041 纯增量；失败时不删对象，用旧版 API 继续运行（旧版不读新表）。

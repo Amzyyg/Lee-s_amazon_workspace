@@ -70,7 +70,6 @@ function scopeAction(value: string | null): string {
           />
         </section>
       </div>
-      <p class="rv-ovp__note">{{ t('reviews.overview.barsNote') }}</p>
     </template>
   </details>
 </template>

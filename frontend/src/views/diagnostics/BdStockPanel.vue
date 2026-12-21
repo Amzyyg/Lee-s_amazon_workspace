@@ -8,6 +8,7 @@ import { t } from '../../i18n'
 import type { BdStock } from '../../types/businessDiagnostics'
 import { buildAgingView, sellableText } from './asinDiagnosis'
 import { fmt, shanghaiDate } from './diagnosticsFormat'
+import InfoTip from '../../components/value/InfoTip.vue'
 
 // `endDate` is accepted for the other module that embeds this panel; the panel itself no longer prints sales-cutoff prose.
 // `showSnapshot=false` lets a host that already prints "库存与售罄" + the snapshot date in ONE header (the ASIN page) own that
@@ -76,8 +77,7 @@ const anomalyLink = computed(() => {
 
     <section class="bd-aging" :aria-label="t('bd.stock.aging.title')" data-section="aging">
       <header class="bd-aging__head">
-        <h4 class="bd-subtitle">{{ t('bd.stock.aging.title') }}</h4>
-        <span v-if="aging.state !== 'absent'" class="bd-muted">{{ t('bd.stock.aging.denominator', { value: aging.denominator }) }}</span>
+        <h4 class="bd-subtitle">{{ t('bd.stock.aging.title') }} <InfoTip v-if="aging.state !== 'absent'" :text="t('bd.stock.aging.denominator', { value: aging.denominator })" /></h4>
       </header>
       <ul v-if="aging.bars.length > 0" class="bd-aging__bars">
         <li v-for="bar in aging.bars" :key="bar.key" class="bd-aging__bar" :class="{ 'bd-aging__bar--missing': bar.missing }">

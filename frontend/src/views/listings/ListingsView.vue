@@ -30,6 +30,7 @@ import { formatDecimal } from '../../utils/format'
 import { readEnum, readInt, readString, writeInt, writeString } from '../../utils/queryCodec'
 import { isResultStale, sameQuery } from '../../utils/stale'
 import ListingInspector from './ListingInspector.vue'
+import { listingFulfillmentLabel, listingStatusLabel } from './listingLabels'
 
 function defaults(): ListingQuery {
   return { displayCurrency: DEFAULT_DISPLAY_CURRENCY, text: '', asin: '', sku: '', owner: '', status: '', siteId: '', page: 1, pageSize: DEFAULT_PAGE_SIZE }
@@ -69,6 +70,12 @@ const router = useRouter()
 const bp = useBreakpoint()
 const qs = useQueryState(codec)
 const options = useRequest(fetchListingOptions)
+/** Server status options keep their raw values; only the displayed labels are mapped. */
+const statusOptions = computed<OptionSet | undefined>(() => {
+  const set = options.data.value?.statuses
+  if (set === undefined || set.state !== 'available') return set
+  return { ...set, options: set.options.map((option) => ({ ...option, label: listingStatusLabel(option.id) ?? option.label })) }
+})
 const listings = useRequest(fetchListings)
 const applied = computed(() => qs.applied.value)
 const fixed = computed(() => bp.atLeast('sm'))
@@ -137,6 +144,10 @@ function setPage(value: number): void {
 function setPageSize(value: number): void {
   qs.patchApplied({ pageSize: value, page: 1 })
 }
+
+function rowClassName({ row }: { row: Listing }): string {
+  return inspectedId.value !== null && row.listingId === inspectedId.value ? 'lt__row--selected' : ''
+}
 </script>
 
 <template>
@@ -153,6 +164,8 @@ function setPageSize(value: number): void {
           <QueryField :label="t('listing.sku')">
             <template #default="{ id }"><el-input :id="id" v-model="qs.draft.value.sku" clearable /></template>
           </QueryField>
+        </template>
+        <template #more>
           <QueryField :label="t('listing.owner')" :reason="reason(options.data.value?.owners)">
             <template #default="{ id }">
               <OptionSelect
@@ -172,7 +185,7 @@ function setPageSize(value: number): void {
                 :id="id"
                 :multiple="false"
                 :model-value="singleModel(qs.draft.value.status)"
-                :option-set="options.data.value?.statuses ?? null"
+                :option-set="statusOptions ?? null"
                 :loading="options.phase.value === 'loading'"
                 :failed="options.phase.value === 'error'"
                 @update:model-value="(v) => (qs.draft.value.status = v[0] ?? '')"
@@ -204,6 +217,7 @@ function setPageSize(value: number): void {
     <section v-table-viewport class="lt__ledger" :aria-label="t('listings.title')">
       <header class="lt__head">
         <div class="lt__head-main">
+          <h2 class="lt__head-title">{{ t('listings.title') }}</h2>
           <AppliedScope :chips="chips" :provisional="shownEcho === null" />
         </div>
         <div class="lt__head-meta">
@@ -224,7 +238,7 @@ function setPageSize(value: number): void {
         :empty-title="t('listings.empty')"
         @retry="listings.retry"
       >
-        <el-table :data="listings.data.value?.rows ?? []" row-key="listingId" size="small" border max-height="var(--yfn-table-max-h)">
+        <el-table :data="listings.data.value?.rows ?? []" row-key="listingId" size="small" border max-height="var(--yfn-table-max-h)" :row-class-name="rowClassName">
           <el-table-column :label="t('listing.image')" width="60" :fixed="fixed ? 'left' : false">
             <template #default="{ row }">
               <img v-if="row.imageUrl" :src="row.imageUrl" alt="" class="lt__thumb" loading="lazy" referrerpolicy="no-referrer" />
@@ -254,13 +268,13 @@ function setPageSize(value: number): void {
           </el-table-column>
           <el-table-column :label="t('listing.status')" width="108">
             <template #default="{ row }">
-              <TagBadge v-if="row.status" :label="row.status" />
+              <TagBadge v-if="row.status" :label="listingStatusLabel(row.status) ?? row.status" />
               <ValueText v-else state="null" />
             </template>
           </el-table-column>
           <el-table-column :label="t('listing.fulfillment')" width="104">
             <template #default="{ row }">
-              <span v-if="row.fulfillment" class="lt__fulfill">{{ row.fulfillment }}</span>
+              <span v-if="row.fulfillment" class="lt__fulfill">{{ listingFulfillmentLabel(row.fulfillment) }}</span>
               <ValueText v-else state="null" />
             </template>
           </el-table-column>
@@ -388,6 +402,18 @@ function setPageSize(value: number): void {
   border-radius: 0;
   border-left: 0;
   border-right: 0;
+}
+
+.lt__ledger :deep(.el-table .el-table__cell) {
+  padding: 4px 0;
+}
+
+.lt__ledger :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--yfn-table-row-hover);
+}
+
+.lt__ledger :deep(.el-table__row.lt__row--selected > td.el-table__cell) {
+  background: var(--yfn-table-row-selected);
 }
 
 .lt__foot {

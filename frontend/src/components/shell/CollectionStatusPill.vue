@@ -45,7 +45,7 @@ const label = computed(() => {
   padding: 0 8px;
   border: 1px solid var(--yfn-border);
   border-radius: var(--yfn-radius-sm);
-  background: var(--yfn-surface-panel);
+  background: var(--yfn-surface-sunken);
   font-size: var(--yfn-fs-xs);
   font-weight: var(--yfn-fw-semibold);
   color: var(--yfn-text-secondary);
@@ -55,9 +55,9 @@ const label = computed(() => {
 }
 
 .pill:hover {
-  background: var(--yfn-gray-75);
-  border-color: var(--yfn-border-strong);
-  color: var(--yfn-text-primary);
+  background: var(--yfn-table-row-hover);
+  border-color: var(--yfn-brand-200);
+  color: var(--yfn-brand-700);
   text-decoration: none;
 }
 

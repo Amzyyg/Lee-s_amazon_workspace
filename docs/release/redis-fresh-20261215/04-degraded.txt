@@ -1,0 +1,178 @@
+# 本地命令 node tmp/全站提速与Redis-20261215/remote.cjs 04-degraded
+# 在回环隔离进程中将缓存指向一个只绑定、不监听的本地测试端口，模拟拒绝连接。
+# 只读库连接仅由内存文件描述符继承，不落盘。生产配置、Redis 和 API 均不改动。
+set -eu
+sudo -n python3 - <<'PY'
+import os, json, hashlib, subprocess, time, sys, tempfile, shutil
+from pathlib import Path
+assert __debug__
+root=Path('/opt/yfn-workbench')
+old=root/'releases/ba-launch-20261214T1310Z'
+new=root/'releases/redis-fresh-20261215-r1'
+current=root/'current'
+api='backend/Yfn.Workbench.Api.dll'
+index='frontend/index.html'
+before='8e5fbfe7d9e30d78331d06476ab71fd93c961927f9219506051f5822c400bc46'
+after='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+webhash='94f96b97b35877feee5093ade9d2130b6a27ae5e46fc44bb870b13ccfc32b2a3'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def run(*a):return subprocess.check_output(a,text=True,stderr=subprocess.DEVNULL,timeout=20).strip()
+def pin(path):
+    assert path in (old,new) and path.resolve(strict=True)==path
+    assert sha(path/api)==(before if path==old else after) and sha(path/index)==webhash
+    assert (path/'private').resolve(strict=True)==root/'shared/private/api'
+def selected(path):
+    assert current.is_symlink() and current.resolve(strict=True)==path
+    pin(path)
+t0=time.monotonic()
+out={}
+def result(ok,exc=None):
+    if exc:out.update(error=type(exc).__name__,line=exc.__traceback__.tb_lineno)
+    out.update(ok=ok,seconds=round(time.monotonic()-t0,3))
+    print(json.dumps(out),flush=True)
+import socket,threading,urllib.request,urllib.error,contextlib
+from decimal import Decimal
+url='http://127.0.0.1:'
+http=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def health(port,proc=None):
+    for i in range(60):
+        if proc is not None:assert proc.poll() is None
+        try:
+            with http.open(url+str(port)+'/api/health',timeout=2) as r:
+                assert r.status==200 and json.load(r)['status']=='ok'
+            return
+        except Exception:
+            if i>=59:raise
+            time.sleep(.25)
+def assess_memory():
+    stat=dict(l.split() for l in (cg/'memory.stat').read_text().splitlines())
+    a=round((int(stat['anon'])+int(stat['shmem']))/1048576,1)
+    u=round((int((cg/'memory.current').read_text())-int(stat['inactive_file']))/1048576,1)
+    out['peakMiB']=[max(a,out['peakMiB'][0]),max(u,out['peakMiB'][1])]
+    if a>560 or u>755:out['guard']=True
+def watch():
+    while True:
+        try:assess_memory()
+        except Exception:out['guard']=True
+        time.sleep(1)
+def setup(path):
+    global cg, headers
+    opt=json.loads((path/'private/backend.local.json').read_text(encoding='utf-8-sig'))
+    assert str(opt['Cache']['Redis']['Enabled']).lower()=='true'
+    headers={'X-Yfn-Local-Key':opt['LocalPreview']['Key'],'X-Yfn-Internal-Service':'agent','Accept':'application/json'}
+    assert run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+    cid=run('docker','inspect','-f','{{.Id}}','yfn-postgres')
+    cg=Path('/sys/fs/cgroup/system.slice/docker-%s.scope'%cid)
+    out.update(guard=False,peakMiB=[0,0],calls=[])
+    assess_memory()
+    assert not out['guard']
+    threading.Thread(target=watch,daemon=True).start()
+get='/api/operations/overview?startDate=2026-12-07&endDate=2026-12-13&category=all&shop=all'
+post='/api/overview/query'
+body={'startDate':'2026-12-07','endDate':'2026-12-13','preset':'custom','includeToday':False,'displayCurrency':'CNY','siteIds':[]}
+def probe(port,label,path=get,data=None,expect=200,anon=False,base=None):
+    assess_memory()
+    assert not out['guard'] and time.monotonic()-t0<145
+    h=dict(headers)
+    if anon:h.pop('X-Yfn-Internal-Service')
+    if data is not None:h['Content-Type']='application/json'
+    req=urllib.request.Request(url+str(port)+path,headers=h,data=None if data is None else json.dumps(data).encode())
+    start=time.monotonic()
+    try:
+        with http.open(req,timeout=32) as r:
+            code=r.status
+            tag=r.headers.get('X-Yfn-Overview-Cache')
+            assert r.headers.get('Cache-Control')=='no-store'
+            raw=r.read(2*1024*1024)
+    except urllib.error.HTTPError as e:
+        code=e.code
+        tag=e.headers.get('X-Yfn-Overview-Cache')
+        raw=b''
+    rec=dict(label=label,ms=round(1000*(time.monotonic()-start),1),code=code,cache=tag if tag in (None,'stored','hit','bypass') else 'unexpected')
+    out['calls'].append(rec)
+    assert code==expect
+    if code!=200:
+        assert tag is None
+        return
+    js=json.loads(raw,parse_float=Decimal)
+    state=js.get('dataStatus',js.get('completeness'))
+    if data is None:
+        assert state in ('available','partial') and all(k in js for k in ('coverage','warnings','filters','trend','summary','sites','categories'))
+        assert js['filters']['shop']==path.split('shop=')[1] and js['filters']['startDate']=='2026-12-07'
+    else:
+        assert state in ('partial','complete') and js['queryEcho']==data and 'inventory' in js['item']
+    rec.update(state=state,size=len(raw))
+    if base is not None:
+        rec.update(equal=base[0]==js,byteEqual=base[1]==raw)
+        assert rec['equal']
+    return js,raw,tag
+def guards(port):
+    probe(port,'anonymous',expect=401,anon=True)
+    probe(port,'invalid-period',get.replace('2026-12-07','2099-12-07'),expect=400)
+    probe(port,'invalid-stock',post,dict(body,startDate='2099-12-07'),expect=400)
+def repeat(port,label,path,data,ref,n):
+    tags=[]
+    for i in range(n):
+        actual=probe(port,label+str(i+1),path,data,base=ref)
+        tags.append(actual[2])
+        if ref is None:ref=actual
+        if 'hit' in tags:break
+    assert 'stored' in tags or 'hit' in tags
+    return tags,ref
+@contextlib.contextmanager
+def candidate(port,target,fd):
+    with socket.socket() as test:test.bind(('127.0.0.1',port))
+    proc=subprocess.Popen([str(root/'runtime/dotnet'),str(new/api),'--contentRoot',str(target),'--urls',url+str(port)],
+        cwd=target,pass_fds=(fd,),env={'ASPNETCORE_ENVIRONMENT':'ServerPreview','DOTNET_CLI_TELEMETRY_OPTOUT':'1','PATH':'/usr/bin:/bin','HOME':'/nonexistent'},
+        user='yfn-workbench',group='yfn-workbench',extra_groups=[],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
+    try:
+        health(port,proc)
+        assert proc.poll() is None
+        yield
+    finally:
+        if proc.poll() is None:proc.terminate()
+        try:proc.wait(8)
+        except subprocess.TimeoutExpired:proc.kill();proc.wait(5)
+        out['childStopped']=proc.poll() is not None
+
+import pwd,secrets
+try:
+    selected(old)
+    pin(new)
+    setup(old)
+    period=probe(5080,'old-period')
+    stock=probe(5080,'old-stock',post,body)
+    who=pwd.getpwnam('yfn-workbench')
+    with tempfile.TemporaryDirectory(prefix='yfn-redis-check-',dir='/run') as temp, socket.socket() as blocked:
+        blocked.bind(('127.0.0.1',0))
+        cfg=json.loads((new/'private/backend.local.json').read_text(encoding='utf-8-sig'))
+        headers['X-Yfn-Local-Key']=secrets.token_hex(32)
+        temporary={'ConnectionStrings':{'Workbench':cfg['ConnectionStrings']['Workbench']},
+            'Cache':{'Redis':{'Enabled':True,'Connection':'127.0.0.1:'+str(blocked.getsockname()[1])}},
+            'LocalPreview':{'Key':headers['X-Yfn-Local-Key']}}
+        work=Path(temp)
+        target=work/'backend'
+        target.mkdir(mode=0o755)
+        (work/'private').mkdir(mode=0o711)
+        fd=os.memfd_create('test-readonly')
+        try:
+            os.fchown(fd,who.pw_uid,who.pw_gid)
+            os.fchmod(fd,0o400)
+            os.write(fd,json.dumps(temporary).encode())
+            os.lseek(fd,0,os.SEEK_SET)
+            (work/'private/backend.local.json').symlink_to('/proc/self/fd/'+str(fd))
+            work.chmod(0o711)
+            with candidate(15086,target,fd):
+                assert probe(15086,'redis-down-period',base=period)[2]=='bypass'
+                time.sleep(1.2)
+                assert probe(15086,'redis-down-stock',post,body,base=stock)[2]=='bypass'
+                assert probe(15086,'redis-down-repeat',base=period)[2]=='bypass'
+        finally:os.close(fd)
+    selected(old)
+    health(5080)
+    assert out['childStopped'] and not out['guard']
+    out.update(active=old.name,candidate=new.name,isolated=True)
+    result(True)
+except Exception as e:
+    result(False,e)
+PY

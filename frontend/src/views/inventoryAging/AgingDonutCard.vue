@@ -189,7 +189,7 @@ function shareWidth(share: string | null): string | null {
                 @click.stop="togglePin(entry.key)"
               >
                 <span class="ag-swatch" :style="{ background: entry.color }" aria-hidden="true" />
-                <span class="ag-legend__label" :title="entry.label">{{ entry.label }}</span>
+                <span class="ag-legend__label" :title="entry.rawLabel" :aria-label="entry.rawLabel">{{ entry.label }}</span>
               </button>
             </th>
 

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Dataset catalog (AC-DAT-01/06/09/10): allowlisted datasets only; search + layer filter. No SQL input.
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import AppliedScope from '../../components/layout/AppliedScope.vue'
+import type { ScopeChip } from '../../components/layout/scope'
 import DataState from '../../components/state/DataState.vue'
 import TagBadge from '../../components/value/TagBadge.vue'
 import type { RequestHandle } from '../../composables/useRequest'
@@ -32,6 +34,18 @@ function submit(): void {
 function onLayer(value: string | number | boolean | undefined): void {
   emit('search', draftText.value.trim(), String(value) as DatasetLayerFilter)
 }
+
+const scopeChips = computed<ScopeChip[]>(() => {
+  const out: ScopeChip[] = []
+  if (props.layer !== 'all') out.push({ label: t('data.catalog'), value: t(`layer.${props.layer}`) })
+  if (props.text.trim()) out.push({ label: t('filter.text'), value: props.text.trim() })
+  return out
+})
+
+function resetScope(): void {
+  draftText.value = ''
+  emit('search', '', 'all')
+}
 </script>
 
 <template>
@@ -50,7 +64,10 @@ function onLayer(value: string | number | boolean | undefined): void {
       <el-radio-button value="core">{{ t('layer.core') }}</el-radio-button>
       <el-radio-button value="mart">{{ t('layer.mart') }}</el-radio-button>
     </el-radio-group>
-    <p class="cat__note">{{ t('data.allowlistNote') }}</p>
+    <div v-if="scopeChips.length > 0" class="cat__scope">
+      <AppliedScope :chips="scopeChips" />
+      <el-button link type="primary" size="small" @click="resetScope">{{ t('query.reset') }}</el-button>
+    </div>
     <DataState
       :phase="catalog.phase.value"
       :error="catalog.error.value"
@@ -132,19 +149,26 @@ function onLayer(value: string | number | boolean | undefined): void {
 
 .cat__search {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.cat__search :deep(.el-input) {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.cat__scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
 }
 
 .cat__layers {
   display: flex;
   flex-wrap: wrap;
-}
-
-.cat__note {
-  margin: 0;
-  font-size: var(--yfn-fs-xs);
-  line-height: 1.35;
-  color: var(--yfn-text-muted);
 }
 
 .cat__list {
@@ -190,7 +214,7 @@ function onLayer(value: string | number | boolean | undefined): void {
 
 .cat__item--active {
   border-left-color: var(--yfn-brand-600);
-  background: var(--yfn-brand-50);
+  background: var(--yfn-table-row-selected);
 }
 
 .cat__top {

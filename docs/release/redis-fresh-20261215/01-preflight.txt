@@ -1,0 +1,19 @@
+# 本地命令 node tmp/全站提速与Redis-20261215/remote.cjs 01-preflight
+# 只读检查当前发布、后端和前端指纹、Redis 开关及容器状态。无业务查询，不修改任何配置。
+set -eu
+sudo -n python3 - <<'PY'
+import os,json,subprocess,hashlib,shutil
+from pathlib import Path
+root=Path('/opt/yfn-workbench')
+cur=(root/'current').resolve(strict=True)
+def run(*a):return subprocess.check_output(a,text=True,stderr=subprocess.DEVNULL,timeout=8).strip()
+def sha(p):return hashlib.sha256((cur/p).read_bytes()).hexdigest()
+try:
+ c=json.loads((cur/'private/backend.local.json').read_text(encoding='utf-8-sig'))
+ opt=c.get('Cache',{}).get('Redis',{})
+ api='yfn-workbench-api'
+ d={'release':cur.name,'api':run('systemctl','is-active',api),'web':run('systemctl','is-active','yfn-workbench-web'),'dll':sha('backend/Yfn.Workbench.Api.dll'),'index':sha('frontend/index.html'),'redisEnabled':str(opt.get('Enabled','false')).lower()=='true','hasConnection':bool(opt.get('Connection')),'redis':run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis'),'freeMiB':shutil.disk_usage(root).free//1048576,'paths':{p.name:('link' if p.is_symlink() else 'dir' if p.is_dir() else 'file') for p in cur.iterdir() if p.name in ('frontend','backend','private','agent','config','scripts')},'backendFiles':sorted(p.name for p in (cur/'backend').iterdir() if p.is_file())}
+ d['ok']=cur==root/'releases/ba-launch-20261214T1310Z' and d['api']=='active' and d['web']=='active' and d['redis']=='healthy' and d['hasConnection'] and d['dll']=='8e5fbfe7d9e30d78331d06476ab71fd93c961927f9219506051f5822c400bc46' and d['index']=='94f96b97b35877feee5093ade9d2130b6a27ae5e46fc44bb870b13ccfc32b2a3'
+ print(json.dumps(d))
+except Exception as e: print(json.dumps({'ok':False,'error':type(e).__name__}))
+PY

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { SALES_METRIC_KEYS, fetchSales, parseSalesOptions, parseSalesResponse, salesSourceId } from '../src/api/sales'
 import { ApiError } from '../src/api/http'
-import { MAX_TERMS, parseTerms, salesCodec, salesDefaults, salesScopeChips } from '../src/views/sales/salesCodec'
+import { MAX_TERMS, matchesSalesLocalFilter, parseTerms, salesCodec, salesDefaults, salesScopeChips } from '../src/views/sales/salesCodec'
 import { formatShopSite } from '../src/utils/format'
 import type { SalesQuery } from '../src/types/sales'
 import { jsonResponse, listBody, missing, present, stubFetch } from './helpers'
@@ -444,5 +444,38 @@ describe('sales compact comparison line (one change representation)', () => {
     assert.ok(cell.includes("t('ads.cell.previous')"))
     for (const hook of ['@mouseenter="onEnter"', '@mouseleave="onLeave"', '@click="onClick"', '@keydown.esc="onEscape"', ':aria-expanded="open"', 'virtual-triggering', "'pointerdown'"]) assert.ok(cell.includes(hook), hook)
     assert.equal(/smc__sub|smc__prev/.test(cell), false, 'no standing previous-value sub-line')
+  })
+})
+
+describe('sales local refinement (ASIN / SKU / owner inputs)', () => {
+  const row = (identity: Record<string, unknown>) =>
+    ({
+      identity: { sourceId: 's', shopId: 'S', siteId: 'T', marketId: null, asin: null, sku: null, owner: null, currency: 'USD', ...identity },
+      imageUrl: null,
+      metrics: {},
+      comparison: null,
+    }) as never
+
+  it('keeps a row only when every non-empty input matches (case-insensitive contains)', () => {
+    const rows = [row({ asin: 'B0AAA', sku: 'SK-A1', owner: 'Alice' }), row({ asin: 'B0AAB', sku: 'SK-B2', owner: 'Bob' })]
+    const keep = (asin: string, sku: string, owner: string) => rows.filter((r) => matchesSalesLocalFilter(r, { asin, sku, owner })).length
+    assert.equal(keep('', '', ''), 2)
+    assert.equal(keep('b0aaa', '', ''), 1)
+    assert.equal(keep('', 'a1', 'alice'), 1)
+    assert.equal(keep('b0aaa', '', 'Bob'), 0)
+    assert.equal(keep('B0AA', 'sk-a', ''), 1)
+  })
+
+  it('splits multiple terms per field: any term matches, and AND with another field still holds', () => {
+    const rows = [
+      row({ asin: 'B0AAA', sku: 'SK-A1', owner: 'Alice' }),
+      row({ asin: 'B0BBB', sku: 'SK-B2', owner: 'Bob' }),
+      row({ asin: 'B0CCC', sku: 'SK-B2', owner: 'Bob' }),
+    ]
+    const keep = (asin: string, sku: string, owner: string) => rows.filter((r) => matchesSalesLocalFilter(r, { asin, sku, owner })).length
+    assert.equal(keep('B0AAA, B0BBB', '', ''), 2)
+    assert.equal(keep('B0AAA\nB0BBB', '', ''), 2)
+    assert.equal(keep('B0AAA, B0BBB', 'sk-b2', ''), 1)
+    assert.equal(keep('B0AAA, B0CCC', 'SK-B1', ''), 0)
   })
 })

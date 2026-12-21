@@ -7,6 +7,7 @@
 // `active` (desk shown AND still on the overview route) gates all work: hiding clears the custom-input timer and aborts
 // in-flight reads; showing again reads only keys that are missing (never loaded or aborted) or changed meanwhile.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { fetchOperationsMonthly, fetchOperationsPeriod } from '../../../api/operationsOverview'
 import { useRequest } from '../../../composables/useRequest'
 import { t } from '../../../i18n'
@@ -17,6 +18,7 @@ import OpsFilterBar from './OpsFilterBar.vue'
 import OpsMonthlyProgress from './OpsMonthlyProgress.vue'
 import {
   customRangeIssue,
+  describeSalesDrill,
   inclusiveDays,
   monthlyKey,
   opsErrorText,
@@ -25,6 +27,7 @@ import {
   resolvePresetRange,
   shanghaiToday,
   type OpsDatePreset,
+  type OpsDistTab,
   type OpsMonthlyStatus,
   type OpsPeriodStatus,
   type OpsResolvedRange,
@@ -34,6 +37,7 @@ import {
 import './operations.css'
 
 const props = defineProps<{ active: boolean }>()
+const router = useRouter()
 
 const today = ref(shanghaiToday())
 const preset = ref<OpsDatePreset>('thisMonth')
@@ -42,14 +46,17 @@ const customStart = ref(initial.startDate)
 const customEnd = ref(initial.endDate)
 const category = ref<OpsCategory>('all')
 const shop = ref<OpsShop>('all')
+const owner = ref('')
 
 // View-only choices: never a request.
-const trendFocus = ref<OpsTrendFocus>('all')
+const trendFocus = ref<OpsTrendFocus>('sales')
+const distTab = ref<OpsDistTab>('sites')
 const siteSort = ref<OpsSortState>({ metric: 'sales', direction: 'desc' })
 const categorySort = ref<OpsSortState>({ metric: 'sales', direction: 'desc' })
 
 const period = useRequest(fetchOperationsPeriod)
 const monthly = useRequest(fetchOperationsMonthly)
+const dist = useRequest(fetchOperationsPeriod)
 
 /** Waiting for the short custom-input debounce; the previous result is already cleared. */
 const periodPending = ref(false)
@@ -81,6 +88,22 @@ const monthlyData = computed(() => (monthlyStatus.value === 'ok' ? monthly.data.
 const periodErrorText = computed(() => (period.phase.value === 'error' ? opsErrorText(period.error.value) : null))
 const monthlyErrorText = computed(() => (monthly.phase.value === 'error' ? opsErrorText(monthly.error.value) : null))
 const anyLoading = computed(() => periodStatus.value === 'loading' || monthlyStatus.value === 'loading')
+const distStatus = computed<OpsPeriodStatus>(() => {
+  if (customIssue.value !== null) return 'invalid'
+  if (owner.value === '') return periodStatus.value
+  if (dist.phase.value === 'loading') return 'loading'
+  if (dist.phase.value === 'error') return 'error'
+  if (dist.phase.value === 'success' && dist.data.value !== null) return 'ok'
+  return 'idle'
+})
+const distData = computed(() => {
+  if (distStatus.value !== 'ok') return null
+  return owner.value === '' ? period.data.value : dist.data.value
+})
+const distErrorText = computed(() => {
+  if (distStatus.value !== 'error') return null
+  return opsErrorText(owner.value === '' ? period.error.value : dist.error.value)
+})
 
 function clearCustomTimer(): void {
   if (customTimer !== null) clearTimeout(customTimer)
@@ -89,16 +112,39 @@ function clearCustomTimer(): void {
 
 function currentPeriodParams(): OpsPeriodRequest | null {
   const r = range.value
-  return r === null ? null : { startDate: r.startDate, endDate: r.endDate, category: category.value, shop: shop.value }
+  return r === null ? null : { startDate: r.startDate, endDate: r.endDate, category: category.value, shop: shop.value, owner: '' }
 }
 
 const keyOfPeriod = (p: OpsPeriodRequest): string => periodKey(p.startDate, p.endDate, p.category, p.shop)
 const keyOfMonthly = (p: OpsMonthlyRequest): string => monthlyKey(p.month, p.category, p.shop)
+const keyOfDist = (p: OpsPeriodRequest): string => `${periodKey(p.startDate, p.endDate, p.category, p.shop)}|${p.owner}`
 
 /** Same key already loading or loaded: nothing to do unless forced. */
 function periodHeld(params: OpsPeriodRequest): boolean {
   const last = period.lastParams.value
   return last !== null && keyOfPeriod(last) === keyOfPeriod(params) && (period.phase.value === 'loading' || period.phase.value === 'success')
+}
+
+function distParams(): OpsPeriodRequest | null {
+  const params = currentPeriodParams()
+  return params === null || owner.value === '' ? null : { ...params, owner: owner.value }
+}
+
+function distHeld(params: OpsPeriodRequest): boolean {
+  const last = dist.lastParams.value
+  return last !== null && keyOfDist(last) === keyOfDist(params) && (dist.phase.value === 'loading' || dist.phase.value === 'success')
+}
+
+/** Runs the distribution-only owner request, or clears it when all operators are selected. */
+function syncDist(force: boolean): void {
+  const params = distParams()
+  if (params === null) {
+    dist.reset()
+    return
+  }
+  if (!props.active) return
+  if (!force && distHeld(params)) return
+  void dist.run(params)
 }
 
 function loadPeriod(force: boolean): void {
@@ -107,11 +153,13 @@ function loadPeriod(force: boolean): void {
   const params = currentPeriodParams()
   if (params === null) {
     period.reset()
+    dist.reset()
     return
   }
   if (!props.active) return
   if (!force && periodHeld(params)) return
   void period.run(params)
+  syncDist(force)
 }
 
 function monthlyParams(): OpsMonthlyRequest {
@@ -164,11 +212,13 @@ function onCustom(which: 'start' | 'end', value: string, commit: boolean): void 
   if (params === null) {
     periodPending.value = false
     period.reset()
+    dist.reset()
     return
   }
   if (periodHeld(params)) return
   // A changed query clears the previous result at once; the request follows after a short pause or on commit.
   period.reset()
+  dist.reset()
   periodPending.value = true
   if (commit) loadPeriod(true)
   else customTimer = setTimeout(() => loadPeriod(true), 240)
@@ -226,20 +276,71 @@ watch(
       periodPending.value = false
       if (period.phase.value === 'loading') period.abort()
       if (monthly.phase.value === 'loading') monthly.abort()
+      if (dist.phase.value === 'loading') dist.abort()
       return
     }
     today.value = shanghaiToday()
     const params = currentPeriodParams()
-    if (params === null) period.reset()
+    if (params === null) {
+      period.reset()
+      dist.reset()
+    }
     else {
       const last = period.lastParams.value
       if (missing(last === null ? null : keyOfPeriod(last), keyOfPeriod(params), period.phase.value)) void period.run(params)
     }
+    const lastDist = dist.lastParams.value
+    const distP = distParams()
+    if (distP !== null && missing(lastDist === null ? null : keyOfDist(lastDist), keyOfDist(distP), dist.phase.value)) void dist.run(distP)
     const lastMonth = monthly.lastParams.value
     const monthParams = monthlyParams()
     if (missing(lastMonth === null ? null : keyOfMonthly(lastMonth), keyOfMonthly(monthParams), monthly.phase.value)) void monthly.run(monthParams)
   },
 )
+
+function onOwner(next: string): void {
+  if (next === owner.value) return
+  owner.value = next
+  syncDist(false)
+}
+
+function onDistributionRetry(): void {
+  if (owner.value !== '') { syncDist(true); return }
+  loadPeriod(true)
+}
+
+// A selected owner missing from the refreshed main owners list falls back to all operators.
+watch(
+  () => period.data.value,
+  (data) => {
+    if (data === null || owner.value === '') return
+    if (!data.owners.some((item) => item.name === owner.value)) {
+      owner.value = ''
+      dist.reset()
+    }
+  },
+)
+
+function onDrillSales(payload: { kind: 'site' | 'category'; rowId: string }): void {
+  const activeRange = periodData.value?.filters ?? range.value
+  if (activeRange === null) return
+  const plan = describeSalesDrill({
+    preset: preset.value,
+    startDate: activeRange.startDate,
+    endDate: activeRange.endDate,
+    today: today.value,
+    activeCategory: periodData.value?.filters.category ?? category.value,
+    activeShop: periodData.value?.filters.shop ?? shop.value,
+    owner: owner.value,
+    allSites: periodData.value?.sites ?? [],
+    kind: payload.kind,
+    rowId: payload.rowId,
+    sort: payload.kind === 'site' ? siteSort.value : categorySort.value,
+  })
+  if (!plan.supported) return
+  if (router.hasRoute('sales')) void router.push({ name: 'sales', query: plan.query })
+  else void router.push({ path: '/sales', query: plan.query })
+}
 
 onBeforeUnmount(clearCustomTimer)
 </script>
@@ -258,11 +359,15 @@ onBeforeUnmount(clearCustomTimer)
       :trend-focus="trendFocus" @update:trend-focus="trendFocus = $event" @retry="loadPeriod(true)" />
 
     <OpsMonthlyProgress
-      :anchor="anchor" :status="monthlyStatus" :data="monthlyData" :error-text="monthlyErrorText" @retry="loadMonthly(true)" />
+      :anchor="anchor" :preset="preset" :status="monthlyStatus" :data="monthlyData" :error-text="monthlyErrorText"
+      @retry="loadMonthly(true)" />
 
     <OpsDistribution
-      :status="periodStatus" :data="periodData" :error-text="periodErrorText" :site-sort="siteSort" :category-sort="categorySort"
-      @update:site-sort="siteSort = $event" @update:category-sort="categorySort = $event" @retry="loadPeriod(true)" />
+      :status="distStatus" :data="distData" :error-text="distErrorText" :dist-tab="distTab"
+      :preset="preset" :today="today" :active-category="category" :active-shop="shop"
+      :site-sort="siteSort" :category-sort="categorySort" :owner="owner" :owners="periodData?.owners ?? []"
+      @update:dist-tab="distTab = $event" @update:site-sort="siteSort = $event" @update:category-sort="categorySort = $event" @update:owner="onOwner"
+      @drill-sales="onDrillSales" @retry="onDistributionRetry" />
     <p class="ops-sr" aria-live="polite">{{ anyLoading ? t('opov.state.loading') : '' }}</p>
   </div>
 </template>

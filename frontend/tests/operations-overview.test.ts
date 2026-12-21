@@ -6,7 +6,7 @@ import { it } from 'node:test'
 import { createRenderer, defineComponent, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '../src/api/http'
-import { parseOperationsMonthly, parseOperationsPeriod } from '../src/api/operationsOverview'
+import { fetchOperationsPeriod, parseOperationsMonthly, parseOperationsPeriod } from '../src/api/operationsOverview'
 import OverviewView from '../src/views/overview/OverviewView.vue'
 import {
   addDays,
@@ -26,6 +26,8 @@ import {
   units,
 } from '../src/views/overview/operations/opsModel'
 import { t } from '../src/i18n'
+import { categoryDisplayName } from '../src/utils/categoryLabel'
+import { stockCategoryBars } from '../src/views/overview/overviewCharts'
 import { hangingResponse, jsonResponse, sleep, stubFetch } from './helpers'
 
 const metrics = (o: Record<string, unknown> = {}) => ({ sales: null, netProfit: null, netProfitRate: null, units: null, adSpend: null, tacos: null, ...o })
@@ -33,18 +35,20 @@ const dist = (o: Record<string, unknown> = {}) => ({ ...metrics(), unitsShare: n
 const goal = (o: Record<string, unknown> = {}) => ({ ...metrics(), salesTarget: null, netProfitTarget: null, salesCompletionRate: null, netProfitCompletionRate: null, ...o })
 
 function periodBody(filters: Record<string, string>, o: Record<string, unknown> = {}): Record<string, unknown> {
+  const f: Record<string, string> = { ...filters, owner: filters.owner ?? '' }
   return {
-    filters, currency: 'CNY', dataStatus: 'partial',
+    filters: f, currency: 'CNY', dataStatus: 'partial',
     summary: metrics({ sales: '12345678901234567.89', netProfit: '-10.50', netProfitRate: '-0.0000000000000000850', units: '1234.500', adSpend: '0.00', tacos: null }),
-    trend: [{ date: filters.startDate, sales: '10.00', netProfit: null, netProfitRate: null }],
+    trend: [{ date: f.startDate, sales: '10.00', netProfit: null, netProfitRate: null }],
     sites: [
       { id: 'SYN-S1', shop: '01', siteCode: 'SYN-A', siteName: 'Synthetic A', metrics: dist({ sales: '5.00', salesShare: '0.5' }) },
       { id: 'SYN-S2', shop: '12', siteCode: 'SYN-B', siteName: 'Synthetic B', metrics: dist({ sales: null }) },
       { id: 'SYN-S3', shop: '12', siteCode: 'SYN-C', siteName: 'Synthetic C', metrics: dist({ sales: '-1.00' }) },
     ],
     categories: [{ id: 'SYN-K1', group: 'tools', label: 'Unclassified', metrics: dist({ sales: '0' }) }],
-    coverage: { startDate: filters.startDate, endDate: null, missingDates: [filters.endDate] },
+    coverage: { startDate: f.startDate, endDate: null, missingDates: [f.endDate] },
     warnings: ['SYN warning'],
+    owners: [],
     ...o,
   }
 }
@@ -66,7 +70,7 @@ function monthlyBody(filters: Record<string, string>, o: Record<string, unknown>
 }
 
 it('period parser keeps exact decimals, nulls and identities and rejects foreign echoes or loose shapes', () => {
-  const req = { startDate: '2026-11-01', endDate: '2026-11-30', category: 'all', shop: 'all' } as const
+  const req = { startDate: '2026-11-01', endDate: '2026-11-30', category: 'all', shop: 'all', owner: '' } as const
   const parsed = parseOperationsPeriod(periodBody({ ...req }), req)
   assert.equal(parsed.summary.sales, '12345678901234567.89')
   assert.equal(money(parsed.summary.sales), '¥12,345,678,901,234,567.89')
@@ -83,6 +87,32 @@ it('period parser keeps exact decimals, nulls and identities and rejects foreign
   assert.throws(() => parseOperationsPeriod(periodBody({ ...req }, { currency: 'USD' }), req), /currency/)
   const dup = periodBody({ ...req }) as { sites: unknown[] }
   assert.throws(() => parseOperationsPeriod({ ...dup, sites: [dup.sites[0], dup.sites[0]] }, req), /unique id/)
+})
+
+it('period parser reads owners and checks the owner echo', () => {
+  const req = { startDate: '2026-11-01', endDate: '2026-11-30', category: 'all', shop: 'all', owner: '张三' } as const
+  const body = periodBody({ ...req }, { owners: [{ name: '张三', sales: '12.50' }, { name: '李四', sales: null }] })
+  const parsed = parseOperationsPeriod(body, req)
+  assert.equal(parsed.filters.owner, '张三')
+  assert.deepEqual(parsed.owners, [{ name: '张三', sales: '12.50' }, { name: '李四', sales: null }])
+  assert.throws(() => parseOperationsPeriod(periodBody({ ...req, owner: '' }, { owners: [] }), req), /filters\.owner/)
+  assert.throws(() => parseOperationsPeriod(periodBody({ ...req }, { owners: [{ name: '张三' }] }), req), /owners\[0\]\.sales/)
+})
+
+it('period request sends owner only when one is selected', async () => {
+  const base = { startDate: '2026-11-01', endDate: '2026-11-30', category: 'all' as const, shop: 'all' as const }
+  const net = stubFetch((call) => {
+    const q = Object.fromEntries(new URL(call.url, 'http://test.invalid').searchParams.entries())
+    return jsonResponse(periodBody(q))
+  })
+  try {
+    await fetchOperationsPeriod({ ...base, owner: '' }, new AbortController().signal)
+    await fetchOperationsPeriod({ ...base, owner: '张三' }, new AbortController().signal)
+    const first = new URL(net.calls[0]!.url, 'http://test.invalid')
+    const second = new URL(net.calls[1]!.url, 'http://test.invalid')
+    assert.equal(first.searchParams.has('owner'), false)
+    assert.equal(second.searchParams.get('owner'), '张三')
+  } finally { net.restore() }
 })
 
 it('monthly parser: first-day null range, zero target, filtered scope, known subtotal and synthetic rows stay intact', () => {
@@ -149,14 +179,15 @@ it('reference date presets, uncapped custom range, monthly anchor and error code
 })
 
 // ---------------------------------------------------------------- production desk mount
-interface N { tag: string; props: Record<string, unknown>; children: N[]; parent: N | null; style: { display: string }; text?: string }
-const node = (tag: string): N => ({ tag, props: {}, children: [], parent: null, style: { display: '' } })
+interface N { tag: string; props: Record<string, unknown>; children: N[]; parent: N | null; style: { display: string }; text?: string; value?: string; options: unknown[]; addEventListener: () => void; removeEventListener: () => void }
+const node = (tag: string): N => ({ tag, props: {}, children: [], parent: null, style: { display: '' }, options: [], addEventListener() {}, removeEventListener() {} })
 function remove(n: N) { if (n.parent) { n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = null } }
 const host = createRenderer<N, N>({
   createElement: node, createText: (text) => ({ ...node('#text'), text }), createComment: () => node('#comment'),
   setText(n, text) { n.text = text }, setElementText(n, text) { n.children = []; n.text = text }, patchProp(n, key, _prev, value) { n.props[key] = value },
   parentNode: n => n.parent, nextSibling: n => n.parent?.children[n.parent.children.indexOf(n) + 1] ?? null,
   insert(n, p, anchor) { remove(n); n.parent = p; const i = anchor ? p.children.indexOf(anchor) : -1; p.children.splice(i < 0 ? p.children.length : i, 0, n) }, remove,
+  insertStaticContent(_, p, anchor) { const n = node('#static'); n.parent = p; const i = anchor ? p.children.indexOf(anchor) : -1; p.children.splice(i < 0 ? p.children.length : i, 0, n); return [n, n] },
 })
 const all = (root: N): N[] => [root, ...root.children.flatMap(all)]
 const textOf = (n: N): string => (n.text ?? '') + n.children.map(textOf).join('')
@@ -208,6 +239,7 @@ it('hidden or departed period workspace never fires its pending custom-input rea
     await desk.router.push('/overview-anomalies'); await nextTick()
     await sleep(320); await desk.settle()
     assert.equal(desk.net.calls.length, before)
+    assert.ok(!desk.urls().some(u => u.pathname === '/api/inventory/reconciliation' || u.pathname === '/api/overview/query'))
   } finally { desk.app.unmount(); desk.net.restore() }
 })
 
@@ -297,22 +329,92 @@ it('default period launch reads only the two operations endpoints; legacy desks 
     await click('data-action', 'refresh'); await settle()
     assert.deepEqual(paths().slice(5).sort(), ['/api/operations/overview', '/api/operations/overview/monthly'])
     assert.equal(net.calls.length, 7)
-    assert.ok(!paths().some(p => p === '/api/overview/query' || p === '/api/ads/overview/query' || p === '/api/sales/options'))
+    assert.ok(!paths().some(p => p === '/api/overview/query' || p === '/api/ads/overview/query' || p === '/api/sales/options' || p === '/api/inventory/reconciliation'))
 
-    // Legacy advertising desk: lazily mounted, reads ads + options only.
+    // Legacy advertising desk: lazily mounted, reads ads + options only (never stock or reconciliation).
     await click('data-workspace', 'ads'); await settle()
     assert.deepEqual(paths().slice(7).sort(), ['/api/ads/overview/query', '/api/sales/options'])
     assert.equal(get('id', 'ov-period').style.display, 'none')
-    // Stock desk: the old overview read (inventory) only now.
+    // Stock desk: the old overview read (inventory) plus domestic (SKU) and FBA (warehouse) reconciliation only now.
     await click('data-workspace', 'stock'); await settle()
-    assert.deepEqual(paths().slice(9), ['/api/overview/query'])
+    assert.deepEqual(paths().slice(9).sort(), ['/api/inventory/reconciliation', '/api/inventory/reconciliation', '/api/overview/query'])
+    const reconPairs = urls().slice(9)
+      .filter(u => u.pathname === '/api/inventory/reconciliation')
+      .map(u => `${u.searchParams.get('kind')}:${u.searchParams.get('groupBy')}:${u.searchParams.has('warehouseId')}`)
+      .sort()
+    assert.deepEqual(reconPairs, ['domestic:sku:false', 'fba:warehouse:false'])
     assert.equal(find('id', 'ov-stock').length, 1)
     assert.equal(get('id', 'ov-ads-desk').style.display, 'none')
     // Returning to visited desks with unchanged queries: no request, one legacy instance.
     await click('data-workspace', 'ads'); await click('data-workspace', 'period'); await click('data-workspace', 'stock'); await settle()
-    assert.equal(net.calls.length, 10)
+    assert.equal(net.calls.length, 12)
     assert.equal(find('id', 'ov-ads-desk').length, 1)
     assert.equal(get('id', 'ov-period').style.display, 'none')
   } finally { app.unmount(); net.restore() }
-  assert.equal(net.calls.length, 10) // route departure starts nothing
+  assert.equal(net.calls.length, 12) // route departure starts nothing
+})
+
+it('categoryDisplayName strips leading ASCII code prefixes for display only and preserves full raw names in title/aria-label', async () => {
+  assert.equal(categoryDisplayName('L-21-GF鼓风机'), '鼓风机')
+  assert.equal(categoryDisplayName('4-工具品类'), '工具品类')
+  assert.equal(categoryDisplayName('AZ01-其他'), '其他')
+  assert.equal(categoryDisplayName('D-D-灯类'), '灯类')
+  assert.equal(categoryDisplayName('P-P-手动工具'), '手动工具')
+  assert.equal(categoryDisplayName('水管类目'), '水管类目')
+  assert.equal(categoryDisplayName('L-21-GF'), 'L-21-GF')
+  assert.equal(categoryDisplayName('AZ01-'), 'AZ01-')
+  assert.equal(categoryDisplayName(''), '')
+  assert.equal(categoryDisplayName('20V锂电电锤'), '20V锂电电锤')
+
+  const bars = stockCategoryBars(
+    [{ kind: 'category', key: 'cat-1', label: 'L-21-GF鼓风机', unitState: 'single', unitVariants: 1, unitReasonCode: null, rows: 2, metrics: { sellable: { value: '18', state: 'present' } } }],
+    'sellable',
+    '可售',
+    '#48ad8d',
+  )
+  assert.equal(bars[0]?.label, '鼓风机')
+  assert.equal(bars[0]?.tooltip[0], '鼓风机')
+  assert.equal(bars[0]?.id, 'category:cat-1')
+
+  const router = createRouter({ history: createMemoryHistory(), routes: ['overview', 'overview-anomalies', 'performance-goals', 'adv-campaigns'].map(name => ({ path: '/' + name, name, component: OverviewView })) })
+  await router.push('/overview'); await router.isReady()
+  const net = stubFetch((call) => {
+    const url = new URL(call.url, 'http://test.invalid')
+    const q = Object.fromEntries(url.searchParams.entries())
+    if (url.pathname === '/api/operations/overview') {
+      return jsonResponse(periodBody(q, {
+        categories: [{ id: 'tools:category:L-21-GF鼓风机', group: 'tools', label: 'L-21-GF鼓风机', metrics: dist({ sales: '100.00', netProfit: '18.00', netProfitRate: '0.1800' }) }],
+      }))
+    }
+    if (url.pathname === '/api/operations/overview/monthly') return jsonResponse(monthlyBody(q))
+    return hangingResponse()
+  })
+  const root = node('root'), app = host.createApp(OverviewView)
+  app.use(router)
+  for (const name of EL_STUBS) app.component(name, defineComponent({ setup: (_, { slots }) => () => h(name, {}, slots.default?.()) }))
+  try {
+    app.mount(root)
+    await sleep(0); await nextTick(); await sleep(0); await nextTick()
+    const catTab = all(root).find(x => x.props['data-dist-tab'] === 'categories')
+    assert.ok(catTab, 'category ranking tab switch exists')
+    ;(catTab.props.onClick as () => void)(); await nextTick()
+    const catPane = all(root).find(x => x.props['data-dist-pane'] === 'categories')
+    assert.ok(catPane && catPane.style.display !== 'none', 'category ranking pane is active')
+    const rowNode = all(catPane).find(x => x.props['data-row-id'] === 'tools:category:L-21-GF鼓风机')
+    assert.ok(rowNode, 'category table row keeps raw id')
+    const th = rowNode.children.find(x => x.tag === 'th')
+    assert.equal(th?.props.title, 'L-21-GF鼓风机')
+    assert.ok(String(th?.props['aria-label']).includes('L-21-GF鼓风机'))
+    assert.ok(textOf(th!).includes('鼓风机') && !textOf(th!).includes('L-21-GF'))
+
+    const matrixTab = all(root).find(x => x.props['data-dist-tab'] === 'matrix')
+    assert.ok(matrixTab, 'margin matrix tab switch exists')
+    ;(matrixTab.props.onClick as () => void)(); await nextTick()
+    const matrixPane = all(root).find(x => x.props['data-dist-pane'] === 'matrix')
+    assert.ok(matrixPane && matrixPane.style.display !== 'none', 'margin matrix pane is active')
+    const heatCell = all(matrixPane).find(x => x.tag === 'button' && x.props.title === 'L-21-GF鼓风机')
+    assert.ok(heatCell, 'heat cell carries full raw category name in title')
+    assert.ok(String(heatCell.props['aria-label']).includes('L-21-GF鼓风机'))
+    assert.ok(textOf(heatCell).includes('鼓风机') && !textOf(heatCell).includes('L-21-GF'))
+  } finally { app.unmount(); net.restore() }
 })

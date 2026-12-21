@@ -65,10 +65,7 @@ const hasShares = computed(() => props.loss !== null && (props.loss.refundShare 
           <span><span class="dr-dot dr-dot--refund" aria-hidden="true" />{{ t('dr.lossp.refundShare') }} {{ fmtPct(loss.refundShare) }}</span>
           <span><span class="dr-dot dr-dot--ad" aria-hidden="true" />{{ t('dr.lossp.adShare') }} {{ fmtPct(loss.advertisingShare) }}</span>
         </p>
-        <p class="bd-muted">{{ t('dr.lossp.sharesNote') }}</p>
       </div>
-      <p v-if="loss.state === 'breakeven'" class="bd-note">{{ t('dr.lossp.breakevenNote') }}</p>
-      <p v-if="loss.state === 'pricingCandidate'" class="bd-note bd-note--warn">{{ t('dr.lossp.pricingNote') }}</p>
       <p class="dr-detail__text">{{ loss.definition }}</p>
       <p class="bd-muted">{{ t('dr.lossp.confirmation') }}</p>
     </template>

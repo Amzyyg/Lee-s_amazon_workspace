@@ -1,0 +1,3575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>页面分开看 · 观己 · 无界</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+    --font-mono: "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+
+    --bg-canvas: #edf2f8;
+    --bg-panel: #fafbfd;
+    --bg-pure: #ffffff;
+    --bg-head: #f0f5fb;
+    --bg-sunken: #e6eef7;
+    --bg-hover: #e8f0fa;
+    --bg-selected: #e1ecfd;
+
+    --rail-bg: #e2eaf5;
+    --rail-border: #cbd7e6;
+
+    --border: #cbd7e6;
+    --border-subtle: #dfe7f2;
+    --border-strong: #aabbd2;
+
+    --text-primary: #0f1d33;
+    --text-body: #23354f;
+    --text-secondary: #465b78;
+    --text-muted: #586c87;
+    --text-disabled: #8395ad;
+
+    --blue-600: #2059cf;
+    --blue-700: #1948ae;
+    --blue-900: #133982;
+    --blue-50: #eff6ff;
+    --blue-100: #dbeafe;
+    --blue-200: #bfdbfe;
+
+    --amber-700: #92400e;
+    --amber-50: #fffbeb;
+    --amber-200: #fde68a;
+
+    --rose-700: #a62626;
+    --rose-600: #c53030;
+    --rose-50: #fff1f2;
+    --rose-200: #fecdd3;
+
+    --indigo-700: #4338ca;
+    --indigo-50: #eef2ff;
+    --indigo-200: #c7d2fe;
+
+    --slate-pill-bg: #eef2f8;
+    --slate-pill-fg: #475569;
+
+    --shadow-sm: 0 1px 2px rgba(15, 29, 51, 0.05);
+    --shadow-md: 0 10px 26px rgba(15, 29, 51, 0.14), 0 2px 6px rgba(15, 29, 51, 0.07);
+    --scrim: rgba(15, 29, 51, 0.36);
+
+    --radius-sm: 4px;
+    --radius-md: 6px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-body);
+    background: var(--bg-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select {
+    font-family: inherit;
+    font-size: inherit;
+  }
+
+  button { cursor: pointer; }
+
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--blue-600);
+    outline-offset: 1px;
+  }
+
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .is-hidden { display: none !important; }
+
+  /* =====================================================================
+     1. 顶部极窄预览切换条（与下方正式网站界面明确区分）
+     ===================================================================== */
+  .app-root {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .preview-bar {
+    flex: none;
+    background: #14233b;
+    color: #e6eef9;
+    border-bottom: 1px solid #263c5e;
+    z-index: 95;
+  }
+
+  .preview-bar__top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding: 5px 14px;
+    flex-wrap: wrap;
+  }
+
+  .preview-bar__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #bfd2ee;
+    white-space: nowrap;
+  }
+
+  .preview-bar__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 99px;
+    background: #60a5fa;
+  }
+
+  .preview-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    flex-wrap: wrap;
+  }
+
+  .preview-tab {
+    border: 0;
+    background: transparent;
+    color: #cbd8eb;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .preview-tab:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+
+  .preview-tab.is-active {
+    background: var(--blue-600);
+    color: #ffffff;
+  }
+
+  .preview-spacer { flex: 1 1 auto; }
+
+  .preview-sample-tag {
+    font-size: 11.5px;
+    color: #fde68a;
+    background: rgba(180, 83, 9, 0.28);
+    border: 1px solid rgba(253, 230, 138, 0.3);
+    padding: 2px 8px;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+
+  .preview-reset {
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.06);
+    color: #eef4fc;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .preview-reset:hover { background: rgba(255, 255, 255, 0.16); }
+
+  .preview-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 14px;
+    background: #dce8f8;
+    color: #163360;
+    font-size: 12px;
+    border-bottom: 1px solid #c3d5ed;
+  }
+
+  .preview-hint__label {
+    flex: none;
+    font-weight: 700;
+    color: var(--blue-700);
+  }
+
+  /* =====================================================================
+     2. 正式网站界面舞台（观己 · 无界 蓝白工作台，每次仅显示一页）
+     ===================================================================== */
+  .site-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    overflow: hidden;
+    background: var(--bg-canvas);
+  }
+
+  .wb-shell {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    grid-template-rows: 42px minmax(0, 1fr);
+    grid-template-areas:
+      "rail top"
+      "rail main";
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    position: relative;
+  }
+
+  /* 左侧 58px 现有蓝灰导航栏（6 组结构忠实还原，仅开放「运营」可点击展开） */
+  .wb-rail {
+    grid-area: rail;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 4px;
+    background: var(--rail-bg);
+    border-right: 1px solid var(--rail-border);
+    z-index: 40;
+  }
+
+  .wb-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    background: var(--blue-600);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 11.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+    box-shadow: var(--shadow-sm);
+    user-select: none;
+  }
+
+  .rail-slot {
+    width: 48px;
+    min-height: 44px;
+    padding: 4px 2px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #7c90ab;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    user-select: none;
+  }
+
+  .rail-slot svg { width: 16px; height: 16px; flex: none; }
+
+  .rail-btn {
+    width: 48px;
+    min-height: 46px;
+    padding: 4px 2px;
+    border: 1px solid rgba(32, 89, 207, 0.32);
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--blue-700);
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.15;
+    position: relative;
+  }
+
+  .rail-btn:hover { background: var(--blue-50); }
+  .rail-btn svg { width: 16px; height: 16px; flex: none; }
+
+  /* 桌面「运营」展开浮层（忠实还原 navigation.ts 中的 运营 > 库存 > 国内库存/FBA库存 与 经营 Agent） */
+  .ops-flyout {
+    position: absolute;
+    left: 62px;
+    top: 48px;
+    width: 224px;
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-md);
+    padding: 10px;
+    z-index: 70;
+    display: none;
+  }
+
+  .ops-flyout.is-open { display: block; }
+
+  .flyout-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+    padding: 2px 6px 8px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .flyout-group-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    padding: 4px 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .flyout-sublist {
+    padding-left: 12px;
+    margin-bottom: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .flyout-link {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 5px;
+    padding: 7px 9px;
+    text-align: left;
+    color: var(--text-body);
+    font-size: 12.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .flyout-link:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .flyout-link.is-active {
+    background: var(--blue-50);
+    color: var(--blue-700);
+    border-color: var(--blue-200);
+  }
+
+  .flyout-divider {
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 6px 0;
+  }
+
+  .flyout-subtag {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  /* 顶栏 */
+  .wb-topbar {
+    grid-area: top;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+    z-index: 30;
+  }
+
+  .menu-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-pure);
+    color: var(--text-primary);
+    flex: none;
+  }
+
+  .wb-brand {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .wb-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--border-subtle);
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .crumb-ops-btn {
+    border: 0;
+    background: transparent;
+    padding: 2px 4px;
+    border-radius: 3px;
+    color: var(--blue-700);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .crumb-ops-btn:hover { background: var(--blue-100); }
+  .wb-crumb strong { color: var(--text-primary); font-weight: 600; }
+
+  .wb-topbar__spacer { flex: 1 1 auto; }
+
+  .account-wrap {
+    position: relative;
+    flex: none;
+  }
+
+  .account-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--bg-pure);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .account-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .account-avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 99px;
+    background: var(--blue-600);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .account-popover {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    width: 230px;
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-md);
+    padding: 8px;
+    z-index: 85;
+    display: none;
+  }
+
+  .account-popover.is-open { display: block; }
+
+  .account-popover__head {
+    padding: 6px 8px 8px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 6px;
+  }
+
+  .account-popover__name {
+    font-weight: 700;
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+
+  .account-popover__meta {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .account-menu-btn {
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .account-menu-btn:hover {
+    background: var(--blue-50);
+    color: var(--blue-700);
+  }
+
+  .account-menu-badge {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--blue-50);
+    color: var(--blue-700);
+    border: 1px solid var(--blue-200);
+  }
+
+  .wb-main {
+    grid-area: main;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 16px 24px;
+    min-width: 0;
+  }
+
+  /* =====================================================================
+     3. 普通工作台页面：标题、筛选、数据表、移动卡片
+     ===================================================================== */
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .page-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .page-sub {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 12px;
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin-bottom: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .filter-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .filter-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    padding: 5px 10px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 120ms ease;
+  }
+
+  .pill-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .pill-btn.is-active {
+    background: var(--blue-600);
+    border-color: var(--blue-600);
+    color: #ffffff;
+  }
+
+  .cue-text {
+    font-size: 12px;
+    color: var(--blue-700);
+    font-weight: 500;
+  }
+
+  .table-card {
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  table.data-table th {
+    background: var(--bg-head);
+    color: var(--text-secondary);
+    font-weight: 600;
+    text-align: left;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  table.data-table th.is-num,
+  table.data-table td.is-num {
+    text-align: right;
+  }
+
+  table.data-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    vertical-align: middle;
+    color: var(--text-body);
+  }
+
+  table.data-table tbody tr:last-child td { border-bottom: 0; }
+  table.data-table tbody tr:hover { background: var(--bg-hover); }
+  table.data-table tbody tr.is-highlight { background: var(--bg-selected); }
+  table.data-table tbody tr.is-cancelled td {
+    color: var(--text-disabled);
+    text-decoration: line-through;
+    background: #f8fafc;
+  }
+
+  .sku-code {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .sku-name {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .wh-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg-sunken);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .drill-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 52px;
+    padding: 4px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--blue-200);
+    background: var(--blue-50);
+    color: var(--blue-600);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    transition: all 120ms ease;
+  }
+
+  .drill-num:hover {
+    background: var(--blue-600);
+    border-color: var(--blue-600);
+    color: #ffffff;
+  }
+
+  .drill-num--ref {
+    background: var(--bg-panel);
+    border-color: var(--border-strong);
+    color: var(--blue-700);
+  }
+
+  .drill-num--ref:hover {
+    background: var(--blue-600);
+    border-color: var(--blue-600);
+    color: #ffffff;
+  }
+
+  .click-cue {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--blue-900);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 600;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .unknown-val {
+    display: inline-flex;
+    align-items: center;
+    color: var(--amber-700);
+    background: var(--amber-50);
+    border: 1px dashed var(--amber-200);
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .zero-val {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  .col-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 99px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--border-strong);
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 700;
+    margin-left: 3px;
+    vertical-align: middle;
+  }
+
+  .table-footnote {
+    padding: 9px 12px;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border-subtle);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .mobile-card-list {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .m-stock-card {
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .m-stock-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .m-metric-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .m-metric-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .m-metric-box__label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .m-metric-btn {
+    width: 100%;
+    min-height: 44px;
+    border-radius: 6px;
+    border: 1px solid var(--blue-200);
+    background: var(--blue-50);
+    color: var(--blue-600);
+    font-weight: 700;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+  }
+
+  .m-metric-go { font-size: 11px; font-weight: 600; }
+
+  .m-metric-static {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+
+  /* =====================================================================
+     4. 语义标签
+     ===================================================================== */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .badge--blue { background: var(--blue-50); color: var(--blue-700); border: 1px solid var(--blue-200); }
+  .badge--amber { background: var(--amber-50); color: var(--amber-700); border: 1px solid var(--amber-200); }
+  .badge--rose { background: var(--rose-50); color: var(--rose-700); border: 1px solid var(--rose-200); }
+  .badge--indigo { background: var(--indigo-50); color: var(--indigo-700); border: 1px solid var(--indigo-200); }
+  .badge--slate { background: var(--slate-pill-bg); color: var(--slate-pill-fg); border: 1px solid var(--border); }
+
+  /* =====================================================================
+     5. 独立经营 Agent 页面（同网站全屏，无左侧工作台导航栏）
+     ===================================================================== */
+  .agent-page {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    background: var(--bg-canvas);
+  }
+
+  .agent-topbar {
+    flex: none;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    background: var(--bg-pure);
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+
+  .agent-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .agent-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .agent-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .concurrency-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--bg-sunken);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .concurrency-pill.is-busy {
+    background: var(--blue-50);
+    color: var(--blue-700);
+    border-color: var(--blue-200);
+  }
+
+  .concurrency-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--text-disabled);
+  }
+
+  .concurrency-pill.is-busy .concurrency-dot { background: var(--blue-600); }
+
+  .agent-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 244px minmax(0, 1fr);
+    position: relative;
+  }
+
+  .agent-sidebar {
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 12px 10px;
+    gap: 8px;
+    overflow-y: auto;
+  }
+
+  .agent-sidebar__title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    padding: 0 6px;
+  }
+
+  .session-item {
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 7px;
+    padding: 9px 10px;
+    color: var(--text-body);
+  }
+
+  .session-item:hover { background: var(--bg-hover); }
+  .session-item.is-active {
+    background: var(--bg-pure);
+    border-color: var(--blue-200);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .session-item__name {
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--text-primary);
+    display: block;
+  }
+
+  .session-item__meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 3px;
+    display: block;
+  }
+
+  .agent-chat-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .agent-messages {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 880px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .msg-row { display: flex; flex-direction: column; gap: 4px; }
+  .msg-row--user { align-items: flex-end; }
+  .msg-row--bot { align-items: flex-start; }
+
+  .msg-divider {
+    align-self: center;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    padding: 3px 10px;
+    border-radius: 99px;
+  }
+
+  .msg-meta { font-size: 11px; color: var(--text-muted); padding: 0 4px; }
+
+  .msg-bubble {
+    max-width: 100%;
+    border-radius: 10px;
+    padding: 12px 14px;
+    line-height: 1.6;
+    font-size: 13px;
+  }
+
+  .msg-bubble--user {
+    background: var(--blue-600);
+    color: #ffffff;
+    border-bottom-right-radius: 3px;
+    max-width: 84%;
+  }
+
+  .msg-bubble--bot {
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    color: var(--text-body);
+    border-bottom-left-radius: 3px;
+    box-shadow: var(--shadow-sm);
+    width: 100%;
+  }
+
+  .msg-bubble--bot p { margin: 0 0 8px; }
+  .msg-bubble--bot p:last-child { margin-bottom: 0; }
+
+  .evidence-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .evidence-card {
+    border: 1px solid var(--blue-200);
+    background: var(--blue-50);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .evidence-card__head {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--blue-900);
+  }
+
+  .evidence-card__desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+
+  .evidence-btn {
+    align-self: flex-start;
+    margin-top: 2px;
+    border: 1px solid var(--blue-600);
+    background: var(--bg-pure);
+    color: var(--blue-600);
+    border-radius: 5px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .evidence-btn:hover {
+    background: var(--blue-600);
+    color: #ffffff;
+  }
+
+  .agent-composer {
+    flex: none;
+    background: var(--bg-pure);
+    border-top: 1px solid var(--border);
+    padding: 10px 16px 12px;
+  }
+
+  .agent-composer__inner {
+    max-width: 880px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .agent-controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .agent-selects {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .select-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .demo-select {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .select-note {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .quick-prompts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .quick-chip {
+    border: 1px solid var(--blue-200);
+    background: var(--blue-50);
+    color: var(--blue-700);
+    border-radius: 99px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .quick-chip:hover { background: var(--blue-100); }
+
+  .composer-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .composer-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--bg-panel);
+    color: var(--text-primary);
+  }
+
+  .composer-send {
+    flex: none;
+    height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--blue-600);
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  .composer-send:hover { background: var(--blue-700); }
+
+  /* =====================================================================
+     6. 右侧明细抽屉 & 弹窗（< 768px 全部切换为底部抽屉 + 纵向堆叠卡片）
+     ===================================================================== */
+  .overlay-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease;
+  }
+
+  .overlay-backdrop.is-open { opacity: 1; pointer-events: auto; }
+
+  .sheet {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(820px, 94vw);
+    background: var(--bg-pure);
+    box-shadow: var(--shadow-md);
+    z-index: 110;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(102%);
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .sheet.is-open { transform: translateX(0); }
+
+  .sheet__head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-panel);
+  }
+
+  .sheet__title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sheet__sub {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .sheet__head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+
+  .sheet__jump {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 5px;
+    border: 1px solid var(--blue-200);
+    background: var(--blue-50);
+    color: var(--blue-700);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .sheet__jump:hover { background: var(--blue-100); }
+
+  .icon-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-pure);
+    color: var(--text-secondary);
+    font-size: 18px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  .icon-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+  .sheet__body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 14px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kpi-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 9px 10px;
+  }
+
+  .kpi-box--note {
+    background: var(--blue-50);
+    border-color: var(--blue-200);
+  }
+
+  .kpi-box--warn {
+    background: var(--amber-50);
+    border-color: var(--amber-200);
+  }
+
+  .kpi-box__label { font-size: 11.5px; color: var(--text-muted); }
+
+  .kpi-box__val {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kpi-box__note {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    line-height: 1.45;
+  }
+
+  .sheet-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sheet-tab {
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sheet-tab:hover { background: var(--bg-hover); }
+  .sheet-tab.is-active {
+    background: var(--blue-600);
+    border-color: var(--blue-600);
+    color: #ffffff;
+  }
+
+  .sheet-tab__cnt {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 99px;
+    background: rgba(15, 29, 51, 0.08);
+  }
+
+  .sheet-tab.is-active .sheet-tab__cnt {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .inline-link-btn {
+    border: 0;
+    background: var(--blue-50);
+    color: var(--blue-700);
+    padding: 3px 7px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .inline-link-btn:hover { background: var(--blue-100); text-decoration: underline; }
+
+  .notice-bar {
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.5;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .notice-bar--amber {
+    background: var(--amber-50);
+    border: 1px solid var(--amber-200);
+    color: var(--amber-700);
+  }
+
+  .fba-summary-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+  }
+
+  .fba-summary-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .fba-origin-num {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .fba-origin-num strong {
+    font-size: 21px;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .capsule-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .fba-filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .check-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+    min-height: 32px;
+  }
+
+  .detail-cards {
+    display: none;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .d-card {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px 12px;
+    background: var(--bg-pure);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .d-card.is-cancelled { background: #f8fafc; color: var(--text-disabled); }
+  .d-card.is-highlight { border-color: var(--blue-600); background: var(--blue-50); }
+
+  .d-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .d-card__nums {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    background: var(--bg-panel);
+    padding: 7px 8px;
+    border-radius: 5px;
+    font-size: 12px;
+  }
+
+  .d-card__nums span { display: block; font-size: 11px; color: var(--text-muted); }
+  .d-card__nums strong { font-variant-numeric: tabular-nums; color: var(--text-primary); }
+
+  .d-card__foot {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .empty-box {
+    padding: 22px 14px;
+    text-align: center;
+    border: 1px dashed var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+
+  /* 「我的设备」弹窗 */
+  .modal {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -48%) scale(0.98);
+    width: min(640px, 94vw);
+    max-height: 86vh;
+    background: var(--bg-pure);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+
+  .modal.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  .device-list { display: flex; flex-direction: column; gap: 10px; }
+
+  .device-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: var(--bg-pure);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .device-card--current {
+    background: var(--blue-50);
+    border-color: var(--blue-200);
+  }
+
+  .device-card__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .device-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--text-primary);
+  }
+
+  .device-times {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .btn-danger-outline {
+    border: 1px solid var(--rose-200);
+    background: var(--rose-50);
+    color: var(--rose-700);
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .btn-danger-outline:hover {
+    background: var(--rose-600);
+    border-color: var(--rose-600);
+    color: #ffffff;
+  }
+
+  .confirm-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--rose-50);
+    border: 1px solid var(--rose-200);
+    color: var(--rose-700);
+    font-size: 12px;
+  }
+
+  .confirm-actions { display: flex; align-items: center; gap: 6px; }
+
+  .btn-danger-solid {
+    border: 0;
+    background: var(--rose-600);
+    color: #ffffff;
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .btn-neutral {
+    border: 1px solid var(--border);
+    background: var(--bg-pure);
+    color: var(--text-secondary);
+    padding: 6px 11px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* 移动端左侧菜单抽屉（含账号区「我的设备」入口） */
+  .mobile-nav-drawer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 260px;
+    background: var(--bg-pure);
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+    z-index: 115;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transform: translateX(-105%);
+    transition: transform 180ms ease;
+  }
+
+  .mobile-nav-drawer.is-open { transform: translateX(0); }
+
+  .m-nav-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+  }
+
+  .m-nav-btn.is-active {
+    background: var(--blue-50);
+    color: var(--blue-700);
+    border-color: var(--blue-200);
+  }
+
+  .m-nav-footer {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translate(-50%, 16px);
+    background: #0f1d33;
+    color: #ffffff;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease, transform 150ms ease;
+    z-index: 150;
+  }
+
+  .toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* =====================================================================
+     7. 响应式断点（< 768px 全部转卡片 + 底部抽屉 + >= 44px 触控热区）
+     ===================================================================== */
+  @media (max-width: 960px) {
+    .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .evidence-list { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 767px) {
+    .preview-bar__top {
+      padding: 6px 10px;
+      gap: 6px;
+    }
+    .preview-tabs {
+      flex: 1 1 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .preview-tab,
+    .preview-reset {
+      min-height: 44px;
+      padding: 6px 8px;
+      font-size: 12px;
+      text-align: center;
+    }
+    .preview-hint { padding: 5px 10px; font-size: 11.5px; }
+
+    .wb-shell {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 50px minmax(0, 1fr);
+      grid-template-areas:
+        "top"
+        "main";
+    }
+    .wb-rail,
+    .ops-flyout { display: none !important; }
+    .menu-toggle { display: inline-flex; }
+    .wb-topbar { padding: 0 10px; gap: 6px; }
+    .wb-brand,
+    .wb-crumb__prefix,
+    .account-name-full,
+    .agent-label-long { display: none; }
+    .wb-main { padding: 10px 10px 24px; }
+
+    /* 主表与所有抽屉明细在 < 768px 统一转为纵向卡片 */
+    .table-card,
+    .sheet .table-scroll { display: none; }
+    .mobile-card-list,
+    .sheet .detail-cards { display: flex; }
+
+    /* 抽屉与弹窗转底部全宽 Sheet */
+    .sheet {
+      top: auto;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 88vh;
+      border-radius: 14px 14px 0 0;
+      transform: translateY(102%);
+    }
+    .sheet.is-open { transform: translateY(0); }
+
+    .modal {
+      top: auto;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      max-height: 88vh;
+      border-radius: 14px 14px 0 0;
+      transform: translateY(102%);
+    }
+    .modal.is-open { transform: translateY(0); }
+
+    /* 移动端 Agent 单栏 + 输入聚焦时折叠上方次要控件 */
+    .agent-topbar { height: 52px; padding: 0 8px; gap: 6px; }
+    .agent-body { grid-template-columns: minmax(0, 1fr); }
+    .agent-sidebar { display: none; }
+    .agent-messages { padding: 12px 10px; }
+    .msg-bubble--user { max-width: 92%; }
+    .agent-composer { padding: 8px 10px 10px; }
+    .agent-composer.is-input-focused .agent-controls-row { display: none; }
+
+    /* 所有可点击控件保证 >= 44px 触控热区 */
+    .icon-close,
+    .account-btn,
+    .account-menu-btn,
+    .sheet-tab,
+    .sheet__jump,
+    .pill-btn,
+    .btn-danger-outline,
+    .btn-danger-solid,
+    .btn-neutral,
+    .evidence-btn,
+    .agent-btn,
+    .demo-select,
+    .quick-chip,
+    .composer-input,
+    .composer-send,
+    .check-label {
+      min-height: 44px;
+    }
+    .icon-close { min-width: 44px; }
+    .agent-btn,
+    .account-btn { padding: 0 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-root">
+  <!-- 极窄预览条：明确区分“预览切换”与下方“正式页面” -->
+  <div class="preview-bar" role="region" aria-label="预览切换">
+    <div class="preview-bar__top">
+      <span class="preview-bar__label"><span class="preview-bar__dot"></span>预览切换（正式页面没有这排按钮）</span>
+      <div class="preview-tabs" role="tablist" aria-label="切换预览画面">
+        <button type="button" class="preview-tab is-active" data-view="domestic" role="tab" aria-selected="true">国内库存</button>
+        <button type="button" class="preview-tab" data-view="fba" role="tab" aria-selected="false">FBA 在途</button>
+        <button type="button" class="preview-tab" data-view="agent" role="tab" aria-selected="false">经营 Agent</button>
+        <button type="button" class="preview-tab" data-view="devices" role="tab" aria-selected="false">我的设备（弹窗）</button>
+      </div>
+      <div class="preview-spacer"></div>
+      <span class="preview-sample-tag">示例数据</span>
+      <button type="button" class="preview-reset" id="btnResetDemo">重置演示</button>
+    </div>
+    <div class="preview-hint">
+      <span class="preview-hint__label">怎么进来：</span>
+      <span id="entryHintText"></span>
+    </div>
+  </div>
+
+  <!-- 正式网站区域：每次只显示一页 -->
+  <div class="site-stage">
+
+    <!-- ==================== 工作台壳（观己 · 无界） ==================== -->
+    <div class="wb-shell" id="workbenchShell">
+      <!-- 忠实还原左侧 6 组导航栏：仅开放「运营」展开真实二级菜单 -->
+      <aside class="wb-rail" aria-label="主导航">
+        <div class="wb-logo" title="观己 · 无界">观己</div>
+        <div class="rail-slot" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          <span>总览</span>
+        </div>
+        <button type="button" class="rail-btn" id="btnOpsMenu" aria-expanded="false" aria-controls="opsFlyout" title="展开运营菜单">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>运营</span>
+        </button>
+        <div class="rail-slot" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4v17M5 5h11l-2 4 2 4H5"/></svg>
+          <span>目标</span>
+        </div>
+        <div class="rail-slot" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>基础</span>
+        </div>
+        <div class="rail-slot" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.2 2.2-2-2z"/></svg>
+          <span>工具</span>
+        </div>
+        <div class="rail-slot" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 3.4-.2-.1a1.6 1.6 0 0 0-1.9.3l-.1.1h-3.9l-.1-.1a1.6 1.6 0 0 0-1.9-.3l-.2.1-2-3.4.1-.1a1.6 1.6 0 0 0 .3-1.8l-.1-.2V9.2l.1-.2a1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-3.4.2.1a1.6 1.6 0 0 0 1.9-.3l.1-.1h3.9l.1.1a1.6 1.6 0 0 0 1.9.3l.2-.1 2 3.4-.1.1a1.6 1.6 0 0 0-.3 1.8l.1.2v5.6z"/></svg>
+          <span>设置</span>
+        </div>
+      </aside>
+
+      <!-- 运营菜单浮层（按 navigation.ts：运营 → 库存 → 国内库存 / FBA 库存；经营 Agent） -->
+      <nav class="ops-flyout" id="opsFlyout" aria-label="运营菜单">
+        <div class="flyout-title">
+          <span>运营</span>
+          <span class="flyout-subtag">点击切换页面</span>
+        </div>
+        <div class="flyout-group-label">库存</div>
+        <div class="flyout-sublist">
+          <button type="button" class="flyout-link is-active" data-nav="domestic">
+            <span>国内库存</span>
+          </button>
+          <button type="button" class="flyout-link" data-nav="fba">
+            <span>FBA 库存</span>
+          </button>
+        </div>
+        <div class="flyout-divider"></div>
+        <button type="button" class="flyout-link" data-nav="agent">
+          <span>经营 Agent</span>
+          <span class="flyout-subtag">独立全屏页</span>
+        </button>
+      </nav>
+
+      <!-- 顶栏 -->
+      <header class="wb-topbar">
+        <button type="button" class="menu-toggle" id="btnWbMenu" aria-label="打开运营菜单">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <span class="wb-brand">观己 · 无界</span>
+        <div class="wb-crumb" aria-label="当前位置">
+          <span class="wb-crumb__prefix">
+            <button type="button" class="crumb-ops-btn" id="btnCrumbOps">运营</button>
+            <span>/ 库存 /</span>
+          </span>
+          <strong id="wbCrumbCurrent">国内库存</strong>
+        </div>
+        <div class="wb-topbar__spacer"></div>
+        <div class="account-wrap">
+          <button type="button" class="account-btn" data-account-trigger="wb" aria-expanded="false">
+            <span class="account-avatar">管</span>
+            <span class="account-name-full">示例管理员</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="account-popover" id="accountPopoverWb" role="menu">
+            <div class="account-popover__head">
+              <div class="account-popover__name">示例管理员</div>
+              <div class="account-popover__meta">本次登录 12 小时内有效</div>
+            </div>
+            <button type="button" class="account-menu-btn" data-open-devices>
+              <span>我的设备</span>
+              <span class="account-menu-badge" data-device-count-badge>3 台</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 主工作区 -->
+      <main class="wb-main">
+        <!-- 页面 1：国内库存 -->
+        <section id="viewDomestic">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">国内库存</h1>
+              <p class="page-sub">平时看到的普通库存表；需要查单据时，点蓝色数字在右侧展开明细。</p>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-pills" id="domesticWhFilters" role="group" aria-label="按仓库筛选">
+              <span class="filter-label">仓库：</span>
+              <button type="button" class="pill-btn is-active" data-dwh="all">全部仓库</button>
+              <button type="button" class="pill-btn" data-dwh="深圳总仓">深圳总仓</button>
+              <button type="button" class="pill-btn" data-dwh="义乌分仓">义乌分仓</button>
+            </div>
+            <span class="cue-text">点蓝色数字查看计划、采购单与分批交货</span>
+          </div>
+
+          <div class="table-card">
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>仓库</th>
+                    <th>示例商品与编码（SKU）</th>
+                    <th class="is-num">可用库存</th>
+                    <th class="is-num">采购计划量</th>
+                    <th class="is-num">采购订单量</th>
+                    <th class="is-num">
+                      采购合计（参照）
+                      <span class="col-tip" title="包含采购订单量与计划量，仅作参照">?</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="domesticTableBody"></tbody>
+              </table>
+            </div>
+            <div class="table-footnote">
+              计划量、订单量、采购合计分开列示；缺数据时标为「— 未知」，不按 0 填，也不倒减。
+            </div>
+          </div>
+
+          <div class="mobile-card-list" id="domesticMobileList"></div>
+        </section>
+
+        <!-- 页面 2：FBA 库存（在途下钻） -->
+        <section id="viewFba" class="is-hidden">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">FBA 库存</h1>
+              <p class="page-sub">仅展示授权仓 21 / 22 / 37 / 38；原表在途总数原样保留，点蓝色数字查看逐票货件。</p>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-pills" id="fbaWhFilters" role="group" aria-label="按授权仓筛选">
+              <span class="filter-label">授权仓：</span>
+              <button type="button" class="pill-btn is-active" data-fwh="all">全部（21/22/37/38）</button>
+              <button type="button" class="pill-btn" data-fwh="21">21 仓</button>
+              <button type="button" class="pill-btn" data-fwh="22">22 仓</button>
+              <button type="button" class="pill-btn" data-fwh="37">37 仓</button>
+              <button type="button" class="pill-btn" data-fwh="38">38 仓</button>
+            </div>
+            <span class="cue-text">点蓝色在途数字查看逐票货件</span>
+          </div>
+
+          <div class="table-card">
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>授权 FBA 仓</th>
+                    <th>示例商品与编码（SKU）</th>
+                    <th class="is-num">可售</th>
+                    <th class="is-num">在途（原值）</th>
+                    <th class="is-num">预留</th>
+                    <th class="is-num">在库</th>
+                  </tr>
+                </thead>
+                <tbody id="fbaTableBody"></tbody>
+              </table>
+            </div>
+            <div class="table-footnote">
+              点击在途数字按需拉取货件；不改写原表在途总数，也不自造可售覆盖天数。
+            </div>
+          </div>
+
+          <div class="mobile-card-list" id="fbaMobileList"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ==================== 页面 3：独立经营 Agent（同一网站独立全屏页） ==================== -->
+    <div class="agent-page is-hidden" id="agentPage">
+      <header class="agent-topbar">
+        <button type="button" class="menu-toggle" id="btnAgentMenu" aria-label="打开对话列表">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <button type="button" class="agent-btn" data-nav="domestic">← 返回<span class="agent-label-long">工作台</span></button>
+        <span class="agent-title">经营 Agent</span>
+        <span class="concurrency-pill" id="concurrencyPill"><span class="concurrency-dot"></span><span id="concurrencyText">运行中 0/2</span></span>
+        <div class="wb-topbar__spacer"></div>
+        <button type="button" class="agent-btn" id="btnOpenTools">只读工具</button>
+        <div class="account-wrap">
+          <button type="button" class="account-btn" data-account-trigger="agent" aria-expanded="false">
+            <span class="account-avatar">管</span>
+            <span class="account-name-full">示例管理员</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="account-popover" id="accountPopoverAgent" role="menu">
+            <div class="account-popover__head">
+              <div class="account-popover__name">示例管理员</div>
+              <div class="account-popover__meta">与工作台共用同一登录态</div>
+            </div>
+            <button type="button" class="account-menu-btn" data-open-devices>
+              <span>我的设备</span>
+              <span class="account-menu-badge" data-device-count-badge>3 台</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div class="agent-body">
+        <aside class="agent-sidebar" aria-label="对话列表">
+          <div class="agent-sidebar__title">对话记录</div>
+          <button type="button" class="session-item is-active" data-session="s1">
+            <span class="session-item__name">锂电暴风机补货与在途核对</span>
+            <span class="session-item__meta">含国内仓与 21 仓查数依据</span>
+          </button>
+          <button type="button" class="session-item" data-session="s2">
+            <span class="session-item__name">为什么电钻计划量显示未知</span>
+            <span class="session-item__meta">核对计划缺口与采购单</span>
+          </button>
+        </aside>
+
+        <section class="agent-chat-col">
+          <div class="agent-messages" id="agentMessages"></div>
+
+          <div class="agent-composer" id="agentComposer">
+            <div class="agent-composer__inner">
+              <div class="agent-controls-row">
+                <div class="agent-selects">
+                  <label class="select-group">
+                    <span>渠道</span>
+                    <select class="demo-select" id="selectChannel" aria-label="选择渠道（演示）">
+                      <option value="main">主渠道（服务端配置）</option>
+                      <option value="backup">备用渠道（服务端配置）</option>
+                    </select>
+                  </label>
+                  <label class="select-group">
+                    <span>模型</span>
+                    <select class="demo-select" id="selectModel" aria-label="选择模型（演示）"></select>
+                  </label>
+                  <span class="select-note">演示切换 · 仅下一轮生效，不自动换渠道</span>
+                </div>
+                <div class="quick-prompts">
+                  <button type="button" class="quick-chip" data-quick="q1">追问：超收和短收为何不抵消？</button>
+                  <button type="button" class="quick-chip" data-quick="q2">追问：看看电钻的采购单</button>
+                </div>
+              </div>
+              <div class="composer-box">
+                <input type="text" class="composer-input" id="agentInput" placeholder="输入演示提问，或点上方快捷追问…" />
+                <button type="button" class="composer-send" id="btnAgentSend">发送</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 遮罩 -->
+<div class="overlay-backdrop" id="backdrop"></div>
+
+<!-- 移动端导航抽屉（含账号区「我的设备」入口） -->
+<div class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="导航菜单">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+    <strong style="font-size:14px;color:var(--text-primary);" id="mobileNavTitle">观己 · 无界</strong>
+    <button type="button" class="icon-close" id="btnCloseMobileNav" aria-label="关闭菜单">×</button>
+  </div>
+  <div id="mobileNavItems"></div>
+  <div class="m-nav-footer">
+    <div style="font-size:11.5px;color:var(--text-muted);padding:0 12px;">当前账号：示例管理员</div>
+    <button type="button" class="m-nav-btn" data-open-devices>
+      <span>我的设备</span>
+      <span class="account-menu-badge" data-device-count-badge>3 台</span>
+    </button>
+  </div>
+</div>
+
+<!-- 右侧明细抽屉（国内库存 / FBA 在途 / 只读工具预览） -->
+<aside class="sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet__head">
+    <div style="min-width:0;">
+      <h2 class="sheet__title" id="sheetTitle"></h2>
+      <p class="sheet__sub" id="sheetSub"></p>
+    </div>
+    <div class="sheet__head-actions">
+      <button type="button" class="sheet__jump is-hidden" id="btnSheetJump">去工作台打开</button>
+      <button type="button" class="icon-close" id="btnCloseSheet" aria-label="关闭抽屉">×</button>
+    </div>
+  </div>
+  <div class="sheet__body" id="sheetBody"></div>
+</aside>
+
+<!-- 「我的设备」弹窗（浮于普通页面之上） -->
+<div class="modal" id="devicesModal" role="dialog" aria-modal="true" aria-labelledby="devicesModalTitle">
+  <div class="sheet__head">
+    <div style="min-width:0;">
+      <h2 class="sheet__title" id="devicesModalTitle">我的设备 <span class="badge badge--blue" id="devicesModalCount">3 台有效</span></h2>
+      <p class="sheet__sub">点任意页面右上角账号即可打开；仅逐条撤销其他设备，不设批量下线。</p>
+    </div>
+    <button type="button" class="icon-close" id="btnCloseDevices" aria-label="关闭我的设备">×</button>
+  </div>
+  <div class="sheet__body" id="devicesBody"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var ENTRY_HINTS = {
+    domestic: '左侧点「运营 → 库存 → 国内库存」，平时就是普通表，点蓝色数字展开右侧明细。',
+    fba: '左侧点「运营 → 库存 → FBA 库存」，点蓝色在途数字展开逐票货件，原表总数不变。',
+    agent: '左侧点「运营 → 经营 Agent」进入同网站独立对话页（无需客户端），顶栏可返回工作台。',
+    devices: '不是独立页面；在任意页面右上角点账号打开「我的设备」弹窗（手机端也可在左侧菜单底部打开）。'
+  };
+
+  var CHANNEL_MODELS = {
+    main: [
+      { id: 'std', label: '通用经营模型（默认）' },
+      { id: 'deep', label: '深度分析模型' }
+    ],
+    backup: [
+      { id: 'fast', label: '轻量快查模型' },
+      { id: 'long', label: '长文核对模型' }
+    ]
+  };
+
+  var CHANNEL_NAMES = {
+    main: '主渠道',
+    backup: '备用渠道'
+  };
+
+  var DOMESTIC_ROWS = [
+    {
+      sku: 'SKU-示例-01',
+      name: '示例 · 锂电暴风机 20V',
+      warehouse: '深圳总仓',
+      available: 340,
+      planQty: 300,
+      poQty: 500,
+      combinedQty: 800,
+      cue: true,
+      coverageWarn: false,
+      coverageNote: '左 3 项均为原表原始数；下方明细按单原样展示，取消单单独划掉，不自造额外汇总。',
+      plans: [
+        { id: '计划-示例-201', planQty: 200, remainQty: 200, eta: '2026-12-26', linkedPo: '', status: '待转采购单' },
+        { id: '计划-示例-202', planQty: 300, remainQty: 100, eta: '2027-01-05', linkedPo: '采购-示例-802', status: '部分已转单' }
+      ],
+      orders: [
+        { id: '采购-示例-801', supplier: '示例电机厂', orderDate: '2026-11-28', ordered: 300, delivered: 180, stocked: 150, undelivered: 120, unstocked: 150, due: '2026-12-18', status: '部分交货', cancelled: false },
+        { id: '采购-示例-802', supplier: '示例电机厂', orderDate: '2026-12-06', ordered: 200, delivered: 0, stocked: 0, undelivered: 200, unstocked: 200, due: '2026-12-28', status: '待交货', cancelled: false },
+        { id: '采购-示例-795', supplier: '示例外协厂', orderDate: '2026-11-10', ordered: 100, delivered: 0, stocked: 0, undelivered: null, unstocked: null, due: '—', status: '已取消', cancelled: true }
+      ],
+      deliveries: [
+        { id: '交货-示例-801-1', poId: '采购-示例-801', deliverDate: '2026-12-04', delivered: 100, stocked: 100, stockDate: '2026-12-05', warn: '' },
+        { id: '交货-示例-801-2', poId: '采购-示例-801', deliverDate: '2026-12-12', delivered: 80, stocked: 50, stockDate: '2026-12-13', warn: '已交未全入库' }
+      ]
+    },
+    {
+      sku: 'SKU-示例-02',
+      name: '示例 · 无刷电钻 18V',
+      warehouse: '深圳总仓',
+      available: 185,
+      planQty: null,
+      poQty: 240,
+      combinedQty: 240,
+      cue: false,
+      coverageWarn: true,
+      coverageNote: '计划量原表缺失，已标为「— 未知」（不按 0 填，也不用合计倒减或推测缺口）。',
+      plans: [],
+      orders: [
+        { id: '采购-示例-810', supplier: '示例工具厂', orderDate: '2026-12-01', ordered: 240, delivered: 120, stocked: 120, undelivered: 120, unstocked: 120, due: '2026-12-22', status: '部分交货', cancelled: false }
+      ],
+      deliveries: [
+        { id: '交货-示例-810-1', poId: '采购-示例-810', deliverDate: '2026-12-10', delivered: 120, stocked: 120, stockDate: '2026-12-11', warn: '' }
+      ]
+    },
+    {
+      sku: 'SKU-示例-03',
+      name: '示例 · 锂电池包 4Ah',
+      warehouse: '义乌分仓',
+      available: 620,
+      planQty: 120,
+      poQty: 0,
+      combinedQty: 120,
+      cue: false,
+      coverageWarn: false,
+      coverageNote: '当前仅有采购计划、暂无采购订单；这里的 0 表示确实无采购单，与「未知」区分开。',
+      plans: [
+        { id: '计划-示例-215', planQty: 120, remainQty: 120, eta: '2027-01-08', linkedPo: '', status: '待转采购单' }
+      ],
+      orders: [],
+      deliveries: []
+    }
+  ];
+
+  var FBA_ROWS = [
+    {
+      sku: 'SKU-示例-01',
+      name: '示例 · 锂电暴风机 20V',
+      whCode: '21',
+      whLabel: '21 仓（美西示例）',
+      shop: '示例欧美店',
+      available: 420,
+      inboundOrigin: 680,
+      reserved: 65,
+      onHand: 485,
+      cue: true,
+      coverageNote: '下方含 2 票信息不全/实收未知货件，明细覆盖不完整；原表在途 680 原样保留，不强行算跨表差额。',
+      shipments: [
+        { id: '货件-示例-001', shipOrder: '发货-示例-11', stage: '待发', shipDate: '—', eta: '2026-12-29', arrived: '—', recvStart: '—', declared: 240, received: '—', unreceived: '—', overage: 0, anomaly: '', cancelled: false, note: '尚未出运，不列未收数' },
+        { id: '货件-示例-002', shipOrder: '发货-示例-12', stage: '已发未到仓', shipDate: '2026-12-03', eta: '2026-12-21', arrived: '—', recvStart: '—', declared: 200, received: 0, unreceived: 200, overage: 0, anomaly: '', cancelled: false, note: '运输在途，尚无到仓记录' },
+        { id: '货件-示例-003', shipOrder: '发货-示例-09', stage: '到仓待收', shipDate: '2026-11-18', eta: '2026-12-09', arrived: '2026-12-10', recvStart: '2026-12-11', declared: 180, received: 140, unreceived: 40, overage: 0, anomaly: '', cancelled: false, note: '已开始收货，不等同全部收完' },
+        { id: '货件-示例-004', shipOrder: '发货-示例-08', stage: '阶段待核', shipDate: '2026-11-22', eta: '—', arrived: '—', recvStart: '—', declared: 120, received: null, unreceived: null, overage: 0, anomaly: '阶段待核', cancelled: false, note: '缺到仓时间与实收数，不猜阶段、不填 0' },
+        { id: '货件-示例-008', shipOrder: '发货-示例-07', stage: '阶段待核', shipDate: '—', eta: '—', arrived: '—', recvStart: '—', declared: null, received: null, unreceived: null, overage: 0, anomaly: '明细缺失', cancelled: false, note: '申报与实收均未返回，记为未知' },
+        { id: '货件-示例-005', shipOrder: '发货-示例-05', stage: '已关闭', shipDate: '2026-10-20', eta: '2026-11-12', arrived: '2026-11-13', recvStart: '2026-11-14', declared: 100, received: 115, unreceived: 0, overage: 15, anomaly: '超收 +15', cancelled: false, note: '实收多出 15 件，单独标注，不抵消其他货件短收' },
+        { id: '货件-示例-006', shipOrder: '发货-示例-04', stage: '已关闭', shipDate: '2026-10-15', eta: '2026-11-05', arrived: '2026-11-06', recvStart: '2026-11-07', declared: 100, received: 88, unreceived: 12, overage: 0, anomaly: '已关闭仍有差额', cancelled: false, note: '已关闭但短收 12 件，与上行超收 +15 各自保留' },
+        { id: '货件-示例-007', shipOrder: '发货-示例-03', stage: '已取消', shipDate: '—', eta: '—', arrived: '—', recvStart: '—', declared: 60, received: '—', unreceived: '—', overage: 0, anomaly: '', cancelled: true, note: '已取消货件默认隐藏' }
+      ]
+    },
+    {
+      sku: 'SKU-示例-02',
+      name: '示例 · 无刷电钻 18V',
+      whCode: '22',
+      whLabel: '22 仓（美东示例）',
+      shop: '示例欧美店',
+      available: 210,
+      inboundOrigin: 320,
+      reserved: 30,
+      onHand: 240,
+      cue: false,
+      coverageNote: '含 1 票实收未知货件；原表在途 320 原样保留，不与下方货件强行算差额。',
+      shipments: [
+        { id: '货件-示例-201', shipOrder: '发货-示例-21', stage: '已发未到仓', shipDate: '2026-12-01', eta: '2026-12-24', arrived: '—', recvStart: '—', declared: 220, received: 0, unreceived: 220, overage: 0, anomaly: '', cancelled: false, note: '干线运输中' },
+        { id: '货件-示例-202', shipOrder: '发货-示例-20', stage: '到仓待收', shipDate: '2026-11-15', eta: '2026-12-08', arrived: '2026-12-09', recvStart: '2026-12-10', declared: 100, received: 60, unreceived: 40, overage: 0, anomaly: '', cancelled: false, note: '仓库清点上架中' },
+        { id: '货件-示例-203', shipOrder: '发货-示例-19', stage: '阶段待核', shipDate: '2026-11-26', eta: '—', arrived: '—', recvStart: '—', declared: 80, received: null, unreceived: null, overage: 0, anomaly: '阶段待核', cancelled: false, note: '实收与到仓暂缺，记为未知' }
+      ]
+    },
+    {
+      sku: 'SKU-示例-03',
+      name: '示例 · 锂电池包 4Ah',
+      whCode: '38',
+      whLabel: '38 仓（英国示例）',
+      shop: '示例欧洲店',
+      available: 510,
+      inboundOrigin: 150,
+      reserved: 18,
+      onHand: 528,
+      cue: false,
+      coverageNote: '当前 1 票待发货件尚未出运，不列未收数；原表在途 150 原样保留。',
+      shipments: [
+        { id: '货件-示例-301', shipOrder: '发货-示例-31', stage: '待发', shipDate: '—', eta: '2027-01-03', arrived: '—', recvStart: '—', declared: 150, received: '—', unreceived: '—', overage: 0, anomaly: '', cancelled: false, note: '尚未出运，不列未收数' }
+      ]
+    }
+  ];
+
+  function initialDevices() {
+    return [
+      { id: 'dev-1', label: 'Chrome · Windows', icon: 'desktop', current: true, loginAt: '2026-12-15 09:10', expireTime: '2026-12-15 21:10' },
+      { id: 'dev-2', label: 'Safari · iPhone', icon: 'mobile', current: false, loginAt: '2026-12-15 08:25', expireTime: '2026-12-15 20:25' },
+      { id: 'dev-3', label: 'Edge · Windows', icon: 'desktop', current: false, loginAt: '2026-12-14 23:40', expireTime: '2026-12-15 11:40' }
+    ];
+  }
+
+  function initialSessions() {
+    return {
+      s1: [
+        {
+          role: 'user',
+          time: '10:18',
+          text: '帮我查一下 SKU-示例-01（锂电暴风机 20V）现在国内补货和美西 21 仓在途情况，有没有风险？'
+        },
+        {
+          role: 'bot',
+          time: '10:18 · 只读查数',
+          paragraphs: [
+            '已核对 <strong>SKU-示例-01（示例 · 锂电暴风机 20V）</strong>：',
+            '1. <strong>国内补货（深圳总仓）</strong>：原表计划量 300、采购订单量 500、采购合计参照 800；下钻看到 2 条计划、3 笔采购单（含 1 笔已取消单已划掉），其中 <code>采购-示例-801</code> 分 2 批交货，第二批实交 80、入库 50（已交未全入库）。',
+            '2. <strong>FBA 在途（21 仓）</strong>：原表在途 680（原样保留，不与货件强行算差额）；逐票看有 1 票待发（申报 240，尚未出运不列未收）、2 票阶段待核/明细缺失（实收未知，覆盖不完整），以及已关闭货件里 1 票超收 +15 和 1 票短收 12，分开保留不抵消。'
+          ],
+          evidences: [
+            {
+              kind: 'domestic',
+              sku: 'SKU-示例-01',
+              tab: 'orders',
+              title: '依据 1 · 国内库存明细（深圳总仓）',
+              desc: '原表计划 300 / 订单 500 / 参照合计 800 · 分批交货 2 批',
+              btn: '查看国内库存明细 →'
+            },
+            {
+              kind: 'fba',
+              sku: 'SKU-示例-01',
+              title: '依据 2 · FBA 在途货件（21 仓）',
+              desc: '原表在途 680 · 待发 1 票 · 待核/未知 2 票 · 超收 +15 / 短收 12 分列',
+              btn: '查看 FBA 在途明细 →'
+            }
+          ]
+        }
+      ],
+      s2: [
+        {
+          role: 'user',
+          time: '09:42',
+          text: '为什么 SKU-示例-02（无刷电钻 18V）在国内库存表里采购计划量显示未知，而不是 0？'
+        },
+        {
+          role: 'bot',
+          time: '09:42 · 只读查数',
+          paragraphs: [
+            '因为原表未返回它的计划量，没数不等于 0，页面标为「— 未知」，也不会用采购合计去倒减。',
+            '当前它有 1 笔采购单 <code>采购-示例-810</code>（订购 240、已交 120、已入库 120、未交 120），点下方依据可直接打开明细。'
+          ],
+          evidences: [
+            {
+              kind: 'domestic',
+              sku: 'SKU-示例-02',
+              tab: 'plans',
+              title: '依据 · 深圳总仓 SKU-示例-02',
+              desc: '原表计划量：未知（非 0）· 原表订单量 240',
+              btn: '打开该单品明细 →'
+            }
+          ]
+        }
+      ]
+    };
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  var state = {
+    page: 'domestic',
+    domesticWh: 'all',
+    fbaWh: 'all',
+    agentSession: 's1',
+    sessions: initialSessions(),
+    channel: 'main',
+    model: 'std',
+    runningCount: 0,
+    replyTimer: null,
+    devices: initialDevices(),
+    devicesTipOpen: true,
+    confirmRevokeId: null,
+    sheet: null,
+    devicesOpen: false,
+    opsMenuOpen: false,
+    mobileNavOpen: false
+  };
+
+  var elEntryHint = document.getElementById('entryHintText');
+  var elWorkbenchShell = document.getElementById('workbenchShell');
+  var elAgentPage = document.getElementById('agentPage');
+  var elViewDomestic = document.getElementById('viewDomestic');
+  var elViewFba = document.getElementById('viewFba');
+  var elWbCrumb = document.getElementById('wbCrumbCurrent');
+  var elOpsFlyout = document.getElementById('opsFlyout');
+  var elBtnOpsMenu = document.getElementById('btnOpsMenu');
+
+  var elDomesticBody = document.getElementById('domesticTableBody');
+  var elDomesticMobile = document.getElementById('domesticMobileList');
+  var elFbaBody = document.getElementById('fbaTableBody');
+  var elFbaMobile = document.getElementById('fbaMobileList');
+
+  var elAgentMessages = document.getElementById('agentMessages');
+  var elAgentComposer = document.getElementById('agentComposer');
+  var elAgentInput = document.getElementById('agentInput');
+  var elSelectChannel = document.getElementById('selectChannel');
+  var elSelectModel = document.getElementById('selectModel');
+  var elConcurrencyPill = document.getElementById('concurrencyPill');
+  var elConcurrencyText = document.getElementById('concurrencyText');
+
+  var elBackdrop = document.getElementById('backdrop');
+  var elSheet = document.getElementById('detailSheet');
+  var elSheetTitle = document.getElementById('sheetTitle');
+  var elSheetSub = document.getElementById('sheetSub');
+  var elSheetBody = document.getElementById('sheetBody');
+  var elBtnSheetJump = document.getElementById('btnSheetJump');
+
+  var elDevicesModal = document.getElementById('devicesModal');
+  var elDevicesBody = document.getElementById('devicesBody');
+  var elDevicesCount = document.getElementById('devicesModalCount');
+
+  var elMobileNavDrawer = document.getElementById('mobileNavDrawer');
+  var elMobileNavTitle = document.getElementById('mobileNavTitle');
+  var elMobileNavItems = document.getElementById('mobileNavItems');
+  var elToast = document.getElementById('toast');
+
+  var toastTimer = null;
+  function showToast(msg) {
+    elToast.textContent = msg;
+    elToast.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      elToast.classList.remove('is-show');
+    }, 2200);
+  }
+
+  function closePopovers() {
+    document.querySelectorAll('.account-popover').forEach(function (el) {
+      el.classList.remove('is-open');
+    });
+    document.querySelectorAll('[data-account-trigger]').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+    state.opsMenuOpen = false;
+    elOpsFlyout.classList.remove('is-open');
+    elBtnOpsMenu.setAttribute('aria-expanded', 'false');
+  }
+
+  function syncBackdrop() {
+    var anyOpen = Boolean(state.sheet || state.devicesOpen || state.mobileNavOpen);
+    elBackdrop.classList.toggle('is-open', anyOpen);
+  }
+
+  function syncPreviewTabs() {
+    var activeKey = state.devicesOpen ? 'devices' : state.page;
+    document.querySelectorAll('.preview-tab').forEach(function (btn) {
+      var isOn = btn.getAttribute('data-view') === activeKey;
+      btn.classList.toggle('is-active', isOn);
+      btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+    });
+    elEntryHint.textContent = ENTRY_HINTS[activeKey] || '';
+  }
+
+  function syncDeviceBadges() {
+    var txt = state.devices.length + ' 台';
+    document.querySelectorAll('[data-device-count-badge]').forEach(function (el) {
+      el.textContent = txt;
+    });
+    elDevicesCount.textContent = state.devices.length + ' 台有效';
+  }
+
+  function syncConcurrency() {
+    elConcurrencyText.textContent = '运行中 ' + state.runningCount + '/2';
+    elConcurrencyPill.classList.toggle('is-busy', state.runningCount > 0);
+  }
+
+  function populateModelSelect() {
+    var list = CHANNEL_MODELS[state.channel] || [];
+    elSelectModel.innerHTML = list.map(function (m) {
+      return '<option value="' + m.id + '">' + m.label + '</option>';
+    }).join('');
+    if (!list.some(function (m) { return m.id === state.model; })) {
+      state.model = list[0] ? list[0].id : '';
+    }
+    elSelectModel.value = state.model;
+  }
+
+  function currentModelLabel() {
+    var list = CHANNEL_MODELS[state.channel] || [];
+    var found = list.find(function (m) { return m.id === state.model; });
+    return found ? found.label : '';
+  }
+
+  function goPage(nextPage, opts) {
+    opts = opts || {};
+    state.page = nextPage;
+    closePopovers();
+    state.mobileNavOpen = false;
+    elMobileNavDrawer.classList.remove('is-open');
+
+    if (!opts.keepDevices) {
+      state.devicesOpen = false;
+      elDevicesModal.classList.remove('is-open');
+    }
+    if (!opts.keepSheet) {
+      closeSheet(true);
+    }
+
+    var isAgent = nextPage === 'agent';
+    elWorkbenchShell.classList.toggle('is-hidden', isAgent);
+    elAgentPage.classList.toggle('is-hidden', !isAgent);
+
+    if (!isAgent) {
+      elViewDomestic.classList.toggle('is-hidden', nextPage !== 'domestic');
+      elViewFba.classList.toggle('is-hidden', nextPage !== 'fba');
+      elWbCrumb.textContent = nextPage === 'domestic' ? '国内库存' : 'FBA 库存';
+    }
+
+    elOpsFlyout.querySelectorAll('.flyout-link').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-nav') === nextPage);
+    });
+
+    syncPreviewTabs();
+    syncBackdrop();
+  }
+
+  /* =====================================================================
+     国内库存主表与移动卡片
+     ===================================================================== */
+  function renderDomestic() {
+    var rows = DOMESTIC_ROWS.filter(function (r) {
+      return state.domesticWh === 'all' || r.warehouse === state.domesticWh;
+    });
+
+    elDomesticBody.innerHTML = rows.map(function (r) {
+      var planCell = r.planQty === null
+        ? '<span class="unknown-val" title="原表未返回计划量，不等于 0">— 未知</span>'
+        : '<button type="button" class="drill-num" data-open-dom="' + r.sku + '" data-tab="plans">' + r.planQty + '</button>' + (r.cue ? '<span class="click-cue">点我看明细</span>' : '');
+
+      var poCell = r.poQty === 0
+        ? '<span class="zero-val">0</span>'
+        : '<button type="button" class="drill-num" data-open-dom="' + r.sku + '" data-tab="orders">' + r.poQty + '</button>';
+
+      var combCell = '<button type="button" class="drill-num drill-num--ref" data-open-dom="' + r.sku + '" data-tab="plans">' + r.combinedQty + '</button>';
+
+      return '<tr>' +
+        '<td><span class="wh-tag">' + r.warehouse + '</span></td>' +
+        '<td><div class="sku-code">' + r.sku + '</div><div class="sku-name">' + r.name + '</div></td>' +
+        '<td class="is-num num"><strong>' + r.available + '</strong></td>' +
+        '<td class="is-num">' + planCell + '</td>' +
+        '<td class="is-num">' + poCell + '</td>' +
+        '<td class="is-num">' + combCell + '</td>' +
+      '</tr>';
+    }).join('');
+
+    elDomesticMobile.innerHTML = rows.map(function (r) {
+      var planBtn = r.planQty === null
+        ? '<div class="m-metric-static"><span class="unknown-val">— 未知（非 0）</span></div>'
+        : '<button type="button" class="m-metric-btn" data-open-dom="' + r.sku + '" data-tab="plans"><span class="num">' + r.planQty + '</span><span class="m-metric-go">看计划 →</span></button>';
+
+      var poBtn = r.poQty === 0
+        ? '<div class="m-metric-static"><span class="zero-val">0（无采购单）</span></div>'
+        : '<button type="button" class="m-metric-btn" data-open-dom="' + r.sku + '" data-tab="orders"><span class="num">' + r.poQty + '</span><span class="m-metric-go">看订单 →</span></button>';
+
+      return '<div class="m-stock-card">' +
+        '<div class="m-stock-card__head">' +
+          '<div><div class="sku-code">' + r.sku + '</div><div class="sku-name">' + r.name + '</div></div>' +
+          '<span class="wh-tag">' + r.warehouse + '</span>' +
+        '</div>' +
+        '<div class="m-metric-grid">' +
+          '<div class="m-metric-box"><span class="m-metric-box__label">可用库存</span><div class="m-metric-static num">' + r.available + '</div></div>' +
+          '<div class="m-metric-box"><span class="m-metric-box__label">采购计划量</span>' + planBtn + '</div>' +
+          '<div class="m-metric-box"><span class="m-metric-box__label">采购订单量</span>' + poBtn + '</div>' +
+          '<div class="m-metric-box"><span class="m-metric-box__label">采购合计（参照）</span>' +
+            '<button type="button" class="m-metric-btn" data-open-dom="' + r.sku + '" data-tab="plans"><span class="num">' + r.combinedQty + '</span><span class="m-metric-go">看明细 →</span></button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* =====================================================================
+     FBA 库存主表与移动卡片
+     ===================================================================== */
+  function renderFba() {
+    var rows = FBA_ROWS.filter(function (r) {
+      return state.fbaWh === 'all' || r.whCode === state.fbaWh;
+    });
+
+    if (rows.length === 0) {
+      elFbaBody.innerHTML = '<tr><td colspan="6"><div class="empty-box">该授权仓暂无示例记录（仅展示 21 / 22 / 37 / 38 仓）</div></td></tr>';
+      elFbaMobile.innerHTML = '<div class="empty-box">该授权仓暂无示例记录（仅展示 21 / 22 / 37 / 38 仓）</div>';
+      return;
+    }
+
+    elFbaBody.innerHTML = rows.map(function (r) {
+      return '<tr>' +
+        '<td><span class="wh-tag">' + r.whLabel + '</span></td>' +
+        '<td><div class="sku-code">' + r.sku + '</div><div class="sku-name">' + r.name + '</div></td>' +
+        '<td class="is-num num">' + r.available + '</td>' +
+        '<td class="is-num"><button type="button" class="drill-num" data-open-fba="' + r.sku + '">' + r.inboundOrigin + '</button>' + (r.cue ? '<span class="click-cue">点我看货件</span>' : '') + '</td>' +
+        '<td class="is-num num">' + r.reserved + '</td>' +
+        '<td class="is-num num"><strong>' + r.onHand + '</strong></td>' +
+      '</tr>';
+    }).join('');
+
+    elFbaMobile.innerHTML = rows.map(function (r) {
+      return '<div class="m-stock-card">' +
+        '<div class="m-stock-card__head">' +
+          '<div><div class="sku-code">' + r.sku + '</div><div class="sku-name">' + r.name + '</div></div>' +
+          '<span class="wh-tag">' + r.whLabel + '</span>' +
+        '</div>' +
+        '<div class="m-metric-grid">' +
+          '<div class="m-metric-box"><span class="m-metric-box__label">在途（原值）</span>' +
+            '<button type="button" class="m-metric-btn" data-open-fba="' + r.sku + '"><span class="num">' + r.inboundOrigin + '</span><span class="m-metric-go">看货件 →</span></button>' +
+          '</div>' +
+          '<div class="m-metric-box"><span class="m-metric-box__label">可售 / 预留 / 在库</span><div class="m-metric-static num">' + r.available + ' / ' + r.reserved + ' / ' + r.onHand + '</div></div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* =====================================================================
+     抽屉：国内库存 / FBA 在途 / Agent 只读工具预览
+     ===================================================================== */
+  function openDomesticSheet(sku, tab, fromAgent) {
+    var row = DOMESTIC_ROWS.find(function (x) { return x.sku === sku; });
+    if (!row) return;
+    state.sheet = { type: 'domestic', sku: sku, tab: tab || 'plans', highlightPo: '', fromAgent: Boolean(fromAgent) };
+    renderSheet();
+    elSheet.classList.add('is-open');
+    syncBackdrop();
+  }
+
+  function openFbaSheet(sku, fromAgent) {
+    var row = FBA_ROWS.find(function (x) { return x.sku === sku; });
+    if (!row) return;
+    state.sheet = { type: 'fba', sku: sku, fbaFilter: 'all', hideCancelled: true, fromAgent: Boolean(fromAgent) };
+    renderSheet();
+    elSheet.classList.add('is-open');
+    syncBackdrop();
+  }
+
+  function openToolsSheet() {
+    state.sheet = { type: 'tools' };
+    renderSheet();
+    elSheet.classList.add('is-open');
+    syncBackdrop();
+  }
+
+  function closeSheet(silent) {
+    state.sheet = null;
+    elSheet.classList.remove('is-open');
+    if (!silent) syncBackdrop();
+  }
+
+  function renderSheet() {
+    if (!state.sheet) return;
+    if (state.sheet.type === 'domestic') renderDomesticSheetContent();
+    else if (state.sheet.type === 'fba') renderFbaSheetContent();
+    else if (state.sheet.type === 'tools') renderToolsSheetContent();
+  }
+
+  function renderDomesticSheetContent() {
+    var row = DOMESTIC_ROWS.find(function (x) { return x.sku === state.sheet.sku; });
+    if (!row) return;
+
+    elSheetTitle.innerHTML = '<span>国内库存明细</span><span class="badge badge--blue mono">' + row.sku + '</span>';
+    elSheetSub.textContent = row.warehouse + ' · ' + row.name;
+    elBtnSheetJump.classList.toggle('is-hidden', !state.sheet.fromAgent);
+    elBtnSheetJump.textContent = '去工作台国内库存页';
+
+    /* 严格展示 3 项原表值 + 第 4 项覆盖/缺口说明，绝不自造汇总或推算缺数/取消单 */
+    var html = '<div class="kpi-row">' +
+      '<div class="kpi-box"><div class="kpi-box__label">采购计划量（原表）</div><div class="kpi-box__val">' + (row.planQty === null ? '<span class="unknown-val">— 未知</span>' : row.planQty) + '</div></div>' +
+      '<div class="kpi-box"><div class="kpi-box__label">采购订单量（原表）</div><div class="kpi-box__val">' + row.poQty + '</div></div>' +
+      '<div class="kpi-box"><div class="kpi-box__label">采购合计（原表参照）</div><div class="kpi-box__val">' + row.combinedQty + '</div><div class="kpi-box__note">含订单与计划，仅作参照</div></div>' +
+      '<div class="kpi-box ' + (row.coverageWarn ? 'kpi-box--warn' : 'kpi-box--note') + '"><div class="kpi-box__label">覆盖与缺口说明</div><div class="kpi-box__note">' + row.coverageNote + '</div></div>' +
+    '</div>';
+
+    var tab = state.sheet.tab;
+    html += '<div class="sheet-tabs" role="tablist">' +
+      '<button type="button" class="sheet-tab' + (tab === 'plans' ? ' is-active' : '') + '" data-dom-tab="plans">采购计划 <span class="sheet-tab__cnt">' + row.plans.length + '</span></button>' +
+      '<button type="button" class="sheet-tab' + (tab === 'orders' ? ' is-active' : '') + '" data-dom-tab="orders">采购订单 <span class="sheet-tab__cnt">' + row.orders.length + '</span></button>' +
+      '<button type="button" class="sheet-tab' + (tab === 'deliveries' ? ' is-active' : '') + '" data-dom-tab="deliveries">分批交货记录 <span class="sheet-tab__cnt">' + row.deliveries.length + '</span></button>' +
+    '</div>';
+
+    if (tab === 'plans') {
+      if (row.plans.length === 0) {
+        html += '<div class="empty-box">暂无采购计划明细（原表缺失时记为未知，不按 0 补数）。</div>';
+      } else {
+        html += '<div class="table-scroll"><table class="data-table"><thead><tr>' +
+          '<th>计划单号</th><th class="is-num">计划数量</th><th class="is-num">剩余未转单</th><th>计划交期</th><th>关联采购单</th><th>状态</th>' +
+        '</tr></thead><tbody>' +
+        row.plans.map(function (p) {
+          var poLink = p.linkedPo
+            ? '<button type="button" class="inline-link-btn" data-jump-po="' + p.linkedPo + '">' + p.linkedPo + ' →</button>'
+            : '—';
+          return '<tr>' +
+            '<td class="mono"><strong>' + p.id + '</strong></td>' +
+            '<td class="is-num num">' + p.planQty + '</td>' +
+            '<td class="is-num num"><strong>' + p.remainQty + '</strong></td>' +
+            '<td class="mono">' + p.eta + '</td>' +
+            '<td>' + poLink + '</td>' +
+            '<td><span class="badge badge--blue">' + p.status + '</span></td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+        html += '<div class="detail-cards">' + row.plans.map(function (p) {
+          return '<div class="d-card">' +
+            '<div class="d-card__top"><strong class="mono">' + p.id + '</strong><span class="badge badge--blue">' + p.status + '</span></div>' +
+            '<div class="d-card__nums">' +
+              '<div><span>计划数量</span><strong>' + p.planQty + '</strong></div>' +
+              '<div><span>剩余未转单</span><strong>' + p.remainQty + '</strong></div>' +
+              '<div><span>计划交期</span><strong>' + p.eta + '</strong></div>' +
+            '</div>' +
+            (p.linkedPo ? '<div class="d-card__foot">关联采购单：<button type="button" class="inline-link-btn" data-jump-po="' + p.linkedPo + '">' + p.linkedPo + ' →</button></div>' : '') +
+          '</div>';
+        }).join('') + '</div>';
+      }
+    } else if (tab === 'orders') {
+      if (row.orders.length === 0) {
+        html += '<div class="empty-box">该单品当前暂无采购订单记录。</div>';
+      } else {
+        html += '<div class="table-scroll"><table class="data-table"><thead><tr>' +
+          '<th>采购单号</th><th>供应商</th><th class="is-num">订购量</th><th class="is-num">已交</th><th class="is-num">已入库</th><th class="is-num">未交</th><th class="is-num">未入库</th><th>交期 / 状态</th>' +
+        '</tr></thead><tbody>' +
+        row.orders.map(function (o) {
+          var cls = o.cancelled ? 'is-cancelled' : (state.sheet.highlightPo === o.id ? 'is-highlight' : '');
+          var hasDeliv = row.deliveries.some(function (d) { return d.poId === o.id; });
+          var delivAction = hasDeliv ? '<div><button type="button" class="inline-link-btn" data-dom-tab="deliveries">看分批交货 →</button></div>' : '';
+          return '<tr class="' + cls + '">' +
+            '<td class="mono"><strong>' + o.id + '</strong>' + delivAction + '</td>' +
+            '<td>' + o.supplier + '</td>' +
+            '<td class="is-num num"><strong>' + o.ordered + '</strong></td>' +
+            '<td class="is-num num">' + o.delivered + '</td>' +
+            '<td class="is-num num">' + o.stocked + '</td>' +
+            '<td class="is-num num">' + (o.undelivered === null ? '—' : o.undelivered) + '</td>' +
+            '<td class="is-num num">' + (o.unstocked === null ? '—' : o.unstocked) + '</td>' +
+            '<td><span class="mono">' + o.due + '</span> <span class="badge ' + (o.cancelled ? 'badge--slate' : 'badge--blue') + '">' + o.status + '</span></td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+        html += '<div class="detail-cards">' + row.orders.map(function (o) {
+          var cls = o.cancelled ? 'is-cancelled' : (state.sheet.highlightPo === o.id ? 'is-highlight' : '');
+          return '<div class="d-card ' + cls + '">' +
+            '<div class="d-card__top"><strong class="mono">' + o.id + '</strong><span class="badge ' + (o.cancelled ? 'badge--slate' : 'badge--blue') + '">' + o.status + '</span></div>' +
+            '<div class="d-card__nums">' +
+              '<div><span>订购量</span><strong>' + o.ordered + '</strong></div>' +
+              '<div><span>已交 / 入库</span><strong>' + o.delivered + ' / ' + o.stocked + '</strong></div>' +
+              '<div><span>未交 / 未入库</span><strong>' + (o.undelivered === null ? '—' : o.undelivered + ' / ' + o.unstocked) + '</strong></div>' +
+            '</div>' +
+            '<div class="d-card__foot"><span>供应商：' + o.supplier + '</span><span>交期：' + o.due + '</span></div>' +
+          '</div>';
+        }).join('') + '</div>';
+      }
+    } else if (tab === 'deliveries') {
+      if (row.deliveries.length === 0) {
+        html += '<div class="empty-box">该单品当前暂无分批交货记录。</div>';
+      } else {
+        html += '<div class="table-scroll"><table class="data-table"><thead><tr>' +
+          '<th>交货批次</th><th>关联采购单</th><th>交货日期</th><th class="is-num">实交数量</th><th class="is-num">入库数量</th><th>入库日期</th><th>核对标注</th>' +
+        '</tr></thead><tbody>' +
+        row.deliveries.map(function (d) {
+          var tag = d.warn
+            ? '<span class="badge badge--amber">' + d.warn + '</span>'
+            : '<span class="badge badge--blue">已全部入库</span>';
+          return '<tr>' +
+            '<td class="mono"><strong>' + d.id + '</strong></td>' +
+            '<td><button type="button" class="inline-link-btn" data-jump-po="' + d.poId + '">' + d.poId + '</button></td>' +
+            '<td class="mono">' + d.deliverDate + '</td>' +
+            '<td class="is-num num"><strong>' + d.delivered + '</strong></td>' +
+            '<td class="is-num num"><strong>' + d.stocked + '</strong></td>' +
+            '<td class="mono">' + d.stockDate + '</td>' +
+            '<td>' + tag + '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+        html += '<div class="detail-cards">' + row.deliveries.map(function (d) {
+          var tag = d.warn
+            ? '<span class="badge badge--amber">' + d.warn + '</span>'
+            : '<span class="badge badge--blue">已全部入库</span>';
+          return '<div class="d-card">' +
+            '<div class="d-card__top"><strong class="mono">' + d.id + '</strong>' + tag + '</div>' +
+            '<div class="d-card__nums">' +
+              '<div><span>实交数量</span><strong>' + d.delivered + '</strong></div>' +
+              '<div><span>入库数量</span><strong>' + d.stocked + '</strong></div>' +
+              '<div><span>交货日期</span><strong>' + d.deliverDate + '</strong></div>' +
+            '</div>' +
+            '<div class="d-card__foot"><span>关联采购单：' + d.poId + '</span><span>入库日期：' + d.stockDate + '</span></div>' +
+          '</div>';
+        }).join('') + '</div>';
+      }
+    }
+
+    elSheetBody.innerHTML = html;
+  }
+
+  function formatFbaCell(val) {
+    if (val === null) return '<span class="unknown-val">未知</span>';
+    return String(val);
+  }
+
+  function renderFbaSheetContent() {
+    var row = FBA_ROWS.find(function (x) { return x.sku === state.sheet.sku; });
+    if (!row) return;
+
+    elSheetTitle.innerHTML = '<span>FBA 在途货件明细</span><span class="badge badge--blue mono">' + row.sku + '</span><span class="wh-tag">' + row.whLabel + '</span>';
+    elSheetSub.textContent = row.shop + ' · ' + row.name + '（关联发货单只补时间，不重复相加）';
+    elBtnSheetJump.classList.toggle('is-hidden', !state.sheet.fromAgent);
+    elBtnSheetJump.textContent = '去工作台 FBA 页';
+
+    var activeList = row.shipments.filter(function (s) { return !s.cancelled; });
+    var cPending = activeList.filter(function (s) { return s.stage === '待发'; }).length;
+    var cTransit = activeList.filter(function (s) { return s.stage === '已发未到仓'; }).length;
+    var cArrived = activeList.filter(function (s) { return s.stage === '到仓待收'; }).length;
+    var cVerify = activeList.filter(function (s) { return s.stage === '阶段待核'; }).length;
+    var overageTotal = activeList.reduce(function (s, x) { return s + x.overage; }, 0);
+    var closedDiffCount = activeList.filter(function (s) { return s.anomaly === '已关闭仍有差额'; }).length;
+    var unknownCount = activeList.filter(function (s) { return s.received === null || s.declared === null; }).length;
+
+    var filter = state.sheet.fbaFilter;
+    var filtered = row.shipments.filter(function (s) {
+      if (state.sheet.hideCancelled && s.cancelled) return false;
+      if (filter === 'open') return !s.cancelled && s.stage !== '已关闭';
+      if (filter === 'pending') return s.stage === '待发';
+      if (filter === 'verify') return s.stage === '阶段待核';
+      if (filter === 'overage') return s.overage > 0;
+      if (filter === 'anomaly') return Boolean(s.anomaly);
+      return true;
+    });
+
+    var html = '<div class="fba-summary-strip">' +
+      '<div class="fba-summary-top">' +
+        '<div class="fba-origin-num"><span style="color:var(--text-muted);font-size:12px;">原表在途总数（原样保留）：</span><strong>' + row.inboundOrigin + '</strong></div>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--amber-700);">' + row.coverageNote + '</div>' +
+      '<div class="capsule-group">' +
+        (cPending > 0 ? '<span class="badge badge--blue">待发 ' + cPending + ' 票</span>' : '') +
+        (cTransit > 0 ? '<span class="badge badge--blue">已发未到仓 ' + cTransit + ' 票</span>' : '') +
+        (cArrived > 0 ? '<span class="badge badge--blue">到仓待收 ' + cArrived + ' 票</span>' : '') +
+        (cVerify > 0 ? '<span class="badge badge--amber">阶段待核 ' + cVerify + ' 票</span>' : '') +
+        (overageTotal > 0 ? '<span class="badge badge--indigo">超收 +' + overageTotal + '（不抵消短收）</span>' : '') +
+        (closedDiffCount > 0 ? '<span class="badge badge--rose">已关闭仍有差额 ' + closedDiffCount + ' 票</span>' : '') +
+        (unknownCount > 0 ? '<span class="badge badge--slate">未知明细 ' + unknownCount + ' 行</span>' : '') +
+      '</div>' +
+    '</div>';
+
+    var fOpts = [
+      { k: 'all', l: '全部' },
+      { k: 'open', l: '未关闭在途' },
+      { k: 'pending', l: '待发' },
+      { k: 'verify', l: '阶段待核' },
+      { k: 'overage', l: '超收' },
+      { k: 'anomaly', l: '异常与缺失' }
+    ];
+
+    html += '<div class="fba-filter-row">' +
+      '<div class="filter-pills">' +
+        fOpts.map(function (o) {
+          return '<button type="button" class="pill-btn' + (filter === o.k ? ' is-active' : '') + '" data-fba-filter="' + o.k + '">' + o.l + '</button>';
+        }).join('') +
+      '</div>' +
+      '<label class="check-label"><input type="checkbox" id="chkHideCancelled"' + (state.sheet.hideCancelled ? ' checked' : '') + ' /> 隐藏已取消货件</label>' +
+    '</div>';
+
+    if (filtered.length === 0) {
+      html += '<div class="empty-box">当前筛选条件下暂无货件记录。</div>';
+    } else {
+      html += '<div class="table-scroll"><table class="data-table"><thead><tr>' +
+        '<th>货件编号 / 关联发货单</th><th>阶段</th><th class="is-num">申报</th><th class="is-num">实收</th><th class="is-num">未收</th><th class="is-num">超收（独立）</th><th>时间与说明</th>' +
+      '</tr></thead><tbody>' +
+      filtered.map(function (s) {
+        var stageBadge = s.stage === '阶段待核'
+          ? 'badge--amber'
+          : (s.stage === '已关闭' || s.stage === '已取消' ? 'badge--slate' : 'badge--blue');
+        var anomalyBadge = s.overage > 0
+          ? '<div style="margin-top:4px;"><span class="badge badge--indigo">超收 +' + s.overage + '</span></div>'
+          : (s.anomaly === '已关闭仍有差额'
+            ? '<div style="margin-top:4px;"><span class="badge badge--rose">已关闭仍有差额</span></div>'
+            : (s.anomaly ? '<div style="margin-top:4px;"><span class="badge badge--amber">' + s.anomaly + '</span></div>' : ''));
+
+        var unrecvCell = s.stage === '待发' || s.cancelled
+          ? '—'
+          : (s.unreceived === null ? '<span class="unknown-val">未知</span>' : '<strong>' + s.unreceived + '</strong>');
+
+        return '<tr class="' + (s.cancelled ? 'is-cancelled' : '') + '">' +
+          '<td><div class="mono"><strong>' + s.id + '</strong></div><div style="font-size:11px;color:var(--text-muted);">发货单 ' + s.shipOrder + '</div></td>' +
+          '<td><span class="badge ' + stageBadge + '">' + s.stage + '</span>' + anomalyBadge + '</td>' +
+          '<td class="is-num num">' + formatFbaCell(s.declared) + '</td>' +
+          '<td class="is-num num">' + formatFbaCell(s.received) + '</td>' +
+          '<td class="is-num num">' + unrecvCell + '</td>' +
+          '<td class="is-num num">' + (s.overage > 0 ? '<span class="badge badge--indigo">+' + s.overage + '</span>' : '—') + '</td>' +
+          '<td style="font-size:11.5px;color:var(--text-secondary);">' +
+            '<div>出运 ' + s.shipDate + ' · 预计到仓 ' + s.eta + '</div>' +
+            '<div>到仓 ' + s.arrived + ' · 开始收货 ' + s.recvStart + '</div>' +
+            '<div style="color:var(--text-muted);margin-top:2px;">' + s.note + '</div>' +
+          '</td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table></div>';
+
+      html += '<div class="detail-cards">' + filtered.map(function (s) {
+        var stageBadge = s.stage === '阶段待核'
+          ? 'badge--amber'
+          : (s.stage === '已关闭' || s.stage === '已取消' ? 'badge--slate' : 'badge--blue');
+        var thirdLabel = s.overage > 0 ? '超收（独立）' : '未收数';
+        var thirdVal = s.overage > 0
+          ? '+' + s.overage
+          : (s.stage === '待发' || s.cancelled ? '—' : (s.unreceived === null ? '未知' : s.unreceived));
+        return '<div class="d-card' + (s.cancelled ? ' is-cancelled' : '') + '">' +
+          '<div class="d-card__top">' +
+            '<strong class="mono">' + s.id + '</strong>' +
+            '<span class="badge ' + stageBadge + '">' + s.stage + '</span>' +
+          '</div>' +
+          '<div class="d-card__nums">' +
+            '<div><span>申报数</span><strong>' + (s.declared === null ? '未知' : s.declared) + '</strong></div>' +
+            '<div><span>实收数</span><strong>' + (s.received === null ? '未知' : s.received) + '</strong></div>' +
+            '<div><span>' + thirdLabel + '</span><strong>' + thirdVal + '</strong></div>' +
+          '</div>' +
+          '<div class="d-card__foot"><span>发货单 ' + s.shipOrder + '</span><span>到仓 ' + s.arrived + '</span><span>开始收货 ' + s.recvStart + '</span></div>' +
+          '<div style="font-size:11.5px;color:var(--text-muted);">' + s.note + '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    elSheetBody.innerHTML = html;
+  }
+
+  function renderToolsSheetContent() {
+    elSheetTitle.innerHTML = '<span>只读查数工具预览</span><span class="badge badge--blue">服务端维护</span>';
+    elSheetSub.textContent = '渠道地址与密钥仅在服务端保存，网页只读查看，不填密钥、不改配置。';
+    elBtnSheetJump.classList.add('is-hidden');
+
+    elSheetBody.innerHTML =
+      '<div class="notice-bar notice-bar--amber"><span>说明：此处仅为只读预览，不展示任何密钥片段，也不提供网页修改地址或安装外部工具。</span></div>' +
+      '<div class="d-card">' +
+        '<div class="d-card__top"><strong>当前渠道与模型（只读概览）</strong><span class="badge badge--blue">服务端已配置</span></div>' +
+        '<div class="d-card__foot"><span>渠道：' + CHANNEL_NAMES[state.channel] + '</span><span>模型：' + currentModelLabel() + '</span></div>' +
+      '</div>' +
+      '<div class="d-card">' +
+        '<div class="d-card__top"><strong>内置经营查数工具</strong><span class="badge badge--blue">只读开启</span></div>' +
+        '<div class="d-card__foot"><span>国内库存单品查询</span><span>FBA 在途货件查询</span><span>仅查数，不可改库</span></div>' +
+      '</div>' +
+      '<div class="d-card">' +
+        '<div class="d-card__top"><strong>外部工具连接</strong><span class="badge badge--slate">默认关闭</span></div>' +
+        '<div class="d-card__foot"><span>未启用外部连接；网页不提供开关或安装入口</span></div>' +
+      '</div>';
+  }
+
+  /* =====================================================================
+     经营 Agent 对话渲染与模拟回复
+     ===================================================================== */
+  function renderAgent() {
+    document.querySelectorAll('.session-item').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-session') === state.agentSession);
+    });
+
+    var msgs = state.sessions[state.agentSession] || [];
+    elAgentMessages.innerHTML = msgs.map(function (m) {
+      if (m.role === 'divider') {
+        return '<div class="msg-divider">' + escapeHtml(m.text) + '</div>';
+      }
+      if (m.role === 'user') {
+        return '<div class="msg-row msg-row--user">' +
+          '<div class="msg-meta">示例管理员 · ' + m.time + '</div>' +
+          '<div class="msg-bubble msg-bubble--user">' + escapeHtml(m.text) + '</div>' +
+        '</div>';
+      }
+
+      var bodyHtml = (m.paragraphs || []).map(function (p) { return '<p>' + p + '</p>'; }).join('');
+      var evHtml = '';
+      if (m.evidences && m.evidences.length) {
+        evHtml = '<div class="evidence-list">' + m.evidences.map(function (ev) {
+          var attrs = ev.kind === 'domestic'
+            ? 'data-agent-dom="' + ev.sku + '" data-tab="' + (ev.tab || 'plans') + '"'
+            : 'data-agent-fba="' + ev.sku + '"';
+          return '<div class="evidence-card">' +
+            '<div class="evidence-card__head">' + ev.title + '</div>' +
+            '<div class="evidence-card__desc">' + ev.desc + '</div>' +
+            '<button type="button" class="evidence-btn" ' + attrs + '>' + ev.btn + '</button>' +
+          '</div>';
+        }).join('') + '</div>';
+      }
+
+      return '<div class="msg-row msg-row--bot">' +
+        '<div class="msg-meta">经营 Agent · ' + m.time + '</div>' +
+        '<div class="msg-bubble msg-bubble--bot">' + bodyHtml + evHtml + '</div>' +
+      '</div>';
+    }).join('');
+
+    elAgentMessages.scrollTop = elAgentMessages.scrollHeight;
+  }
+
+  function appendAgentDemoReply(questionText, quickType) {
+    if (state.replyTimer) {
+      clearTimeout(state.replyTimer);
+      state.replyTimer = null;
+    }
+    var list = state.sessions[state.agentSession];
+    list.push({ role: 'user', time: '刚刚', text: questionText });
+    state.runningCount = 1;
+    syncConcurrency();
+    renderAgent();
+
+    var usedLabel = CHANNEL_NAMES[state.channel] + ' · ' + currentModelLabel();
+    state.replyTimer = setTimeout(function () {
+      if (quickType === 'q1') {
+        list.push({
+          role: 'bot',
+          time: '刚刚 · ' + usedLabel + '（模拟）',
+          paragraphs: [
+            '在 21 仓里，<code>货件-示例-005</code> 实收比申报多 15 件（超收 +15），<code>货件-示例-006</code> 已关闭但短收 12 件。',
+            '不同货件要分别核对索赔和补货；如果抵消成 +3，就会遮住短收问题，所以系统分开列示。'
+          ],
+          evidences: [
+            {
+              kind: 'fba',
+              sku: 'SKU-示例-01',
+              title: '核对 21 仓超收与短收货件',
+              desc: '打开后可点「超收」或「异常与缺失」筛选查看',
+              btn: '查看 FBA 在途明细 →'
+            }
+          ]
+        });
+      } else if (quickType === 'q2') {
+        list.push({
+          role: 'bot',
+          time: '刚刚 · ' + usedLabel + '（模拟）',
+          paragraphs: [
+            '<strong>SKU-示例-02（示例 · 无刷电钻 18V）</strong> 在深圳总仓有 1 笔采购单 <code>采购-示例-810</code>（订购 240、已交 120、未交 120）；计划量因原表未返回标为「— 未知」。'
+          ],
+          evidences: [
+            {
+              kind: 'domestic',
+              sku: 'SKU-示例-02',
+              tab: 'orders',
+              title: '依据 · 无刷电钻采购单',
+              desc: '原表计划量未知 · 原表订单量 240',
+              btn: '查看国内库存明细 →'
+            }
+          ]
+        });
+      } else {
+        list.push({
+          role: 'bot',
+          time: '刚刚 · ' + usedLabel + '（模拟）',
+          paragraphs: [
+            '当前为界面示意（未连接真实服务）。你可以直接点击下方查数依据，体验从对话直接打开与工作台一致的库存明细抽屉。'
+          ],
+          evidences: [
+            {
+              kind: 'domestic',
+              sku: 'SKU-示例-01',
+              tab: 'plans',
+              title: '依据 · 国内库存明细（SKU-示例-01）',
+              desc: '深圳总仓 · 原表计划 300 / 订单 500 / 参照合计 800',
+              btn: '查看国内库存明细 →'
+            }
+          ]
+        });
+      }
+      state.runningCount = 0;
+      state.replyTimer = null;
+      syncConcurrency();
+      renderAgent();
+    }, 360);
+  }
+
+  /* =====================================================================
+     「我的设备」弹窗
+     ===================================================================== */
+  function openDevicesModal(ensureOrdinaryBg) {
+    closePopovers();
+    closeSheet(true);
+    state.mobileNavOpen = false;
+    elMobileNavDrawer.classList.remove('is-open');
+
+    if (ensureOrdinaryBg && state.page === 'agent') {
+      goPage('domestic', { keepDevices: true });
+    }
+    state.devicesOpen = true;
+    state.confirmRevokeId = null;
+    renderDevicesModal();
+    elDevicesModal.classList.add('is-open');
+    syncPreviewTabs();
+    syncBackdrop();
+  }
+
+  function closeDevicesModal() {
+    state.devicesOpen = false;
+    state.confirmRevokeId = null;
+    elDevicesModal.classList.remove('is-open');
+    syncPreviewTabs();
+    syncBackdrop();
+  }
+
+  function renderDevicesModal() {
+    syncDeviceBadges();
+    var othersCount = state.devices.filter(function (d) { return !d.current; }).length;
+
+    var html = '';
+    if (state.devicesTipOpen) {
+      html += '<div class="notice-bar notice-bar--amber">' +
+        '<span>当前为浏览器网页访问，如发现不认识的设备，请逐条撤销并及时改密码。</span>' +
+        '<button type="button" class="btn-neutral" id="btnHideDevTip" style="min-height:30px;padding:2px 8px;">收起</button>' +
+      '</div>';
+    }
+
+    html += '<div class="device-list">' + state.devices.map(function (d) {
+      var iconSvg = d.icon === 'mobile'
+        ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>'
+        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+
+      var rightAction = d.current
+        ? '<span class="badge badge--blue">当前设备</span>'
+        : '<button type="button" class="btn-danger-outline" data-ask-revoke="' + d.id + '">撤销下线</button>';
+
+      var confirmHtml = '';
+      if (state.confirmRevokeId === d.id) {
+        confirmHtml = '<div class="confirm-strip">' +
+          '<span>确定撤销「' + d.label + '」？撤销后该设备会立即退出登录。</span>' +
+          '<div class="confirm-actions">' +
+            '<button type="button" class="btn-neutral" data-cancel-revoke>取消</button>' +
+            '<button type="button" class="btn-danger-solid" data-confirm-revoke="' + d.id + '">确认撤销</button>' +
+          '</div>' +
+        '</div>';
+      }
+
+      return '<div class="device-card' + (d.current ? ' device-card--current' : '') + '">' +
+        '<div class="device-card__row">' +
+          '<span class="device-name">' + iconSvg + '<span>' + d.label + '</span></span>' +
+          rightAction +
+        '</div>' +
+        '<div class="device-times">' +
+          '<span>登录时间：<strong class="mono">' + d.loginAt + '</strong></span>' +
+          '<span>到期时间（12 小时有效）：<strong class="mono">' + d.expireTime + '</strong></span>' +
+        '</div>' +
+        confirmHtml +
+      '</div>';
+    }).join('') + '</div>';
+
+    if (othersCount === 0) {
+      html += '<div class="empty-box">暂无其他已登录设备。</div>';
+    }
+
+    elDevicesBody.innerHTML = html;
+  }
+
+  /* =====================================================================
+     移动端菜单抽屉（工作台运营菜单 / Agent 对话列表，底部均有「我的设备」）
+     ===================================================================== */
+  function openMobileNav(mode) {
+    closePopovers();
+    state.mobileNavOpen = true;
+    if (mode === 'agent') {
+      elMobileNavTitle.textContent = '经营 Agent · 对话';
+      elMobileNavItems.innerHTML =
+        '<button type="button" class="m-nav-btn' + (state.agentSession === 's1' ? ' is-active' : '') + '" data-m-session="s1"><span>锂电暴风机补货与在途核对</span></button>' +
+        '<button type="button" class="m-nav-btn' + (state.agentSession === 's2' ? ' is-active' : '') + '" data-m-session="s2"><span>为什么电钻计划量显示未知</span></button>' +
+        '<div class="flyout-divider"></div>' +
+        '<button type="button" class="m-nav-btn" data-nav="domestic"><span>← 返回工作台（国内库存）</span></button>' +
+        '<button type="button" class="m-nav-btn" data-nav="fba"><span>← 返回工作台（FBA 库存）</span></button>';
+    } else {
+      elMobileNavTitle.textContent = '观己 · 无界（运营）';
+      elMobileNavItems.innerHTML =
+        '<div class="flyout-group-label">库存</div>' +
+        '<button type="button" class="m-nav-btn' + (state.page === 'domestic' ? ' is-active' : '') + '" data-nav="domestic"><span>国内库存</span></button>' +
+        '<button type="button" class="m-nav-btn' + (state.page === 'fba' ? ' is-active' : '') + '" data-nav="fba"><span>FBA 库存</span></button>' +
+        '<div class="flyout-divider"></div>' +
+        '<button type="button" class="m-nav-btn" data-nav="agent"><span>经营 Agent</span><span class="flyout-subtag">独立页</span></button>';
+    }
+    elMobileNavDrawer.classList.add('is-open');
+    syncBackdrop();
+  }
+
+  function resetDemo() {
+    if (state.replyTimer) {
+      clearTimeout(state.replyTimer);
+      state.replyTimer = null;
+    }
+    state.domesticWh = 'all';
+    state.fbaWh = 'all';
+    state.agentSession = 's1';
+    state.sessions = initialSessions();
+    state.channel = 'main';
+    state.model = 'std';
+    state.runningCount = 0;
+    state.devices = initialDevices();
+    state.devicesTipOpen = true;
+    state.confirmRevokeId = null;
+
+    elSelectChannel.value = state.channel;
+    populateModelSelect();
+    syncConcurrency();
+
+    document.querySelectorAll('#domesticWhFilters .pill-btn').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-dwh') === 'all');
+    });
+    document.querySelectorAll('#fbaWhFilters .pill-btn').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-fwh') === 'all');
+    });
+
+    renderDomestic();
+    renderFba();
+    renderAgent();
+    syncDeviceBadges();
+    goPage('domestic');
+    showToast('已恢复初始演示状态');
+  }
+
+  /* =====================================================================
+     事件处理
+     ===================================================================== */
+  document.addEventListener('click', function (e) {
+    var target = e.target.closest('button');
+
+    if (!e.target.closest('.account-wrap') && !e.target.closest('#opsFlyout') && !e.target.closest('#btnOpsMenu') && !e.target.closest('#btnCrumbOps')) {
+      closePopovers();
+    }
+
+    if (!target) return;
+
+    if (target.classList.contains('preview-tab')) {
+      var view = target.getAttribute('data-view');
+      if (view === 'devices') openDevicesModal(true);
+      else goPage(view);
+      return;
+    }
+
+    if (target.id === 'btnResetDemo') {
+      resetDemo();
+      return;
+    }
+
+    if (target.id === 'btnOpsMenu' || target.id === 'btnCrumbOps') {
+      var willOpen = !state.opsMenuOpen;
+      closePopovers();
+      state.opsMenuOpen = willOpen;
+      elOpsFlyout.classList.toggle('is-open', willOpen);
+      elBtnOpsMenu.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      return;
+    }
+
+    if (target.hasAttribute('data-nav')) {
+      goPage(target.getAttribute('data-nav'));
+      return;
+    }
+
+    if (target.hasAttribute('data-account-trigger')) {
+      var which = target.getAttribute('data-account-trigger');
+      var pop = document.getElementById(which === 'agent' ? 'accountPopoverAgent' : 'accountPopoverWb');
+      var wasOpen = pop.classList.contains('is-open');
+      closePopovers();
+      if (!wasOpen) {
+        pop.classList.add('is-open');
+        target.setAttribute('aria-expanded', 'true');
+      }
+      return;
+    }
+
+    if (target.hasAttribute('data-open-devices')) {
+      openDevicesModal(false);
+      return;
+    }
+
+    if (target.id === 'btnWbMenu') { openMobileNav('wb'); return; }
+    if (target.id === 'btnAgentMenu') { openMobileNav('agent'); return; }
+    if (target.id === 'btnCloseMobileNav') {
+      state.mobileNavOpen = false;
+      elMobileNavDrawer.classList.remove('is-open');
+      syncBackdrop();
+      return;
+    }
+
+    if (target.hasAttribute('data-dwh')) {
+      state.domesticWh = target.getAttribute('data-dwh');
+      document.querySelectorAll('#domesticWhFilters .pill-btn').forEach(function (b) {
+        b.classList.toggle('is-active', b === target);
+      });
+      renderDomestic();
+      return;
+    }
+
+    if (target.hasAttribute('data-fwh')) {
+      state.fbaWh = target.getAttribute('data-fwh');
+      document.querySelectorAll('#fbaWhFilters .pill-btn').forEach(function (b) {
+        b.classList.toggle('is-active', b === target);
+      });
+      renderFba();
+      return;
+    }
+
+    if (target.hasAttribute('data-open-dom')) {
+      openDomesticSheet(target.getAttribute('data-open-dom'), target.getAttribute('data-tab'), false);
+      return;
+    }
+
+    if (target.hasAttribute('data-open-fba')) {
+      openFbaSheet(target.getAttribute('data-open-fba'), false);
+      return;
+    }
+
+    if (target.hasAttribute('data-dom-tab') && state.sheet && state.sheet.type === 'domestic') {
+      state.sheet.tab = target.getAttribute('data-dom-tab');
+      state.sheet.highlightPo = '';
+      renderSheet();
+      return;
+    }
+
+    if (target.hasAttribute('data-jump-po') && state.sheet && state.sheet.type === 'domestic') {
+      state.sheet.tab = 'orders';
+      state.sheet.highlightPo = target.getAttribute('data-jump-po');
+      renderSheet();
+      showToast('已定位到 ' + state.sheet.highlightPo);
+      return;
+    }
+
+    if (target.hasAttribute('data-fba-filter') && state.sheet && state.sheet.type === 'fba') {
+      state.sheet.fbaFilter = target.getAttribute('data-fba-filter');
+      renderSheet();
+      return;
+    }
+
+    if (target.id === 'btnSheetJump' && state.sheet) {
+      var tType = state.sheet.type;
+      var tSku = state.sheet.sku;
+      var tTab = state.sheet.tab;
+      if (tType === 'domestic') {
+        goPage('domestic', { keepSheet: true });
+        openDomesticSheet(tSku, tTab, false);
+      } else if (tType === 'fba') {
+        goPage('fba', { keepSheet: true });
+        openFbaSheet(tSku, false);
+      }
+      return;
+    }
+
+    if (target.id === 'btnCloseSheet') { closeSheet(); return; }
+    if (target.id === 'btnCloseDevices') { closeDevicesModal(); return; }
+
+    if (target.hasAttribute('data-session')) {
+      state.agentSession = target.getAttribute('data-session');
+      renderAgent();
+      return;
+    }
+
+    if (target.hasAttribute('data-m-session')) {
+      state.agentSession = target.getAttribute('data-m-session');
+      state.mobileNavOpen = false;
+      elMobileNavDrawer.classList.remove('is-open');
+      syncBackdrop();
+      renderAgent();
+      return;
+    }
+
+    if (target.hasAttribute('data-agent-dom')) {
+      openDomesticSheet(target.getAttribute('data-agent-dom'), target.getAttribute('data-tab'), true);
+      return;
+    }
+
+    if (target.hasAttribute('data-agent-fba')) {
+      openFbaSheet(target.getAttribute('data-agent-fba'), true);
+      return;
+    }
+
+    if (target.id === 'btnOpenTools') {
+      openToolsSheet();
+      return;
+    }
+
+    if (target.hasAttribute('data-quick')) {
+      appendAgentDemoReply(target.textContent.replace(/^追问：/, ''), target.getAttribute('data-quick'));
+      return;
+    }
+
+    if (target.id === 'btnAgentSend') {
+      var val = elAgentInput.value.trim();
+      if (!val) {
+        showToast('请输入一句演示提问，或点上方快捷追问');
+        return;
+      }
+      elAgentInput.value = '';
+      elAgentInput.blur();
+      appendAgentDemoReply(val, 'free');
+      return;
+    }
+
+    if (target.id === 'btnHideDevTip') {
+      state.devicesTipOpen = false;
+      renderDevicesModal();
+      return;
+    }
+
+    if (target.hasAttribute('data-ask-revoke')) {
+      state.confirmRevokeId = target.getAttribute('data-ask-revoke');
+      renderDevicesModal();
+      return;
+    }
+
+    if (target.hasAttribute('data-cancel-revoke')) {
+      state.confirmRevokeId = null;
+      renderDevicesModal();
+      return;
+    }
+
+    if (target.hasAttribute('data-confirm-revoke')) {
+      var rid = target.getAttribute('data-confirm-revoke');
+      var dev = state.devices.find(function (d) { return d.id === rid; });
+      state.devices = state.devices.filter(function (d) { return d.id !== rid; });
+      state.confirmRevokeId = null;
+      renderDevicesModal();
+      showToast('已撤销设备「' + (dev ? dev.label : '') + '」（演示）');
+      return;
+    }
+  });
+
+  /* 渠道与模型两个独立演示下拉框 */
+  elSelectChannel.addEventListener('change', function () {
+    state.channel = elSelectChannel.value;
+    populateModelSelect();
+    state.sessions[state.agentSession].push({
+      role: 'divider',
+      text: '已切换为：' + CHANNEL_NAMES[state.channel] + ' / ' + currentModelLabel() + '（演示模拟，仅下一轮生效）'
+    });
+    renderAgent();
+  });
+
+  elSelectModel.addEventListener('change', function () {
+    state.model = elSelectModel.value;
+    state.sessions[state.agentSession].push({
+      role: 'divider',
+      text: '已切换为：' + CHANNEL_NAMES[state.channel] + ' / ' + currentModelLabel() + '（演示模拟，仅下一轮生效）'
+    });
+    renderAgent();
+  });
+
+  /* 移动端输入框聚焦时收起上方次要控件 */
+  var blurTimer = null;
+  elAgentInput.addEventListener('focus', function () {
+    clearTimeout(blurTimer);
+    elAgentComposer.classList.add('is-input-focused');
+  });
+  elAgentInput.addEventListener('blur', function () {
+    blurTimer = setTimeout(function () {
+      elAgentComposer.classList.remove('is-input-focused');
+    }, 150);
+  });
+  elAgentInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') document.getElementById('btnAgentSend').click();
+  });
+
+  elSheetBody.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'chkHideCancelled' && state.sheet && state.sheet.type === 'fba') {
+      state.sheet.hideCancelled = e.target.checked;
+      renderSheet();
+    }
+  });
+
+  elBackdrop.addEventListener('click', function () {
+    if (state.mobileNavOpen) {
+      state.mobileNavOpen = false;
+      elMobileNavDrawer.classList.remove('is-open');
+    }
+    if (state.sheet) closeSheet(true);
+    if (state.devicesOpen) closeDevicesModal();
+    syncBackdrop();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      closePopovers();
+      if (state.mobileNavOpen) {
+        state.mobileNavOpen = false;
+        elMobileNavDrawer.classList.remove('is-open');
+      }
+      if (state.sheet) closeSheet(true);
+      if (state.devicesOpen) closeDevicesModal();
+      syncBackdrop();
+    }
+  });
+
+  populateModelSelect();
+  renderDomestic();
+  renderFba();
+  renderAgent();
+  syncDeviceBadges();
+  syncConcurrency();
+  goPage('domestic');
+})();
+</script>
+</body>
+</html>

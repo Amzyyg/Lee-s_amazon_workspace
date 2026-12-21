@@ -20,11 +20,13 @@ import {
 } from '../src/api/businessDiagnostics'
 import { ApiError } from '../src/api/http'
 import { ValidationError } from '../src/api/validate'
+import { setThemeMode } from '../src/composables/useTheme'
 import { NAVIGATION } from '../src/config/navigation'
 import { t } from '../src/i18n'
 import { enDiagnostics } from '../src/i18n/en.diagnostics'
 import { zhCNDiagnostics } from '../src/i18n/zh-CN.diagnostics'
 import type { DiagnosticsAdQuery, DiagnosticsAsinQuery, DiagnosticsScopeQuery } from '../src/types/businessDiagnostics'
+import { token, trendOption } from '../src/views/diagnostics/diagnosticsCharts'
 import {
   campaignAdSpendChange,
   coverageNote,
@@ -571,5 +573,35 @@ describe('business diagnostics: source match type labels (advertising mapping)',
     assert.match(view, /matchTypeText\(child\.labels\.matchType, child\.identity\.targetFamily\)/)
     assert.match(view, /t\('bd\.ads\.match', \{ value: matchLabel\(row\.child\) \?\? '' \}\)/)
     assert.doesNotMatch(view, /value: row\.child\.labels\.matchType/)
+  })
+})
+
+describe('business diagnostics: dual-theme ECharts options', () => {
+  it('recomputes themed tooltip, axis and series colors across light and dark modes', () => {
+    try {
+      const input = {
+        dates: ['2026-10-29', '2026-10-30'],
+        values: [-12.5, 40],
+        segments: ['previous7', 'recent7'],
+        label: 'GMV',
+        format: (value: number) => value.toFixed(2),
+        colorToken: '--bd-c-gmv',
+        signed: true,
+        highlight: { selected: '2026-10-30', prevDay: '2026-10-29', prevWeek: null },
+      }
+      setThemeMode('light')
+      const light = trendOption(input)
+      const lightTip = (light.tooltip as { backgroundColor?: string }).backgroundColor
+      const lightToken = token('--bd-c-gmv')
+      setThemeMode('dark')
+      const dark = trendOption(input)
+      const darkTip = (dark.tooltip as { backgroundColor?: string }).backgroundColor
+      const darkToken = token('--bd-c-gmv')
+      assert.notEqual(lightToken, 'currentColor')
+      assert.notEqual(lightToken, darkToken)
+      assert.notEqual(lightTip, darkTip)
+    } finally {
+      setThemeMode('light')
+    }
   })
 })

@@ -1,9 +1,14 @@
 <script setup lang="ts">
 // Run lifecycle stepper (AC-COL-06): pending > queued > running > succeeded | partial | failed.
 import { computed } from 'vue'
+import { ElProgress as epProgress } from 'element-plus/es/components/progress/index'
 import { t, type MessageKey } from '../../i18n'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
 import type { CollectionRun, RunState } from '../../types/collection'
 import { formatTimestamp } from '../../utils/format'
+import 'element-plus/theme-chalk/el-progress.css'
+
+registerLocalElementPlus(epProgress)
 
 const props = defineProps<{ run: CollectionRun }>()
 
@@ -36,7 +41,7 @@ const stateKey = (state: RunState): MessageKey => `runState.${state}` as Message
           :class="{ [`rl__step--${run.state}`]: terminal, 'rl__step--current': terminal }"
           :aria-current="terminal ? 'step' : undefined"
         >
-          {{ terminal ? t(stateKey(run.state)) : t('collection.outcomePending') }}
+          <span v-if="terminal" aria-hidden="true">{{ run.state === 'succeeded' ? '✓ ' : run.state === 'partial' ? '⚠ ' : '✕ ' }}</span>{{ terminal ? t(stateKey(run.state)) : t('collection.outcomePending') }}
         </li>
       </ol>
       <div class="rl__progress">
@@ -160,6 +165,7 @@ const stateKey = (state: RunState): MessageKey => `runState.${state}` as Message
   gap: 1px;
   padding: 5px 8px;
   border: 1px solid var(--yfn-border-subtle);
+  border-left: 3px solid var(--yfn-border-strong);
   border-radius: var(--yfn-radius-sm);
   background: var(--yfn-surface-panel);
   min-width: 0;

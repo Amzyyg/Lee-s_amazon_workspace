@@ -1,15 +1,23 @@
 // Single-admin login (docs/admin-login.md): contract client, safe redirect, shared session state, router gate, 401 handling
-// for the ERP adapter and the Agent stream, the real LoginView / SessionControl / App.vue components on a plain-object host.
+// for the ERP adapter, the real LoginView / SessionControl / App.vue components on a plain-object host.
 // Offline only: every fetch is an injected stub with synthetic values. It proves no visual layout and no real backend.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import { createPinia } from 'pinia'
 import { createRenderer, defineComponent, h, type Component } from 'vue'
 import { createMemoryHistory, createRouter, type Router, type RouteRecordRaw } from 'vue-router'
+import { NAVIGATION, isNavSubgroup } from '../src/config/navigation'
+import {
+  bindWorkbenchApp,
+  installPostAuthGuard,
+  resetWorkbenchForTests,
+  setWorkbenchBootLoaderForTests,
+} from '../src/plugins/workbench'
+import * as realWorkbenchCore from '../src/plugins/workbenchCore'
 import { AuthRequestError, fetchAuthSession, loginAdmin, logoutAdmin, parseAuthSession } from '../src/api/auth'
 import { ApiError, getBlob, getJson, LOGIN_REQUIRED } from '../src/api/http'
-import { streamAgentMessage } from '../src/api/agent'
 import { onSessionExpired, reportUnauthorized } from '../src/auth/authEvents'
-import { installAuthGuard, targetAfterLogin } from '../src/auth/guard'
+import { installAuthGuard, routeComponent, targetAfterLogin } from '../src/auth/guard'
 import { afterLoginPath, redirectQueryFor, safeRedirectPath } from '../src/auth/redirect'
 import {
   authState,
@@ -77,6 +85,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
   if (original) globalThis.fetch = original
   resetAuthStateForTests()
+  resetWorkbenchForTests()
 })
 
 // ---------------------------------------------------------------- plain-object component host (no DOM)
@@ -92,6 +101,7 @@ interface FNode {
   removeEventListener: () => void
   focus: () => void
   focused: number
+  querySelector: () => null
   /** v-model's update hook asks for the root node (DOM focus check); a plain object is never the active element. */
   getRootNode: () => object
 }
@@ -101,7 +111,7 @@ domGlobals.Document ??= class SynDocument {}
 domGlobals.ShadowRoot ??= class SynShadowRoot {}
 const noop = (): void => {}
 const fnode = (tag: string, text = ''): FNode => {
-  const node: FNode = { tag, props: {}, text, parent: null, children: [], style: {}, value: '', addEventListener: noop, removeEventListener: noop, focus: () => { node.focused += 1 }, focused: 0, getRootNode: () => ({}) }
+  const node: FNode = { tag, props: {}, text, parent: null, children: [], style: {}, value: '', addEventListener: noop, removeEventListener: noop, focus: () => { node.focused += 1 }, focused: 0, querySelector: () => null, getRootNode: () => ({}) }
   return node
 }
 const insertNode = (el: FNode, parent: FNode, anchor?: FNode | null): void => {
@@ -149,8 +159,7 @@ function testRoutes(login: Component = LoginView): RouteRecordRaw[] {
     { path: '/login', name: 'login', component: login, meta: { public: true } },
     { path: '/overview', name: 'overview', component: Blank },
     { path: '/sales', name: 'sales', component: Blank },
-    { path: '/agent', name: 'agent-chat', component: Blank, meta: { standalone: true } },
-    { path: '/agent/settings', name: 'agent-settings', component: Blank, meta: { standalone: true } },
+    { path: '/agent/business', name: 'business-agent', component: Blank, meta: { standalone: true } },
   ]
 }
 function guardedRouter(login?: Component): Router {
@@ -237,7 +246,7 @@ describe('api/auth: fixed /api/auth contract', () => {
 describe('auth/redirect: same-app relative targets only', () => {
   it('keeps in-app paths with query and hash', () => {
     assert.equal(safeRedirectPath('/sales'), '/sales')
-    assert.equal(safeRedirectPath('/agent/settings'), '/agent/settings')
+    assert.equal(safeRedirectPath('/agent/business'), '/agent/business')
     assert.equal(safeRedirectPath('/advertising/campaigns?market=SYN&x=1#top'), '/advertising/campaigns?market=SYN&x=1#top')
     assert.equal(safeRedirectPath(['/sales', '/x']), '/sales')
   })
@@ -313,7 +322,7 @@ describe('auth/session: one check, explicit refresh, local expiry', () => {
   })
 })
 
-// ================================================================ 401 integration (ERP adapter + Agent stream)
+// ================================================================ 401 integration (ERP adapter)
 describe('401 from protected APIs ends the shared session (no loop)', () => {
   it('reports only loginRequired or a code-less 401', () => {
     let fired = 0
@@ -333,16 +342,6 @@ describe('401 from protected APIs ends the shared session (no loop)', () => {
     assert.equal(calls.length, 2, 'one request each')
     assert.equal(fired, 2)
   })
-  it('the Agent message stream reports it before any frame; the run is not retried', async () => {
-    let fired = 0
-    cleanups.push(onSessionExpired(() => { fired += 1 }))
-    stub(() => json({ code: 'loginRequired', message: '请先登录' }, 401))
-    const frames: unknown[] = []
-    await assert.rejects(streamAgentMessage('SYN-S1', 'hi', new AbortController().signal, (frame) => frames.push(frame)), (error: unknown) => error instanceof ApiError && error.code === LOGIN_REQUIRED)
-    assert.equal(calls.length, 1)
-    assert.equal(frames.length, 0)
-    assert.equal(fired, 1)
-  })
   it('a wrong password (auth 401) never triggers the global expiry', async () => {
     let fired = 0
     cleanups.push(onSessionExpired(() => { fired += 1 }))
@@ -354,7 +353,7 @@ describe('401 from protected APIs ends the shared session (no loop)', () => {
 
 // ================================================================ router gate
 describe('auth/guard: every route except /login needs the login', () => {
-  const targets: [string, string][] = [['/sales', '/sales'], ['/agent', '/agent'], ['/agent/settings', '/agent/settings'], ['/overview?x=1', '/overview?x=1']]
+  const targets: [string, string][] = [['/sales', '/sales'], ['/agent/business', '/agent/business'], ['/overview?x=1', '/overview?x=1']]
   for (const [path, redirect] of targets) {
     it(`signed out: ${path} -> /login?redirect=${redirect}`, async () => {
       stub(() => json(signedOut))
@@ -368,7 +367,7 @@ describe('auth/guard: every route except /login needs the login', () => {
     stub(() => json(signedOut))
     const router = guardedRouter(Blank)
     await router.push('/sales?authenticated=true&token=x')
-    await router.push('/agent')
+    await router.push('/agent/business')
     await router.push('/overview')
     assert.equal(router.currentRoute.value.name, 'login')
     assert.equal(calls.length, 1)
@@ -376,20 +375,20 @@ describe('auth/guard: every route except /login needs the login', () => {
   it('a failed check fails closed to /login (which shows the reason)', async () => {
     stub(() => Promise.reject(new TypeError('offline')))
     const router = guardedRouter(Blank)
-    await router.push('/agent')
+    await router.push('/agent/business')
     assert.equal(router.currentRoute.value.name, 'login')
     assert.equal(authState.checkFailure, 'network')
   })
   it('signed in: protected routes open; /login returns to the safe target or overview', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter(Blank)
-    await router.push('/agent')
-    assert.equal(router.currentRoute.value.name, 'agent-chat')
+    await router.push('/agent/business')
+    assert.equal(router.currentRoute.value.name, 'business-agent')
     await router.push('/login?redirect=/sales')
     assert.equal(router.currentRoute.value.fullPath, '/sales')
     await router.push('/login?redirect=%2F%2Fevil.example')
     assert.equal(router.currentRoute.value.fullPath, '/overview')
-    await router.push('/agent')
+    await router.push('/agent/business')
     await router.push('/login?redirect=/Login')
     assert.equal(router.currentRoute.value.fullPath, '/overview')
     assert.equal(targetAfterLogin(router, '/LOGIN/'), '/overview')
@@ -399,30 +398,30 @@ describe('auth/guard: every route except /login needs the login', () => {
     const router = guardedRouter(Blank)
     await router.push('/sales')
     setSession(signedIn('2000-01-01T00:00:00Z'))
-    await router.push('/agent')
+    await router.push('/agent/business')
     assert.equal(router.currentRoute.value.name, 'login')
-    assert.equal(router.currentRoute.value.query.redirect, '/agent')
+    assert.equal(router.currentRoute.value.query.redirect, '/agent/business')
     assert.equal(calls.length, 1)
   })
   it('a 401 signs out and replaces the current route once; on /login it is a no-op', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter(Blank)
-    await router.push('/agent/settings')
+    await router.push('/agent/business')
     reportUnauthorized(401, { code: 'loginRequired' })
     reportUnauthorized(401, { code: 'loginRequired' })
     assert.equal(authState.authenticated, false, 'signed out synchronously (UI unmounts at once)')
     await flush()
     assert.equal(router.currentRoute.value.name, 'login')
-    assert.equal(router.currentRoute.value.query.redirect, '/agent/settings')
+    assert.equal(router.currentRoute.value.query.redirect, '/agent/business')
     reportUnauthorized(401, null)
     await flush()
-    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/settings')
+    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/business')
     assert.equal(calls.length, 1, 'no session re-check loop')
   })
 })
 
 // ================================================================ LoginView (real component)
-async function openLogin(session: unknown, path = '/login?redirect=/agent'): Promise<{ root: FNode; router: Router }> {
+async function openLogin(session: unknown, path = '/login?redirect=/agent/business'): Promise<{ root: FNode; router: Router }> {
   stub(() => json(session))
   const router = guardedRouter()
   await router.push(path)
@@ -526,7 +525,7 @@ describe('LoginView', () => {
   })
 
   it('success: shared session set, password cleared, routed to the safe target; secrets never in URL or state', async () => {
-    const { root, router } = await openLogin(signedOut, '/login?redirect=/agent/settings')
+    const { root, router } = await openLogin(signedOut, '/login?redirect=/agent/business')
     stub(() => json(signedIn()))
     fill(root, '  syn-admin  ', SYN_PASSWORD)
     submitForm(root)
@@ -534,7 +533,7 @@ describe('LoginView', () => {
     assert.deepEqual(calls[0]!.body, { username: 'syn-admin', password: SYN_PASSWORD })
     assert.equal(authState.authenticated, true)
     assert.equal(authState.session?.username, 'syn-admin')
-    assert.equal(router.currentRoute.value.fullPath, '/agent/settings')
+    assert.equal(router.currentRoute.value.fullPath, '/agent/business')
     assert.doesNotMatch(router.currentRoute.value.fullPath, /syn-pass/)
     assert.doesNotMatch(JSON.stringify(authState), /syn-pass/, 'the password is not kept in shared state')
     // the same login serves the ERP routes without a second sign-in
@@ -576,8 +575,8 @@ describe('LoginView', () => {
   it('a failed status check is shown with a retry (form disabled); retry signed in -> leaves to the target', async () => {
     stub(() => Promise.reject(new TypeError('offline')))
     const router = guardedRouter()
-    await router.push('/agent')
-    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent')
+    await router.push('/agent/business')
+    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/business')
     const root = mountWith(LoginView, router)
     await flush()
     assert.match(textOf(byAuth(root, 'check-failed')!), /无法确认登录状态[\s\S]*无法连接服务器/)
@@ -589,7 +588,7 @@ describe('LoginView', () => {
     stub(() => json(signedIn()))
     ;(byAuth(root, 'retry')!.props.onClick as () => void)()
     await flush()
-    assert.equal(router.currentRoute.value.fullPath, '/agent')
+    assert.equal(router.currentRoute.value.fullPath, '/agent/business')
   })
 })
 
@@ -598,7 +597,7 @@ describe('SessionControl (ERP top bar and Agent header)', () => {
   it('shows the account; logout success routes to /login and clears the session', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter(Blank)
-    await router.push('/agent')
+    await router.push('/agent/business')
     const root = mountWith(SessionControl, router, { variant: 'agent' })
     await flush()
     assert.match(textOf(byAuth(root, 'session-user')!), /syn-admin/)
@@ -630,7 +629,7 @@ describe('App.vue renders business screens only when signed in', () => {
   it('signed out: only the login page renders (no AppShell, no Agent, no business component)', async () => {
     stub(() => json(signedOut))
     const router = guardedRouter()
-    await router.push('/agent')
+    await router.push('/agent/business')
     const root = mountWith(App, router)
     await flush()
     assert.ok(byAuth(root, 'login-page'))
@@ -640,7 +639,7 @@ describe('App.vue renders business screens only when signed in', () => {
   it('signed in on a standalone Agent route, then a 401: the Agent screen unmounts and the login page shows', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter()
-    await router.push('/agent')
+    await router.push('/agent/business')
     const root = mountWith(App, router)
     await flush()
     assert.ok(hasBusiness(root))
@@ -667,11 +666,305 @@ describe('no secrets in storage / console, no registration or user management', 
     const router = sources['../src/router/index.ts']!
     assert.equal((router.match(/public: true/g) ?? []).length, 1)
     assert.match(router, /installAuthGuard\(router\)/)
-    for (const name of ['overview', 'adv-campaigns', 'sales', 'agent-chat', 'agent-settings', 'not-found', 'operations', 'model-settings', 'data', 'collection']) {
+    for (const name of ['overview', 'adv-campaigns', 'sales', 'business-agent', 'not-found', 'operations', 'model-settings', 'data', 'collection']) {
       assert.match(router, new RegExp(`name: '${name}'`), name)
     }
   })
   it('both locale tables have the same keys', () => {
     assert.deepEqual(Object.keys(zhCNAuth).sort(), Object.keys(enAuth).sort())
+  })
+})
+
+// ================================================================ route code overlap with the auth gate
+describe('route code overlap', () => {
+  const lazyRouter = (load: () => Promise<Component>): Router => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+        { path: '/overview', name: 'overview', component: routeComponent(load) },
+      ],
+    })
+    cleanups.push(installAuthGuard(router))
+    return router
+  }
+
+  it('keeps a guest/unknown session from downloading the page chunk, then starts it once the answer is signed in', async () => {
+    let release!: () => void
+    stub((call) => (call.url.endsWith('/api/auth/session')
+      ? new Promise<Response>((resolve) => { release = () => resolve(json(signedIn())) })
+      : json({ ok: true })))
+    let imports = 0
+    const router = lazyRouter(() => { imports += 1; return Promise.resolve(Blank) })
+    const navigation = router.push('/overview')
+    await flush()
+    assert.equal(imports, 0, 'an unknown session must not fetch a protected page before the answer')
+    assert.deepEqual(calls.map((call) => call.url), ['/api/auth/session'], 'nothing but the session check is sent before the answer')
+    release()
+    await navigation
+    assert.equal(router.currentRoute.value.name, 'overview')
+    assert.equal(imports, 1, 'the signed-in answer starts it once, and the route resolution reuses that import')
+  })
+
+  it('a signed-out answer redirects to the login page, sends no protected read and downloads no page code', async () => {
+    assert.equal(authState.status, 'unknown', 'cold guest: nothing is known before the answer')
+    stub(() => json(signedOut))
+    let imports = 0
+    const router = lazyRouter(() => { imports += 1; return Promise.resolve(Blank) })
+    await router.push('/overview')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(imports, 0, 'a guest deep link must not download the protected page it will never see')
+    assert.deepEqual(calls.map((call) => call.url), ['/api/auth/session'])
+  })
+
+  it('starts nothing for a cached signed-out session, although its status is `ready`', async () => {
+    setSession(signedOut) // what apply() records for a signed-out answer, a logout or a 401
+    stub(() => json(signedOut))
+    let imports = 0
+    const router = lazyRouter(() => { imports += 1; return Promise.resolve(Blank) })
+    await router.push('/overview')
+    assert.equal(authState.status, 'ready')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(imports, 0, '`ready` alone is not a login; only a still authenticated session may start page code')
+  })
+
+  it('starts nothing for a locally expired session, although its status is `ready`', async () => {
+    setSession(signedIn('2020-01-01T00:00:00Z'))
+    stub(() => json(signedIn('2020-01-01T00:00:00Z')))
+    let imports = 0
+    const router = lazyRouter(() => { imports += 1; return Promise.resolve(Blank) })
+    await router.push('/overview')
+    assert.equal(authState.status, 'ready')
+    assert.equal(isAuthenticated(), false, 'the expiry is applied locally')
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(imports, 0, 'an expired session must not download a protected page either')
+  })
+
+  it('starts nothing while a refresh re-checks a previously authenticated session', async () => {
+    setSession(signedIn()) // the previous answer is still in state and `authenticated` is still true
+    let release!: () => void
+    stub((call) => (call.url.endsWith('/api/auth/session')
+      ? new Promise<Response>((resolve) => { release = () => resolve(json(signedIn())) })
+      : json({ ok: true })))
+    const recheck = refreshSession()
+    assert.equal(authState.status, 'checking')
+    assert.equal(isAuthenticated(), true, 'the stale flag is still true during the re-check')
+    let imports = 0
+    const router = lazyRouter(() => { imports += 1; return Promise.resolve(Blank) })
+    const navigation = router.push('/overview')
+    await flush()
+    assert.equal(imports, 0, 'a re-check must not start page code on the previous answer alone')
+    release()
+    await recheck
+    await navigation
+    assert.equal(router.currentRoute.value.name, 'overview')
+    assert.equal(imports, 1, 'the confirmed answer starts it once')
+  })
+
+  it('starts the page chunk at once for an already known signed-in session, without re-importing it', async () => {
+    setSession(signedIn())
+    stub(() => json(signedIn()))
+    let imports = 0
+    const router = lazyRouter(() => { imports += 1; return Promise.resolve(Blank) })
+    const navigation = router.push('/overview')
+    await flush()
+    assert.equal(authState.status, 'ready')
+    assert.equal(imports, 1, 'a known session keeps the approved overlap instead of waiting for the guard')
+    await navigation
+    assert.equal(router.currentRoute.value.name, 'overview')
+    assert.equal(imports, 1, 'the started import is reused instead of requested twice')
+  })
+
+  it('a failed page-code start is retried by the navigation instead of masking its result', async () => {
+    setSession(signedIn())
+    stub(() => json(signedIn()))
+    let imports = 0
+    const router = lazyRouter(() => {
+      imports += 1
+      return imports === 1 ? Promise.reject(new Error('chunk failed')) : Promise.resolve(Blank)
+    })
+    await router.push('/overview')
+    assert.equal(router.currentRoute.value.name, 'overview')
+    assert.equal(imports, 2, 'the rejected start is forgotten and the navigation loads the page again')
+  })
+})
+
+describe('lazy ERP workbench boot: guest, first login, signed-in default, logout, deep link, Agent and retry', () => {
+  const probeScreen = (id: string) => defineComponent({ name: `Probe_${id}`, render: () => h('div', { 'data-probe': 'business', 'data-screen': id }, id) })
+  const hasShell = (root: FNode): boolean => all(root).some((el) => String(el.props.class ?? '').split(' ').includes('shell'))
+  const activeScreen = (root: FNode): string | null => (all(root).find((el) => el.props['data-probe'] === 'business')?.props['data-screen'] as string | undefined) ?? null
+
+  function createFullTestApp(onRouteLoad?: (name: string) => void) {
+    const loadScreen = (name: string) => routeComponent(() => { onRouteLoad?.(name); return Promise.resolve(probeScreen(name)) })
+    const coreRoutes: RouteRecordRaw[] = [
+      { path: '/', redirect: { name: 'adv-campaigns' } },
+      { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+      { path: '/advertising/campaigns', name: 'adv-campaigns', component: loadScreen('adv-campaigns'), meta: { titleKey: 'nav.campaigns', sectionKey: 'nav.group.advertising' } },
+      { path: '/overview', name: 'overview', component: loadScreen('overview'), meta: { titleKey: 'overview.title', sectionKey: 'nav.group.overview' } },
+      { path: '/sales', name: 'sales', component: loadScreen('sales'), meta: { titleKey: 'nav.sales', sectionKey: 'nav.group.performance' } },
+      { path: '/collection', name: 'collection', component: loadScreen('collection'), meta: { titleKey: 'nav.collection', sectionKey: 'nav.group.platform' } },
+      { path: '/agent/business', name: 'business-agent', component: loadScreen('business-agent'), meta: { standalone: true } },
+    ]
+    const seen = new Set(coreRoutes.map((r) => r.name).filter(Boolean))
+    for (const group of NAVIGATION) {
+      for (const entry of group.entries) {
+        const items = isNavSubgroup(entry) ? entry.items : [entry]
+        for (const item of items) {
+          if (!seen.has(item.routeName)) {
+            seen.add(item.routeName)
+            coreRoutes.push({ path: `/__nav/${item.routeName}`, name: item.routeName, component: loadScreen(item.routeName) })
+          }
+        }
+      }
+    }
+    const router = createRouter({ history: createMemoryHistory(), routes: coreRoutes })
+    router.onError(() => {})
+    cleanups.push(installAuthGuard(router))
+    cleanups.push(
+      installPostAuthGuard(
+        router,
+        {
+          'adv-campaigns': ['advertising', 'parityAdvertising'],
+          overview: ['platform', 'parityOverview', 'overviewWorkspace'],
+          sales: ['sales', 'paritySales', 'anomalies'],
+          collection: ['collection', 'parityCollection'],
+        },
+        new Set(['tools-word-repeater', 'not-found']),
+      ),
+    )
+    const root = fnode('root')
+    const app = host.createApp(App)
+    app.use(createPinia())
+    bindWorkbenchApp(app)
+    app.use(router)
+    app.config.warnHandler = () => {}
+    app.mount(root)
+    cleanups.push(() => app.unmount())
+    return { app, root, router }
+  }
+
+  function stubAuthAndShellApis(sessionReply: () => Response | Promise<Response>) {
+    stub((call) => {
+      if (call.url.endsWith('/api/auth/session')) return sessionReply()
+      if (call.url.endsWith('/api/auth/login')) return json(signedIn())
+      if (call.url.endsWith('/api/auth/logout')) return json({ ok: true })
+      if (call.url.includes('/api/operations/options')) return json({ projects: [] })
+      if (call.url.includes('/api/collection/status')) return json({ completeness: 'unavailable', item: null })
+      return json({ ok: true })
+    })
+  }
+
+  it('guest, cold deep link, first login, logout and re-login on one Vue app without leaking workbench/page fetches or old business views', async () => {
+    let bootLoads = 0
+    const loadedRoutes: string[] = []
+    setWorkbenchBootLoaderForTests(() => { bootLoads += 1; return Promise.resolve(realWorkbenchCore) })
+    let authed = false
+    stubAuthAndShellApis(() => json(authed ? signedIn() : signedOut))
+    const { app, root, router } = createFullTestApp((name) => loadedRoutes.push(name))
+
+    // 1) Cold guest deep link (/sales?tab=ledger) -> redirected to /login?redirect=... with ZERO workbench or protected route loads.
+    await router.push('/sales?tab=ledger')
+    await flush()
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(router.currentRoute.value.query.redirect, '/sales?tab=ledger')
+    assert.equal(bootLoads, 0, 'guest must never download Element Plus / AppShell')
+    assert.deepEqual(loadedRoutes, [], 'guest deep link must never download protected route chunks')
+    assert.ok(byAuth(root, 'login-page'))
+    assert.equal(hasShell(root), false)
+    assert.equal(app.component('ElButton'), undefined, 'Element Plus plugins not installed for guests')
+
+    // 2) First login -> honours deep link /sales?tab=ledger, boots workbench once before commit, renders inside AppShell immediately.
+    authed = true
+    fill(root, 'syn-admin', SYN_PASSWORD)
+    submitForm(root)
+    await flush()
+    assert.equal(router.currentRoute.value.fullPath, '/sales?tab=ledger')
+    assert.equal(bootLoads, 1, 'workbench loaded once on first protected ERP route')
+    assert.ok(app.component('ElButton') !== undefined, 'Element Plus installed on the single Vue app')
+    assert.equal(hasShell(root), true, 'AppShell wraps the first protected render')
+    assert.equal(activeScreen(root), 'sales')
+
+    // 3) Logout from AppShell -> immediately unmounts shell and business view (no stale business view kept), routes to /login.
+    authed = false
+    ;(byAuth(root, 'logout')!.props.onClick as () => void)()
+    await flush()
+    assert.equal(router.currentRoute.value.name, 'login')
+    assert.equal(hasShell(root), false, 'AppShell unmounted on logout')
+    assert.equal(activeScreen(root), null, 'active business screen unmounted on logout')
+    assert.ok(byAuth(root, 'login-page'))
+
+    // 4) Re-login via LoginView, then open default landing -> reuses the single app and loaded workbench without re-importing.
+    authed = true
+    fill(root, 'syn-admin', SYN_PASSWORD)
+    submitForm(root)
+    await flush()
+    await router.push('/')
+    await flush()
+    assert.equal(router.currentRoute.value.name, 'adv-campaigns')
+    assert.equal(bootLoads, 1, 'workbench boot reused across sessions on the single Vue app')
+    assert.equal(hasShell(root), true)
+    assert.equal(activeScreen(root), 'adv-campaigns')
+  })
+
+  it('signed-in default, direct standalone Agent, return from Agent to ERP and back keep Agent free of workbench boot until ERP entry', async () => {
+    let bootLoads = 0
+    setWorkbenchBootLoaderForTests(() => { bootLoads += 1; return Promise.resolve(realWorkbenchCore) })
+    stubAuthAndShellApis(() => json(signedIn()))
+    const { root, router } = createFullTestApp()
+
+    // Direct entry to standalone /agent/business: authenticated, renders Agent screen, ZERO workbench/Element Plus loads!
+    await router.push('/agent/business')
+    await flush()
+    assert.equal(router.currentRoute.value.name, 'business-agent')
+    assert.equal(bootLoads, 0, 'direct standalone Agent visit does not load Element Plus or AppShell')
+    assert.equal(hasShell(root), false)
+    assert.equal(activeScreen(root), 'business-agent')
+
+    // Return from Agent to default ERP landing (/ -> /advertising/campaigns): loads workbench once and mounts AppShell.
+    await router.push('/')
+    await flush()
+    assert.equal(router.currentRoute.value.name, 'adv-campaigns')
+    assert.equal(bootLoads, 1)
+    assert.equal(hasShell(root), true)
+    assert.equal(activeScreen(root), 'adv-campaigns')
+
+    // Switch back to standalone /agent/business and return to /overview: unmounts/remounts shell cleanly with 0 extra boot loads.
+    await router.push('/agent/business')
+    await flush()
+    assert.equal(hasShell(root), false)
+    assert.equal(activeScreen(root), 'business-agent')
+    await router.push('/overview')
+    await flush()
+    assert.equal(bootLoads, 1)
+    assert.equal(hasShell(root), true)
+    assert.equal(activeScreen(root), 'overview')
+  })
+
+  it('retries cleanly after a failed lazy workbench import without ever painting an unstyled/shell-less business screen', async () => {
+    let attempts = 0
+    setWorkbenchBootLoaderForTests(() => {
+      attempts += 1
+      return attempts === 1 ? Promise.reject(new Error('synthetic workbench chunk failure')) : Promise.resolve(realWorkbenchCore)
+    })
+    stubAuthAndShellApis(() => json(signedIn()))
+    const { root, router } = createFullTestApp()
+
+    await router.push('/agent/business')
+    await flush()
+    assert.equal(activeScreen(root), 'business-agent')
+
+    await assert.rejects(router.push('/sales'), /synthetic workbench chunk failure/)
+    await flush()
+    assert.equal(attempts, 1)
+    assert.equal(router.currentRoute.value.name, 'business-agent', 'aborted navigation stays on previous safe route')
+    assert.equal(hasShell(root), false)
+    assert.notEqual(activeScreen(root), 'sales', 'protected ERP view never mounts without workbench styles/shell')
+
+    await router.push('/sales')
+    await flush()
+    assert.equal(attempts, 2, 'cleared failed promise and retried on next navigation')
+    assert.equal(router.currentRoute.value.name, 'sales')
+    assert.equal(hasShell(root), true)
+    assert.equal(activeScreen(root), 'sales')
   })
 })

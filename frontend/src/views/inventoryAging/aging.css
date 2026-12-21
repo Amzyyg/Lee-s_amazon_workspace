@@ -674,7 +674,8 @@
 .ag-tbl,
 .ag-cat__tbl {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--yfn-fs-sm);
   font-variant-numeric: tabular-nums;
   color: var(--yfn-text-body);
@@ -693,6 +694,7 @@
   padding: 4px 8px;
   border-top: 1px solid var(--yfn-table-border);
   border-right: 1px solid var(--yfn-table-cell-divider);
+  background: var(--yfn-table-row-bg);
   text-align: left;
   font-weight: inherit;
   line-height: 19px;
@@ -747,7 +749,12 @@
 .ag-legend__row--active td,
 .ag-tbl__row--active th,
 .ag-tbl__row--active td {
-  background: var(--yfn-brand-50);
+  background: var(--yfn-table-row-selected);
+}
+
+.ag-legend__row--active th:first-child,
+.ag-tbl__row--active th:first-child {
+  box-shadow: var(--yfn-table-pin-edge), inset 3px 0 0 var(--yfn-table-row-accent);
 }
 
 .ag-legend__row--dim,
@@ -855,6 +862,8 @@
 .ag-cat__tbl .ag-num,
 .ag-num {
   text-align: right;
+  font-family: var(--yfn-font-table-mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -897,9 +906,34 @@
   min-width: 560px;
 }
 
+.ag-tbl thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.ag-tbl__col-bucket,
+.ag-tbl__name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
+}
+
+.ag-tbl thead th.ag-tbl__col-bucket {
+  z-index: 3;
+}
+
 .ag-tbl th,
 .ag-tbl td {
-  padding: 6px 10px;
+  padding: 4px 10px;
+}
+
+.ag-tbl tbody tr > :is(th, td),
+.ag-legend tbody tr > :is(th, td),
+.ag-cat__tbl tbody tr > :is(th, td) {
+  height: 29px;
+  box-sizing: border-box;
 }
 
 .ag-tbl__name {
@@ -1055,8 +1089,21 @@
 .ag-cat__tbl thead th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   box-shadow: inset 0 -1px 0 var(--yfn-table-head-border);
+}
+
+.ag-cat__col-name,
+.ag-cat__name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: var(--yfn-table-pin-edge), var(--yfn-table-pin-shadow);
+}
+
+.ag-cat__tbl thead th.ag-cat__col-name {
+  z-index: 3;
+  box-shadow: var(--yfn-table-pin-edge), inset 0 -1px 0 var(--yfn-table-head-border);
 }
 
 .ag-cat__name {

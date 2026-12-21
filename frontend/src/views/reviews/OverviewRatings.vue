@@ -49,7 +49,6 @@ function onStar(value: string | null): void {
     :block="block"
     :loading="loading"
     :failed="failed"
-    :notes="[t('reviews.overview.starRowsNote'), t('reviews.overview.ratingsNote'), t('reviews.overview.barsNote')]"
   >
     <OverviewDistribution
       :title="t('reviews.col.star')"

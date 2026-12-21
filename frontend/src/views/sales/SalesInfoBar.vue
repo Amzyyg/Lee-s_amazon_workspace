@@ -64,6 +64,11 @@ const completenessLabel = computed(() =>
         <span class="sl-head__fact"><span class="sl-info__k">{{ t('provenance.count') }}</span> <strong class="yfn-num">{{ formatCount(meta.count) ?? t('provenance.countUnavailable') }}</strong></span>
         <TagBadge v-if="isIncomplete" :tone="tone" :label="completenessLabel" />
       </template>
+      <el-popover v-if="meta && meta.warnings.length > 0" trigger="click" placement="bottom-start" :width="360">
+        <template #reference><button type="button" class="sl-chip sl-chip--warn">{{ t('provenance.warnings', { count: meta.warnings.length }) }}</button></template>
+        <ul class="sl-pop"><li v-for="(warning, index) in meta.warnings" :key="index">{{ warning }}</li></ul>
+      </el-popover>
+      <span v-if="conversionNote" class="sl-chip" :class="conversionNote.tone === 'warn' ? 'sl-chip--warn' : 'sl-chip--info'" role="status">{{ conversionNote.text }}</span>
     </div>
     <span class="sl-info__tools">
       <el-checkbox class="sl-hl-toggle" :model-value="highlight" :title="t('sales.highlight.hint')" @update:model-value="emit('update:highlight', $event === true)">{{ t('sales.highlight.label') }}</el-checkbox>
@@ -77,11 +82,6 @@ const completenessLabel = computed(() =>
       </span>
       <span v-else class="sl-chip sl-chip--warn">{{ comparison.unavailableReason ?? t('scope.comparisonUnavailable') }}</span>
     </template>
-    <el-popover v-if="meta && meta.warnings.length > 0" trigger="click" placement="bottom-start" :width="360">
-      <template #reference><button type="button" class="sl-chip sl-chip--warn">{{ t('provenance.warnings', { count: meta.warnings.length }) }}</button></template>
-      <ul class="sl-pop"><li v-for="(warning, index) in meta.warnings" :key="index">{{ warning }}</li></ul>
-    </el-popover>
-    <span v-if="conversionNote" class="sl-chip sl-chip--wrap" :class="conversionNote.tone === 'warn' ? 'sl-chip--warn' : 'sl-chip--info'" role="status">{{ conversionNote.text }}</span>
     <span v-for="note in unconfirmedNotes" :key="note" class="sl-chip sl-chip--wrap sl-chip--warn" role="status">{{ note }}</span>
     <SourceCoveragePanel :coverage="data?.sourceCoverage ?? null" />
   </div>

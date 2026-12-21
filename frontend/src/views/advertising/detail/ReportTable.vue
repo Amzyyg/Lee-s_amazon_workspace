@@ -25,6 +25,7 @@ import MatchChip from '../components/MatchChip.vue'
 import MetricCell from '../components/MetricCell.vue'
 import SortHead from '../components/SortHead.vue'
 import CopyButton from '../../../components/value/CopyButton.vue'
+import InfoTip from '../../../components/value/InfoTip.vue'
 import TriCheck from '../components/TriCheck.vue'
 import { targetCandidate, triState } from '../selection'
 import { useTermTranslations } from '../../../composables/useTermTranslations'
@@ -264,7 +265,7 @@ const periodDates = (period: CumulativePeriod) => {
             {{ t('ads.total.title') }}
             <span class="ads-sub">{{ t('ads.total.reportHint') }}<template v-if="total?.currency"> · {{ total.currency }}</template></span>
             <span v-if="moreCurrencies" class="ads-sub">{{ t('ads.total.moreCurrencies') }}</span>
-            <span v-if="cumulative.enabled.value" class="ads-sub">{{ t('ads.cumulative.pageTotals') }}</span>
+            <InfoTip v-if="cumulative.enabled.value" :text="t('ads.cumulative.pageTotals')" />
           </th>
           <template v-if="cumulative.enabled.value && kind !== 'placements'">
             <template v-for="period in cumulative.shown.value" :key="period">

@@ -4,10 +4,12 @@
 // ASIN matrix AND the rank slots, so switching between the two modes never sends a request. A missing hour is "no synced
 // record" (not zero) and nothing falls back to another hour or date.
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
+import { ElInputNumber as epInputNumber } from 'element-plus/es/components/input-number/index'
 import { fetchAmzKeywords } from '../../../api/amazonMonitor'
 import StateNotice from '../../../components/state/StateNotice.vue'
 import { useRequest } from '../../../composables/useRequest'
 import { t } from '../../../i18n'
+import { registerLocalElementPlus } from '../../../plugins/elementPlus'
 import { AMZ_SCOPES, type AmzKeywordsQuery, type AmzScope, type AmzTarget } from '../../../types/amazonMonitor'
 import AmzDatePicker from './AmzDatePicker.vue'
 import AmzDayDock from './AmzDayDock.vue'
@@ -30,8 +32,11 @@ import {
   type KeywordMode,
 } from './amazonMonitorModel'
 import { useAmzRuns } from './useAmzRuns'
+import 'element-plus/theme-chalk/el-input-number.css'
 
-const props = defineProps<{ targets: AmzTarget[]; filtered?: boolean }>()
+registerLocalElementPlus(epInputNumber)
+
+const props = defineProps<{ targets: AmzTarget[]; filtered?: boolean; suspended?: boolean }>()
 
 const targetId = ref<string | null>(resolveTargetId(props.targets, null))
 watch(() => props.targets, (targets) => { targetId.value = resolveTargetId(targets, targetId.value) })
@@ -53,7 +58,33 @@ const page = ref(1)
 const pageSize = ref<number>(20)
 const highlightAsin = ref<string | null>(null)
 const rowsShown = ref(MATRIX_STEP)
-watch(date, () => { hour.value = null; page.value = 1; highlightAsin.value = null })
+const readAt = ref<string | null>(null)
+
+// Reset hour / page / highlight only on real target or settled date changes, never during transient loading reloads.
+let lastResolvedDate: string | null = null
+watch(
+  [targetId, () => (runsApi.request.phase.value === 'success' ? date.value : undefined)],
+  ([nextTarget, nextDate], [prevTarget]) => {
+    if (nextTarget !== prevTarget) {
+      lastResolvedDate = null
+      hour.value = null
+      page.value = 1
+      highlightAsin.value = null
+      readAt.value = null
+      rowsShown.value = MATRIX_STEP
+      return
+    }
+    if (nextDate === undefined) return
+    if (lastResolvedDate !== null && nextDate !== lastResolvedDate) {
+      hour.value = null
+      page.value = 1
+      highlightAsin.value = null
+      readAt.value = null
+      rowsShown.value = MATRIX_STEP
+    }
+    lastResolvedDate = nextDate
+  },
+)
 
 // The mode is deliberately NOT part of the query: both grids come from the same response.
 const query = computed<AmzKeywordsQuery | null>(() =>
@@ -62,11 +93,9 @@ const query = computed<AmzKeywordsQuery | null>(() =>
     : null,
 )
 const keywords = useRequest(fetchAmzKeywords)
-const readAt = ref<string | null>(null)
 watch(keywords.settledTicket, () => { readAt.value = new Date().toLocaleTimeString() })
 onActivated(() => { active.value = true })
 onDeactivated(() => { active.value = false; keywords.abort() })
-watch([targetId, date], () => { readAt.value = null })
 watch(
   [() => (query.value === null ? '' : JSON.stringify(query.value)), runsApi.request.settledTicket],
   () => {
@@ -90,7 +119,7 @@ const pivotRows = computed(() => pivotAll.value.slice(0, rowsShown.value))
 const focusedAsins = computed(() => new Set(data.value?.matrix.filter((row) => row.focused).map((row) => row.asin) ?? []))
 const productsByAsin = computed(() => new Map(data.value?.matrix.map(row => [row.asin, row] as const)))
 const hasPartial = computed(() => columns.value.some((column) => column.state === 'partial'))
-watch([targetId, date, scope, topN], () => { rowsShown.value = MATRIX_STEP })
+watch([scope, topN], () => { rowsShown.value = MATRIX_STEP })
 
 function resetView(): void { hour.value = null; page.value = 1; highlightAsin.value = null }
 function chooseTarget(id: string): void { targetId.value = id; resetView() }
@@ -126,7 +155,7 @@ const alias = computed(() => (target.value && target.value.name !== '' && target
 </script>
 
 <template>
-  <div class="kwd">
+  <div v-if="!suspended" class="kwd">
     <StateNotice v-if="targets.length === 0" kind="empty" :title="filtered ? t('amz.group.empty',{kind:t('amz.tab.keyword')}) : t('amz.targets.none')" :detail="filtered ? t('amz.group.all') : t('amz.targets.noneKeyword')" />
     <template v-else>
       <AmzKeywordPicker :targets="targets" :selected-id="targetId" @choose="chooseTarget" />

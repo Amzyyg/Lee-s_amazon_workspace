@@ -37,7 +37,7 @@ const groups = computed(() => {
 <template>
   <section class="an-index" :aria-labelledby="`${uid}-rules`">
     <header class="an-index__head"><h2 :id="`${uid}-rules`">{{ t('anomalies.ws.ruleIndex') }}</h2></header>
-    <div class="an-index__choices" role="group" :aria-labelledby="`${uid}-rules`" :aria-describedby="`${uid}-counts`">
+    <div class="an-index__choices" role="group" :aria-labelledby="`${uid}-rules`" :aria-describedby="response && !response.ruleMatchCounts ? `${uid}-counts` : undefined">
       <div v-for="group in groups" :key="group.label ?? 'rules'" class="an-index__group">
         <h3 v-if="group.label" class="an-index__label">{{ group.label }}</h3>
         <div class="an-chips">
@@ -49,6 +49,6 @@ const groups = computed(() => {
         </div>
       </div>
     </div>
-    <p :id="`${uid}-counts`" class="an-index__note">{{ response && !response.ruleMatchCounts ? t('anomalies.ws.noCounts') : t('anomalies.ws.counts') }}</p>
+    <p v-if="response && !response.ruleMatchCounts" :id="`${uid}-counts`" class="an-index__note">{{ t('anomalies.ws.noCounts') }}</p>
   </section>
 </template>

@@ -19,6 +19,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { ApiError } from '../../api/http'
 import { fetchFbaTransit } from '../../api/fbaTransit'
+import InfoTip from '../../components/value/InfoTip.vue'
 import PageFrame from '../../components/layout/PageFrame.vue'
 import DataState from '../../components/state/DataState.vue'
 import StateNotice from '../../components/state/StateNotice.vue'
@@ -207,7 +208,7 @@ function count(value: number): string {
               <section class="ft-block ft-panel ft-overview" :aria-label="t('fbaTransit.summary.title')">
                 <div class="ft-block__head">
                   <h2 class="ft-block__title">{{ t('fbaTransit.summary.title') }}</h2>
-                  <span class="ft-badge">{{ t('fbaTransit.summary.basis') }}</span>
+                  <InfoTip :text="t('fbaTransit.summary.basis')" />
                 </div>
 
                 <div class="ft-overview__stage">

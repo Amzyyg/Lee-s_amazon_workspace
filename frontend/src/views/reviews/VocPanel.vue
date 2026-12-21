@@ -7,6 +7,7 @@ import { fetchReviewRows, parseVocRow } from '../../api/reviews'
 import OptionSelect from '../../components/form/OptionSelect.vue'
 import DataState from '../../components/state/DataState.vue'
 import TablePager from '../../components/table/TablePager.vue'
+import { vTableViewport } from '../../components/table/tableViewport'
 import { useBreakpoint } from '../../composables/useBreakpoint'
 import { useQueryState } from '../../composables/useQueryState'
 import { useRequest } from '../../composables/useRequest'
@@ -30,6 +31,7 @@ import {
   sortFieldOf,
   type ReviewsColumnDef,
 } from './reviewsColumns'
+import { healthLabel } from './reviewsFormat'
 
 const props = defineProps<{ options: ReviewsOptions }>()
 
@@ -81,6 +83,13 @@ const termsField = computed({
 
 const marketSet = computed(() => props.options.markets)
 const healthSet = computed(() => props.options.healths)
+
+/** Server health options keep their raw values; only the displayed labels are mapped. */
+const healthOptions = computed<OptionSet | undefined>(() => {
+  const set = healthSet.value
+  if (set === undefined || set.state !== 'available') return set
+  return { ...set, options: set.options.map((option) => ({ ...option, label: healthLabel(option.id) ?? option.label })) }
+})
 
 function reasonOf(set: OptionSet | undefined): string | null {
   return set?.state === 'unavailable' ? (set.unavailableReason ?? t('options.unavailable')) : null
@@ -178,7 +187,7 @@ function reload(): void {
             v-if="!healthFallback"
             :id="id"
             :model-value="qs.draft.value.healths"
-            :option-set="healthSet ?? null"
+            :option-set="healthOptions ?? null"
             @update:model-value="(value) => (qs.draft.value.healths = value)"
           />
           <el-select
@@ -192,7 +201,7 @@ function reload(): void {
             :placeholder="t('options.all')"
             @update:model-value="(value: string[]) => (qs.draft.value.healths = value)"
           >
-            <el-option v-for="health in VOC_HEALTH_VALUES" :key="health" :label="health" :value="health" />
+            <el-option v-for="health in VOC_HEALTH_VALUES" :key="health" :label="healthLabel(health) ?? health" :value="health" />
           </el-select>
         </template>
       </ProductReviewsField>
@@ -200,7 +209,7 @@ function reload(): void {
 
     <ProductScopeChips :keys="applied.productKeys" @clear="clearProductScope" />
 
-    <section class="rv-sheet" :aria-label="t('reviews.tab.voc')">
+    <section v-table-viewport class="rv-sheet" :aria-label="t('reviews.tab.voc')">
       <ProductReviewsInfoBar
         v-model="selectedGroups"
         :meta="displayed"
@@ -232,6 +241,7 @@ function reload(): void {
           :sort="applied.sort"
           :allowed-sort="sourceOptions.sortableFields"
           :pinned="bp.atLeast('sm')"
+          :selected-row-key="inspectedKey"
           :disabled="rows.phase.value === 'loading'"
           @inspect="inspect"
           @sort="onSort"

@@ -1,0 +1,6 @@
+可选，单独授权。只在已拆除 0037 且命中 0038 精确定义时并发删除目标索引。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='RB-index'
+node docs/release/ad-effective-batch-20261209/run.cjs RB-index
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

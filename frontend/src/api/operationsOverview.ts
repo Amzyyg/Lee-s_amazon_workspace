@@ -21,6 +21,7 @@ import {
   type OpsMonthlyRequest,
   type OpsMonthlyResponse,
   type OpsOperator,
+  type OpsOwner,
   type OpsPeriodRequest,
   type OpsPeriodResponse,
   type OpsSiteRow,
@@ -137,6 +138,14 @@ const parseCategory = (raw: unknown, path: string): OpsCategoryRow => {
   }
 }
 
+const parseOwner = (raw: unknown, path: string): OpsOwner => {
+  const r = rec(raw, path)
+  return {
+    name: str(need(r, 'name', path), `${path}.name`),
+    sales: dec(r, 'sales', path),
+  }
+}
+
 const parseOperator = (raw: unknown, path: string): OpsOperator => {
   const r = rec(raw, path)
   const known = rec(need(r, 'knownActuals', path), `${path}.knownActuals`)
@@ -165,8 +174,9 @@ export function parseOperationsPeriod(raw: unknown, expected: OpsPeriodRequest):
     endDate: isoDate(need(f, 'endDate', '$.filters'), '$.filters.endDate'),
     category: oneOf(need(f, 'category', '$.filters'), '$.filters.category', OPS_CATEGORIES),
     shop: oneOf(need(f, 'shop', '$.filters'), '$.filters.shop', OPS_SHOPS),
+    owner: str(need(f, 'owner', '$.filters'), '$.filters.owner'),
   }
-  for (const key of ['startDate', 'endDate', 'category', 'shop'] as const) sameFilter('$.filters', key, filters[key], expected[key])
+  for (const key of ['startDate', 'endDate', 'category', 'shop', 'owner'] as const) sameFilter('$.filters', key, filters[key], expected[key])
   return {
     filters,
     currency: currency(r, '$'),
@@ -175,6 +185,7 @@ export function parseOperationsPeriod(raw: unknown, expected: OpsPeriodRequest):
     trend: arr(need(r, 'trend', '$'), '$.trend', parseTrendPoint),
     sites: uniqueIds(arr(need(r, 'sites', '$'), '$.sites', parseSite), '$.sites'),
     categories: uniqueIds(arr(need(r, 'categories', '$'), '$.categories', parseCategory), '$.categories'),
+    owners: arr(need(r, 'owners', '$'), '$.owners', parseOwner),
     coverage: parseCoverage(need(r, 'coverage', '$'), '$.coverage'),
     warnings: strArr(need(r, 'warnings', '$'), '$.warnings'),
   }
@@ -220,8 +231,10 @@ export function parseOperationsMonthly(raw: unknown, expected: OpsMonthlyRequest
 }
 
 export function fetchOperationsPeriod(params: OpsPeriodRequest, signal: AbortSignal): Promise<OpsPeriodResponse> {
-  const request: OpsPeriodRequest = { startDate: params.startDate, endDate: params.endDate, category: params.category, shop: params.shop }
-  return getJson('/operations/overview', { query: { ...request }, signal }, (raw) => parseOperationsPeriod(raw, request))
+  const request: OpsPeriodRequest = { startDate: params.startDate, endDate: params.endDate, category: params.category, shop: params.shop, owner: params.owner }
+  const query: Record<string, string> = { startDate: request.startDate, endDate: request.endDate, category: request.category, shop: request.shop }
+  if (request.owner !== '') query.owner = request.owner
+  return getJson('/operations/overview', { query, signal }, (raw) => parseOperationsPeriod(raw, request))
 }
 
 export function fetchOperationsMonthly(params: OpsMonthlyRequest, signal: AbortSignal): Promise<OpsMonthlyResponse> {

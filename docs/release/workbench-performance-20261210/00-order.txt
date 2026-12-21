@@ -1,0 +1,14 @@
+工作台云端更新步骤总览 —— 业绩管理改版 + 每季本组名单 + 首页双列速览卡（2026-12-10，用户已明确授权更新云端）
+====================================================================================================
+目标服务器：42.194.143.38（/opt/yfn-workbench，公网网关 :18080，回环 API :5080）。
+前提：数据库迁移 0041 已在同一服务器 yfn_data 正式库上单次执行并通过 04 核验，本次不再执行任何 DDL 或数据写入。
+范围：仅更新工作台 frontend 与 backend（releaseId: performance-roster-20261210T0940Z）；不改 private、agent、deploy、docs、nginx、systemd 单元、青龙、Redis，不重启服务器。
+
+每次只执行一步，核对回执通过后再走下一步：
+  01-preflight.txt  服务器只读预检：确认 current=carbon-c-20261210T0055Z、三项服务与三容器均 active、磁盘充足
+  02-upload.txt     上传 application.tar.gz 到 /var/tmp/performance-roster-20261210T0940Z 并校验 sha256
+  03-install.txt    解压并逐文件校验 sha256 生成候选目录，硬链接保留旧前端静态块，软链接复用 private/agent/deploy/docs（未切换 current）
+  04-activate.txt   原子切换 /opt/yfn-workbench/current -> 新版本并重启 yfn-workbench-api.service；任一健康检查失败自动切回旧版
+  05-verify.txt     服务器回环只读核验：三项服务状态、API 新接口（quarter-sheet / overview Q4 / operations monthly / audit）全 200 且契约匹配
+  06-public.txt     本机走公网 42.194.143.38:18080 校验 5 个路由首页哈希、静态块哈希、会话端点与未登录 API 401/403 门禁
+  rollback.txt      回退手册（仅当异常需退回 carbon-c-20261210T0055Z 时使用）

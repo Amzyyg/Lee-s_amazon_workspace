@@ -23,7 +23,6 @@ function count(value: number): string {
   <div class="an-quality" :class="{ 'an-quality--partial': state === 'partial', 'an-quality--unavailable': state === 'unavailable' }" role="status">
     <strong v-if="state !== 'complete'" class="an-quality__title">{{ state === 'partial' ? t('anomalies.quality.partialTitle') : t('anomalies.quality.unavailableTitle') }}</strong>
     <span class="an-ctx__k">{{ t('anomalies.quality.counts', { assessed: count(response.quality.assessedCount), unassessable: count(response.quality.unassessableCount) }) }}</span>
-    <span v-if="state === 'complete' && response.quality.assessedCount > 0">{{ t('anomalies.quality.ok') }}</span>
     <ul v-if="response.quality.reasons.length > 0" class="an-quality__list" :aria-label="t('anomalies.quality.reasons')">
       <li class="an-quality__label">{{ t('anomalies.quality.reasons') }}:</li>
       <li v-for="code in response.quality.reasons" :key="code"><TagBadge :label="reasonLabel(code)" tone="warning" :title="code" /></li>

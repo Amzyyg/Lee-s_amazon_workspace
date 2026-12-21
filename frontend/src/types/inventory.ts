@@ -134,6 +134,11 @@ export interface FbaCurrentQuantities {
   erpAwaitingShipment: DecimalString | null
   onHand: DecimalString | null
   unsellable: DecimalString | null
+  erpInboundShipped: DecimalString | null
+  erpInboundReceiving: DecimalString | null
+  fcProcessing: DecimalString | null
+  customerOrders: DecimalString | null
+  goodAvailable: DecimalString | null
   /**
    * Quantity per source inventory-age bucket (days). Bucket quantities only: there is no exact or average age.
    * null = not published (an API without the aging fields, or a missing source value); never 0.
@@ -286,6 +291,20 @@ export interface FbaDateLimits {
   endExclusiveDate: IsoDate
   defaultStartDate: IsoDate
   defaultEndDate: IsoDate
+}
+
+/** Options contract required by current-stock mode (satisfied by both `?mode=current` and full `FbaOptions`). */
+export interface FbaCurrentOptions {
+  modes: { current: FbaModeOptions }
+  dateLimits: FbaDateLimits
+  paging: { sizes: number[]; defaultSize: number }
+  asOf: IsoTimestamp | null
+}
+
+/** Exact response of `GET /api/inventory/fba/options?mode=current`. */
+export interface FbaScopedCurrentOptions extends FbaCurrentOptions {
+  mode: 'current'
+  scoped: true
 }
 
 export interface FbaOptions {

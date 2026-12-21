@@ -1,8 +1,13 @@
 // Fixed legacy column order of the campaign ledger: identity, state, serving status, budget, spend, the remaining metrics,
 // then the three contribution (share) bars as the LAST three columns. Frontend design owner.
 import type { MessageKey } from '../../../i18n'
-import type { CampaignMetricKey } from '../../../types/advertising'
+import type { CampaignMetricKey, CampaignRow } from '../../../types/advertising'
 import type { ShareKey } from '../../../types/adsWorkflow'
+
+/** Stable per-row identity shared by flat ledger, classified hierarchy and the right detail panel. */
+export function campaignRowKey(row: Pick<CampaignRow, 'identity'>): string {
+  return `${row.identity.marketId}:${row.identity.campaignId}:${row.identity.adType}:${row.identity.currency}`
+}
 
 /** Metric columns between the status columns and the share columns. */
 export const LEDGER_METRICS: readonly CampaignMetricKey[] = [

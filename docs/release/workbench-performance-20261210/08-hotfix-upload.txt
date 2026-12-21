@@ -1,0 +1,10 @@
+node tmp/workbench-performance-release-20261210/upload-hotfix.cjs
+
+Remote command (archive bytes on SSH stdin):
+set -eu
+umask 077
+rm -rf /var/tmp/performance-roster-20261210T1002Z
+mkdir /var/tmp/performance-roster-20261210T1002Z
+cd /var/tmp/performance-roster-20261210T1002Z
+cat > hotfix-backend.tar.gz
+printf '%s\n' 'ead3fed556ff52b654a98513cde700385e73e46abcb1e90dc21c715b1ba6e568  hotfix-backend.tar.gz' | sha256sum -c -

@@ -1,4 +1,5 @@
 import { imageUrlOrNull } from '../../../api/keywordMonitoring'
+import { cssToken } from '../../../components/metrics/chartTypes'
 import { EXPORT_LAYOUT, planExportPages, planSingleExportPage, RankExportError, type ExportPage, type RankExportSheet } from './rankExport'
 
 const FONT = '"Segoe UI", "Microsoft YaHei", Arial, sans-serif'
@@ -82,34 +83,48 @@ export function drawRankExportPage(ctx: CanvasRenderingContext2D, sheet: RankExp
   labels: ExportLabels, titleLines: string[], subtitleLines: string[], words: ReadonlyMap<string, string[]>, index: number, total: number,
   thumbnails: ReadonlyMap<string, HTMLImageElement> = new Map()) {
   const l = EXPORT_LAYOUT, dates = sheet.dates.length ? sheet.dates.map(day => day.slice(5).replace('-', '/')) : [labels.noDates]
-  const border = '#d6dee8', text = '#253246'
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, page.width, page.height)
+  const panelBg = cssToken('--yfn-surface-panel', '#ffffff')
+  const headBg = cssToken('--yfn-table-head-bg', '#f1f5f9')
+  const siteHeadBg = cssToken('--yfn-brand-50', '#e8f1ff')
+  const subtleBg = cssToken('--yfn-surface-subtle', '#f8fafc')
+  const border = cssToken('--yfn-table-border', '#d0d7e2')
+  const text = cssToken('--yfn-text-primary', '#1f2a37')
+  const secondaryText = cssToken('--yfn-text-secondary', '#4b596b')
+  const mutedText = cssToken('--yfn-text-muted', '#758395')
+  ctx.fillStyle = panelBg; ctx.fillRect(0, 0, page.width, page.height)
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = text
   ctx.font = `600 20px ${FONT}`
   titleLines.forEach((line, i) => ctx.fillText(line, l.padding, l.padding + 12 + i * 25))
-  ctx.font = `13px ${FONT}`; ctx.fillStyle = '#5b6778'
+  ctx.font = `13px ${FONT}`; ctx.fillStyle = secondaryText
   const subtitleY = l.padding + titleLines.length * 25 + 8
   subtitleLines.forEach((line, i) => ctx.fillText(line, l.padding, subtitleY + i * 18))
   ctx.textAlign = 'right'
   ctx.fillText(labels.page(index + 1, total), page.width - l.padding, page.tableTop - 13)
-  function cell(value: string, x: number, y: number, width: number, height: number, bg = '#ffffff', fg = text, font = WORD_FONT) {
+  function cell(value: string, x: number, y: number, width: number, height: number, bg = panelBg, fg = text, font = WORD_FONT) {
     ctx.fillStyle = bg; ctx.fillRect(x, y, width, height)
     ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, width, height)
     ctx.font = font; ctx.fillStyle = fg; ctx.textAlign = 'center'
     ctx.fillText(value, x + width / 2, y + height / 2, width - 12)
   }
   const asinX = l.padding + l.keywordWidth, dateX = asinX + l.asinWidth
-  cell(labels.keyword, l.padding, page.tableTop, l.keywordWidth, l.headerHeight, '#eaf0f7')
-  cell(labels.asin, asinX, page.tableTop, l.asinWidth, l.headerHeight, '#eaf0f7')
-  dates.forEach((day, i) => cell(day, dateX + i * l.dateWidth, page.tableTop, l.dateWidth, l.headerHeight, '#eaf0f7'))
+  cell(labels.keyword, l.padding, page.tableTop, l.keywordWidth, l.headerHeight, headBg)
+  cell(labels.asin, asinX, page.tableTop, l.asinWidth, l.headerHeight, headBg)
+  dates.forEach((day, i) => cell(day, dateX + i * l.dateWidth, page.tableTop, l.dateWidth, l.headerHeight, headBg))
   for (const header of page.siteHeaders ?? []) {
     cell(labels.site?.(header.siteCode) ?? header.siteCode, l.padding, header.y, page.width - l.padding * 2,
-      l.siteHeaderHeight, '#dce7f4', text, `600 15px ${FONT}`)
+      l.siteHeaderHeight, siteHeadBg, text, `600 15px ${FONT}`)
   }
-  const colors = { up: ['#e8f5ec', '#237544'], down: ['#fdecec', '#b53d3d'], same: ['#e9f1ff', '#315fa8'] } as const
+  const colors = {
+    up: [cssToken('--yfn-trend-up-bg', '#e1ecfd'), cssToken('--yfn-trend-up-fg', '#1c4fc0')],
+    down: [cssToken('--yfn-trend-down-bg', '#fdecec'), cssToken('--yfn-trend-down-fg', '#b42318')],
+    same: [cssToken('--yfn-gray-100', '#dfe7f2'), cssToken('--yfn-text-secondary', '#465b78')],
+  } as const
+  const gapNoData = { fill: subtleBg, ink: secondaryText }
+  const gapNotSent = { fill: cssToken('--yfn-warning-50', '#fef7e6'), ink: cssToken('--yfn-warning-600', '#a16216') }
+  const gapFailed = { fill: cssToken('--yfn-danger-50', '#fdecec'), ink: cssToken('--yfn-danger-600', '#b42318') }
   for (const block of page.blocks) {
     // One cell spans all ASIN rows of this keyword; horizontal row borders begin at the ASIN column.
-    cell('', l.padding, block.y, l.keywordWidth, block.height, '#f4f7fb')
+    cell('', l.padding, block.y, l.keywordWidth, block.height, subtleBg)
     const lines = words.get(block.keyword) ?? [block.keyword]
     ctx.font = WORD_FONT; ctx.fillStyle = text; ctx.textAlign = 'center'
     lines.forEach((line, i) => ctx.fillText(line, l.padding + l.keywordWidth / 2,
@@ -120,7 +135,7 @@ export function drawRankExportPage(ctx: CanvasRenderingContext2D, sheet: RankExp
       cell('', asinX, y, l.asinWidth, rowHeight)
       const size = EXPORT_THUMBNAIL_SIZE, imageX = asinX + 8, imageY = y + (rowHeight - size) / 2
       const thumbnail = row.imageUrl ? thumbnails.get(row.imageUrl) : undefined
-      ctx.fillStyle = '#f4f7fb'; ctx.fillRect(imageX, imageY, size, size)
+      ctx.fillStyle = subtleBg; ctx.fillRect(imageX, imageY, size, size)
       let drawn = false
       if (thumbnail && thumbnail.naturalWidth > 0 && thumbnail.naturalHeight > 0) {
         const ratio = Math.min(size / thumbnail.naturalWidth, size / thumbnail.naturalHeight)
@@ -128,7 +143,7 @@ export function drawRankExportPage(ctx: CanvasRenderingContext2D, sheet: RankExp
         try { ctx.drawImage(thumbnail, imageX + (size - w) / 2, imageY + (size - h) / 2, w, h); drawn = true } catch { /* Keep the ASIN/ranks when an image cannot be drawn. */ }
       }
       if (!drawn) {
-        ctx.font = `12px ${FONT}`; ctx.fillStyle = '#8590a1'; ctx.textAlign = 'center'
+        ctx.font = `12px ${FONT}`; ctx.fillStyle = mutedText; ctx.textAlign = 'center'
         ctx.fillText('-', imageX + size / 2, y + rowHeight / 2)
       }
       ctx.font = '13px Consolas, monospace'; ctx.fillStyle = text; ctx.textAlign = 'left'
@@ -139,11 +154,11 @@ export function drawRankExportPage(ctx: CanvasRenderingContext2D, sheet: RankExp
         // A recorded natural failure keeps its reason: no rank supplied / request failed / request not sent.
         const reason = value?.failed ? value.failure : undefined
         const gap = !value?.failed ? undefined
-          : reason === 'noData' ? { text: labels.noData ?? labels.failed, fill: '#f3f5f8', ink: '#5d6878' }
-          : reason === 'notSent' ? { text: labels.notSent ?? labels.failed, fill: '#fff8e6', ink: '#8a5d00' }
-          : { text: labels.failed, fill: '#fff4f4', ink: '#b53d3d' }
+          : reason === 'noData' ? { text: labels.noData ?? labels.failed, ...gapNoData }
+          : reason === 'notSent' ? { text: labels.notSent ?? labels.failed, ...gapNotSent }
+          : { text: labels.failed, ...gapFailed }
         cell(gap ? gap.text : (value?.label ?? '-') + arrow, dateX + column * l.dateWidth, y, l.dateWidth, rowHeight,
-          gap ? gap.fill : tone?.[0] ?? '#ffffff', gap ? gap.ink : tone?.[1] ?? text,
+          gap ? gap.fill : tone?.[0] ?? panelBg, gap ? gap.ink : tone?.[1] ?? text,
           gap ? `12px ${FONT}` : WORD_FONT)
       })
     })

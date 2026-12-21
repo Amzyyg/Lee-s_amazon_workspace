@@ -52,8 +52,9 @@ const stateText = computed(() => t(state.value === 'unknown' ? 'amz.switch.unkno
 .sw--unknown .sw__track { background: repeating-linear-gradient(45deg, var(--yfn-gray-200), var(--yfn-gray-200) 3px, var(--yfn-gray-300) 3px, var(--yfn-gray-300) 6px); }
 .sw--unknown .sw__thumb { left: 7px; background: var(--yfn-gray-50); }
 .sw--unknown .sw__state { color: var(--yfn-warning-600); font-weight: var(--yfn-fw-semibold); }
-.sw__btn:disabled .sw__track { opacity: 0.55; }
-.sw__btn:disabled .sw__text { color: var(--yfn-text-secondary); }
+.sw__btn:disabled { cursor: not-allowed; background: var(--yfn-disabled-bg); border-color: var(--yfn-disabled-border); }
+.sw__btn:disabled .sw__track { background: var(--yfn-disabled-border); }
+.sw__btn:disabled .sw__text { color: var(--yfn-text-disabled); }
 .sw__reason { max-width: 320px; color: var(--yfn-text-muted); font-size: var(--yfn-fs-xs); line-height: 1.35; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: no-preference) { .sw__thumb { transition: left var(--yfn-dur-base) var(--yfn-ease); } }
 </style>

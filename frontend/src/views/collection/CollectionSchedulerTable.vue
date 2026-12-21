@@ -9,6 +9,8 @@ import { healthStateLabel, healthTone } from './collectionHealth'
 const props = defineProps<{ scheduler: CollectionSchedulerHealth | null }>()
 const onlyIssues = ref(false)
 const rows = computed(() => (props.scheduler?.tasks ?? []).filter(task => !onlyIssues.value || task.state === 'failed' || task.problem !== null || task.dataState === 'failed' || task.dataState === 'partial'))
+const KIND_LABELS: Record<string, string> = { rawInterface: '原始接口', fixedWindow: '固定窗口', projection: '派生投影', translation: '翻译', unmapped: '未映射' }
+const kindLabel = (kind: string): string => KIND_LABELS[kind] ?? kind
 const time = (value: string | null): string => value === null ? '—' : formatTimestamp(value) ?? value
 const stateText = (state: HealthState | null): string => state === null ? t('collection.health.scheduler.noDataVerdict') : healthStateLabel(state)
 </script>
@@ -22,7 +24,6 @@ const stateText = (state: HealthState | null): string => state === null ? t('col
       </div>
       <el-checkbox v-if="scheduler?.readable" v-model="onlyIssues" size="small">{{ t('collection.health.scheduler.onlyIssues') }}</el-checkbox>
     </header>
-    <p class="yfn-muted chst__note">{{ t('collection.health.scheduler.note') }}</p>
     <p v-if="scheduler === null || !scheduler.readable" class="chst__unavailable" role="status">{{ scheduler?.reason ?? t('collection.health.scheduler.unavailable') }}</p>
     <template v-else>
       <p v-if="scheduler.reason" class="yfn-muted chst__note">{{ scheduler.reason }}</p>
@@ -31,7 +32,7 @@ const stateText = (state: HealthState | null): string => state === null ? t('col
           <el-table-column :label="t('collection.health.scheduler.task')" min-width="230">
             <template #default="{ row }">
               <strong>{{ row.name ?? row.taskId }}</strong>
-              <span class="chst__sub yfn-muted">{{ row.taskId }} · {{ row.interfaceIds.length ? row.interfaceIds.join(' / ') : row.kind }}</span>
+              <span class="chst__sub yfn-muted">{{ row.taskId }} · {{ row.interfaceIds.length ? row.interfaceIds.join(' / ') : kindLabel(row.kind) }}</span>
               <span class="chst__sub yfn-mono" :title="row.command">{{ row.command }}</span>
             </template>
           </el-table-column>
@@ -54,10 +55,16 @@ const stateText = (state: HealthState | null): string => state === null ? t('col
             <template #default="{ row }"><span class="yfn-num">{{ time(row.finishedAt) }}</span></template>
           </el-table-column>
           <el-table-column :label="t('collection.health.scheduler.exitCode')" width="86" align="right">
-            <template #default="{ row }"><span class="yfn-mono">{{ row.exitCode ?? '—' }}</span></template>
+            <template #default="{ row }">
+              <span class="yfn-mono" :class="{ 'chst__exit-bad': row.exitCode !== null && row.exitCode !== 0 }">{{ row.exitCode ?? '—' }}</span>
+            </template>
           </el-table-column>
           <el-table-column :label="t('collection.health.col.reason')" min-width="260">
-            <template #default="{ row }">{{ [row.reason, row.problem].filter(Boolean).join('；') || '—' }}</template>
+            <template #default="{ row }">
+              <span :class="{ 'chst__problem': row.state === 'failed' || row.problem !== null }">
+                <span v-if="row.state === 'failed' || row.problem !== null" aria-hidden="true">⚠ </span>{{ [row.reason, row.problem].filter(Boolean).join('；') || '—' }}
+              </span>
+            </template>
           </el-table-column>
         </el-table>
       </div>
@@ -135,6 +142,28 @@ const stateText = (state: HealthState | null): string => state === null ? t('col
 .chst__table-box :deep(.el-table) {
   border: 0;
   border-radius: 0;
+}
+
+.chst__table-box :deep(.el-table .el-table__cell) {
+  padding: 4px 0;
+}
+
+.chst__table-box :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--yfn-table-row-hover);
+}
+
+.chst__table-box :deep(.el-table__row.current-row > td.el-table__cell) {
+  background: var(--yfn-table-row-selected);
+}
+
+.chst__exit-bad {
+  color: var(--yfn-danger-600);
+  font-weight: var(--yfn-fw-bold);
+}
+
+.chst__problem {
+  color: var(--yfn-danger-600);
+  overflow-wrap: anywhere;
 }
 
 .chst__sub {

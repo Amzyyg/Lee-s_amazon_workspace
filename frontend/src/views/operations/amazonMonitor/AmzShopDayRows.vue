@@ -13,7 +13,7 @@ import AmzProductTable from './AmzProductTable.vue'
 import AmzRequestState from './AmzRequestState.vue'
 import { DAY_VIEWS, PRODUCT_PAGE_SIZES, comparisonNoteKey, shopDayMatch, targetLabel, type AmzLayout } from './amazonMonitorModel'
 
-const props = defineProps<{ target: AmzTarget; date: string | null; view: AmzDayView; q: string; layout: AmzLayout; overview: boolean; active: boolean }>()
+const props = defineProps<{ target: AmzTarget; date: string | null; view: AmzDayView; q: string; layout: AmzLayout; overview: boolean; active: boolean; suspended?: boolean }>()
 const emit = defineEmits<{ follow: [] }>()
 const page = ref(1), pageSize = ref<number>(PRODUCT_PAGE_SIZES[0])
 watch(() => [props.date,props.view,props.q,props.overview], () => { page.value = 1 })
@@ -52,25 +52,27 @@ const source = computed(() => props.overview ? targetLabel(props.target) : undef
 defineExpose({ refresh, loading, day, latest, basis, readAt })
 </script>
 <template>
-  <section :data-amz-shop="target.id" :aria-label="targetLabel(target)" class="shop-results">
-    <header v-if="overview" class="shop-summary"><strong>{{ source }}</strong><span>{{ day?.date ?? '—' }}</span><span v-for="v in DAY_VIEWS" :key="v">{{ t(`amz.day.view.${v}`) }} {{ v !== 'all' && day?.comparisonStatus === 'partialDay' && day.counts[v] != null ? '≥' : '' }}{{ day?.counts[v] ?? '—' }}</span><span v-if="basis" role="status">{{ basis }}</span></header>
-    <AmzRequestState :phase="request.phase.value" :error="request.error.value" :has-data="data !== null" @retry="refresh">
-      <template v-if="data">
-        <ul v-if="data.warnings.length" class="warnings"><li v-for="(w,i) in data.warnings" :key="i">{{ w }}</li></ul>
-        <StateNotice v-if="data.date === null" kind="empty" :title="t('amz.day.noData')" :detail="t('amz.day.noDataDetail')" />
-        <StateNotice v-else-if="data.comparisonStatus === 'missingCurrent'" kind="info" :title="t('amz.day.missingTitle',{date:data.date})" :detail="t('amz.day.missingDetail')">
-          <template v-if="date !== null" #actions><el-button size="small" @click="emit('follow')">{{ t('amz.date.followLatest') }}</el-button></template>
-        </StateNotice>
-        <StateNotice v-else-if="data.total === null && (view !== 'all' || !data.items.length)" kind="info" :title="view === 'all' ? basis || t('amz.day.listingsUnknown') : t('amz.day.changesUnknown')" :detail="view !== 'all' ? basis || null : null" />
-        <StateNotice v-else-if="!data.items.length && (data.total === 0 || data.page === 1)" kind="empty" :title="q ? t('amz.products.noMatch') : t(`amz.day.empty.${view}`)" :detail="q ? t('amz.products.noMatchDetail',{q}) : basis || null" />
-        <div v-else class="shop-results">
-          <AmzProductCards v-if="layout === 'cards'" :items="data.items" :source="source" :selected-key="selectedKey" :show-new="view === 'all'" :removed="view === 'removed'" @open="open" />
-          <AmzProductTable v-else :items="data.items" :source="source" :selected-key="selectedKey" :show-new="view === 'all'" @open="open" />
-          <TablePager :page="data.page" :page-size="data.pageSize" :count="data.total" :rows-on-page="data.items.length" :page-sizes="PRODUCT_PAGE_SIZES" :disabled="loading" @update:page="page = $event" @update:page-size="pageSize = $event; page = 1" />
-        </div>
-      </template>
-    </AmzRequestState>
-    <AmzProductDrawer :target-id="target.id" :run-id="selected?.runId ?? null" :asin="selected?.asin ?? null" :removed="view === 'removed'" :active="active" :refresh-token="request.settledTicket.value" @close="selected = null" />
+  <section :data-amz-shop="suspended ? undefined : target.id" :aria-label="suspended ? undefined : targetLabel(target)" class="shop-results">
+    <template v-if="!suspended">
+      <header v-if="overview" class="shop-summary"><strong>{{ source }}</strong><span>{{ day?.date ?? '—' }}</span><span v-for="v in DAY_VIEWS" :key="v">{{ t(`amz.day.view.${v}`) }} {{ v !== 'all' && day?.comparisonStatus === 'partialDay' && day.counts[v] != null ? '≥' : '' }}{{ day?.counts[v] ?? '—' }}</span><span v-if="basis" role="status">{{ basis }}</span></header>
+      <AmzRequestState :phase="request.phase.value" :error="request.error.value" :has-data="data !== null" @retry="refresh">
+        <template v-if="data">
+          <ul v-if="data.warnings.length" class="warnings"><li v-for="(w,i) in data.warnings" :key="i">{{ w }}</li></ul>
+          <StateNotice v-if="data.date === null" kind="empty" :title="t('amz.day.noData')" :detail="t('amz.day.noDataDetail')" />
+          <StateNotice v-else-if="data.comparisonStatus === 'missingCurrent'" kind="info" :title="t('amz.day.missingTitle',{date:data.date})" :detail="t('amz.day.missingDetail')">
+            <template v-if="date !== null" #actions><el-button size="small" @click="emit('follow')">{{ t('amz.date.followLatest') }}</el-button></template>
+          </StateNotice>
+          <StateNotice v-else-if="data.total === null && (view !== 'all' || !data.items.length)" kind="info" :title="view === 'all' ? basis || t('amz.day.listingsUnknown') : t('amz.day.changesUnknown')" :detail="view !== 'all' ? basis || null : null" />
+          <StateNotice v-else-if="!data.items.length && (data.total === 0 || data.page === 1)" kind="empty" :title="q ? t('amz.products.noMatch') : t(`amz.day.empty.${view}`)" :detail="q ? t('amz.products.noMatchDetail',{q}) : basis || null" />
+          <div v-else class="shop-results">
+            <AmzProductCards v-if="layout === 'cards'" :items="data.items" :source="source" :selected-key="selectedKey" :show-new="view === 'all'" :removed="view === 'removed'" @open="open" />
+            <AmzProductTable v-else :items="data.items" :source="source" :selected-key="selectedKey" :show-new="view === 'all'" @open="open" />
+            <TablePager :page="data.page" :page-size="data.pageSize" :count="data.total" :rows-on-page="data.items.length" :page-sizes="PRODUCT_PAGE_SIZES" :disabled="loading" @update:page="page = $event" @update:page-size="pageSize = $event; page = 1" />
+          </div>
+        </template>
+      </AmzRequestState>
+    </template>
+    <AmzProductDrawer :target-id="target.id" :run-id="selected?.runId ?? null" :asin="selected?.asin ?? null" :removed="view === 'removed'" :active="active" :suspended="suspended || request.phase.value !== 'success'" :refresh-token="request.settledTicket.value" @close="selected = null" />
   </section>
 </template>
 <style scoped>

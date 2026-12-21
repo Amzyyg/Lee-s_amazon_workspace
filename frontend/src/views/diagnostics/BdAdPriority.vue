@@ -32,7 +32,6 @@ const view = computed(() => priorityRoots(props.roots))
           <span class="bd-adp__spend">{{ t('bd.metric.adSpend') }} {{ fmt(item.spend, 'money') }} <small>{{ amountCurrency(conversion, item.currency) }}</small></span>
         </div>
         <p class="bd-adp__why">{{ item.reasons.join('；') }}</p>
-        <p v-if="item.shared" class="bd-adp__why bd-adp__why--warn">{{ t('bd.adx.sharedNote') }}</p>
         <el-button size="small" type="primary" plain :aria-label="t('bd.ads.drillAria', { name: item.name })" @click="emit('open', item.root)">{{ t('bd.ads.drill') }}</el-button>
       </li>
     </ul>

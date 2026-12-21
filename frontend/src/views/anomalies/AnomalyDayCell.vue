@@ -11,9 +11,10 @@ import './anomalies.css'
 const props = defineProps<{ value: string | null; trend: DayTrend }>()
 const text = computed(() => (props.value === null ? null : cellView(props.value, 'decimal')))
 const label = computed(() => (props.trend === 'missing' ? null : trendLabel(props.trend)))
+const glyph = computed(() => (props.trend === 'up' ? '▲' : props.trend === 'down' ? '▾' : props.trend === 'zero' ? '⚠' : ''))
 </script>
 
 <template>
   <AnomalyValue v-if="text === null || label === null || text.kind === 'missing'" :value="null" format="decimal" />
-  <span v-else class="an-v an-day yfn-num" :class="`an-day--${trend}`" :title="label">{{ text.text }}<span class="yfn-sr-only"> ({{ label }})</span></span>
+  <span v-else class="an-v an-day yfn-num" :class="`an-day--${trend}`" :title="label"><span v-if="glyph" aria-hidden="true" class="an-day__glyph">{{ glyph }}</span>{{ text.text }}<span class="yfn-sr-only"> ({{ label }})</span></span>
 </template>

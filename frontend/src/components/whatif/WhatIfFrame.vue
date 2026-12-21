@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // What-if container: violet simulation border + explicit estimate banner. Used strictly for read-only simulations.
 import { t } from '../../i18n'
+import InfoTip from '../value/InfoTip.vue'
 
 defineProps<{ title: string }>()
 </script>
@@ -10,8 +11,7 @@ defineProps<{ title: string }>()
     <header class="whatif__banner">
       <span class="whatif__tag">{{ t('whatIf.tag') }}</span>
       <div class="whatif__head-copy">
-        <h2 class="whatif__title">{{ title }}</h2>
-        <p class="whatif__text">{{ t('whatIf.banner') }}</p>
+        <h2 class="whatif__title">{{ title }} <InfoTip :text="t('whatIf.banner')" /></h2>
       </div>
     </header>
     <div class="whatif__body">
@@ -57,12 +57,6 @@ defineProps<{ title: string }>()
   font-size: var(--yfn-fs-base);
   font-weight: var(--yfn-fw-bold);
   color: var(--yfn-whatif-600);
-}
-
-.whatif__text {
-  margin: 1px 0 0;
-  color: var(--yfn-gray-700);
-  font-size: var(--yfn-fs-xs);
 }
 
 .whatif__body {

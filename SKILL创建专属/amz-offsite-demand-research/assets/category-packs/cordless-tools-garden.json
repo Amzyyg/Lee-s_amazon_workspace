@@ -1,0 +1,95 @@
+{
+  "key": "cordless-tools-garden",
+  "seasonal": true,
+  "status": "draft, user confirms in plan",
+  "match_keywords": [
+    "无绳电动",
+    "锂电工具",
+    "园艺工具",
+    "割草机",
+    "修枝机",
+    "吹叶机",
+    "电钻",
+    "电动扳手",
+    "cordless drill",
+    "cordless tools",
+    "cordless tool",
+    "garden tools",
+    "lawn mower",
+    "hedge trimmer",
+    "leaf blower",
+    "akkuschrauber",
+    "akku-werkzeug",
+    "rasenmäher",
+    "heckenschere",
+    "perceuse sans fil",
+    "tondeuse à gazon",
+    "taille-haie",
+    "trapano a batteria",
+    "tagliaerba",
+    "tagliasiepi",
+    "taladro inalámbrico",
+    "cortacésped",
+    "cortasetos",
+    "accuboormachine",
+    "accugereedschap",
+    "grasmaaier",
+    "heggenschaar"
+  ],
+  "default_themes": [
+    {
+      "key": "runtime",
+      "label_zh": "续航与充电"
+    },
+    {
+      "key": "power",
+      "label_zh": "动力与工况"
+    },
+    {
+      "key": "durability",
+      "label_zh": "耐久与故障"
+    },
+    {
+      "key": "ergonomics",
+      "label_zh": "重量与操控"
+    },
+    {
+      "key": "compatibility",
+      "label_zh": "电池与配件兼容"
+    },
+    {
+      "key": "maintenance",
+      "label_zh": "维修与耗材"
+    },
+    {
+      "key": "safety",
+      "label_zh": "安全与防护"
+    },
+    {
+      "key": "noise",
+      "label_zh": "噪声与振动"
+    }
+  ],
+  "battery_platforms": [
+    "Bosch Professional 18V",
+    "POWER FOR ALL 18V",
+    "Makita LXT",
+    "DeWalt XR 18V",
+    "Milwaukee M18",
+    "Ryobi ONE+",
+    "Einhell Power X-Change",
+    "Parkside X20V Team",
+    "Worx PowerShare",
+    "STIHL AK System"
+  ],
+  "industry_clues": [
+    "18V（EU/UK 常见标法，不能单独定国）",
+    "20V MAX（美国营销常见，弱非欧洲线索）",
+    "inches（英制，弱线索）",
+    "feet（英制，弱线索）",
+    "acres（英制，弱线索）",
+    "mm（公制，不能单独定国）",
+    "litres（公制，不能单独定国）",
+    "Nm（公制扭矩，不能单独定国）"
+  ]
+}

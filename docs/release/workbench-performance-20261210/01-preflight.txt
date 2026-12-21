@@ -1,0 +1,25 @@
+set -eu
+cd /opt/yfn-workbench
+sudo -n python3 - <<'PY'
+import json, shutil, subprocess
+from pathlib import Path
+
+root = Path('/opt/yfn-workbench')
+cur = (root / 'current').resolve()
+services = {}
+for svc in ['yfn-workbench-api.service', 'yfn-workbench-web.service', 'yfn-workbench-agent.service']:
+    services[svc] = subprocess.check_output(['systemctl', 'is-active', svc]).decode().strip()
+containers = subprocess.check_output(['docker', 'ps', '--format', '{{.Names}}:{{.Status}}']).decode().strip().splitlines()
+free_bytes = shutil.disk_usage(root).free
+entries = sorted(p.name for p in cur.iterdir())
+priv_target = str((cur / 'private').resolve())
+print(json.dumps({
+    'current': cur.name,
+    'entries': entries,
+    'privateResolved': priv_target,
+    'services': services,
+    'containers': containers,
+    'freeBytes': free_bytes,
+    'candidateExists': (root / 'releases/performance-roster-20261210T0940Z').exists(),
+}))
+PY

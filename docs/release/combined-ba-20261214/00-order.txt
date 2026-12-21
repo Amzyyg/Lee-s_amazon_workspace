@@ -1,0 +1,23 @@
+合并发布 ba-launch-20261214T1310Z：经营分析上线 + 销售下拉改读字典（R5 第 10 步）。主会话 5a6ea588 调度，2026-12-14。
+每次只执行一行，核对回执后再执行下一行；每一步都需用户单独授权（或用户明确授权的连续几步）。任一回执 ok=false 即停，不重试。
+在本工作区根目录执行（Git Bash 或 PowerShell 均可）。
+
+【数据侧：用户看不到变化，可随时停】
+node tmp/合并发布-20261214/release/exec-p1-migrate.cjs          # P1 建表：0044→0045→0046，见 P1-migrate.txt
+node tmp/合并发布-20261214/release/exec-p2-collector.cjs        # P2 青龙上加两个脚本（不排班、不运行），见 P2-collector.txt
+node tmp/合并发布-20261214/release/exec-p3-first-run.cjs        # P3 首跑一次 + 内存看门狗，见 P3-first-run.txt
+node tmp/合并发布-20261214/release/exec-p4-schedule.cjs         # P4 新增每日任务 06:45，见 P4-schedule.txt
+
+【前后端发布：照 blue-order-20261212 流程；只重启 API】
+node tmp/合并发布-20261214/pkg/remote.cjs 01-preflight
+node tmp/合并发布-20261214/pkg/upload.cjs
+node tmp/合并发布-20261214/pkg/remote.cjs 03-install
+node tmp/合并发布-20261214/pkg/remote.cjs 04-activate               # 失败自动切回 blue-order-20261212T0349Z
+node tmp/合并发布-20261214/pkg/remote.cjs 05-verify
+node tmp/合并发布-20261214/pkg/public.cjs
+
+【回滚（各自另行授权）】
+node tmp/合并发布-20261214/pkg/remote.cjs 09-rollback               # 前后端切回 blue-order-20261212T0349Z
+node tmp/合并发布-20261214/release/exec-p4-schedule.cjs disable  # 停每日任务
+node tmp/合并发布-20261214/release/exec-p2-collector.cjs rollback # 删两个新脚本（仅当与本地一致）
+database/rollbacks/0044_0046_down_business_analysis.sql             # 删经营分析表/视图/函数（先停任务）

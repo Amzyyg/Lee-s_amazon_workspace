@@ -76,14 +76,20 @@ interface Call { url: URL; signal?: AbortSignal | null }
 function api(list: AmzTarget[] = targets) {
   const calls: Call[] = []
   const runs: Record<string, AmzRun[]> = Object.fromEntries(list.map(target => [target.id, [run(target.type, target.id + '-r1')]]))
-  let version = 1, fail = false, latestShopDate = '2026-11-17', currentStatus = 'comparable'
+  let version = 1, fail = false, failOptions = false, latestShopDate = '2026-11-17', currentStatus = 'comparable'
   let release: (() => void) | null = null
   let blocked: Promise<void> | null = null
+  let releaseOptions: (() => void) | null = null
+  let blockedOptions: Promise<void> | null = null
   globalValue('fetch', async (input: string, init?: RequestInit) => {
     assert.equal(init?.method, 'GET', 'refresh only sends GET')
     const url = new URL(String(input), 'http://synthetic.invalid'); calls.push({ url, signal: init?.signal })
     const route = url.pathname.split('/').at(-1), id = url.searchParams.get('targetId') ?? ''
-    if (route === 'options') return Response.json({ targets:list, automationEnabled: true, automationRevision: '2', configWritable: true, generatedAt: 'now', warnings: [] })
+    if (route === 'options') {
+      if (blockedOptions) await blockedOptions
+      if (failOptions) return Response.json({ code: 'amazonMonitorUnavailable', message: 'synthetic options failure' }, { status: 503 })
+      return Response.json({ targets:list, automationEnabled: true, automationRevision: '2', configWritable: true, generatedAt: 'now', warnings: [] })
+    }
     if (route === 'shop-day') {
       if (blocked) await blocked
       if (fail) return Response.json({ code: 'amazonMonitorUnavailable', message: 'synthetic failure' }, { status: 503 })
@@ -115,14 +121,16 @@ function api(list: AmzTarget[] = targets) {
       return Response.json({ targetId: id, run: selected, products: [product(selected.id, version)], page: Number(url.searchParams.get('page')), pageSize: Number(url.searchParams.get('pageSize')), total: 60, warnings: [] })
     }
     if (route === 'keywords') {
+      if (blocked) await blocked
       const date = url.searchParams.get('date'), hour = Number(url.searchParams.get('hour') ?? version)
       return Response.json({ targetId: id, date, scope: url.searchParams.get('scope'), topN: Number(url.searchParams.get('topN')), hours: [], matrix: [], rankSlots: [], selectedHour: hour, selectedRun: null, results: [], page: Number(url.searchParams.get('page')), pageSize: Number(url.searchParams.get('pageSize')), total: 0, truncated: false, warnings: ['keyword-v' + version] })
     }
     throw new Error('Unexpected request ' + url.pathname)
   })
   return {
-    calls, runs, setVersion(value: number) { version = value }, fail(value: boolean) { fail = value }, setLatestShopDate(value: string) { latestShopDate = value }, setCurrentStatus(value: string) { currentStatus = value },
+    calls, runs, setVersion(value: number) { version = value }, fail(value: boolean) { fail = value }, failOptions(value: boolean) { failOptions = value }, setLatestShopDate(value: string) { latestShopDate = value }, setCurrentStatus(value: string) { currentStatus = value },
     hold() { blocked = new Promise<void>(done => { release = done }) }, release() { blocked = null; release?.() },
+    holdOptions() { blockedOptions = new Promise<void>(done => { releaseOptions = done }) }, releaseOptions() { blockedOptions = null; releaseOptions?.() },
     count(route: string, target?: string) { return calls.filter(call => call.url.pathname.endsWith('/' + route) && (!target || call.url.searchParams.get('targetId') === target)).length },
     last(route: string) { return calls.filter(call => call.url.pathname.endsWith('/' + route)).at(-1)!.url.searchParams },
   }
@@ -299,12 +307,56 @@ describe('monitor refresh lifecycle and data wiring', () => {
     assert.equal(timer.timers.size, 1)
   })
 
-  it('failed refresh keeps the previous data and error, makes no stale request, and can be refreshed again', async () => {
+  it('failed refresh clears previous results, shows loading then fresh error, preserves UI state, makes no stale request, and recovers on retry', async () => {
     clock(); const net = api(), view = await mount()
-    net.fail(true); event(control(view.root, 'refresh-all'), 'onClick'); await settle()
-    assert.equal(net.count('shop-day'), 2); assert.ok(text(view.root).includes('product-v1')); assert.ok(text(view.root).includes('synthetic failure'))
+    event(all(view.root).find(n => n.tag === 'el-pagination'), 'onUpdate:currentPage', 2); await settle()
+    assert.equal(net.last('shop-day').get('page'), '2')
+    const before = net.count('shop-day')
+    net.hold(); net.fail(true)
+    event(control(view.root, 'refresh-all'), 'onClick'); await settle()
+    assert.ok(text(view.root).includes(t('state.loading')), 'loading placeholder shown while refresh is pending')
+    assert.ok(!text(view.root).includes('product-v1'), 'previous query result is not shown while refreshing')
+    net.release(); await settle()
+    assert.equal(net.count('shop-day'), before + 1)
+    assert.ok(!text(view.root).includes('product-v1'), 'previous query result is not shown after failed refresh')
+    assert.ok(text(view.root).includes('synthetic failure'), 'fresh error is shown after failed refresh')
     net.fail(false); net.setVersion(3); event(control(view.root, 'refresh-all'), 'onClick'); await settle()
-    assert.equal(net.count('shop-day'), 3); assert.ok(text(view.root).includes('product-v3'))
+    assert.equal(net.count('shop-day'), before + 2)
+    assert.equal(net.last('shop-day').get('page'), '2', 'non-data page state survives failed refresh')
+    assert.ok(text(view.root).includes('product-v3'))
+  })
+
+  it('options refresh loading/error and scope transitions invalidate data without losing desk identity or UI state', async () => {
+    clock(); const net = api(), view = await mount()
+    event(all(view.root).find(n => n.tag === 'el-pagination'), 'onUpdate:currentPage', 2); await settle()
+    // Scope transition (ALL -> REMOVED) immediately clears previous data while loading
+    net.hold()
+    event(control(view.root, 'view-removed'), 'onClick'); await settle()
+    assert.ok(text(view.root).includes(t('state.loading')))
+    assert.ok(!text(view.root).includes('product-v1'), 'scope transition invalidates previous query result')
+    net.release(); await settle()
+    assert.equal(net.last('shop-day').get('view'), 'removed')
+    assert.equal(net.last('shop-day').get('page'), '1')
+    // Options refresh held -> loading placeholder, no stale data; then options error -> fresh error, no stale data; then recovery keeps view=removed
+    net.holdOptions(); net.failOptions(true)
+    event(control(view.root, 'refresh-all'), 'onClick'); await settle()
+    assert.ok(text(view.root).includes(t('state.loading')))
+    assert.ok(!text(view.root).includes('product-v1'), 'options loading hides previous results')
+    net.releaseOptions(); await settle()
+    assert.ok(text(view.root).includes('synthetic options failure'), 'options error renders fresh error')
+    assert.ok(!text(view.root).includes('product-v1'), 'options error hides previous results')
+    net.failOptions(false); net.setVersion(2)
+    event(control(view.root, 'refresh-all'), 'onClick'); await settle()
+    assert.equal(net.last('shop-day').get('view'), 'removed', 'desk non-data view state survives options failure')
+    assert.ok(text(view.root).includes('product-v2'))
+    // Keyword scope transition invalidates previous keyword data while pending
+    await view.tab('keyword'); assert.ok(text(view.root).includes('keyword-v2'))
+    net.hold()
+    event(control(view.root, 'scope-sponsored'), 'onClick'); await settle()
+    assert.ok(text(view.root).includes(t('state.loading')))
+    assert.ok(!text(view.root).includes('keyword-v2'), 'keyword scope transition invalidates previous result')
+    net.setVersion(3); net.release(); await settle()
+    assert.ok(text(view.root).includes('keyword-v3'))
   })
 
   it('empty ASIN and keyword targets discover their first stored run on the next refresh', async () => {

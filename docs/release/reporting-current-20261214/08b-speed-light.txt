@@ -1,0 +1,13 @@
+# reporting-current-20261214 第 08b 步：新表逐条测速（只读，限内存）
+
+## 起因
+第 08 步原测速脚本把全部探测塞进一个 DO 块（含 EXPLAIN ANALYZE、新旧各两遍），80 秒内把 yfn-postgres 容器内存推到 740MB/768MB，19:57 主动取消，未崩溃。
+
+## 做法
+- 只测新表（候选视图）8 条语句，每条单独一个只读事务、语句上限 30 秒，各跑两遍，条与条之间停 3 秒；不跑 EXPLAIN，不写库。
+- 本机执行：bash tmp/当前版表落地-20261214/release/run-speed-light.sh（经隧道 127.0.0.1:15433；临时口令文件用完即删）
+- 同时服务器看门狗：node tmp/当前版表落地-20261214/release/exec-08b-watch.cjs，每 3 秒看一次容器内存，超过 680MB 立即取消测速连接（application_name=r5_speed_light）。
+- 回执：release/08b-speed-light.stdout.txt、release/08b-watch.stdout.txt
+
+## 门槛（plan-overview 8–9）
+广告各语句 ≤2000ms、销售下拉 ≤500ms、销售月表与总览 ≤2000ms，首跑与重跑都要过。

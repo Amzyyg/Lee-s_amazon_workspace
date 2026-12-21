@@ -1,25 +1,41 @@
 <script setup lang="ts">
 // Signed-in account + sign-out control, shared by the ERP top bar (`shell`) and the standalone Agent top bar (`agent`).
 // Stops any active Agent run (after confirmation) before signing out; preserves exact auth/session contracts.
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../plugins/messageBox'
 import { t } from '../../i18n'
 import { LOGIN_ROUTE } from '../../auth/guard'
 import { authState, hasRunningWork, logout, stopRunningWork } from '../../auth/session'
+import DevicePanel from './DevicePanel.vue'
 
 const props = withDefaults(defineProps<{ variant?: 'shell' | 'agent' }>(), { variant: 'shell' })
 
 const router = useRouter()
 const pending = ref(false)
 const failed = ref(false)
+const devicesOpen = ref(false)
+const devicesTriggerRef = ref<HTMLButtonElement | null>(null)
 const username = computed(() => authState.session?.username ?? null)
 const buttonClass = computed(() => (props.variant === 'agent' ? 'agw-btn agw-btn--line' : 'session__btn'))
+const deviceButtonClass = computed(() => (props.variant === 'agent' ? 'session__device-btn agw-btn agw-btn--line' : 'session__btn session__device-btn'))
 const labelClass = computed(() => (props.variant === 'agent' ? 'agw-btn__label--wide' : 'session__label'))
+
+function openDevices(event?: MouseEvent): void {
+  const target = event?.currentTarget as unknown as { closest?: (selector: string) => { removeAttribute?: (name: string) => void } | null } | null | undefined
+  target?.closest?.('details')?.removeAttribute?.('open')
+  devicesOpen.value = true
+}
+
+function closeDevices(): void {
+  devicesOpen.value = false
+  void nextTick(() => devicesTriggerRef.value?.focus?.())
+}
 
 async function confirmStop(): Promise<boolean> {
   try {
-    await ElMessageBox.confirm(t('auth.logout.runningBody'), t('auth.logout.runningTitle'), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('auth.logout.runningBody'), t('auth.logout.runningTitle'), {
       confirmButtonText: t('auth.logout.runningConfirm'),
       cancelButtonText: t('auth.logout.runningCancel'),
       type: 'warning',
@@ -38,6 +54,7 @@ async function onLogout(): Promise<void> {
   try {
     await stopRunningWork()
     await logout()
+    devicesOpen.value = false
     await router.replace({ name: LOGIN_ROUTE })
   } catch {
     failed.value = true
@@ -57,6 +74,23 @@ async function onLogout(): Promise<void> {
       <span class="session__name">{{ username }}</span>
     </span>
     <button
+      ref="devicesTriggerRef"
+      type="button"
+      :class="deviceButtonClass"
+      data-auth="devices"
+      aria-haspopup="dialog"
+      :aria-expanded="devicesOpen ? 'true' : 'false'"
+      aria-label="我的设备"
+      title="我的设备"
+      @click="openDevices"
+    >
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="2.5" width="12" height="8.5" rx="1.4" />
+        <path d="M5.5 13.5h5M8 11v2.5" />
+      </svg>
+      <span class="session__device-label">我的设备</span>
+    </button>
+    <button
       type="button"
       :class="buttonClass"
       data-auth="logout"
@@ -72,6 +106,7 @@ async function onLogout(): Promise<void> {
       <span :class="labelClass">{{ pending ? t('auth.logout.pending') : t('auth.logout.action') }}</span>
     </button>
     <span v-if="failed" class="session__error" role="alert" data-auth="logout-error">{{ t('auth.logout.failed') }}</span>
+    <DevicePanel v-if="devicesOpen" :open="devicesOpen" @close="closeDevices" />
   </div>
 </template>
 
@@ -158,6 +193,50 @@ async function onLogout(): Promise<void> {
   opacity: 0.65;
 }
 
+.session--agent .agw-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-md);
+  background: var(--yfn-surface-panel);
+  color: var(--yfn-text-secondary);
+  font: inherit;
+  font-size: var(--yfn-fs-base);
+  font-weight: var(--yfn-fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--yfn-transition-colors);
+}
+
+.session--agent .agw-btn svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.session--agent .agw-btn:hover:not(:disabled) {
+  background: var(--yfn-gray-75);
+  border-color: var(--yfn-border-strong);
+  color: var(--yfn-text-primary);
+}
+
+.session--agent .agw-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--yfn-focus-ring-inset);
+}
+
+.session--agent .agw-btn:disabled {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.session__device-label {
+  white-space: nowrap;
+}
+
 .session__error {
   padding: 2px 7px;
   border-radius: var(--yfn-radius-sm);
@@ -170,12 +249,24 @@ async function onLogout(): Promise<void> {
 }
 
 @media (max-width: 1023px) {
-  .session__user {
+  .session--shell .session__user {
     display: none;
   }
 }
 
+@media (max-width: 767px) {
+  .session--agent .agw-btn {
+    min-height: 36px;
+    padding: 0 10px;
+  }
+}
+
 @media (max-width: 639px) {
+  .session--shell .session__btn {
+    min-height: 32px;
+    padding: 0 8px;
+  }
+
   .session__label {
     position: absolute;
     width: 1px;

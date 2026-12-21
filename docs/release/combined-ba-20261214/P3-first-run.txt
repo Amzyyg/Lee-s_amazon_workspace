@@ -1,0 +1,9 @@
+# P3 生产首跑：经营分析投影 + 两组数据包刷新（一次，带内存看门狗）
+执行：node tmp/合并发布-20261214/release/exec-p3-first-run.cjs   回执：tmp/合并发布-20261214/release/P3-first-run.stdout.txt
+跑什么：和每日任务完全相同的入口与配置（docker exec yfn-qinglong venv python yfn_business_analysis_project.py --config reporting_runtime.json）。
+  读已发布的 063 财务切片写入 core.ba_finance_line，再调用 ba_refresh_operations / ba_refresh_finance 生成 6 个页面的数据包。
+  整个过程是一个事务：中途失败或被取消，什么都不会留下。本地真实数据演练：784 个范围，刷新 10 / 14 秒。
+看门狗：每 2 秒读 yfn-postgres 的 cgroup。不可回收内存（anon+shmem）超过 560MiB、或 docker 口径用量超过 755MiB（上限 768MiB）、
+  或运行超过 10 分钟，就只取消这次计算的连接（按它的咨询锁找），不碰别的连接。21:1x 只读基线：anon+shmem 137MiB、用量 383MiB。
+先核：core.ba_pack 为空、没有正在跑的同一计算、内存余量 ≥150MiB。
+后核：退出码 0、状态 business_analysis_complete、无取消、数据包 >0、数据库没有重启；记录峰值内存、用时、各数据集包数。

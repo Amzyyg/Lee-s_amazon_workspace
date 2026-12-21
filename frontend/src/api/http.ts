@@ -148,6 +148,43 @@ async function safeJson(response: Response): Promise<unknown> {
   }
 }
 
+// ---------------------------------------------------------------- first page request gate
+/**
+ * Armed by the router when an authenticated shell page is entered (src/router/index.ts, before its view sets up) and
+ * released by the first business request that page actually dispatches. Background work such as the shared collection
+ * poll waits for it, so the page's own read starts first. Auth traffic and the status poll itself never release it, and a
+ * page that sends no read of its own is never armed.
+ */
+let firstPageRequestPending = false
+const FIRST_PAGE_REQUEST_EXEMPT = /^\/api\/(?:auth|login|logout)(?:\/|$)|^\/api\/collection\/status(?:\/|$)/
+
+export function armFirstPageRequest(): void {
+  firstPageRequestPending = true
+}
+
+export function isFirstPageRequestPending(): boolean {
+  return firstPageRequestPending
+}
+
+/** Called by a page whose own read bypasses `request()` (the MCP catalog) so background work may start afterwards. */
+export function noteFirstPageRequestDispatched(path: string): void {
+  if (firstPageRequestPending && !FIRST_PAGE_REQUEST_EXEMPT.test(path)) firstPageRequestPending = false
+}
+
+/** Resolves once the armed page dispatched its first request; at once when the gate is not armed (bounded to ~160 ms). */
+export function firstPageRequestSettled(): Promise<void> {
+  if (!firstPageRequestPending) return Promise.resolve()
+  return new Promise((resolve) => {
+    let attempts = 0
+    const check = (): void => {
+      if (!firstPageRequestPending || attempts >= 10) { resolve(); return }
+      attempts += 1
+      setTimeout(check, 16)
+    }
+    setTimeout(check, 0)
+  })
+}
+
 export async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
@@ -162,6 +199,7 @@ export async function request<T>(
     // Every other body keeps the JSON behaviour unchanged.
     const multipart = typeof FormData !== 'undefined' && options.body instanceof FormData
     if (options.body !== undefined && !multipart) headers['Content-Type'] = 'application/json'
+    noteFirstPageRequestDispatched(path)
     response = await fetch(buildUrl(path, options.query), {
       method,
       headers,
@@ -257,6 +295,7 @@ export async function getBlob(path: string, options: Omit<RequestOptions, 'body'
   const linked = linkSignal(options.signal, options.timeoutMs)
   let response: Response
   try {
+    noteFirstPageRequestDispatched(path)
     response = await fetch(buildUrl(path, options.query), { method: 'GET', headers: { Accept: '*/*' }, signal: linked.signal, credentials: 'same-origin' })
   } catch (caught) {
     linked.dispose()

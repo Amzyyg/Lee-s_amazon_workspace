@@ -1,4 +1,4 @@
-"""单一输入边界：作用域、精度、来源身份与输出文件保护。"""
+"""Scope, numeric precision, source identity and output validation."""
 from __future__ import annotations
 
 import csv
@@ -12,20 +12,20 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-VERSION = '2.0.0'
+VERSION = '3.0.0'
 TZ = timezone(timedelta(hours=8))
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = ('sales', 'ad_daily', 'ad_details', 'inventory', 'domestic', 'ledger', 'transit',
           'promotions', 'listings', 'shops', 'coverage', 'regional_sales', 'fba_publications',
-          'domestic_publications', 'transit_publication')
-FILE_TABLES = TABLES[:11]
+          'domestic_publications', 'transit_publication', 'parent_sales', 'returns', 'reviews', 'rates', 'prior_year', 'store_targets', 'target_registry', 'market_sales_days')
+FILE_TABLES = TABLES[:11] + TABLES[15:]
 METRICS = tuple('units orders sales actual_sales net_profit impressions clicks ad_spend ad_orders ad_sales refunds refund_amount returns'.split())
 MONEY = frozenset('sales actual_sales net_profit ad_spend ad_sales refund_amount'.split())
 AGE = tuple('age_0_30 age_31_60 age_61_90 age_91_180 age_over_180'.split())
 FBA = tuple('available inbound reserved fc_transfer erp_awaiting_out erp_awaiting_shipment on_hand unsellable'.split()) + AGE
 DOMESTIC = tuple('available_quantity inbound_quantity reserved_quantity reserved_fc_transfer erp_inbound_working erp_inbound_wait_shipped inventory_quantity defective_quantity po_quantity purchase_quantity'.split())
 AD = tuple('impressions clicks cost ad_orders ad_sales daily_budget bid'.split())
-NUMBERS = {'sales': METRICS, 'regional_sales': ('units',), 'inventory': FBA, 'domestic': DOMESTIC,
+NUMBERS = {'sales': METRICS, 'regional_sales': ('units', 'orders'), 'inventory': FBA, 'domestic': DOMESTIC,
            'ad_daily': AD + ('ad_spend',), 'ad_details': AD + ('ad_spend',),
            'listings': ('sale_price',), 'coverage': ('row_count', 'projected_rows'),
            'ledger': ('starting_balance', 'ending_balance', 'receipts', 'customer_shipments', 'customer_returns',
@@ -36,12 +36,12 @@ PROMO_ID = ('source_account', 'market_id', 'kind', 'entity_key', 'batch_id', 'pa
 AD_KEY = tuple('source_account market_id business_date ad_type report_kind campaign_id group_id source_id target_id keyword_id match_type keyword_text expression search_term placement asin msku'.split())
 DETAILS = tuple('bid_adjustment bid_adjustment_name source_expression expression_value resolved_expression resolved_expression_value'.split())
 AD_DRILL = frozenset(('keyword', 'target', 'search_keyword', 'search_target', 'search_term'))
-AD_ENRICH = frozenset(('placement', 'target', 'keyword'))
+AD_ENRICH = frozenset(('placement', 'target', 'keyword', 'campaign'))
 IDENTIFIERS = frozenset(('asin', 'msku', 'sku', 'fnsku', 'warehouse_id', 'batch_id', 'page_no', 'row_no', 'ordinal',
                         'source_account', 'market_id', 'campaign_id', 'group_id', 'source_id', 'target_id',
                         'keyword_id', 'listing_id', 'product_ordinal', 'shipment_id'))
-DATE_FIELDS = dict.fromkeys(('sales', 'regional_sales', 'ad_daily', 'ad_details', 'coverage'), 'business_date')
-DATE_FIELDS.update(ledger='report_date', transit='received_date')
+DATE_FIELDS = dict.fromkeys(('sales', 'regional_sales', 'ad_daily', 'ad_details', 'coverage', 'market_sales_days'), 'business_date')
+DATE_FIELDS.update(ledger='report_date', transit='received_date', parent_sales='business_date', returns='return_day', reviews='review_day')
 MISSING = frozenset(('', '-', 'null', 'none', 'na', 'n/a'))
 
 
@@ -104,12 +104,26 @@ def identity(args):
 
 def metadata(scope, adapter, fetched_at=None):
     d = iso(scope['as_of'])
-    return dict(scope, window_start=(d-timedelta(days=35)).isoformat(), window_end=d.isoformat(),
+    return dict(scope, window_start=(d-timedelta(days=90)).isoformat(), window_end=d.isoformat(),
                 business_timezone='Asia/Shanghai', fetched_at=fetched_at, adapter=adapter)
 
 
-def status(reason=None):
-    return {'state': 'available' if reason is None else 'unavailable', 'reason': reason}
+def status(reason=None, *, empty=False):
+    return {'state': 'unavailable' if reason is not None else 'empty' if empty else 'available', 'reason': reason}
+
+
+def latest_snapshot(rows):
+    timestamps = []
+    for row in rows:
+        value = row.get('published_at')
+        if not value:
+            continue
+        try:
+            stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except (AttributeError, ValueError):
+            continue
+        timestamps.append(stamp.astimezone(TZ) if stamp.tzinfo else stamp.replace(tzinfo=TZ))
+    return max(timestamps).isoformat() if timestamps else None
 
 
 def json_read(path):
@@ -222,9 +236,9 @@ def normalize_table(rows, name, scope, file_mode):
             row[k] = clean(row[k])
         if 'asin' in row:
             row['asin'] = upper(row['asin'])
-        if name in ('sales', 'regional_sales', 'inventory', 'domestic', 'ledger', 'listings', 'promotions') and row.get('asin') != scope['asin']:
+        if name in ('sales', 'regional_sales', 'inventory', 'domestic', 'ledger', 'listings', 'promotions', 'returns', 'reviews') and row.get('asin') != scope['asin']:
             continue
-        if name in ('listings', 'promotions', 'ad_daily', 'ad_details') and row.get('market_id') != scope['market_id']:
+        if name in ('listings', 'promotions', 'ad_daily', 'ad_details', 'parent_sales', 'returns', 'reviews', 'store_targets', 'target_registry', 'market_sales_days') and row.get('market_id') != scope['market_id']:
             continue
         if name in ('sales', 'regional_sales'):
             # Missing tags in explicitly named legacy ASIN sales exports refer to this source only.
@@ -243,7 +257,7 @@ def normalize_table(rows, name, scope, file_mode):
             field = DATE_FIELDS[name]
             if name == 'transit' and (not row.get(field) or row.get('exclusion_reason')):
                 continue
-            if not d-timedelta(days=35) <= iso(row.get(field)) <= d:
+            if not row.get(field) or not d-timedelta(days=90) <= iso(row[field]) <= d:
                 continue
         for field in NUMBERS.get(name, ()):
             if field in row:
@@ -318,26 +332,28 @@ def enrich_ad(daily, details, target, file_mode=False):
         for r in rows:
             if r['report_kind'] in AD_ENRICH:
                 by_key[ad_natural(r)].append(r)
+    compact = lambda r: tuple(r.get(k) for k in ('ad_type','report_kind','business_date','campaign_id','group_id','keyword_id','target_id','placement','currency'))
+    daily_keys = {compact(r):r for r in rows}
     used = set()
     for detail in details:
         if not linked(detail, target, links):
             continue
         rid = key_if_present(detail, ROW_ID)
-        match = by_id.get(rid) if rid else None
+        match = by_id.get(rid) if rid else daily_keys.get(compact(detail))
         if file_mode and match is None:
             matches = [r for r in by_key[ad_natural(detail)] if not (rid and key_if_present(r, ROW_ID))]
             if len(matches) > 1:
                 raise ValueError('Ambiguous natural ad detail match')
             match = matches[0] if matches else None
         if match is None:
-            raise ValueError('Linked ad detail has no exact daily fact match')
+            continue
         if id(match) in used:
             raise ValueError('More than one detail row matches the same advertising fact')
         used.add(id(match))
-        for field in set(detail) & set(match) - set(DETAILS):
+        for field in set(detail) & set(match) - set(DETAILS) - {'state', 'serving_status'}:
             if detail[field] is not None and match[field] is not None and detail[field] != match[field]:
                 raise ValueError(f'Ad detail conflicts with daily fact field {field}')
-        match.update({f: detail[f] for f in DETAILS if f in detail})
+        match.update({f: detail[f] for f in (*DETAILS, 'serving_status', 'state') if detail.get(f) is not None})
     for row in rows:
         row['source_report_kind'] = row['report_kind']
         if row['report_kind'] in ('search_target', 'search_keyword'):
@@ -395,32 +411,44 @@ def recent_actions(raw, d):
 
 
 def normalize(bundle, scope, file_mode=False):
-    if not isinstance(bundle, dict) or bundle.get('schema_version') != VERSION:
-        raise ValueError('Expected mart bundle schema 2.0.0')
+    if not isinstance(bundle, dict) or bundle.get('schema_version') not in ('2.0.0', VERSION):
+        raise ValueError('Expected a supported mart bundle schema')
     meta = bundle.get('meta')
     if not isinstance(meta, dict) or any(meta.get(k) != v for k, v in scope.items()):
         raise ValueError('Bundle identity/date differs from explicitly requested scope')
-    if any(meta.get(k) != v for k, v in metadata(scope, meta.get('adapter'), meta.get('fetched_at')).items()):
+    if meta.get('window_end') != scope['as_of'] or not iso(meta['window_start']) <= iso(scope['as_of']):
         raise ValueError('Invalid bounded bundle metadata')
     tables, statuses = {}, {}
     for name in TABLES:
-        rows = objects(bundle['tables'][name])
-        state = bundle['table_status'][name]
-        if (not isinstance(state, dict) or state.get('state') not in ('available', 'unavailable') or
-                'reason' not in state or state['state'] == 'unavailable' and (not state['reason'] or rows)):
+        rows = objects(bundle['tables'].get(name, []))
+        state = bundle['table_status'].get(name, status('not_provided'))
+        if (not isinstance(state, dict) or state.get('state') not in ('available', 'empty', 'unavailable') or
+                'reason' not in state or state['state'] == 'unavailable' and (not state['reason'] or rows) or
+                state['state'] == 'empty' and rows):
             raise ValueError(f'{name}: invalid table availability')
         statuses[name] = dict(state)
+        if state['state'] == 'available' and not rows:
+            statuses[name]['state'] = 'empty'
         tables[name] = normalize_table(rows, name, scope, file_mode)
-    if statuses['sales']['state'] != 'available':
+    if statuses['sales']['state'] == 'unavailable':
         raise ValueError('Core sales input unavailable')
-    if not file_mode and statuses['coverage']['state'] != 'available':
+    if not file_mode and meta.get('adapter') != 'files' and statuses['coverage']['state'] == 'unavailable':
         raise ValueError('Bundle core coverage input unavailable')
     if file_mode:
         tables['regional_sales'] = [{k: r[k] for k in ('source_account', 'market_id', 'asin', 'business_date',
                                      'batch_id', 'page_no', 'row_no', 'scope_key', 'published_at', 'interface_code',
-                                     'source_key', 'dimension', 'units') if k in r} for r in tables['sales']]
-        statuses['regional_sales'] = status()
+                                     'source_key', 'dimension', 'units', 'orders') if k in r} for r in tables['sales']]
+        statuses['regional_sales'] = status(empty=not tables['regional_sales'])
     tables['sales'] = [r for r in tables['sales'] if r['market_id'] == scope['market_id']]
+    parent_keys = {x.strip() for r in tables['sales'] for x in str(r.get('parent_asin') or '').split(',') if x.strip()}
+    currencies={r.get('currency') for r in tables['sales']}
+    currency=next(iter(currencies)) if len(currencies)==1 else None
+    tables['parent_sales'] = [r for r in tables['parent_sales'] if currency and r.get('currency')==currency
+                             and parent_keys.intersection(x.strip() for x in str(r.get('parent_asin') or '').split(','))]
+    tables['product_links'] = [r for r in tables['ad_daily'] if r['report_kind']=='product' and currency and r.get('currency')==currency]
+    links=ad_links(tables['product_links'],scope['asin'])
+    tables['target_history'] = [r for r in tables['ad_daily'] if r['report_kind'] in ('keyword','target')
+                                and r.get('currency')==currency and linked(r,scope['asin'],links)]
     tables['ad_daily'] = enrich_ad(tables['ad_daily'], tables['ad_details'], scope['asin'], file_mode)
     out = {'schema_version': VERSION, 'meta': metadata(scope, meta['adapter'], meta['fetched_at']),
            'tables': tables, 'table_status': statuses}

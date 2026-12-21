@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One fixed collection task (AC-COL-02..10). Start is gated with a visible reason and confirmed;
 // the request carries only the capability key. Never presented as an ERP change.
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../plugins/elementPlus'
 import { computed } from 'vue'
 import CapabilityGate from '../../components/state/CapabilityGate.vue'
 import TagBadge from '../../components/value/TagBadge.vue'
@@ -39,7 +39,8 @@ const block = computed(() => {
 
 async function start(): Promise<void> {
   try {
-    await ElMessageBox.confirm(t('collection.confirm.body'), t('collection.confirm.title', { task: t(labelKey.value) }), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('collection.confirm.body'), t('collection.confirm.title', { task: t(labelKey.value) }), {
       confirmButtonText: t('collection.confirm.ok'),
       cancelButtonText: t('common.cancel'),
       type: 'info',
@@ -52,7 +53,14 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <article class="task yfn-panel">
+  <article
+    class="task yfn-panel"
+    :class="{
+      'task--ok': capability?.available && !startError,
+      'task--warn': !startError && block?.tone === 'warning',
+      'task--danger': !!startError || block?.tone === 'danger',
+    }"
+  >
     <div class="task__main">
       <div class="task__titles">
         <div class="task__title-line">
@@ -91,10 +99,33 @@ async function start(): Promise<void> {
 
 <style scoped>
 .task {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px var(--yfn-bar-px);
+  padding: 10px var(--yfn-bar-px) 10px calc(var(--yfn-bar-px) + 3px);
+}
+
+.task::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--yfn-border-strong);
+}
+
+.task--ok::before {
+  background: var(--yfn-brand-600);
+}
+
+.task--warn::before {
+  background: var(--yfn-warning-600);
+}
+
+.task--danger::before {
+  background: var(--yfn-danger-600);
 }
 
 .task__main {

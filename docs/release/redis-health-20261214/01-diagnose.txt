@@ -1,0 +1,21 @@
+Redis 不健康 —— 第 1 步：只读诊断（2026-12-14）
+
+做什么：通过既有 SSH 通道在服务器上以 sudo 运行一段只读 Python，查明 yfn-redis 容器为什么显示 unhealthy。
+本地执行：node tmp/redis-health-20261214/exec-d1-diagnose.cjs
+回执：tmp/redis-health-20261214/D1-diagnose.stdout.txt
+
+只读取、不改动：
+1. docker inspect yfn-redis：运行状态、启动时间、重启次数、是否 OOM、健康状态、连续失败次数、最近 3 次健康检查的退出码和输出、
+   健康检查命令本身、挂载列表。
+2. /opt/yfn-redis/users.acl 的"形状"：每行按空格切开，密码只显示为 >PASS(长度)，哈希只显示为 #HASH(长度)；
+   另报字节数、是否有 CRLF、结尾换行、inode、属主和权限。容器内看到的同一文件只比对"是否与宿主一致"和 inode。
+3. 在容器里原样执行一次健康检查命令（与 Docker 每 30 秒自己执行的完全相同），记录退出码。
+4. 在容器里另用更宽松的方式从 ACL 文件取密码做一次 PING（密码只走容器内环境变量，不进命令参数、不输出），
+   再做一次不带密码的 PING（应为 NOAUTH）；读取 INFO 里的版本、运行时长、内存、命中次数、连接数、ACL 用户名列表。
+5. /opt/yfn-redis/compose.yaml 与本地模板 deploy/redis/compose.yaml 是否一致（只比哈希，报健康检查那一行）。
+6. 服务器 API 私有配置里 Cache:Redis 是否启用、连的哪个 host:port、是否带密码（只报布尔，不报值）。
+7. 最近一天 API 日志里与 Redis 相关的行数和最后 3 行；yfn-redis 容器日志最后 20 行（长十六进制串与 password= 一律打码）。
+
+不做：不重启/重建任何容器或服务，不改任何文件，不执行 FLUSH/ACL LOAD/CONFIG SET，不输出任何密码、哈希或连接串。
+
+停止条件：脚本出错只返回 {"ok": false, "error": ...}；任何一步读不到就记录 "unavailable"，不重试。

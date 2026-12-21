@@ -1,0 +1,27 @@
+Redis 不健康 —— 第 3 步：修健康检查并重建容器（2026-12-14，用户指示"Redis修复好"）
+
+第 2 步结论（回执 tmp/redis-health-20261214/D2-check.stdout.txt）：
+- API 私有配置里的 Redis 密码与 users.acl 摘要一致，AUTH 正常；Redis 7.4.11 运行 5 天、内存 1 MB、0 个键。
+- 自 12-09 启动以来 keyspace 命中/未命中都是 0，没有任何程序连着 6379：
+  总览自 11-19 起按"每次读最新数据"不再读写 Redis（backend/Modules/OverviewQueries.cs:210-216），缓存处于空转。
+- 所以只需修健康检查；重建容器不影响网站、采集和数据库。
+
+本地执行：node tmp/redis-health-20261214/exec-d3-fix.cjs
+回执：tmp/redis-health-20261214/D3-fix.stdout.txt
+
+服务器上依次做（sudo 只读 Python + 一次 docker compose up -d）：
+1. 前置检查：/opt/yfn-redis/compose.yaml 哈希 = b15340ae6bc81381f90b9909887d61900f45d4df7bc91980aeea827bddc77c60（第 1 步实测值），
+   yfn-redis 在运行、镜像 digest 不变；记下 yfn-postgres / yfn-qinglong 的启动时间与 API/网页/Agent 服务状态。
+2. 备份 compose.yaml → compose.yaml.bak-20261214（同属主、同权限）。
+3. 写入新 compose.yaml（只改健康检查一行，内容 = 本地 deploy/redis/compose.yaml，哈希核对），docker compose config -q 校验。
+   新检查：redis-cli ping 2>&1 | grep -qE '^(PONG|NOAUTH)'（不读密码；有 PONG 或 NOAUTH 应答即视为存活）。
+4. cd /opt/yfn-redis && docker compose up -d --pull never：只重建 yfn-redis（停 → 删 → 按新配置创建 → 启动，约数秒）。
+   缓存本来为空且无持久化，重建不丢任何数据；users.acl、redis.conf、data 目录原样挂载。
+5. 等待最多 120 秒直到健康状态 = healthy。
+6. 核验：用 API 的凭据（只在服务器内存里）AUTH → +OK、PING → PONG；不带密码 → NOAUTH；maxmemory 128mb、allkeys-lru；
+   6379 只绑 127.0.0.1；yfn-postgres / yfn-qinglong 启动时间不变；API/网页/Agent 服务仍 active。
+
+自动回退：第 4 步后容器不是 running → 恢复备份 compose.yaml 再 up -d 一次，并返回 ok=false。
+手动回退：见 09-rollback.txt。
+
+不做：不改 users.acl / redis.conf / 密码，不改 API 配置，不重启 API 或其他容器，不改 sysctl（日志里 vm.overcommit_memory 提示不处理）。

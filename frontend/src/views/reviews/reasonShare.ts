@@ -20,14 +20,14 @@ export const DEFAULT_SERIES = 5
 
 /** The chart slot palette: eight stable slots, read through tokens so no colour literal lives outside tokens.css. */
 export const SLOT_COLORS: readonly (readonly [string, string])[] = [
-  ['--yfn-chart-1', '#157f82'],
-  ['--yfn-chart-2', '#2a62c9'],
-  ['--yfn-chart-3', '#b26a00'],
-  ['--yfn-chart-4', '#4d5562'],
-  ['--yfn-chart-5', '#8a4fb3'],
-  ['--yfn-chart-6', '#a8326b'],
-  ['--yfn-chart-7', '#5c7f1e'],
-  ['--yfn-chart-8', '#7a5a3a'],
+  ['--yfn-chart-1', 'teal'],
+  ['--yfn-chart-2', 'royalblue'],
+  ['--yfn-chart-3', 'darkgoldenrod'],
+  ['--yfn-chart-4', 'slategray'],
+  ['--yfn-chart-5', 'mediumorchid'],
+  ['--yfn-chart-6', 'mediumvioletred'],
+  ['--yfn-chart-7', 'olivedrab'],
+  ['--yfn-chart-8', 'sienna'],
 ]
 
 const shareFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -35,7 +35,7 @@ const countFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { maximumFractionDigit
 
 export function slotColor(slot: number): string {
   const entry = SLOT_COLORS[slot]
-  return entry === undefined ? cssToken('--yfn-chart-1', '#157f82') : cssToken(entry[0], entry[1])
+  return entry === undefined ? cssToken('--yfn-chart-1', 'teal') : cssToken(entry[0], entry[1])
 }
 
 /** The identity of a raw reason. null and "" are different reasons and must not share a key. */

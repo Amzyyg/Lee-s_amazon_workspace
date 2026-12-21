@@ -1,6 +1,8 @@
 # 统一管理员登录契约与启用说明
 
-单个管理员登录整个工作台（ERP 页面与 Agent 界面）。本文件是**接口契约与部署前提的权威位置**；实现只存在一份：源码已实现，本机启用与服务器发布与否分别标注在本轮交接，不因本文件存在而视为已启用。
+> 当前状态（2026-12-18 用户确认）：统一管理员登录已发布到服务器，工作台与经营 Agent 共用 `/login`。
+
+单个管理员登录整个工作台（ERP 页面与 Agent 界面）。本文件是**接口契约与部署前提的权威位置**。
 
 ## 1. 范围与边界
 
@@ -66,7 +68,7 @@ Cookie：`yfn_admin_session=<64位十六进制不透明令牌>`；`Path=/; HttpO
   - 带 `X-Yfn-Service-Key` 的 Agent 内部调用按第 4 节判定。
 - 因此“先注入密钥再判断身份”的旧行为已不存在；浏览器无法用伪造密钥头穿过网关。
 
-### 服务器（`deploy/server-workbench/nginx.conf` 源码模板，未部署）
+### 服务器（`deploy/server-workbench/nginx.conf` 源码模板）
 
 - 移除原 HTTP Basic（`auth_basic`/htpasswd），`/login` 与静态资源可匿名加载；数据与路由仍由 SPA 自身会话门禁控制，JS 不作为秘密保护。
 - `/api/auth/` 不做 `auth_request`，Cookie/`Set-Cookie` 原样透传，附回环传输密钥。
@@ -98,11 +100,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\local\admin-login\s
 - 失败限流：同一（用户名, 客户端地址）5 分钟内 5 次失败即锁定到窗口结束，成功清零；仅进程内计数、键表上限 64，不引分布式存储。客户端地址取 socket 实际地址，不接受转发头。
 - 失败限流：按**客户端地址**计桶，5 分钟内 5 次失败即锁定到窗口结束，成功清零；用户名不参与分桶（单账号系统，按用户名计桶会被换名绕过），仅进程内计数、键表上限 64，不引分布式存储。客户端地址取 socket 实际地址，不读任何转发头；经回环网关的浏览器请求因此共用一个网关地址桶，这是已记录的单一共享桶。
 - 无 DB、无外部服务、无邮件/找回密码、无多用户/角色/审计；不发放跨站 Cookie，不做 CORS。
-- 服务器部署前提：`ngx_http_auth_request_module`；`/opt/yfn-workbench/shared/private/web/api-key.conf`（既有）与 Agent 场景下新增 `/opt/yfn-workbench/shared/private/agent/agent-key.conf`；协议由 `http` 块的本地常量 `$yfn_request_scheme` 决定并随 `X-Forwarded-Proto` 传给 API——TLS 终止在上游时必须把该常量改为 `https`（`$scheme` 不会因上游终止 TLS 变成 https），不得改为读取客户端头；不这样配置时 Cookie 不带 `Secure`、登录同源校验按 http 判定，**公网明文 HTTP 不满足本契约**。nginx 模板未在本机 `nginx -t` 校验，也未发布或改动服务器上的实际配置。
+- 服务器部署前提：`ngx_http_auth_request_module`；`/opt/yfn-workbench/shared/private/web/api-key.conf`（既有）与 Agent 场景下新增 `/opt/yfn-workbench/shared/private/agent/agent-key.conf`；协议由 `http` 块的本地常量 `$yfn_request_scheme` 决定并随 `X-Forwarded-Proto` 传给 API——TLS 终止在上游时必须把该常量改为 `https`（`$scheme` 不会因上游终止 TLS 变成 https），不得改为读取客户端头；不这样配置时 Cookie 不带 `Secure`、登录同源校验按 http 判定，**公网明文 HTTP 不满足本契约**。线上配置及 TLS 状态需单独核验。
 
-## 8. 验证状态
+## 8. 发布前验证记录
 
 - 真实 HTTP（本机回环临时端口，隔离进程，无 appsettings/私有文件/数据库/模型）：`backend.tests --only admin-http` 59 项，挂载生产 `MapAdminAuthQueries` 与生产守卫 `AdminAuthPipeline`（Program.cs 用同一实现），假探针 `/api/test/probe`。覆盖：未初始化 session 安全与登录 503、缺传输密钥 401、错误口令 401 通用错误、正确登录 200 与 Cookie 属性（HttpOnly/SameSite=Strict/Path=//Max-Age=43200/无 Secure）、verify 204、带 Cookie 的受保护探针 200、无 Cookie/伪造令牌 401 loginRequired、非同源 403、跨站 403、登出后旧令牌 verify 401、内部服务标记缺传输密钥 401 且持钥可用、换名 5 次后第 6 次 429 且带 Retry-After。
 - 接缝（真实本机回环 socket，生产 `createInternalServiceFetch` + 生产 `createAuthGate`，仅测试内做 URL 重映射以指向临时端口，原生 fetch 头原样送出）：`frontend` 的 `tests/auth-gate-seam.test.ts` 4 项——有效密钥经真实原生头命中业务路径 200、上游收到 `X-Yfn-Service-Key` 且下游只剩 `X-Yfn-Internal-Service: agent` 与本机传输密钥、假密钥 401 且未触达下游、`Origin`/`Sec-Fetch-Site`/`Sec-Fetch-Dest`/`Sec-Fetch-User`/非 `cors` 的 mode 全部拒绝、`/api/agent/*` 与 `/api/auth/session` 拒绝内部旁路。实测原生请求头为 `{origin:null, fetchSite:null, fetchMode:'cors'}`。
 - 离线检查：`backend.tests --only admin-auth` 97 项；`frontend` 认证门禁共 27 项（含上述接缝 4 项）与 `typecheck:tests`；`agent` 的 `internal-service.test.mjs` 4 项（`npm run check` 98 项为上轮结果，本轮未复跑）。均为合成输入，无真实数据库、真实业务读取、模型调用或浏览器。
-- 未验证：整个 SPA 的真实 HTTP 端到端（登录→Cookie→ERP/Agent 页面，前端由 Opus 负责）、真实浏览器 UI、nginx 模板语法与线上行为（未 `nginx -t`）、TLS 部署与 `$yfn_request_scheme=https` 的实际效果、Agent 进程在网关后的真实读取链路、生产启用。设置脚本本身未执行（需要交互式控制台且会写出真实凭据）；只验证了 PowerShell 解析与 `[IO.File]::Move` 在目标存在时拒绝覆盖。
+- 发布前未验证：整个 SPA 的真实 HTTP 端到端（登录→Cookie→ERP/Agent 页面，前端由 Opus 负责）、真实浏览器 UI、nginx 模板语法与线上行为（未 `nginx -t`）、TLS 部署与 `$yfn_request_scheme=https` 的实际效果、Agent 进程在网关后的真实读取链路、生产启用。设置脚本本身未执行（需要交互式控制台且会写出真实凭据）；只验证了 PowerShell 解析与 `[IO.File]::Move` 在目标存在时拒绝覆盖。

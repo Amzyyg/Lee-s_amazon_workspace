@@ -42,7 +42,6 @@ export interface TransitChartModel {
 interface WindowSeries {
   window: TransitWindow
   colorToken: string
-  colorFallback: string
   stats: TransitWindowStat[]
 }
 
@@ -71,18 +70,22 @@ export function buildTransitChart(
 ): TransitChartModel {
   const rows = orderTransitSummary(summary)
   const labels = rows.map(groupLabel)
-  const textColor = cssToken('--yfn-chart-text', '#4b566b')
-  const primaryText = cssToken('--yfn-text-primary', '#111827')
-  const gridColor = cssToken('--yfn-chart-grid', '#e6eaf0')
+  const textColor = cssToken('--yfn-chart-text', '')
+  const primaryText = cssToken('--yfn-text-primary', '')
+  const mutedText = cssToken('--yfn-text-muted', '')
+  const gridColor = cssToken('--yfn-chart-grid', '')
+  const tipBg = cssToken('--yfn-surface-overlay', '')
+  const tipBorder = cssToken('--yfn-border-strong', '')
+  const monoFont = cssToken('--yfn-font-mono', '')
 
   const windows: WindowSeries[] = [
-    { window: 30, colorToken: '--yfn-chart-1', colorFallback: '#2650d2', stats: rows.map((row) => row.days30) },
-    { window: 60, colorToken: '--yfn-chart-2', colorFallback: '#0f8a84', stats: rows.map((row) => row.days60) },
+    { window: 30, colorToken: '--yfn-chart-1', stats: rows.map((row) => row.days30) },
+    { window: 60, colorToken: '--yfn-chart-2', stats: rows.map((row) => row.days60) },
   ]
 
   const series: BarSeriesOption[] = windows.map((entry) => {
     const isWindowFocused = entry.window === activeWindow
-    const baseColor = cssToken(entry.colorToken, entry.colorFallback)
+    const baseColor = cssToken(entry.colorToken, '') || undefined
     return {
       type: 'bar',
       id: `days${entry.window}`,
@@ -113,9 +116,10 @@ export function buildTransitChart(
         show: true,
         position: 'right',
         distance: 10,
-        color: isWindowFocused ? primaryText : textColor,
+        color: (isWindowFocused ? primaryText : textColor) || undefined,
         fontWeight: isWindowFocused ? 600 : 400,
         fontSize: 12,
+        fontFamily: monoFont || undefined,
         formatter: (params: unknown): string => {
           const stat = entry.stats[indexOf(params)]
           if (stat === undefined) return ''
@@ -136,12 +140,16 @@ export function buildTransitChart(
       itemWidth: 16,
       itemHeight: 10,
       itemGap: 20,
-      textStyle: { color: primaryText, fontSize: 12, fontWeight: 600 },
+      textStyle: { color: primaryText || undefined, fontSize: 12, fontWeight: 600 },
     },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       confine: true,
+      backgroundColor: tipBg || undefined,
+      borderColor: tipBorder || undefined,
+      borderWidth: 1,
+      textStyle: { color: primaryText || undefined, fontSize: 12, fontFamily: monoFont || undefined },
       formatter: (params: unknown): string => {
         const row = rows[indexOf(params)]
         if (row === undefined) return ''
@@ -154,18 +162,18 @@ export function buildTransitChart(
       name: t('fbaTransit.col.average'),
       nameLocation: 'middle',
       nameGap: 26,
-      nameTextStyle: { color: textColor, fontSize: 12, fontWeight: 600 },
-      axisLabel: { color: textColor, fontSize: 12, hideOverlap: true },
-      splitLine: { lineStyle: { color: gridColor, type: 'dashed' } },
+      nameTextStyle: { color: textColor || undefined, fontSize: 12, fontWeight: 600 },
+      axisLabel: { color: textColor || undefined, fontSize: 12, fontFamily: monoFont || undefined, hideOverlap: true },
+      splitLine: { lineStyle: { color: gridColor || undefined, type: 'dashed' } },
     },
     yAxis: {
       type: 'category',
       inverse: true,
       data: labels,
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: gridColor } },
+      axisLine: { lineStyle: { color: gridColor || undefined } },
       axisLabel: {
-        color: primaryText,
+        color: primaryText || undefined,
         fontSize: 12,
         fontWeight: 600,
         lineHeight: 17,
@@ -175,7 +183,7 @@ export function buildTransitChart(
           if (row === undefined) return value
           return `${value}\n{sub|${t('fbaTransit.chart.samplesAxis', { count30: countText(row.days30), count60: countText(row.days60) })}}`
         },
-        rich: { sub: { color: cssToken('--yfn-text-muted', '#67748a'), fontSize: 11, fontWeight: 400 } },
+        rich: { sub: { color: mutedText || undefined, fontSize: 11, fontWeight: 400 } },
       },
     },
     series,

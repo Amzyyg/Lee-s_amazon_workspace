@@ -1,9 +1,10 @@
 // Grouped bar ECharts option for quarter/year monthly targets vs actuals in 万 (10k CNY).
 // Numbers are used for chart geometry only; tooltips display exact BigInt-formatted 万 and ¥ strings.
-import type { TrendChartOption } from '../../components/metrics/chartTypes'
+import { cssToken, type TrendChartOption } from '../../components/metrics/chartTypes'
+import { resolvedTheme } from '../../composables/useTheme'
 import { t } from '../../i18n'
 import type { PgMetric, PgMonthBreakdown } from '../../types/performanceGoals'
-import { tipHtml, token } from '../diagnostics/diagnosticsCharts'
+import { tipHtml } from '../diagnostics/diagnosticsCharts'
 import { formatMoneyExact, formatPercent, formatWanSmart, shiftDecimal } from './pgDecimal'
 
 function wanGeometry(yuan: string | null): number | '-' {
@@ -37,19 +38,30 @@ export function monthBreakdownChartOption(
   months: readonly PgMonthBreakdown[],
   metricKey: 'sales' | 'profit',
 ): TrendChartOption {
+  void resolvedTheme.value
   const categories = months.map((row) => t('pg.monthN', { month: row.month }))
-  const text = token('--yfn-chart-text')
-  const targetColor = token('--yfn-chart-2')
-  const actualColor = token('--yfn-chart-1')
+  const text = cssToken('--yfn-chart-text', 'slategray')
+  const grid = cssToken('--yfn-chart-grid', 'lightgray')
+  const axisLine = cssToken('--yfn-border-control', 'darkgray')
+  const tipBg = cssToken('--yfn-surface-overlay', 'Canvas')
+  const tipText = cssToken('--yfn-text-primary', 'CanvasText')
+  const pointerFill = cssToken('--yfn-info-50', 'transparent')
+  const monoFont = cssToken('--yfn-font-mono', 'ui-monospace, monospace')
+  const targetColor = cssToken('--yfn-chart-2', 'royalblue')
+  const actualColor = cssToken('--yfn-chart-1', 'teal')
 
   return {
     aria: { enabled: true },
     animation: false,
     grid: { left: 8, right: 12, top: 30, bottom: 4, containLabel: true },
-    legend: { top: 0, textStyle: { color: text } },
+    legend: { top: 0, textStyle: { color: text, fontSize: 11 } },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'shadow' },
+      backgroundColor: tipBg,
+      borderColor: axisLine,
+      borderWidth: 1,
+      textStyle: { color: tipText, fontSize: 12, fontFamily: monoFont },
+      axisPointer: { type: 'shadow', shadowStyle: { color: pointerFill } },
       formatter: (params: unknown) => {
         const first: unknown = Array.isArray(params) ? params[0] : params
         const index =
@@ -72,14 +84,15 @@ export function monthBreakdownChartOption(
       type: 'category',
       data: categories,
       axisTick: { show: false },
-      axisLabel: { color: text },
+      axisLine: { lineStyle: { color: axisLine } },
+      axisLabel: { color: text, fontSize: 10.5, fontFamily: monoFont },
     },
     yAxis: {
       type: 'value',
       name: t('pg.dash.chartAxisWan'),
-      nameTextStyle: { color: text, align: 'left' },
-      axisLabel: { color: text },
-      splitLine: { lineStyle: { color: token('--yfn-chart-grid') } },
+      nameTextStyle: { color: text, align: 'left', fontSize: 10.5 },
+      axisLabel: { color: text, fontSize: 10, fontFamily: monoFont },
+      splitLine: { lineStyle: { color: grid, type: 'dashed' } },
     },
     series: [
       {

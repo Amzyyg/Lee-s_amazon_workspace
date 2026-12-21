@@ -3,6 +3,7 @@
 // (scope & source, columns, reload). The partial state is documented for every published source, so it is a
 // permanent badge with its own tooltip rather than a banner that would push the table down on every load.
 import { computed } from 'vue'
+import AppliedScope from '../../components/layout/AppliedScope.vue'
 import type { ScopeChip } from '../../components/layout/scope'
 import ColumnGroupChooser from '../../components/table/ColumnGroupChooser.vue'
 import TagBadge from '../../components/value/TagBadge.vue'
@@ -40,6 +41,8 @@ const completenessLabel = computed(() => (props.meta?.completeness === 'unavaila
       <span class="rv-info__k">{{ t('provenance.count') }}</span>
       <strong class="yfn-num">{{ formatCount(count) ?? t('provenance.countUnavailable') }}</strong>
     </span>
+
+    <AppliedScope :chips="chips" :provisional="provisional" />
 
     <template v-if="meta">
       <TagBadge v-if="meta.completeness === 'unavailable'" :tone="completenessTone" :label="completenessLabel" />

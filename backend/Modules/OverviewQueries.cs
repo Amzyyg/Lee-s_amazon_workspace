@@ -62,6 +62,9 @@ public static class OverviewQueries
         ("available", "available"), ("inbound", "inbound"), ("reserved", "reserved"),
         ("fcTransfer", "fc_transfer"), ("erpAwaitingOut", "erp_awaiting_out"),
         ("erpAwaitingShipment", "erp_awaiting_shipment"), ("onHand", "on_hand"), ("unsellable", "unsellable"),
+        ("erpInboundShipped", "erp_inbound_shipped"), ("erpInboundReceiving", "erp_inbound_receiving"),
+        ("fcProcessing", "fc_processing"), ("customerOrders", "customer_orders"),
+        ("goodAvailable", "good_available"),
     ];
 
     private static readonly (string Key, string Column)[] DomesticBalances =
@@ -70,6 +73,7 @@ public static class OverviewQueries
         ("reservedQuantity", "reserved_quantity"), ("reservedFCTransfer", "reserved_fc_transfer"),
         ("erpInboundWorking", "erp_inbound_working"), ("erpInboundWaitShipped", "erp_inbound_wait_shipped"),
         ("inboundQuantity", "inbound_quantity"), ("defectiveQuantity", "defective_quantity"),
+        ("poQuantity", "po_quantity"), ("plQuantity", "pl_quantity"), ("purchaseQuantity", "purchase_quantity"),
     ];
 
     public static void MapOverviewQueries(this WebApplication app) => app.MapPost("/api/overview/query", Query);
@@ -207,20 +211,27 @@ public static class OverviewQueries
         ORDER BY source_account, market_id, market_name NULLS LAST, store_name NULLS LAST
         """;
 
-    // Freshness: this endpoint never serves a stored result. The optional 60-second Redis result cache that used to
-    // be consulted here was keyed only by the normalized request and a fixed access label: it carried no sales
-    // publication, FBA/domestic snapshot, shop, category dictionary or exchange-rate version, and published sales
-    // facts can also change in place (the category backfill updates rows of an already published batch), so no
-    // publication pointer could prove a cached answer current. A TTL is not version evidence, so every request reads
-    // the published database state inside one repeatable-read snapshot, and a failure is never answered with an older
-    // payload. OverviewResultCache stays registered but is no longer consulted or written by any endpoint.
-    private static async Task<IResult> Query(OverviewQuery q, WorkbenchDbContext db, CancellationToken ct)
+    // Verified-current reuse (OverviewResultCache): BeginAsync runs the snapshot probe as the FIRST statement of this
+    // repeatable-read transaction, so a stored answer is served only for the identical complete snapshot, normalized
+    // request and Shanghai business day, after this read transaction commits; otherwise the unchanged pipeline below
+    // runs. Errors propagate with no fallback.
+    private static async Task<IResult> Query(OverviewQuery q, WorkbenchDbContext db, OverviewResultCache cache,
+        HttpContext http, CancellationToken ct)
     {
         Normalize(q);
-        if (!Valid(q, BusinessToday(), out var start, out var end))
+        var businessDay = BusinessToday();
+        if (!Valid(q, businessDay, out var start, out var end))
             return Results.BadRequest(new { title = "Invalid overview query" });
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var key = await cache.BeginAsync(db, http, q, businessDay, ct);
+        var cached = key is null ? null : await cache.ReadAsync(key, ct);
+        if (cached is not null)
+        {
+            await tx.CommitAsync(ct);
+            http.Response.Headers["X-Yfn-Overview-Cache"] = "hit";
+            return Results.Text(cached, SalesSnapshotResultCache.JsonContentType);
+        }
         var args = new Dictionary<string, object?>
         {
             ["source"] = SalesSource, ["dimension"] = SalesDimension,
@@ -244,9 +255,8 @@ public static class OverviewQueries
         foreach (var row in shopRows)
         {
             if (row.S("market_id") is not { } market) continue;
-            var key = (row.S("source_account"), market);
-            if (shopLabels.ContainsKey(key)) continue;
-            shopLabels[key] = row.S("market_name") ?? row.S("store_name") ?? market;
+            var shopKey = (row.S("source_account"), market);
+            shopLabels.TryAdd(shopKey, row.S("market_name") ?? row.S("store_name") ?? market);
         }
 
         // ---- conversion: monthly and per source account, applied before any cross-month aggregation ----
@@ -492,6 +502,13 @@ public static class OverviewQueries
         };
         if (completeness == OverviewCoverage.Unavailable)
             response["unavailableReason"] = "No published sales coverage for the requested dates and marketplaces.";
+        var diagnostic = "bypass";
+        if (key is not null && factRows > 0 && completeness != OverviewCoverage.Unavailable)
+        {
+            var stored = await cache.WriteAsync(key, SalesSnapshotResultCache.Serialize(response), ct);
+            diagnostic = stored ? "stored" : "bypass";
+        }
+        http.Response.Headers["X-Yfn-Overview-Cache"] = diagnostic;
         return Results.Ok(response);
     }
 
@@ -529,6 +546,7 @@ public static class OverviewQueries
             block["unitVariants"] = published ? 0 : null;
             block["totals"] = null;
             block["byCategory"] = Array.Empty<object>();
+            block["byUnit"] = Array.Empty<object>();
             return block;
         }
 
@@ -543,6 +561,7 @@ public static class OverviewQueries
         block["unitVariants"] = variants;
         block["totals"] = state == "single" ? Balances(totals, balances) : Missing(balances.Select(b => b.Key));
         block["byCategory"] = StockCategories(categoryRows, balances);
+        block["byUnit"] = StockUnits(categoryRows, balances);
         return block;
     }
 
@@ -551,19 +570,22 @@ public static class OverviewQueries
         "count(*) FILTER (WHERE btrim(coalesce(f.unit, '')) = '') AS rows_without_unit, " +
         string.Join(", ", balances.Select(b => Gate(b.Column))) + "\nFROM " + view + " f";
 
-    // The category of a current snapshot row is the category the snapshot itself publishes; a row without one is
-    // bucketed as unclassified instead of being assigned an invented category.
+    // One unfiltered scan of the current snapshot produces three GROUPING() row types: category buckets, unit
+    // buckets (trimmed blank unit becomes NULL, comparison is case exact) and the grand total. Rows without a
+    // category stay unclassified; no category label or unit bucket is ever merged into another bucket.
     private static string StockCategorySql(string view, IReadOnlyList<(string Key, string Column)> balances) =>
-        "SELECT GROUPING(f.category_code) AS is_total, f.category_code, count(*) AS row_count, " +
+        "SELECT GROUPING(f.category_code) AS category_grouping, " +
+        "GROUPING(NULLIF(btrim(f.unit), '')) AS unit_grouping, f.category_code, " +
+        "NULLIF(btrim(f.unit), '') AS unit_key, count(*) AS row_count, " +
         "count(DISTINCT NULLIF(btrim(f.unit), '')) AS unit_variants, " +
         "count(*) FILTER (WHERE btrim(coalesce(f.unit, '')) = '') AS rows_without_unit, " +
         "count(DISTINCT f.category_name) AS label_variants, " +
         "count(*) FILTER (WHERE f.category_name IS NULL) AS rows_without_label, " +
         "min(f.category_name) AS label_name, " +
         string.Join(", ", balances.Select(b => Gate(b.Column))) +
-        "\nFROM " + view + " f\nGROUP BY GROUPING SETS ((f.category_code), ())" +
-        "\nORDER BY GROUPING(f.category_code), f.category_code NULLS LAST";
-
+        "\nFROM " + view + " f\nGROUP BY GROUPING SETS ((f.category_code), (NULLIF(btrim(f.unit), '')), ())" +
+        "\nORDER BY GROUPING(f.category_code), GROUPING(NULLIF(btrim(f.unit), '')), " +
+        "f.category_code NULLS LAST, unit_key NULLS LAST";
     // The grand-total row of the category statement (its empty grouping set). Its row_count, unit_variants,
     // rows_without_unit and gated balance sums are the very expressions the stand-alone totals statement selects, over
     // the same unfiltered snapshot rows, so it IS the totals row; reading it removes one full expansion of the current
@@ -572,8 +594,11 @@ public static class OverviewQueries
     // replaced by another query.
     public static Dictionary<string, object?> StockTotalRow(IEnumerable<Dictionary<string, object?>> rows)
     {
-        var totals = rows.Where(row => row.TryGetValue("is_total", out var flag) && flag is not null &&
-            Convert.ToInt32(flag, CultureInfo.InvariantCulture) == 1).ToArray();
+        var totals = rows.Where(row =>
+            row.TryGetValue("category_grouping", out var categoryGrouping) && categoryGrouping is not null &&
+            Convert.ToInt32(categoryGrouping, CultureInfo.InvariantCulture) == 1 &&
+            row.TryGetValue("unit_grouping", out var unitGrouping) && unitGrouping is not null &&
+            Convert.ToInt32(unitGrouping, CultureInfo.InvariantCulture) == 1).ToArray();
         if (totals.Length != 1)
             throw new InvalidOperationException(
                 "Overview inventory category statement must return exactly one grand-total row; found " + totals.Length + ".");
@@ -593,7 +618,8 @@ public static class OverviewQueries
         var buckets = new List<object>();
         foreach (var row in rows)
         {
-            if (Convert.ToInt32(row["is_total"], CultureInfo.InvariantCulture) == 1) continue;
+            if (Convert.ToInt32(row["category_grouping"], CultureInfo.InvariantCulture) != 0 ||
+                Convert.ToInt32(row["unit_grouping"], CultureInfo.InvariantCulture) != 1) continue;
             var code = row.S("category_code");
             var variants = Convert.ToInt64(row["unit_variants"], CultureInfo.InvariantCulture);
             var withoutUnit = Convert.ToInt64(row["rows_without_unit"], CultureInfo.InvariantCulture);
@@ -617,6 +643,31 @@ public static class OverviewQueries
                 ["unitReasonCode"] = UnitReason(state),
                 ["unitVariants"] = variants,
                 ["metrics"] = state == "single" ? Balances(row, balances) : Missing(balances.Select(b => b.Key)),
+            });
+        }
+        return buckets;
+    }
+
+    // Unit buckets are the unit grouping set only: one exact trimmed unit per bucket and one NULL bucket for
+    // blank or missing units. The NULL bucket reports its count with all metrics missing; units are never merged.
+    private static List<object> StockUnits(List<Dictionary<string, object?>> rows,
+        IReadOnlyList<(string Key, string Column)> balances)
+    {
+        var buckets = new List<object>();
+        foreach (var row in rows)
+        {
+            if (Convert.ToInt32(row["category_grouping"], CultureInfo.InvariantCulture) != 1 ||
+                Convert.ToInt32(row["unit_grouping"], CultureInfo.InvariantCulture) != 0) continue;
+            var unit = row.S("unit_key");
+            var variants = Convert.ToInt64(row["unit_variants"], CultureInfo.InvariantCulture);
+            var withoutUnit = Convert.ToInt64(row["rows_without_unit"], CultureInfo.InvariantCulture);
+            var state = UnitState(variants, withoutUnit);
+            buckets.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["unit"] = unit,
+                ["unitState"] = state,
+                ["rows"] = Convert.ToInt64(row["row_count"], CultureInfo.InvariantCulture),
+                ["totals"] = state == "single" ? Balances(row, balances) : Missing(balances.Select(b => b.Key)),
             });
         }
         return buckets;

@@ -1,0 +1,46 @@
+# 本地执行 node tmp/经营库存云端发布-20261215/phase.cjs 01-preflight
+# 只读核对线上基线、服务、依赖、模型通道数量和视图。输出不含密钥或业务内容。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/redis-fresh-20261215-r1'
+new=root/'releases/biz-stock-20261215-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/biz-stock-20261215-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+r={'ok':False}
+try:
+    cur=current.resolve(strict=True)
+    r.update(release=cur.name,api=sha(cur/api),front=sha(cur/'frontend/index.html'),web=sha(web),services=services(),redis=redis(),freeMB=shutil.disk_usage(root).free//1048576,node=run(node,'-v'),gatewaySymlink=web.is_symlink(),freeMemoryMB=int(Path('/proc/meminfo').read_text().split('MemAvailable:')[1].split()[0])//1024)
+    r['locations']=[l.strip() for l in web.read_text().splitlines() if l.strip().startswith('location ') and 'agent' in l][:8]
+    r['links']={p.name:p.is_symlink() for p in cur.iterdir() if p.name in ['private','agent','docs','deploy','backend','frontend']}
+    r['conflicts']=[p.name for p in (new,unit,upload) if p.exists()]
+    with socket.socket() as sock:r['portAvailable']=sock.connect_ex(('127.0.0.1',5092))!=0
+    for folder in [agent,root/'shared/private/api',cur/'agent']:
+        r[folder.name+('App' if folder==cur/'agent' else 'Config')]=[p.name for p in folder.iterdir() if p.name in ['models.json','model-config.json','agent.local.json','package-lock.json','node_modules','package.json','config.json','models.local.json','settings.json','private','backend.local.json','internal-gate.conf']]
+    c=json.loads(priv.read_text('utf-8-sig'));r['hasLocalKey']=bool(c.get('LocalPreview',{}).get('Key'));r['keyGroups']=[k for k in c if 'preview' in k.lower() or 'auth' in k.lower()]
+    mp=agent/'models.json'
+    if mp.exists():
+        m=json.loads(mp.read_text('utf-8-sig'));ls=m.get('channels',[]);r['modelChannels']=len(ls);r['enabledHttps']=sum(1 for x in ls if x.get('enabled') and x.get('apiKey') and x.get('baseUrl','').startswith('https://'));r['protocols']=sorted(set(x.get('protocol','') for x in ls if x.get('protocol') in ('openai-responses','openai-completions','anthropic-messages')))
+    pkg=cur/'agent/node_modules/@earendil-works/pi-ai/package.json';r['piAi']=json.loads(pkg.read_text()).get('version') if pkg.exists() else None
+    r['schema']=json.loads(psql("""begin read only;set local statement_timeout='5s';select json_build_object('domestic',to_regclass('mart.domestic_inventory_current') is not null,'fba',to_regclass('mart.fba_inventory_current') is not null,'plan',to_regclass('core.domestic_inventory_purchase_fields') is not null,'ship',to_regclass('mart.inventory_shipment_lines') is not null,'purchase',to_regclass('mart.inventory_purchase_lines') is not null,'columns',(select json_agg(attname order by attnum) from pg_attribute where attrelid='mart.domestic_inventory_current'::regclass and attnum>0 and not attisdropped),'domesticView',md5(pg_get_viewdef('mart.domestic_inventory_current'::regclass)));commit;"""))
+    r['ok']=cur==old and not r['conflicts'] and r['portAvailable'] and r['redis'] and all(r['services']) and r['api']=='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

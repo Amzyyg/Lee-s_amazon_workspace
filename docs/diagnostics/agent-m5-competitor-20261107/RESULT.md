@@ -6,7 +6,7 @@
 
 范围为暴风机 `prj_4d133d71d84547eabc85e62d3f25aa97` / DE / 2026-11-06；关注 ASIN 为 B0GGX3TBMQ、B0FJF9462P。此前 M5 返回两项 noData。此次本地 config 和终态 runs GET 均200，确认09:10定时运行 failed/HTTP_ERROR/Collection incomplete；终态未触发调度核对或状态回写。数据浏览 raw competitor目录为空，未翻页扫描。
 
-执行前提供 [只读命令](./01-readonly-failed-responses.txt)，通过现有严格 known_hosts SSH连接，在 yfn_data 的 BEGIN READ ONLY事务中按完整范围 LIMIT 4查询，15秒statement timeout、3秒lock timeout，结束ROLLBACK。仅输出脱敏摘要，无密钥/请求认证参数；回执见 [脱敏响应](../../../tmp/agent-m5-competitor-20261107/01-readonly-failed-responses.json)。未读取部署代码，不能据本轮声称已核对远端源码版本。
+执行前提供 [只读命令](./01-readonly-failed-responses.txt)，通过现有严格 known_hosts SSH连接，在 yfn_data 的 BEGIN READ ONLY事务中按完整范围 LIMIT 4查询，15秒statement timeout、3秒lock timeout，结束ROLLBACK。仅输出脱敏摘要，无密钥/请求认证参数；回执见 [脱敏响应](../../../artifacts/2026-12/agent-m5-competitor-20261107/01-readonly-failed-responses.json)。未读取部署代码，不能据本轮声称已核对远端源码版本。
 
 | 原始响应 | ASIN | 供应商 | HTTP | 实际内容 |
 |---|---|---|---|---|

@@ -55,6 +55,12 @@ public sealed class PerformanceGoalConflictException(string code, string message
 
 public sealed record GoalYearRow(int Year, int People, int Participating);
 
+// Everything a quarter sheet reads in one consistent snapshot: the directory, this year's plans and targets, and the
+// stored roster sources (every saved quarter snapshot plus every frozen seed name) needed to resolve any requested
+// quarter, including a prior-year reference quarter.
+public sealed record GoalQuarterSnapshot(List<GoalPersonRow> People, List<GoalPlanRow> Plans, List<GoalTargetRow> Targets,
+    List<QuarterRosterSnapshot> Rosters, List<QuarterRosterSeedEntry> Seeds);
+
 public sealed record GoalIdentityResult(GoalIdentityRow Identity, long PersonRevision);
 
 // 400: the body is shaped correctly but the values cannot be applied (e.g. a missing revision on an existing plan,
@@ -128,6 +134,51 @@ public sealed class PerformanceGoalStore
         return (people, plans, targets);
     });
 
+    // The whole quarter sheet in one repeatable-read snapshot: people, this year's plans and targets, and every stored
+    // roster source. Which roster a quarter (or a prior-year reference quarter) actually uses stays a pure decision in
+    // PerformanceQuarterRules. ReadQuarterTargetsAsync keeps its signature for existing callers.
+    internal Task<GoalQuarterSnapshot> ReadQuarterSnapshotAsync(int year, CancellationToken ct) => Map(async () =>
+    {
+        if (!Available) throw new OperationsStore.StoreUnavailableException(RequireProblem());
+        await using var connection = await _operations.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var people = await ReadPersonsAsync(connection, tx, ct);
+        var plans = await ReadPlansAsync(connection, tx, year, ct);
+        var targets = await ReadTargetsAsync(connection, tx, year, ct);
+        var (rosters, seeds) = await ReadRosterSourcesAsync(connection, tx, ct);
+        await tx.CommitAsync(ct);
+        return new GoalQuarterSnapshot(people, plans, targets, rosters, seeds);
+    });
+
+    // Roster sources on a caller-supplied transaction, so a save resolves the predecessor it is about to change inside
+    // its own snapshot instead of opening a second connection that could see a different one.
+    internal static async Task<(List<QuarterRosterSnapshot> Rosters, List<QuarterRosterSeedEntry> Seeds)>
+        ReadRosterSourcesAsync(NpgsqlConnection connection, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        var rosters = new List<QuarterRosterSnapshot>();
+        await using (var command = new NpgsqlCommand(
+            "SELECT year, quarter, revision, active_names, removed_names FROM ops.performance_goal_quarter_roster " +
+            "ORDER BY year, quarter", connection, tx))
+        {
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                rosters.Add(new QuarterRosterSnapshot(reader.GetInt32(0), reader.GetInt16(1), reader.GetInt64(2),
+                    reader.GetFieldValue<string[]>(3), reader.GetFieldValue<string[]>(4)));
+        }
+
+        var seeds = new List<QuarterRosterSeedEntry>();
+        await using (var command = new NpgsqlCommand(
+            "SELECT seed_year, operator_name FROM ops.performance_goal_roster_seed ORDER BY seed_year, operator_name",
+            connection, tx))
+        {
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                seeds.Add(new QuarterRosterSeedEntry(reader.GetInt32(0), reader.GetString(1)));
+        }
+
+        return (rosters, seeds);
+    }
+
     private static async Task<List<GoalPersonRow>> ReadPersonsAsync(NpgsqlConnection connection, NpgsqlTransaction? tx, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand(
@@ -186,6 +237,20 @@ public sealed class PerformanceGoalStore
         return rows;
     });
 
+    // Years that already carry a stored quarter roster, so QuarterContext can offer them without the annual roster years
+    // above changing.
+    public Task<List<int>> ListRosterYearsAsync(CancellationToken ct) => Map(async () =>
+    {
+        if (!Available) throw new OperationsStore.StoreUnavailableException(RequireProblem());
+        await using var connection = await _operations.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(
+            "SELECT DISTINCT year FROM ops.performance_goal_quarter_roster ORDER BY year DESC", connection);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var years = new List<int>();
+        while (await reader.ReadAsync(ct)) years.Add(reader.GetInt32(0));
+        return years;
+    });
+
     public Task<GoalAuditPage> QueryAuditAsync(GoalAuditFilter filter, CancellationToken ct) => Map(async () =>
     {
         if (!Available) throw new OperationsStore.StoreUnavailableException(RequireProblem());
@@ -210,7 +275,8 @@ public sealed class PerformanceGoalStore
         }
         if (filter.Operator is { } name)
         {
-            sql += " AND EXISTS (SELECT 1 FROM ops.performance_goal_person p WHERE p.person_id = a.person_id AND p.display_name = @operator)";
+            sql += " AND (EXISTS (SELECT 1 FROM ops.performance_goal_person p WHERE p.person_id = a.person_id " +
+                   "AND p.display_name = @operator) OR a.before->>'operator' = @operator OR a.after->>'operator' = @operator)";
             command.Parameters.AddWithValue("operator", name);
         }
         sql += " ORDER BY occurred_at DESC, audit_id DESC LIMIT @take OFFSET @skip";
@@ -957,14 +1023,69 @@ public sealed class PerformanceGoalStore
     }
 
     public Task<PerformanceSheetSaveResponse> SaveQuarterSheetAsync(int year, int quarter, string reason,
-        IReadOnlyList<QuarterSheetRowWrite> rows, CancellationToken ct) => Map(async () =>
+        QuarterRosterDelta? roster, IReadOnlyList<QuarterSheetRowWrite> rows, CancellationToken ct) => Map(async () =>
     {
         if (!Available) throw new OperationsStore.StoreUnavailableException(RequireProblem());
         await using var connection = await _operations.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
-        var names = rows.Select(r => r.Operator).Distinct(StringComparer.Ordinal).ToArray();
-        await LockOperatorsAsync(connection, tx, names, ct);
+        // The roster source decision comes first and under the shared roster lock, so two quarter saves can never resolve
+        // different predecessors and then both materialize them; the operator and plan-year locks follow in their
+        // existing order.
+        await LockKeyAsync(connection, tx, RosterLockKey, ct);
+        await LockOperatorsAsync(connection, tx, rows.Select(row => row.Operator).Distinct(StringComparer.Ordinal), ct);
         await LockPlanYearAsync(connection, tx, year, ct);
+
+        var (rosters, seeds) = await ReadRosterSourcesAsync(connection, tx, ct);
+        var effective = PerformanceQuarterRules.ResolveQuarterRoster(year, quarter, rosters, seeds);
+        var baselineRevision = PerformanceQuarterRules.RosterToken(effective.Source);
+        QuarterRosterChange? membership = null;
+        if (roster is not null)
+        {
+            if (!string.Equals(roster.RosterRevision, baselineRevision, StringComparison.Ordinal))
+                throw StaleRoster(year, quarter, baselineRevision);
+            if (!PerformanceQuarterRules.TryRosterDelta(effective.Removed, roster.RosterRevision, roster.Add, roster.Remove,
+                    out var delta, out var error))
+                throw new PerformanceGoalValidationException(error, error switch
+                {
+                    "rosterRevisionRequired" => "保存名单必须带回本季度的 rosterRevision。",
+                    "duplicateRosterName" => "同一负责人不能在名单改动里重复出现。",
+                    "overlappingRosterChange" => "同一负责人不能既加入名单又移出名单。",
+                    _ => "名单里的负责人名称无效。",
+                });
+            membership = PerformanceQuarterRules.ApplyRosterDelta(effective.Active, effective.Removed, delta);
+        }
+
+        var resultActive = membership?.Active ?? effective.Active;
+        var resultRemoved = membership?.Removed ?? effective.Removed;
+        var wasActive = effective.Active.ToHashSet(StringComparer.Ordinal);
+        var willBeActive = resultActive.ToHashSet(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (wasActive.Contains(row.Operator) || willBeActive.Contains(row.Operator)) continue;
+            // Without a roster edit this is a legacy target-only write whose member left the roster: the token is stale.
+            if (roster is null) throw StaleRoster(year, quarter, baselineRevision);
+            throw new PerformanceGoalValidationException("operatorNotInRoster",
+                $"负责人「{row.Operator}」不在本季度名单中；请先在名单中加入，再填写目标。");
+        }
+
+        // Every moved name keeps its own audit row; the canonical person links it when the name still resolves to one.
+        var rosterEvents = new List<(string Name, string Action, string Before, string After)>();
+        if (membership is not null)
+        {
+            foreach (var name in membership.Removed)
+                if (!effective.Removed.Contains(name, StringComparer.Ordinal))
+                    rosterEvents.Add((name, "quarterRosterRemoved", "active", "removed"));
+            foreach (var name in membership.Active)
+            {
+                if (effective.Active.Contains(name, StringComparer.Ordinal)) continue;
+                var restored = effective.Removed.Contains(name, StringComparer.Ordinal);
+                rosterEvents.Add((name, restored ? "quarterRosterRestored" : "quarterRosterAdded",
+                    restored ? "removed" : "outside", "active"));
+            }
+        }
+
+        var names = rows.Select(row => row.Operator).Concat(rosterEvents.Select(entry => entry.Name))
+            .Distinct(StringComparer.Ordinal).ToArray();
         var people = new List<GoalPersonRow>();
         await using (var command = new NpgsqlCommand("""
             SELECT person_id, display_name, state, revision, created_at, updated_at
@@ -1066,12 +1187,60 @@ public sealed class PerformanceGoalStore
             }
             revisions.Add(new(row.Operator, id, revision.ToString(CultureInfo.InvariantCulture)));
         }
+        // The snapshot is pinned by the first effective save of the quarter: any membership change, or the first target
+        // write against an unsaved source. A later target-only save of a saved quarter leaves its revision untouched.
+        var savedSource = effective.Source;
+        var membershipSaved = membership is { Changed: > 0 };
+        var localSaved = effective.Source.Kind == PerformanceQuarterRules.RosterSourceSaved;
+        if (membershipSaved || (savedOperators > 0 && !localSaved))
+            savedSource = await WriteQuarterRosterAsync(connection, tx, year, quarter, resultActive, resultRemoved,
+                localSaved, ct);
+
+        foreach (var entry in rosterEvents)
+        {
+            var personId = canonical.TryGetValue(entry.Name, out var person) ? person.PersonId : null;
+            await AppendAuditAsync(connection, tx, entry.Action, year, null, personId, null, savedSource.Revision, reason,
+                Json(new { quarter, @operator = entry.Name, status = entry.Before }),
+                Json(new { quarter, @operator = entry.Name, status = entry.After }), ct);
+        }
+
         await tx.CommitAsync(ct);
-        return new PerformanceSheetSaveResponse(year, quarter, savedOperators, savedMonths, revisions, warnings);
+        return new PerformanceSheetSaveResponse(year, quarter, savedOperators, savedMonths, revisions,
+            PerformanceQuarterRules.RosterToken(savedSource), membership?.Changed ?? 0, warnings);
     });
 
+    // One shared advisory lock for every quarter save: a first materialization in any quarter must not race another
+    // quarter's source decision, and it is taken before the operator and plan-year locks, never inside them.
+    private const string RosterLockKey = "ops.performance_goal_quarter_roster";
+
+    private static PerformanceGoalConflictException StaleRoster(int year, int quarter, string currentRosterRevision) =>
+        new("staleRosterRevision", "本季度名单的来源已变化，请加载最新后重试。",
+            new { year, quarter, currentRosterRevision });
+
+    // The local snapshot of one quarter: the complete resulting member set, revision 1 for the first materialization and
+    // one more per effective membership change. The arrays keep the ordinal order the migration's predicate requires.
+    private static async Task<QuarterRosterSource> WriteQuarterRosterAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, int year, int quarter, IReadOnlyList<string> active, IReadOnlyList<string> removed, bool bump,
+        CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(bump ? """
+            UPDATE ops.performance_goal_quarter_roster
+            SET active_names = @active, removed_names = @removed, revision = revision + 1, updated_at = now()
+            WHERE year = @year AND quarter = @quarter RETURNING revision
+            """ : """
+            INSERT INTO ops.performance_goal_quarter_roster (year, quarter, revision, active_names, removed_names)
+            VALUES (@year, @quarter, 1, @active, @removed) RETURNING revision
+            """, connection, tx);
+        command.Parameters.AddWithValue("year", year);
+        command.Parameters.AddWithValue("quarter", (short)quarter);
+        command.Parameters.AddWithValue("active", NpgsqlDbType.Text | NpgsqlDbType.Array, active.ToArray());
+        command.Parameters.AddWithValue("removed", NpgsqlDbType.Text | NpgsqlDbType.Array, removed.ToArray());
+        var revision = (long)(await command.ExecuteScalarAsync(ct))!;
+        return new QuarterRosterSource(PerformanceQuarterRules.RosterSourceSaved, year, quarter, revision);
+    }
+
     private static async Task AppendAuditAsync(NpgsqlConnection connection, NpgsqlTransaction tx, string action,
-        int? year, int? month, string personId, string? relatedPersonId, long? revision, string reason, string? before,
+        int? year, int? month, string? personId, string? relatedPersonId, long? revision, string reason, string? before,
         string? after, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand(
@@ -1083,7 +1252,7 @@ public sealed class PerformanceGoalStore
         command.Parameters.AddWithValue("action", action);
         command.Parameters.AddWithValue("year", (object?)year ?? DBNull.Value);
         command.Parameters.AddWithValue("month", (object?)(month is { } value ? (short)value : null) ?? DBNull.Value);
-        command.Parameters.AddWithValue("person", personId);
+        command.Parameters.AddWithValue("person", (object?)personId ?? DBNull.Value);
         command.Parameters.AddWithValue("related", (object?)relatedPersonId ?? DBNull.Value);
         command.Parameters.AddWithValue("revision", (object?)revision ?? DBNull.Value);
         command.Parameters.AddWithValue("reason", reason);

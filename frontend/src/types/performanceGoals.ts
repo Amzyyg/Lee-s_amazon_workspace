@@ -75,10 +75,27 @@ export interface PgOperatorRow {
   totals: PgTotals
 }
 
+export interface PgRosterName {
+  operator: string
+  listingCount: number
+  isNew: boolean
+}
+
+export interface PgQuarterRoster {
+  year: number
+  quarter: PgQuarter
+  rosterRevision: string
+  active: PgRosterName[]
+  removed: PgRosterName[]
+  candidates: PgRosterName[]
+}
+
 export interface PgOverview {
   currency: PgCurrency
   period: PgPeriod
   team: PgTotals
+  listingCount: number
+  rosters: PgQuarterRoster[]
   months: PgMonthBreakdown[]
   operators: PgOperatorRow[]
   warnings: string[]
@@ -162,7 +179,9 @@ export interface PgQuarterSheet {
   prevQuarter: PgQuarter
   currency: PgCurrency
   months: number[]
+  roster: PgQuarterRoster
   rows: PgSheetRow[]
+  availableRows: PgSheetRow[]
   warnings: string[]
 }
 
@@ -183,9 +202,16 @@ export interface PgSheetSaveRow {
   months: PgSheetSaveCell[]
 }
 
+export interface PgSheetSaveRoster {
+  rosterRevision: string
+  add: string[]
+  remove: string[]
+}
+
 export interface PgSheetSaveBody {
   note: string | null
   rows: PgSheetSaveRow[]
+  roster?: PgSheetSaveRoster
 }
 
 export interface PgSavedRevision {
@@ -199,6 +225,8 @@ export interface PgSheetSaveResponse {
   quarter: PgQuarter
   savedOperators: number
   savedMonths: number
+  rosterRevision: string
+  savedRosterChanges: number
   revisions: PgSavedRevision[]
   warnings: string[]
 }
@@ -241,9 +269,14 @@ export interface PgAuditQuery {
 }
 
 // ---------------------------------------------------------------- 409 conflict context helpers
+export type PgConflictCode = 'staleRevision' | 'staleRosterRevision' | 'duplicateTargetIdentity'
+
 export interface PgConflictInfo {
-  code: 'staleRevision' | 'duplicateTargetIdentity'
+  code: PgConflictCode
   operator: string | null
   currentRevision: string | null
+  year?: number | null
+  quarter?: PgQuarter | null
+  currentRosterRevision?: string | null
   detail: string | null
 }

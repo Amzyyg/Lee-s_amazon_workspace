@@ -224,6 +224,110 @@ public static class AdminAuthHttpChecks
                 "The throttle answer carries a bounded Retry-After");
             assert(throttled.SetCookies.Count == 0, "A throttled login sets no cookie");
         }
+
+        // ---------------------------------------------------------------- B6: device list and remote revoke
+        await using (var app = await StartAsync(credential))
+        {
+            using var client = NewClient(app, withKey: true);
+            const string windowsChrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
+            const string androidChrome = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36";
+
+            var firstLogin = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            {
+                Content = JsonContent(new { username = "admin", password = Password })
+            };
+            firstLogin.Headers.TryAddWithoutValidation("User-Agent", windowsChrome);
+            var firstReply = await SendAsync(client, firstLogin);
+            assert(firstReply.Status == 200, "The first device login succeeds");
+            var firstCookie = firstReply.SetCookies.Single();
+
+            var secondLogin = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            {
+                Content = JsonContent(new { username = "admin", password = Password })
+            };
+            secondLogin.Headers.TryAddWithoutValidation("User-Agent", androidChrome);
+            var secondReply = await SendAsync(client, secondLogin);
+            assert(secondReply.Status == 200, "The second device login succeeds");
+            var secondCookie = secondReply.SetCookies.Single();
+
+            var tokenFirst = firstCookie[(AdminSessionCookie.Name.Length + 1)..firstCookie.IndexOf(';')];
+            var tokenSecond = secondCookie[(AdminSessionCookie.Name.Length + 1)..secondCookie.IndexOf(';')];
+
+            var devices = await GetAsync(client, "/api/auth/devices", firstCookie);
+            assert(devices.Status == 200, "Listing devices with a live session is 200");
+            assert(devices.CacheControl == "no-store", "The device list is never cached");
+            var list = Parse(devices.Body).GetProperty("devices");
+            assert(list.ValueKind == JsonValueKind.Array && list.GetArrayLength() == 2,
+                "Two logins appear as two devices");
+            foreach (var entry in list.EnumerateArray())
+            {
+                assert(entry.GetProperty("id").GetString() is { Length: > 0 } &&
+                       entry.GetProperty("device").GetString() is { Length: > 0 } &&
+                       DateTimeOffset.TryParse(entry.GetProperty("createdAt").GetString(), out _) &&
+                       DateTimeOffset.TryParse(entry.GetProperty("expiresAt").GetString(), out _) &&
+                       entry.GetProperty("current").ValueKind is JsonValueKind.True or JsonValueKind.False,
+                    "Each device exposes id, device, createdAt, expiresAt and current");
+            }
+            var current = list.EnumerateArray().Single(entry => entry.GetProperty("current").GetBoolean());
+            var other = list.EnumerateArray().Single(entry => !entry.GetProperty("current").GetBoolean());
+            assert(current.GetProperty("device").GetString() == "Windows · Chrome" &&
+                   other.GetProperty("device").GetString() == "Android · Chrome",
+                "The device label is derived from the User-Agent");
+            assert(current.GetProperty("id").GetString() != other.GetProperty("id").GetString(),
+                "Each device has its own id");
+            assert(!devices.Body.Contains(tokenFirst, StringComparison.Ordinal) &&
+                   !devices.Body.Contains(tokenSecond, StringComparison.Ordinal) &&
+                   !devices.Body.Contains(Convert.ToBase64String(hash), StringComparison.Ordinal) &&
+                   !devices.Body.Contains(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tokenFirst))), StringComparison.OrdinalIgnoreCase) &&
+                   !devices.Body.Contains(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tokenSecond))), StringComparison.OrdinalIgnoreCase) &&
+                   !devices.Body.Contains(windowsChrome, StringComparison.Ordinal) &&
+                   !devices.Body.Contains(androidChrome, StringComparison.Ordinal),
+                "The device list never discloses tokens, the stored hash or the raw User-Agent");
+
+            var noCookieDevices = await GetAsync(client, "/api/auth/devices");
+            assert(noCookieDevices.Status == 401 &&
+                   Parse(noCookieDevices.Body).GetProperty("code").GetString() == "loginRequired",
+                "Listing devices without a cookie is 401 loginRequired");
+            assert(noCookieDevices.CacheControl == "no-store", "An unauthenticated device list is never cached");
+
+            var otherId = other.GetProperty("id").GetString()!;
+            var foreignRevoke = new HttpRequestMessage(HttpMethod.Post, "/api/auth/devices/" + otherId + "/revoke")
+            {
+                Headers = { { "Cookie", firstCookie } }
+            };
+            foreignRevoke.Headers.TryAddWithoutValidation("Origin", "http://127.0.0.1:1");
+            var foreignRevokeReply = await SendAsync(client, foreignRevoke);
+            assert(foreignRevokeReply.Status == 403 &&
+                   Parse(foreignRevokeReply.Body).GetProperty("code").GetString() == "originRejected",
+                "Revoking a device from another origin is 403 originRejected");
+            assert(foreignRevokeReply.CacheControl == "no-store", "A cross-origin revoke is never cached");
+
+            var selfId = current.GetProperty("id").GetString()!;
+            var selfRevoke = new HttpRequestMessage(HttpMethod.Post, "/api/auth/devices/" + selfId + "/revoke")
+            {
+                Headers = { { "Cookie", firstCookie } }
+            };
+            var selfReply = await SendAsync(client, selfRevoke);
+            assert(selfReply.Status == 400 &&
+                   Parse(selfReply.Body).GetProperty("code").GetString() == "invalidRequest",
+                "Revoking the current session is rejected");
+            assert(selfReply.CacheControl == "no-store", "The rejected self revoke is never cached");
+            assert((await GetAsync(client, "/api/auth/verify", firstCookie)).Status == 204,
+                "Rejecting the self revoke keeps the acting session live");
+
+            var revoke = new HttpRequestMessage(HttpMethod.Post, "/api/auth/devices/" + otherId + "/revoke")
+            {
+                Headers = { { "Cookie", firstCookie } }
+            };
+            var revokeReply = await SendAsync(client, revoke);
+            assert(revokeReply.Status == 200 && Parse(revokeReply.Body).GetProperty("ok").GetBoolean(),
+                "Revoking another device is 200 {ok:true}");
+            assert(revokeReply.CacheControl == "no-store", "The revoke response is never cached");
+            assert((await GetAsync(client, "/api/auth/verify", secondCookie)).Status == 401,
+                "The revoked device's old cookie no longer verifies");
+            assert((await GetAsync(client, "/api/auth/verify", firstCookie)).Status == 204,
+                "The acting session remains live after revoking another device");
+        }
     }
 
     private sealed record TestApp(WebApplication App, string Origin) : IAsyncDisposable

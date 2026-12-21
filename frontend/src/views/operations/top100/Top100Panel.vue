@@ -10,7 +10,7 @@
 //  - Opening, filtering, paging and polling are local reads. Only the confirmed "立即刷新" reaches a data source.
 //  - A write whose outcome is unknown (timeout / network) is followed by a re-read and is NEVER resubmitted automatically.
 //  - Polling runs only while a run is open and the page is visible; a run ending re-reads the setting and the snapshots once.
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../../plugins/elementPlus'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   deleteTop100Config,
@@ -41,6 +41,7 @@ import type {
   Top100SnapshotPage,
 } from '../../../types/operations'
 import { formatShanghai } from '../operationsFormat'
+import { categoryDisplayName } from '../../../utils/categoryLabel'
 import { scopeKey } from '../operationsCodec'
 import { useScopedRequest, type ScopedParams } from '../useScopedRequest'
 import { writeErrorText } from '../useWriteAction'
@@ -415,7 +416,8 @@ function ticketValid(ticket: Ticket): boolean {
 /** Ask for confirmation; resolves true only when the user confirmed AND the ticket is still valid afterwards. */
 async function confirmTicket(ticket: Ticket, message: string, title: string, confirmText: string): Promise<boolean> {
   try {
-    await ElMessageBox.confirm(message, title, { confirmButtonText: confirmText, cancelButtonText: t('ops.cancel'), type: 'warning' })
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(message, title, { confirmButtonText: confirmText, cancelButtonText: t('ops.cancel'), type: 'warning' })
   } catch {
     return false
   }
@@ -757,7 +759,7 @@ function changeDate(event: Event): void {
               <h2 class="od-panel__title">{{ t('ops.t100.table.title') }}</h2>
               <div class="od-panel__meta">
                 <span class="od-pill yfn-num">{{ detail.businessDate }}</span>
-                <span class="od-pill">{{ detail.categoryLabel }}</span>
+                <span class="od-pill" :title="detail.categoryLabel" :aria-label="detail.categoryLabel">{{ categoryDisplayName(detail.categoryLabel) }}</span>
                 <span class="od-pill">{{ providerName(detail.providerId, detail.providerName) }}</span>
                 <span class="od-pill yfn-num">{{ t('ops.t100.snap.count', { n: detail.productCount, expected: detail.expectedCount }) }}</span>
                 <span class="od-pill od-mono">{{ detail.currency }}</span>

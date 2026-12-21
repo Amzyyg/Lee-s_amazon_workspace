@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { ProductRequestFailure } from '../../api/products'
 import { t } from '../../i18n'
 import type { ProductOverviewResponse, ProductStatusFilter } from '../../types/products'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import {
   formatProductFailureMessage,
   formatRawMetric,
@@ -52,7 +53,8 @@ const totalSkuText = computed(() => formatRawMetric(props.data?.totalSkuCount))
 
 const statusMappingAvailable = computed(() => props.data?.statusMappingAvailable ?? false)
 
-const operatorsOnSale = computed(() => props.data?.operatorsOnSale ?? [])
+// Owners without a name fall back to their bare numeric id; those rows mean nothing to the reader and are not shown.
+const operatorsOnSale = computed(() => (props.data?.operatorsOnSale ?? []).filter((op) => !/^\d*$/.test(op.operatorName.trim())))
 
 interface DonutSegment {
   key: string
@@ -298,8 +300,13 @@ function handleStatusJump(nextStatus: ProductStatusFilter): void {
             </span>
           </div>
 
-          <div v-if="isLoading" class="pd-state-box">
-            <span class="pd-badge pd-badge--brand">{{ t('products.badge.loading') }}</span>
+          <div v-if="isLoading" class="pd-state-box" role="status">
+            <div class="pd-skel" aria-hidden="true">
+              <span class="pd-skel-bar" style="width: 72%" />
+              <span class="pd-skel-bar" style="width: 92%" />
+              <span class="pd-skel-bar" style="width: 64%" />
+            </div>
+            <span class="yfn-sr-only">{{ t('products.badge.loading') }}</span>
           </div>
 
           <div v-else-if="status === 'error'" class="pd-state-box">
@@ -366,7 +373,7 @@ function handleStatusJump(nextStatus: ProductStatusFilter): void {
                       class="pd-cat-swatch"
                       :style="{ background: CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length] }"
                     />
-                    <span class="pd-cat-name" :title="cat.label">{{ cat.label }}</span>
+                    <span class="pd-cat-name" :title="cat.label" :aria-label="cat.label">{{ categoryDisplayName(cat.label) }}</span>
                   </div>
                   <div class="pd-cat-nums pd-mono">
                     <strong :title="cat.skuCount">{{ formatRawMetric(cat.skuCount) }}</strong>
@@ -464,8 +471,12 @@ function handleStatusJump(nextStatus: ProductStatusFilter): void {
                   </span>
                 </div>
 
-                <div v-if="isLoading" class="pd-slot-state">
-                  <span>{{ t('products.badge.loading') }}</span>
+                <div v-if="isLoading" class="pd-slot-state" role="status">
+                  <div class="pd-skel" aria-hidden="true">
+                    <span class="pd-skel-bar" style="width: 82%" />
+                    <span class="pd-skel-bar" style="width: 66%" />
+                  </div>
+                  <span class="yfn-sr-only">{{ t('products.badge.loading') }}</span>
                 </div>
                 <div v-else-if="status === 'error'" class="pd-slot-state">
                   <span>{{ isUnavailable ? t('products.badge.unavailable') : t('products.badge.error') }}</span>
@@ -509,8 +520,12 @@ function handleStatusJump(nextStatus: ProductStatusFilter): void {
                 </span>
               </div>
 
-              <div v-if="isLoading" class="pd-slot-state">
-                <span>{{ t('products.badge.loading') }}</span>
+              <div v-if="isLoading" class="pd-slot-state" role="status">
+                <div class="pd-skel" aria-hidden="true">
+                  <span class="pd-skel-bar" style="width: 78%" />
+                  <span class="pd-skel-bar" style="width: 62%" />
+                </div>
+                <span class="yfn-sr-only">{{ t('products.badge.loading') }}</span>
               </div>
               <div v-else-if="status === 'error'" class="pd-slot-state">
                 <span>{{ isUnavailable ? t('products.badge.unavailable') : t('products.badge.error') }}</span>

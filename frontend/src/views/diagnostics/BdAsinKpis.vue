@@ -18,7 +18,7 @@ defineProps<{ cards: readonly AsinKpi[] }>()
         </el-tooltip>
       </header>
       <p class="bd-akpi__value" :class="{ 'bd-akpi__value--loss': card.loss }">
-        <span class="bd-akpi__num">{{ card.main }}</span>
+        <span v-if="card.loss" aria-hidden="true" class="bd-loss-glyph">⚠</span><span class="bd-akpi__num">{{ card.main }}</span>
         <span v-if="card.unit" class="bd-akpi__unit">{{ card.unit }}</span>
         <span class="bd-akpi__suffix">{{ card.suffix }}</span>
       </p>

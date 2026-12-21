@@ -1,0 +1,7 @@
+# P2 青龙脚本：新增 business_analysis_project.py、yfn_business_analysis_project.py（不建任务、不运行）
+执行：node tmp/合并发布-20261214/release/exec-p2-collector.cjs   回执：tmp/合并发布-20261214/release/P2-install.stdout.txt
+目录：/opt/yfn-qinglong/data/scripts/yfn_new（容器内 /ql/data/scripts/yfn_new）。两个都是新文件，属主/权限照 yfn_project.py。
+先核：它依赖的 contracts.py / raw_plan.py / reporting_project.py / tunnel.py 与本地一致（12-14 21:1x 只读核过一致）；目标文件不存在。
+  新文件 sha256：business_analysis_project.py 44bafe4e…e48f、yfn_business_analysis_project.py 3bf2ec5c…3a93
+后核：容器内 venv 编译通过；import business_analysis_project 通过（只加载模块，不连库、不运行）。
+回滚：node tmp/合并发布-20261214/release/exec-p2-collector.cjs rollback（只删与本地字节一致的这两个文件）。

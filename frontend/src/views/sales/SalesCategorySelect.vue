@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import { t } from '../../i18n'
 import type { SalesCategorySet } from '../../types/sales'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { orderCategories } from './salesCategories'
 
 const props = withDefaults(
@@ -53,10 +54,21 @@ const indent = (level: number): string => `${level * 16}px`
     :placeholder="placeholder"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <el-option v-for="row in rows" :key="row.option.id" :label="row.option.label" :value="row.option.id">
-      <span class="sl-cat" :class="{ 'sl-cat--child': row.level > 0, 'sl-cat--parent': row.hasChildren }" :style="{ paddingInlineStart: indent(row.level) }" :title="row.path.join(' / ')">
+    <el-option
+      v-for="row in rows"
+      :key="row.option.id"
+      :label="categoryDisplayName(row.option.label)"
+      :value="row.option.id"
+    >
+      <span
+        class="sl-cat"
+        :class="{ 'sl-cat--child': row.level > 0, 'sl-cat--parent': row.hasChildren }"
+        :style="{ paddingInlineStart: indent(row.level) }"
+        :title="row.path.join(' / ')"
+        :aria-label="row.path.join(' / ')"
+      >
         <span v-if="row.level > 0" class="sl-cat__branch" aria-hidden="true">&#x2514;</span>
-        <span class="sl-cat__text">{{ row.option.label }}</span>
+        <span class="sl-cat__text">{{ categoryDisplayName(row.option.label) }}</span>
         <template v-if="hierarchical">
           <span class="sl-cat__lv" aria-hidden="true">{{ t('sales.category.levelShort', { level: row.level + 1 }) }}</span>
           <span class="yfn-sr-only">{{ t('sales.category.level', { level: row.level + 1 }) }}</span>

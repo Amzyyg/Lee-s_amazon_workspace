@@ -1,0 +1,10 @@
+STEP 06 编译并启动新 API（本机，Kettu 终端前台常驻）
+1) 先备份旧运行文件（回退用）：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  Copy-Item backend\bin\Debug\net10.0 tmp\performance-roster-activation\api-old-20261209 -Recurse
+2) 原位编译：
+  .\private\tools\dotnet\dotnet.exe build backend/Yfn.Workbench.Api.csproj --no-restore
+3) 在 Kettu 终端前台启动（与旧进程同一命令行）：
+  .\private\tools\dotnet\dotnet.exe backend\bin\Debug\net10.0\Yfn.Workbench.Api.dll --urls http://127.0.0.1:5080
+通过：编译 0 错误，日志出现监听 http://127.0.0.1:5080。
+回退：新版起不来 -> 停掉它，用 tmp\performance-roster-activation\api-old-20261209\Yfn.Workbench.Api.dll 以同样参数启动旧版（旧版不读新表，0041 不影响它），然后报告。

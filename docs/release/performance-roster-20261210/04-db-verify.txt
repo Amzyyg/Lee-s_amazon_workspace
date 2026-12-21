@@ -1,0 +1,7 @@
+STEP 04 只读核验（服务器）
+内容：两表结构与约束、授权（yfn_ops_app 读种子、读写名单表；reader/collector/PUBLIC 无权限）、修改记录约束为 11 种操作；
+     在 BEGIN…ROLLBACK 内以 yfn_ops_app 试插合法 / 非法名单行与一条 quarterRosterAdded 修改记录，结束后残留 0。
+命令：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-roster\04-db-verify.cjs
+通过：ok=true、failures=[]。

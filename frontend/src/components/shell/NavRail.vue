@@ -1,18 +1,27 @@
 <script setup lang="ts">
-// Deep Midnight/Slate primary navigation rail.
-// - Expanded desktop (`!collapsed`) & mobile drawer (`variant="tree"`): full inline dark disclosure tree with brand header,
-//   collapsible domain groups, nested subgroups, dynamic operations projects, indigo active pills, and live status footer.
-// - Collapsed desktop (`collapsed` or explicit `variant="bar"`): 56px deep-midnight icon rail whose groups open in a dark
-//   flyout beside the rail (hover or click; Escape / outside click / navigation closes it).
+// Dim Slate primary navigation dock & mobile disclosure tree.
+// - Desktop (`variant !== 'tree'`): 58px "icon + 2-character label" dock aligned to the 6 existing groups (compacting to
+//   46px icon-only when `collapsed`), opening that group's entries (nested subgroups + dynamic operationsProjects) in an
+//   elevated flyout beside the dock (click pins/toggles, hover previews, Escape / outside click / navigation closes).
+// - Mobile drawer & explicit section tree (`variant === 'tree'`): inline disclosure tree with search and status footer.
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { NAVIGATION, isNavSubgroup, type NavEntry, type NavGroup } from '../../config/navigation'
-import { t } from '../../i18n'
+import { t, type MessageKey } from '../../i18n'
 import { useCollectionStore } from '../../stores/collection'
 import { useOperationsProjects } from '../../stores/operationsProjects'
 import { useShellStore } from '../../stores/shell'
 import NavGroupEntries from './NavGroupEntries.vue'
 import { groupOfNavRoute, itemOfNavRoute, navRouteOf } from './navGroups'
+
+const SHORT_GROUP_KEYS: Partial<Record<MessageKey, MessageKey>> = {
+  'nav.group.overview': 'nav.short.overview',
+  'nav.group.operations': 'nav.short.operations',
+  'nav.group.goals': 'nav.short.goals',
+  'nav.group.catalog': 'nav.short.catalog',
+  'nav.group.tools': 'nav.short.tools',
+  'nav.group.settings': 'nav.short.settings',
+}
 
 const props = defineProps<{ collapsed: boolean; groupKey?: string | null; variant?: 'bar' | 'tree' }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -21,7 +30,8 @@ const navLabel = computed(() => {
   const only = props.groupKey && groups.value.length === 1 ? groups.value[0] : undefined
   return only ? t(only.labelKey) : t('shell.navigation')
 })
-const isBar = computed(() => props.variant === 'bar' || (props.variant === undefined && props.collapsed))
+const isBar = computed(() => props.variant !== 'tree')
+const shortGroupLabel = (group: NavGroup): string => t(SHORT_GROUP_KEYS[group.labelKey] ?? group.labelKey)
 const showChrome = computed(() => !props.groupKey)
 const navId = useId()
 const route = useRoute()
@@ -63,8 +73,13 @@ const visibleGroups = computed(() => {
 
 function syncPointerListener(enable: boolean): void {
   if (typeof document === 'undefined' || enable === listening) return
-  if (enable) document.addEventListener('pointerdown', onPointerDown)
-  else document.removeEventListener('pointerdown', onPointerDown)
+  if (enable) {
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onDocKeydown)
+  } else {
+    document.removeEventListener('pointerdown', onPointerDown)
+    document.removeEventListener('keydown', onDocKeydown)
+  }
   listening = enable
 }
 
@@ -159,6 +174,13 @@ function onEscape(): void {
 function onPointerDown(event: PointerEvent): void {
   if (flyoutKey.value !== null && !root.value?.contains(event.target as Node)) closeFlyout()
 }
+
+function onDocKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && flyoutKey.value !== null) {
+    event.preventDefault()
+    onEscape()
+  }
+}
 </script>
 
 <template>
@@ -173,10 +195,11 @@ function onPointerDown(event: PointerEvent): void {
   >
     <div v-if="showChrome" class="nbar__head" aria-hidden="true">
       <span class="rail__brand-mark">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="5" />
-          <circle cx="12" cy="10.5" r="3" />
-          <path d="M5.5 17.5h13" />
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="8" height="8" rx="1.5" />
+          <rect x="13" y="3" width="8" height="5" rx="1.5" />
+          <rect x="13" y="11" width="8" height="10" rx="1.5" />
+          <rect x="3" y="14" width="8" height="7" rx="1.5" />
         </svg>
       </span>
     </div>
@@ -196,7 +219,7 @@ function onPointerDown(event: PointerEvent): void {
           @mouseenter="onGroupHover(group)"
         >
           <span class="nbar__icon" aria-hidden="true"><component :is="group.icon" /></span>
-          <span class="nbar__label" :class="{ 'yfn-sr-only': collapsed }">{{ t(group.labelKey) }}</span>
+          <span class="nbar__label" :class="{ 'yfn-sr-only': collapsed }">{{ shortGroupLabel(group) }}</span>
         </button>
         <div
           v-show="flyoutKey === group.labelKey"
@@ -221,10 +244,11 @@ function onPointerDown(event: PointerEvent): void {
     <div v-if="showChrome" class="rail__head">
       <div class="rail__brand">
         <span class="rail__brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="5" />
-            <circle cx="12" cy="10.5" r="3" />
-            <path d="M5.5 17.5h13" />
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="8" height="8" rx="1.5" />
+            <rect x="13" y="3" width="8" height="5" rx="1.5" />
+            <rect x="13" y="11" width="8" height="10" rx="1.5" />
+            <rect x="3" y="14" width="8" height="7" rx="1.5" />
           </svg>
         </span>
         <strong class="rail__brand-title">{{ t('app.name') }}</strong>
@@ -277,13 +301,13 @@ function onPointerDown(event: PointerEvent): void {
 <style scoped>
 /* ---- Shared Brand Mark & Status Dot ---- */
 .rail__brand-mark {
-  width: 26px;
+  width: 34px;
   height: 26px;
-  min-width: 26px;
+  min-width: 34px;
   border-radius: var(--yfn-radius-panel);
   background: var(--yfn-nav-emblem-bg);
   box-shadow: var(--yfn-nav-emblem-ring);
-  color: var(--yfn-rail-active-text);
+  color: var(--yfn-nav-emblem-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -321,7 +345,7 @@ function onPointerDown(event: PointerEvent): void {
   height: 100%;
   background: var(--yfn-nav-bg);
   color: var(--yfn-rail-text);
-  border-right: 1px solid var(--yfn-rail-bg-deep);
+  border-right: 1px solid var(--yfn-rail-border);
   user-select: none;
 }
 
@@ -331,25 +355,31 @@ function onPointerDown(event: PointerEvent): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--yfn-nav-surface);
+  background: var(--yfn-nav-bg);
   border-bottom: 1px solid var(--yfn-nav-divider);
+}
+
+.nbar--compact .rail__brand-mark {
+  width: 28px;
+  min-width: 28px;
 }
 
 .nbar__groups {
   flex: 1;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 4px;
   margin: 0;
-  padding: 8px 6px;
+  padding: 8px 5px;
   list-style: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
+  overflow: visible;
 }
 
-.nbar__groups::-webkit-scrollbar {
-  display: none;
+.nbar__item {
+  width: 100%;
+  display: flex;
+  justify-content: center;
 }
 
 .nbar__group {
@@ -359,9 +389,9 @@ function onPointerDown(event: PointerEvent): void {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 2px;
+  width: 46px;
+  min-height: 46px;
+  padding: 6px 2px 5px;
   border: 1px solid transparent;
   border-radius: var(--yfn-radius-panel);
   background: transparent;
@@ -372,7 +402,8 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 .nbar--compact .nbar__group {
-  min-height: 40px;
+  width: 36px;
+  min-height: 38px;
   padding: 6px 0;
 }
 
@@ -383,8 +414,8 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 .nbar__group:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--yfn-shell-accent);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -2px;
 }
 
 .nbar__group--active,
@@ -393,6 +424,10 @@ function onPointerDown(event: PointerEvent): void {
   border-color: var(--yfn-nav-item-active-border);
   color: var(--yfn-rail-active-text);
   box-shadow: var(--yfn-rail-active-shadow);
+}
+
+.nbar__group--active .nbar__label {
+  font-weight: var(--yfn-fw-bold);
 }
 
 .nbar__group--active::before {
@@ -408,7 +443,7 @@ function onPointerDown(event: PointerEvent): void {
 
 .nbar__icon {
   display: inline-flex;
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .nbar__icon :deep(svg) {
@@ -418,11 +453,12 @@ function onPointerDown(event: PointerEvent): void {
 
 .nbar__label {
   max-width: 100%;
-  padding: 0 2px;
-  font-size: var(--yfn-fs-xs);
-  line-height: 1.2;
+  padding: 0 1px;
+  font-size: 10.5px;
+  font-weight: var(--yfn-fw-semibold);
+  line-height: 1.15;
   text-align: center;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .nbar__flyout {
@@ -436,7 +472,7 @@ function onPointerDown(event: PointerEvent): void {
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--yfn-nav-flyout-bg);
-  border: 1px solid var(--yfn-nav-card-border);
+  border: 1px solid var(--yfn-border-strong);
   border-radius: var(--yfn-radius-panel);
   box-shadow: var(--yfn-nav-flyout-shadow);
   scrollbar-color: var(--yfn-rail-thumb) transparent;
@@ -483,7 +519,7 @@ function onPointerDown(event: PointerEvent): void {
   height: 100%;
   background: var(--yfn-nav-bg);
   color: var(--yfn-rail-text);
-  border-right: 1px solid var(--yfn-rail-bg-deep);
+  border-right: 1px solid var(--yfn-rail-border);
   user-select: none;
 }
 
@@ -640,8 +676,8 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 .rail__group-label:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--yfn-shell-accent);
+  outline: 2px solid var(--yfn-focus-outline);
+  outline-offset: -2px;
 }
 
 .rail__group-label--active {

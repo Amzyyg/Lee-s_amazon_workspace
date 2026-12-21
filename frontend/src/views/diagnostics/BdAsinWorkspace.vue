@@ -4,14 +4,13 @@
 // Order: identity header (thumbnail, ASIN, title, shop, date + currency, ONE vertical action column) → exactly four recent-7
 // KPI cards → loss diagnosis (left, prioritised) beside its focused evidence (right: profit / ads / stock) → optional
 // evidence tabs (7/14/30, 30-day trend, profit bridge, rule hits). A scope change aborts the request in flight and clears the
-// previous result first; only the response that answers the CURRENT scope is ever shown or offered to the Agent.
+// previous result first; only the response that answers the CURRENT scope is ever shown.
 import { computed, nextTick, ref, watch } from 'vue'
 import { fetchDiagnosticsAsin } from '../../api/businessDiagnostics'
 import { useRequest } from '../../composables/useRequest'
 import { t } from '../../i18n'
 import type { DiagnosticsAsinQuery } from '../../types/businessDiagnostics'
 import type { DisplayCurrency } from '../../types/currency'
-import { candidateFromDiagnostics, candidateLocation } from '../agent/agentCandidate'
 import { buildAsinKpis, buildLossDiagnosis, primaryEvidence, priorityRoots, type EvidenceTarget } from './asinDiagnosis'
 import { cockpitLocation } from './asinRoute'
 import BdAdExplorer from './BdAdExplorer.vue'
@@ -38,7 +37,7 @@ const props = defineProps<{
   defaultEndDate: string | null
   lastCompleteDay: string | null
 }>()
-const emit = defineEmits<{ currency: [value: DisplayCurrency]; end: [value: string | null] }>()
+defineEmits<{ currency: [value: DisplayCurrency]; end: [value: string | null] }>()
 
 const request = useRequest(fetchDiagnosticsAsin)
 const explorer = ref<InstanceType<typeof BdAdExplorer> | null>(null)
@@ -71,36 +70,14 @@ const data = computed(() => {
   const params = request.dataParams.value
   return held !== null && params !== null && JSON.stringify(params) === scopeKey.value ? held : null
 })
-const refreshing = computed(() => request.phase.value === 'loading' && data.value !== null)
 const unit = computed(() => displayCurrency(data.value?.conversion) ?? t('bd.currency.original'))
 const unsupportedUnit = computed(() => displayCurrency(data.value?.conversion))
-const shop = computed(() => (data.value ? shopLabel(data.value.identity.shop) : `${props.scope.sourceAccount} / ${props.scope.marketId}`))
+const shop = computed(() => (data.value ? shopLabel(data.value.identity.shop) : props.scope.marketId))
 
-// ---- header: date, currency, refresh
-const pickerDate = computed({
-  get: () => props.scope.endDate ?? props.defaultEndDate ?? '',
-  set: (value: string | null) => {
-    if (value === null || value === '' || value === props.defaultEndDate) emit('end', null)
-    else emit('end', value)
-  },
-})
-const disabledDate = (date: Date): boolean => {
-  const last = props.lastCompleteDay
-  if (!last) return false
-  const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  return iso > last
-}
 function refresh(): void {
   void request.run({ ...props.scope })
 }
 
-// M3.1: one clearly named entry to the standalone Agent page, offered only for the loaded, self-consistent response of THIS
-// ASIN. The link carries the exact candidate (account, market, ASIN, resolved end date, applied currency) and nothing else;
-// opening it neither creates a conversation nor binds a scope nor sends anything (the Agent page only proposes it).
-const agentLink = computed(() => {
-  const candidate = candidateFromDiagnostics(data.value, props.scope)
-  return candidate === null ? null : candidateLocation(candidate)
-})
 const backLink = computed(() => cockpitLocation(props.scope))
 
 // ---- merged KPI cards, loss diagnosis and the focused evidence
@@ -157,40 +134,20 @@ async function openBridge(): Promise<void> {
 </script>
 
 <template>
-  <div class="bd-ws" :class="{ 'bd-ws--refreshing': refreshing }" :aria-busy="request.phase.value === 'loading'" data-page="asin-diagnostics">
+  <div class="bd-ws" :aria-busy="request.phase.value === 'loading'" data-page="asin-diagnostics">
     <header class="bd-ws__head">
       <BdThumb :url="data?.identity.imageUrl ?? null" :asin="scope.asin" size="lg" />
       <div class="bd-ws__id">
         <div class="bd-ws__idrow">
           <h2 :id="titleId" class="bd-ws__asin">{{ scope.asin }}</h2>
           <span class="bd-ws__shop" :title="shop">{{ shop }}</span>
+          <span v-if="data" class="bd-chip bd-chip--ghost bd-mono">{{ data.endDate }}</span>
         </div>
         <p class="bd-ws__title" :title="data?.identity.title ?? undefined">{{ data?.identity.title ?? (data ? t('bd.ws.noTitle') : '') }}</p>
-        <div class="bd-ws__ctx">
-          <label class="bd-ws__ctxitem">
-            <span class="bd-field__label" :id="`${titleId}-date`">{{ t('bd.asin.date') }}</span>
-            <el-date-picker
-              v-model="pickerDate"
-              type="date"
-              value-format="YYYY-MM-DD"
-              format="YYYY-MM-DD"
-              :clearable="false"
-              :disabled-date="disabledDate"
-              :disabled="defaultEndDate === null && scope.endDate === null"
-              :aria-labelledby="`${titleId}-date`"
-              :title="t('bd.asin.dateHint', { tz: timeZone })"
-              class="bd-date bd-date--compact"
-            />
-          </label>
-          <el-radio-group class="yfn-seg" :model-value="scope.displayCurrency" size="small" :aria-label="t('bd.toolbar.currency')" @update:model-value="emit('currency', $event as DisplayCurrency)">
-            <el-radio-button v-for="mode in currencyModes" :key="mode" :value="mode" :disabled="mode !== 'original' && !ratesAvailable">{{ mode === 'original' ? t('bd.currency.original') : mode }}</el-radio-button>
-          </el-radio-group>
-          <el-button size="small" :loading="request.phase.value === 'loading' && data !== null" :disabled="request.phase.value === 'loading'" @click="refresh">{{ t('bd.toolbar.refresh') }}</el-button>
-        </div>
       </div>
       <div class="bd-ws__actions" role="group" :aria-label="t('bd.asin.actions')">
+        <el-button size="small" type="primary" plain :loading="request.phase.value === 'loading'" :disabled="request.phase.value === 'loading'" @click="refresh">{{ t('bd.toolbar.refresh') }}</el-button>
         <BdQuality v-if="data" :completeness="data.completeness" :coverage="data.coverage" :warnings="data.warnings" :reasons="qualityReasons" :panel-id="`${titleId}-quality`" />
-        <router-link v-if="agentLink" class="bd-ws__agent" data-agent="investigate" :to="agentLink" :title="t('agent.link.investigateHint')">{{ t('agent.link.investigate') }}</router-link>
         <router-link class="bd-ws__back" :to="backLink">{{ t('bd.ws.back') }}</router-link>
       </div>
     </header>
@@ -233,8 +190,7 @@ async function openBridge(): Promise<void> {
             <button v-for="tab in MORE" :key="tab" type="button" role="tab" class="bd-evp__tab" :class="{ 'bd-evp__tab--on': more === tab }" :aria-selected="more === tab" :data-more="tab" @click="toggleMore(tab)">{{ t(`bd.tabs.${tab}`) }}</button>
           </div>
         </header>
-        <p v-if="more === null" class="bd-more__idle bd-muted">{{ t('bd.tabs.hint') }}</p>
-        <div v-else class="bd-more__body">
+        <div v-if="more !== null" class="bd-more__body">
           <BdPeriods v-if="more === 'periods'" :performance="data.performance" :trend="data.advertising.trend" :unit="unsupportedUnit" />
           <BdTrendPanel
             v-else-if="more === 'trend'"
@@ -256,11 +212,7 @@ async function openBridge(): Promise<void> {
 </template>
 
 <style scoped>
-.bd-ws__agent,
 .bd-ws__back { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 26px; padding: 0 9px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-md); background: var(--yfn-surface-panel); color: var(--yfn-text-body); font-size: var(--yfn-fs-sm); font-weight: var(--yfn-fw-semibold); line-height: 1; text-decoration: none; white-space: nowrap; transition: var(--yfn-transition-colors); }
-.bd-ws__agent { border-color: var(--yfn-brand-600); background: var(--yfn-brand-600); color: var(--yfn-text-inverse); }
-.bd-ws__agent:hover { border-color: var(--yfn-brand-700); background: var(--yfn-brand-700); color: var(--yfn-text-inverse); text-decoration: none; }
 .bd-ws__back:hover { border-color: var(--yfn-border-strong); background: var(--yfn-surface-subtle); color: var(--yfn-text-primary); text-decoration: none; }
-.bd-ws__agent:focus-visible,
 .bd-ws__back:focus-visible { outline: none; box-shadow: var(--yfn-focus-ring); }
 </style>

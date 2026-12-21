@@ -31,11 +31,17 @@ export interface OpsCoverage {
   missingDates: string[]
 }
 
+export interface OpsOwner {
+  name: string
+  sales: string | null
+}
+
 export interface OpsPeriodRequest {
   startDate: string
   endDate: string
   category: OpsCategory
   shop: OpsShop
+  owner: string
 }
 
 export interface OpsTrendPoint {
@@ -68,6 +74,7 @@ export interface OpsPeriodResponse {
   trend: OpsTrendPoint[]
   sites: OpsSiteRow[]
   categories: OpsCategoryRow[]
+  owners: OpsOwner[]
   coverage: OpsCoverage
   warnings: string[]
 }

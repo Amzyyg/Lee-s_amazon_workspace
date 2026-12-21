@@ -1,0 +1,4 @@
+STEP 07 只读 HTTP 核验（本机）
+只发 GET：/api/health、/api/performance-goals/quarter-sheet?year=2026&quarter=4、/api/performance-goals/overview（本季）、/api/operations/overview/monthly（本月）。
+通过：均 200；quarter-sheet 含 roster（rosterRevision 以 seed/ 开头）与 availableRows；overview 含 rosters 与 listingCount。
+不发 PUT / POST。真实数据口径核对另派 Flash 用只读脚本做。

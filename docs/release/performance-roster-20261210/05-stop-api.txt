@@ -1,0 +1,6 @@
+STEP 05 停止本机旧 API（本机）
+只停 5080 上 2026-12-09 20:19 启动的 PID 19440（命令行 backend\bin\Debug\net10.0\Yfn.Workbench.Api.dll）；身份不符就停止，不猜。
+命令：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  $p = Get-CimInstance Win32_Process -Filter "ProcessId=19440"; if ($p -and $p.CommandLine -like '*Yfn.Workbench.Api.dll*--urls http://127.0.0.1:5080*') { Stop-Process -Id 19440; "stopped" } else { "IDENTITY_MISMATCH" }
+通过：输出 stopped，5080 不再监听。Vite / 隧道不动。

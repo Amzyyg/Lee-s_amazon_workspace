@@ -1,0 +1,2 @@
+set -eu
+sudo -n journalctl -u yfn-workbench-api.service --since "15 minutes ago" --no-pager | tail -n 100

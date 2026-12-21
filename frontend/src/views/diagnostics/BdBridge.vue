@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { t } from '../../i18n'
 import type { BdProfitBridge } from '../../types/businessDiagnostics'
 import { changeView, evidenceText, fmt, fmtSigned, toNum, tx, type ValueKind } from './diagnosticsFormat'
+import InfoTip from '../../components/value/InfoTip.vue'
 
 const props = defineProps<{ bridge: BdProfitBridge; unit: string | null }>()
 
@@ -79,7 +80,7 @@ const money = (value: string | null): string => `${fmtSigned(value, 'money')}${p
             <span class="bd-div__value" :class="{ 'bd-loss': (step.n ?? 0) < 0 }">{{ step.total ? fmt(step.value, 'money') : money(step.value) }}</span>
           </li>
         </ul>
-        <p class="bd-note">{{ bridge.unitEconomics.reconciled ? t('bd.bridge.reconciled') : t('bd.bridge.notReconciled') }} {{ t('bd.bridge.arith') }}</p>
+        <p class="bd-note">{{ bridge.unitEconomics.reconciled ? t('bd.bridge.reconciled') : t('bd.bridge.notReconciled') }}</p>
       </figure>
 
       <div class="bd-bridge__side">
@@ -106,12 +107,11 @@ const money = (value: string | null): string => `${fmtSigned(value, 'money')}${p
          response that does not confirm it gets no residual/scenario numbers: unavailable, never an assumed formula. -->
     <div v-if="confirmed" class="bd-residual">
       <p class="bd-residual__head">
-        <strong>{{ t('bd.bridge.residual') }}</strong>
+        <strong>{{ t('bd.bridge.residual') }}</strong> <InfoTip :text="t('bd.bridge.residualReason')" />
         <span class="bd-residual__amt">{{ money(residual.amount) }}</span>
         <span class="bd-ev" :class="`bd-ev--${residual.evidenceState}`">{{ evidenceText(residual.evidenceState) }}</span>
       </p>
       <p class="bd-note">{{ t('bd.bridge.convention.confirmed') }}</p>
-      <p class="bd-note bd-note--warn">{{ t('bd.bridge.residualReason') }}</p>
     </div>
     <p v-else class="bd-note bd-note--warn">{{ t('bd.bridge.unconfirmedUnavailable') }}</p>
   </div>

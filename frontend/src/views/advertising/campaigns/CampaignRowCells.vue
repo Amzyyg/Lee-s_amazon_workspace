@@ -59,8 +59,8 @@ const budgetTitle = computed(() => (identity.value.metadataDate ? t('ads.campaig
   <td class="ads-num ads-pin">{{ number }}</td>
   <td class="ads-pin-2 cr__id" :title="lineTitle">
     <div class="cr__line">
-      <span class="cr__type">{{ identity.adType }}-{{ t(`targeting.${identity.targetingMode}`) }}</span>
-      <a :href="href" target="_blank" rel="noopener noreferrer" class="cr__name" :title="`${identity.name} - ${t('ads.campaign.openNewTab')}`">
+      <span class="cr__type" :class="`cr__type--${identity.adType.toLowerCase()}`">{{ identity.adType }}-{{ t(`targeting.${identity.targetingMode}`) }}</span>
+      <a :href="href" target="_blank" rel="noopener noreferrer" class="cr__name" :title="`${identity.name} - ${t('ads.campaign.openNewTab')}`" @click.stop>
         {{ identity.name }}<span class="yfn-sr-only"> ({{ t('ads.campaign.newTab') }})</span>
       </a>
       <span v-if="showMarket && market" class="cr__market" :title="identity.currency">{{ market }}</span>
@@ -92,7 +92,7 @@ const budgetTitle = computed(() => (identity.value.metadataDate ? t('ads.campaig
 
 .cr__line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   min-width: 0;
   white-space: nowrap;
@@ -100,9 +100,26 @@ const budgetTitle = computed(() => (identity.value.metadataDate ? t('ads.campaig
 
 .cr__type {
   flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--yfn-brand-200);
+  border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-brand-50);
   font-size: var(--yfn-fs-xs);
-  font-weight: var(--yfn-fw-semibold);
-  color: var(--yfn-brand-600);
+  font-weight: var(--yfn-fw-bold);
+  line-height: 17px;
+  color: var(--yfn-brand-700);
+}
+
+.cr__type--sb {
+  border-color: var(--yfn-info-border);
+  background: var(--yfn-info-50);
+  color: var(--yfn-info-600);
+}
+
+.cr__type--sd {
+  border-color: var(--yfn-warning-border);
+  background: var(--yfn-warning-50);
+  color: var(--yfn-warning-600);
 }
 
 .cr__name {

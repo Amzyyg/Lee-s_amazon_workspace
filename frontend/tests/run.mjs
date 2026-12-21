@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'vite'
 // Already a devDependency (used by vite.config.ts). It only lets the test bundle compile `.vue` single-file components so a
 // test can execute a real component's setup(); it adds no dependency and changes nothing for tests that import no `.vue`.
@@ -52,6 +52,8 @@ if (files.length === 0) {
 }
 
 const input = Object.fromEntries(files.map((file) => [relative(testsDir, file).replace(/\.test\.ts$/, '').replace(/[\\/]/g, '__'), file]))
+// Test-only dictionary bootstrap (see the run at the bottom): not a suite, so it is not part of `bundles`.
+input['i18n-bootstrap'] = join(testsDir, 'i18n-fixture.ts')
 
 if (existsSync(outDir)) rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
@@ -75,8 +77,22 @@ await build({
   },
 })
 
-const bundles = Object.keys(input).map((name) => join(outDir, `${name}.mjs`))
-const result = spawnSync(process.execPath, ['--test', '--test-reporter=spec', ...bundles], { stdio: 'inherit', cwd: root })
+const bootstrap = join(outDir, 'i18n-bootstrap.mjs')
+const bundles = Object.keys(input).filter((name) => name !== 'i18n-bootstrap').map((name) => join(outDir, `${name}.mjs`))
+// Every suite but route-i18n starts with the on-demand dictionaries registered (tests/i18n-fixture.ts). The route suite
+// runs WITHOUT it: it proves the router's own mapping loads what each route renders.
+const routeBundles = bundles.filter((bundle) => bundle.includes('route-i18n'))
+const otherBundles = bundles.filter((bundle) => !bundle.includes('route-i18n'))
+const run = (files, args) => spawnSync(process.execPath, ['--test', '--test-reporter=spec', ...args, ...files], { stdio: 'inherit', cwd: root })
+let status = 0
+if (otherBundles.length > 0) {
+  const result = run(otherBundles, ['--import', pathToFileURL(bootstrap).href])
+  status = result.status ?? 1
+}
+if (status === 0 && routeBundles.length > 0) {
+  const result = run(routeBundles, [])
+  status = result.status ?? 1
+}
 
 if (!process.env.KEEP_TEST_BUILD) rmSync(outDir, { recursive: true, force: true })
-process.exit(result.status ?? 1)
+process.exit(status)

@@ -1,0 +1,82 @@
+{
+  "country": "IT",
+  "languages": [
+    "it"
+  ],
+  "regionCode": "IT",
+  "relevanceLanguage": "it",
+  "default_subreddits": [
+    "italy",
+    "Italia",
+    "giardinaggio"
+  ],
+  "peak_months": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "locality_clues": {
+    "places": [
+      "Roma",
+      "Milano",
+      "Napoli",
+      "Torino",
+      "Bologna",
+      "Firenze",
+      "Palermo",
+      "Lombardia"
+    ],
+    "retailers": [
+      "Leroy Merlin Italia",
+      "Tecnomat",
+      "OBI Italia",
+      "Brico io",
+      "Bricofer",
+      "Bricocenter",
+      "Eurobrico",
+      "Viridea"
+    ],
+    "regulations": [
+      "CEI 64-8",
+      "RAEE",
+      "Centro di Coordinamento RAEE",
+      "CONAI",
+      "marchio IMQ",
+      "Codice del Consumo",
+      "INAIL",
+      "D.Lgs. 81/08"
+    ],
+    "units": [
+      "mm",
+      "cm",
+      "metro",
+      "litro",
+      "kg",
+      "230 V",
+      "16 A",
+      "€"
+    ],
+    "plugs": [
+      "presa italiana",
+      "tipo L",
+      "CEI 23-50",
+      "presa bipasso",
+      "spina 10 A",
+      "spina 16 A",
+      "Schuko",
+      "Eurospina"
+    ],
+    "strong_phrases": [
+      "vivo in Italia",
+      "qui a Roma",
+      "nel mio giardino a Milano",
+      "lo uso a Napoli",
+      "da me in Lombardia",
+      "nel mio garage a Torino",
+      "qui in Toscana",
+      "abito a Bologna"
+    ]
+  },
+  "status": "draft, user confirms in plan"
+}

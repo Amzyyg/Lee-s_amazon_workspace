@@ -185,17 +185,16 @@ onBeforeUnmount(() => { for (const [list, sync] of queries) list.removeEventList
             <div class="pc-cmd__window yfn-num" aria-live="polite">
               <strong>{{ data ? `${data.startDay} — ${data.endDay}` : (applied.month || t('promo.rolling')) }}</strong>
             </div>
-            <dl class="pc-cmd__stats" :title="data ? t('promo.pageScope', { page: data.queryEcho.page }) : ''" data-pc="stats">
+            <dl class="pc-cmd__stats" data-pc="stats">
               <div><dt>{{ t('promo.activities') }}</dt><dd class="yfn-num">{{ data?.activityCount ?? '—' }}</dd></div>
               <div><dt>{{ t('promo.groups') }}</dt><dd class="yfn-num">{{ data?.totalGroups ?? '—' }}</dd></div>
-              <div :class="{ 'is-warn': (data?.undatedActivityCount ?? 0) > 0 }"><dt>{{ t('promo.undatedShort') }}</dt><dd class="yfn-num">{{ data?.undatedActivityCount ?? '—' }}</dd></div>
+              <div :class="{ 'is-warn': (data?.undatedActivityCount ?? 0) > 0 }"><dt>{{ t('promo.undatedShort') }}</dt><dd class="yfn-num"><span v-if="(data?.undatedActivityCount ?? 0) > 0" aria-hidden="true">&#x26a0; </span>{{ data?.undatedActivityCount ?? '—' }}</dd></div>
             </dl>
             <button type="button" role="switch" class="pc-anomaly" :class="{ 'is-on': anomaly }" :aria-checked="anomaly"
-              aria-describedby="pc-anomaly-hint" data-pc="anomaly-switch" @click="toggleAnomaly(!anomaly)">
+              data-pc="anomaly-switch" @click="toggleAnomaly(!anomaly)">
               <span class="pc-anomaly__track" aria-hidden="true"><span class="pc-anomaly__thumb" /></span>
               <span class="pc-anomaly__label">{{ t('promo.anomalyOnly') }}</span>
             </button>
-            <span id="pc-anomaly-hint" class="yfn-sr-only">{{ t('promo.anomalyHint') }}</span>
           </div>
           <p v-if="periodError" role="alert" class="pc-error" data-pc="period-error">{{ periodError }}</p>
         </div>
@@ -288,8 +287,8 @@ onBeforeUnmount(() => { for (const [list, sync] of queries) list.removeEventList
               <div v-else class="pc-ledger">
                 <el-table :data="events" row-key="key" border max-height="var(--yfn-table-max-h)" class="pc-table" highlight-current-row
                   :current-row-key="selectedKey ?? undefined" :row-class-name="rowClass" @row-click="selected = $event">
-                  <el-table-column :label="t('promo.shop')" min-width="130"><template #default="{ row }"><span :title="row.marketId ?? ''">{{ row.shopName ?? row.marketId ?? '—' }}</span><small class="pc-cell-sub">{{ row.country ?? '—' }}</small></template></el-table-column>
-                  <el-table-column label="ASIN / MSKU" min-width="200"><template #default="{ row }"><div class="pc-product"><PromotionImage :src="row.imageUrl" :asin="row.asin" /><div><div class="pc-mono">{{ row.asin ?? t('promo.noAsin') }}</div><small class="pc-cell-sub">{{ row.msku ?? '—' }}</small></div></div></template></el-table-column>
+                  <el-table-column :label="t('promo.shop')" min-width="130" :fixed="!narrow ? 'left' : false"><template #default="{ row }"><span :title="row.marketId ?? ''">{{ row.shopName ?? row.marketId ?? '—' }}</span><small class="pc-cell-sub">{{ row.country ?? '—' }}</small></template></el-table-column>
+                  <el-table-column label="ASIN / MSKU" min-width="200" :fixed="!narrow ? 'left' : false"><template #default="{ row }"><div class="pc-product"><PromotionImage :src="row.imageUrl" :asin="row.asin" /><div><div class="pc-mono">{{ row.asin ?? t('promo.noAsin') }}</div><small class="pc-cell-sub">{{ row.msku ?? '—' }}</small></div></div></template></el-table-column>
                   <el-table-column :label="t('promo.type')" width="96"><template #default="{ row }"><i class="pc-dot" :class="`pc-dot--${(row as PromotionEvent).kind}`" aria-hidden="true" />{{ t(`promo.${(row as PromotionEvent).kind}`) }}</template></el-table-column>
                   <el-table-column :label="t('promo.name')" min-width="210"><template #default="{ row }"><el-button link type="primary" :aria-pressed="row.key === selectedKey" @click.stop="selected = row">{{ row.name ?? row.sourceId }}</el-button></template></el-table-column>
                   <el-table-column :label="t('promo.status')" min-width="150"><template #default="{ row }"><span class="pc-st" :class="`pc-st--${statusTone(row.status)}`" :title="row.status ?? ''"><b v-if="mark(row.status)" aria-hidden="true">{{ mark(row.status) }}</b>{{ statusLabel(row.status) }}</span></template></el-table-column>
@@ -330,12 +329,14 @@ onBeforeUnmount(() => { for (const [list, sync] of queries) list.removeEventList
 .pc-month[aria-invalid='true'] { border-color: var(--yfn-danger-600); }
 .pc-cmd__window { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 8px; height: 26px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-sm); background: var(--yfn-surface-subtle); font-size: var(--yfn-fs-xs); color: var(--yfn-text-secondary); }
 .pc-cmd__window strong { color: var(--yfn-text-primary); font-size: var(--yfn-fs-sm); font-weight: var(--yfn-fw-semibold); }
-.pc-cmd__stats { display: inline-flex; gap: 0; margin: 0; height: 26px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-sm); overflow: hidden; background: var(--yfn-surface-panel); }
-.pc-cmd__stats > div { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border-left: 1px solid var(--yfn-border-subtle); }
-.pc-cmd__stats > div:first-child { border-left: 0; }
+.pc-cmd__stats { display: inline-flex; gap: 6px; margin: 0; }
+.pc-cmd__stats > div { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 10px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-sm); background: var(--yfn-surface-panel); overflow: hidden; }
+.pc-cmd__stats > div::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--yfn-brand-600); }
+.pc-cmd__stats > div:nth-child(2)::before { background: var(--yfn-info-600); }
 .pc-cmd__stats dt { font-size: var(--yfn-fs-xs); color: var(--yfn-text-muted); }
-.pc-cmd__stats dd { margin: 0; min-width: 2ch; text-align: right; font-size: var(--yfn-fs-sm); font-weight: var(--yfn-fw-semibold); color: var(--yfn-text-primary); }
-.pc-cmd__stats > .is-warn { background: var(--yfn-warning-50); }
+.pc-cmd__stats dd { margin: 0; min-width: 2ch; text-align: right; font-family: var(--yfn-font-table-mono); font-size: var(--yfn-fs-sm); font-weight: var(--yfn-fw-bold); color: var(--yfn-text-primary); }
+.pc-cmd__stats > .is-warn { border-color: var(--yfn-warning-border); background: var(--yfn-warning-50); }
+.pc-cmd__stats > .is-warn::before { background: var(--yfn-warning-600); }
 .pc-cmd__stats > .is-warn dd { color: var(--yfn-warning-600); }
 .pc-anomaly { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-left: auto; padding: 0 9px 0 6px; border: 1px solid var(--yfn-border-strong); border-radius: var(--yfn-radius-md); background: var(--yfn-surface-panel); color: var(--yfn-text-body); font: inherit; font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-semibold); cursor: pointer; transition: var(--yfn-transition-colors); }
 .pc-anomaly:hover { border-color: var(--yfn-danger-600); color: var(--yfn-text-primary); }
@@ -396,6 +397,8 @@ onBeforeUnmount(() => { for (const [list, sync] of queries) list.removeEventList
 .pc-table { width: 100%; }
 .pc-table :deep(.el-button span) { white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .pc-table :deep(.el-table__row) { cursor: pointer; }
+.pc-table :deep(.el-table__row td.el-table__cell) { height: 29px; padding: 2px 0; }
+.pc-table :deep(tr.current-row > td.el-table__cell) { background: var(--yfn-table-row-selected) !important; }
 .pc-table :deep(.pc-row--warning > td:first-child) { box-shadow: inset 3px 0 var(--yfn-warning-600); }
 .pc-table :deep(.pc-row--danger > td:first-child) { box-shadow: inset 3px 0 var(--yfn-danger-600); }
 .pc-table :deep(.pc-row--draft > td:first-child) { box-shadow: inset 3px 0 var(--yfn-text-muted); }

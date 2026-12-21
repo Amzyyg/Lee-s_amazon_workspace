@@ -1,0 +1,117 @@
+### catalog ad datasets (uniqueness)
+| interface_code | dataset |
+|---|---|
+| 035 | api_035 |
+| 037 | api_037 |
+| 038 | api_038 |
+| 039 | api_039 |
+| 040 | sp_campaign |
+| 041 | sp_placement |
+| 042 | sp_product |
+| 043 | sp_target |
+| 048 | api_048 |
+| 049 | api_049 |
+| 050 | api_050 |
+| 051 | sp_keyword |
+| 052 | sp_search_keyword |
+| 053 | sp_search_target |
+(14 rows)
+
+### dataset multiplicity in catalog
+| dataset | count |
+|---|---|
+(0 rows)
+
+### ad pointers / effective counts
+| pointers | current_projected |
+|---|---|
+| 30240 | 12127 |
+(1 rows)
+
+### owners
+| nspname | relname | owner | relkind |
+|---|---|---|---|
+| core | reporting_ad_daily | yfn_admin | r |
+| raw | current_batch | yfn_admin | r |
+| raw | collection_batch | yfn_admin | r |
+| core | reporting_batch | yfn_admin | r |
+| raw | interface_catalog | yfn_admin | r |
+| mart | reporting_ad_daily | yfn_admin | v |
+(6 rows)
+
+### existing triggers
+| tgrelid | tgname | tgenabled |
+|---|---|---|
+(0 rows)
+
+### grants
+| table_schema | table_name | grantee | string_agg |
+|---|---|---|---|
+| core | reporting_batch | yfn_admin | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE |
+| core | reporting_batch | yfn_collector | INSERT,SELECT,UPDATE |
+| mart | reporting_ad_daily | hermes_reader | SELECT |
+| mart | reporting_ad_daily | yfn_admin | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE |
+| mart | reporting_ad_daily | yfn_collector | SELECT |
+| mart | reporting_ad_daily | yfn_data_viewer | SELECT |
+| mart | reporting_ad_daily | yfn_reader | SELECT |
+| raw | collection_batch | yfn_admin | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE |
+| raw | collection_batch | yfn_collector | INSERT,SELECT,UPDATE |
+| raw | current_batch | yfn_admin | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE |
+| raw | current_batch | yfn_collector | INSERT,SELECT,UPDATE |
+(11 rows)
+
+### indexes on pointer tables
+| indexrelid | indrelid | pg_get_indexdef |
+|---|---|---|
+| core.reporting_ad_daily_pkey | core.reporting_ad_daily | CREATE UNIQUE INDEX reporting_ad_daily_pkey ON core.reporting_ad_daily USING btr |
+| core.reporting_ad_scope | core.reporting_ad_daily | CREATE INDEX reporting_ad_scope ON core.reporting_ad_daily USING btree (report_k |
+| core.reporting_ad_term | core.reporting_ad_daily | CREATE INDEX reporting_ad_term ON core.reporting_ad_daily USING btree (market_id |
+| core.reporting_batch_pkey | core.reporting_batch | CREATE UNIQUE INDEX reporting_batch_pkey ON core.reporting_batch USING btree (ba |
+| raw.current_batch_batch_id_key | raw.current_batch | CREATE UNIQUE INDEX current_batch_batch_id_key ON raw.current_batch USING btree  |
+| raw.current_batch_pkey | raw.current_batch | CREATE UNIQUE INDEX current_batch_pkey ON raw.current_batch USING btree (dataset |
+(6 rows)
+
+### dependent views on mart.reporting_ad_daily
+| relnamespace | relname |
+|---|---|
+| mart | reporting_ad_details |
+(1 rows)
+
+### ad batches per day by hour (Qinglong publish hours, last 7 days, Asia/Shanghai)
+| h | count |
+|---|---|
+| 0 | 4225 |
+| 1 | 23215 |
+| 8 | 10080 |
+| 9 | 8214 |
+| 10 | 8689 |
+| 11 | 9424 |
+| 12 | 10080 |
+| 13 | 9499 |
+| 14 | 10080 |
+| 15 | 14324 |
+| 16 | 9424 |
+| 17 | 9487 |
+| 18 | 10307 |
+| 19 | 3920 |
+(14 rows)
+
+### projection hours (reporting_batch created?)
+| column_name | data_type |
+|---|---|
+| batch_id | bigint |
+| interface_code | text |
+| row_count | bigint |
+| projected_at | timestamp with time zone |
+| warnings | ARRAY |
+(5 rows)
+
+### status values ever leaving published? sizes
+| status | count |
+|---|---|
+| captured | 174 |
+| failed | 21342 |
+| published | 2909147 |
+| running | 92 |
+(4 rows)
+

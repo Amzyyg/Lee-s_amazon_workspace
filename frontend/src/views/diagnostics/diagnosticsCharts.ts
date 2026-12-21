@@ -1,12 +1,52 @@
 // ECharts option builders of the diagnostics cockpit. Only line and bar series (the shared EChart host registers
 // nothing else). Rules: an unknown day is a gap ('-'), never 0; one metric per chart (no arbitrary shared axis); every
-// tooltip line is plain text escaped before it reaches the HTML tooltip; colours come from tokens.
+// tooltip line is plain text escaped before it reaches the HTML tooltip; colours come from dual-theme tokens.
 import { cssToken, type TrendChartOption } from '../../components/metrics/chartTypes'
+import { resolvedTheme } from '../../composables/useTheme'
 import { t } from '../../i18n'
 import { compact, tx } from './diagnosticsFormat'
 
+const LIGHT_FALLBACKS: Readonly<Record<string, string>> = {
+  '--bd-c-gmv': '#2059cf',
+  '--bd-c-units': '#375785',
+  '--bd-c-profit': '#1c4fc0',
+  '--bd-c-ad': '#c53030',
+  '--bd-loss': '#c53030',
+  '--bd-mark-selected': '#2059cf',
+  '--bd-mark-prev': '#b45309',
+  '--bd-mark-week': '#375785',
+  '--bd-seg-earlier': '#aabbd2',
+  '--bd-seg-previous': '#586c87',
+  '--yfn-chart-text': '#465b78',
+  '--yfn-chart-grid': '#dce5f1',
+  '--yfn-border-control': '#aabbd2',
+  '--yfn-surface-overlay': '#ffffff',
+  '--yfn-text-primary': '#0f1d33',
+  '--yfn-info-50': 'rgba(32, 89, 207, 0.09)',
+}
+
+const DARK_FALLBACKS: Readonly<Record<string, string>> = {
+  '--bd-c-gmv': '#3b7af5',
+  '--bd-c-units': '#8ca8d4',
+  '--bd-c-profit': '#74a9ff',
+  '--bd-c-ad': '#ef4444',
+  '--bd-loss': '#ef4444',
+  '--bd-mark-selected': '#74a9ff',
+  '--bd-mark-prev': '#f59e0b',
+  '--bd-mark-week': '#8ca8d4',
+  '--bd-seg-earlier': '#2a3d5c',
+  '--bd-seg-previous': '#5c7292',
+  '--yfn-chart-text': '#93a8c7',
+  '--yfn-chart-grid': '#22324c',
+  '--yfn-border-control': '#3b537a',
+  '--yfn-surface-overlay': '#18253a',
+  '--yfn-text-primary': '#e8f0fc',
+  '--yfn-info-50': 'rgba(59, 122, 245, 0.16)',
+}
+
 export function token(name: string): string {
-  return cssToken(name, 'currentColor')
+  const palette = resolvedTheme.value === 'dark' ? DARK_FALLBACKS : LIGHT_FALLBACKS
+  return cssToken(name, palette[name] ?? (resolvedTheme.value === 'dark' ? '#dce3ec' : '#1f2a37'))
 }
 
 export function escapeHtml(text: string): string {
@@ -87,6 +127,12 @@ export function trendOption(input: TrendInput): TrendChartOption {
   const loss = token('--bd-loss')
   const text = token('--yfn-chart-text')
   const grid = token('--yfn-chart-grid')
+  const axisLine = token('--yfn-border-control')
+  const tipBg = token('--yfn-surface-overlay')
+  const tipText = token('--yfn-text-primary')
+  const pointerFill = token('--yfn-info-50')
+  const sansFont = cssToken('--yfn-font-sans', '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif')
+  const monoFont = cssToken('--yfn-font-mono', '"Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", monospace')
   const marks: Record<string, { color: string; short: string; name: string }> = {}
   if (highlight.prevWeek) marks[highlight.prevWeek] = { color: token('--bd-mark-week'), short: t('bd.trend.short.prevWeek'), name: t('bd.trend.prevWeek') }
   if (highlight.prevDay) marks[highlight.prevDay] = { color: token('--bd-mark-prev'), short: t('bd.trend.short.prevDay'), name: t('bd.trend.prevDay') }
@@ -110,10 +156,15 @@ export function trendOption(input: TrendInput): TrendChartOption {
   return {
     aria: { enabled: true },
     animation: false,
+    textStyle: { fontFamily: sansFont },
     grid: { left: 8, right: 12, top: 22, bottom: 4, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'shadow' },
+      backgroundColor: tipBg,
+      borderColor: axisLine,
+      borderWidth: 1,
+      textStyle: { color: tipText, fontSize: 12, fontFamily: monoFont },
+      axisPointer: { type: 'shadow', shadowStyle: { color: pointerFill } },
       formatter: (params: unknown) => {
         const index = dataIndexOf(params)
         const date = dates[index]
@@ -133,6 +184,7 @@ export function trendOption(input: TrendInput): TrendChartOption {
       type: 'category',
       data: [...dates],
       axisTick: { show: false },
+      axisLine: { lineStyle: { color: axisLine } },
       axisLabel: { color: text, hideOverlap: true, formatter: (value: string | number) => String(value).slice(5) },
     },
     yAxis: {

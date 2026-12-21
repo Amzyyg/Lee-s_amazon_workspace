@@ -1,0 +1,12 @@
+{
+  "confirmed": true,
+  "country": "GB",
+  "product_slug": "mist-clip",
+  "product": "Mist clip (synthetic greenhouse vent latch)",
+  "window": {"start": "2026-01-01", "end": "2026-04-01"},
+  "primary": "reddit",
+  "synonyms": ["mist clip", "vent latch", "MC"],
+  "form_bucket_patterns": ["\\bgreenhouse[ ]+fastener\\b"],
+  "themes": [{"key": "fit", "name": "安装适配"}, {"key": "durability", "name": "耐用性"}],
+  "category_pack": null
+}

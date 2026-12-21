@@ -19,6 +19,7 @@ import type {
   ProductStatusFilter,
 } from '../../types/products'
 import ListingEnrichedDrawer from './ListingEnrichedDrawer.vue'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import {
   formatLocalMoney,
   formatProductFailureMessage,
@@ -414,11 +415,22 @@ function resolveStatusBadgeClass(status: ProductListing['status']): string {
             @change="onDimensionSelect('categoryL1', $event)"
           >
             <option value="">{{ dimensionPlaceholder('products.listings.allCategoryL1') }}</option>
-            <option v-if="categoryL1 && !hasOption(categoryL1Options, categoryL1)" :value="categoryL1">
-              {{ categoryL1 }}
+            <option
+              v-if="categoryL1 && !hasOption(categoryL1Options, categoryL1)"
+              :value="categoryL1"
+              :title="categoryL1"
+              :aria-label="categoryL1"
+            >
+              {{ categoryDisplayName(categoryL1) }}
             </option>
-            <option v-for="opt in categoryL1Options" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
+            <option
+              v-for="opt in categoryL1Options"
+              :key="opt.value"
+              :value="opt.value"
+              :title="opt.label"
+              :aria-label="opt.label"
+            >
+              {{ categoryDisplayName(opt.label) }}
             </option>
           </select>
         </div>
@@ -436,15 +448,19 @@ function resolveStatusBadgeClass(status: ProductListing['status']): string {
             <option
               v-if="categoryL2 && !hasOption(dependentCategoryL2Options, categoryL2)"
               :value="categoryL2"
+              :title="categoryL2"
+              :aria-label="categoryL2"
             >
-              {{ categoryL2 }}
+              {{ categoryDisplayName(categoryL2) }}
             </option>
             <option
               v-for="opt in dependentCategoryL2Options"
               :key="opt.value"
               :value="opt.value"
+              :title="opt.label"
+              :aria-label="opt.label"
             >
-              {{ opt.label }}
+              {{ categoryDisplayName(opt.label) }}
             </option>
           </select>
         </div>
@@ -527,8 +543,13 @@ function resolveStatusBadgeClass(status: ProductListing['status']): string {
 
           <tbody>
             <tr v-if="isListingsLoading" class="pd-state-row">
-              <td colspan="11" class="pd-state-cell">
-                <span class="pd-badge pd-badge--brand">{{ t('products.badge.loading') }}</span>
+              <td colspan="11" class="pd-state-cell" role="status">
+                <div class="pd-skel pd-skel--table" aria-hidden="true">
+                  <span class="pd-skel-bar" style="width: 96%" />
+                  <span class="pd-skel-bar" style="width: 88%" />
+                  <span class="pd-skel-bar" style="width: 78%" />
+                </div>
+                <span class="yfn-sr-only">{{ t('products.badge.loading') }}</span>
               </td>
             </tr>
 
@@ -580,7 +601,12 @@ function resolveStatusBadgeClass(status: ProductListing['status']): string {
               </td>
             </tr>
 
-            <tr v-else-if="listingsData" v-for="row in listingsData.rows" :key="row.id">
+            <tr
+              v-else-if="listingsData"
+              v-for="row in listingsData.rows"
+              :key="row.id"
+              :class="{ 'is-selected': activeDetailListing?.id === row.id }"
+            >
               <td class="pd-col-thumb">
                 <img
                   v-if="row.imageUrl && !failedImageIds.has(row.id)"
@@ -605,7 +631,13 @@ function resolveStatusBadgeClass(status: ProductListing['status']): string {
                   <span>FNSKU: {{ row.fnsku || '—' }}</span>
                 </div>
                 <div class="pd-prod-cat">
-                  <span class="pd-cat-pill">{{ row.categoryName || '—' }}</span>
+                  <span
+                    class="pd-cat-pill"
+                    :title="row.categoryName || undefined"
+                    :aria-label="row.categoryName || undefined"
+                  >
+                    {{ row.categoryName ? categoryDisplayName(row.categoryName) : '—' }}
+                  </span>
                 </div>
               </td>
 

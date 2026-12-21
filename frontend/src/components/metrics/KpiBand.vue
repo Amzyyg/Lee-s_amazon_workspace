@@ -30,6 +30,7 @@ defineProps<{
           :metric="group.metrics[def.key]"
           :format="def.format"
           :polarity="def.polarity"
+          :unit="def.format === 'currency' ? group.currency : def.format === 'percent' ? '%' : null"
           :comparison="group.comparison?.[def.key] ?? null"
           :comparison-enabled="comparisonEnabled"
         />
@@ -42,27 +43,24 @@ defineProps<{
 .kpis {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .kpis__group {
   display: flex;
-  flex-direction: column;
-  gap: 0;
-  background: var(--yfn-surface-panel);
-  border: 1px solid var(--yfn-border);
-  border-radius: var(--yfn-radius-panel);
-  box-shadow: var(--yfn-shadow-panel);
-  overflow: hidden;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
 }
 
 .kpis__currency {
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  background: var(--yfn-surface-head);
-  border-bottom: 1px solid var(--yfn-border-subtle);
+  padding: 0 10px 0 0;
+  border-right: 1px solid var(--yfn-border-subtle);
+  font-family: var(--yfn-font-mono);
   font-size: var(--yfn-fs-xs);
   font-weight: var(--yfn-fw-bold);
   color: var(--yfn-text-secondary);
@@ -78,20 +76,10 @@ defineProps<{
 
 .kpis__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
-  gap: 0;
-}
-
-.kpis__grid :deep(.kpi) {
-  border: 0;
-  border-right: 1px solid var(--yfn-border-subtle);
-  border-bottom: 1px solid var(--yfn-border-subtle);
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.kpis__grid :deep(.kpi:last-child) {
-  border-right: 0;
+  flex: 1 1 240px;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 8px;
 }
 
 .kpis__none {
@@ -99,14 +87,14 @@ defineProps<{
   padding: 6px 10px;
   font-size: var(--yfn-fs-xs);
   color: var(--yfn-text-muted);
-  background: var(--yfn-surface-subtle);
+  background: var(--yfn-surface-sunken);
   border: 1px dashed var(--yfn-border-strong);
   border-radius: var(--yfn-radius-sm);
 }
 
 @media (max-width: 1023px) {
   .kpis__grid {
-    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   }
 }
 

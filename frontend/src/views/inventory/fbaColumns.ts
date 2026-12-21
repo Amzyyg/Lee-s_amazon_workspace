@@ -6,6 +6,8 @@ import type { MessageKey } from '../../i18n'
 import type { FbaMode } from '../../types/inventory'
 
 export type FbaCellKind = 'image' | 'product' | 'id' | 'text' | 'date' | 'tag' | 'quantity' | 'category' | 'timestamp'
+export type FbaHeaderBand = 'stock' | 'erp' | 'shipment'
+export type FbaReconStage = 'pendingShipment' | 'shippedNotArrived' | 'arrivedNotReceived' | 'unknownStage' | 'discrepancy'
 
 export interface FbaColumnDef {
   /** Server `columns` presence key (the same string the API publishes). */
@@ -24,6 +26,9 @@ export interface FbaColumnDef {
    * published field orders the value the cell shows.
    */
   sortField?: string | null
+  headerBand?: FbaHeaderBand
+  reconStage?: FbaReconStage
+  alwaysPresent?: boolean
 }
 
 export interface FbaGroupDef extends MetricGroupDef {
@@ -49,23 +54,53 @@ function quantity(key: string, labelKey: MessageKey, width = 92): FbaColumnDef {
   return { key, labelKey, kind: 'quantity', source: 'quantities', align: 'right', width }
 }
 
+function bandQuantity(key: string, labelKey: MessageKey, headerBand: FbaHeaderBand, width = 92): FbaColumnDef {
+  return { key, labelKey, kind: 'quantity', source: 'quantities', align: 'right', width, headerBand }
+}
+
+function reconColumn(reconStage: FbaReconStage, width = 96): FbaColumnDef {
+  return {
+    key: reconStage,
+    labelKey: 'fba.column.inbound',
+    kind: 'quantity',
+    source: 'quantities',
+    align: 'right',
+    width,
+    sortField: null,
+    headerBand: 'shipment',
+    reconStage,
+    alwaysPresent: true,
+  }
+}
+
 const CURRENT_COLUMNS: readonly FbaColumnDef[] = [
   IMAGE,
   PRODUCT_NAME,
   SKU,
+  { key: 'unit', labelKey: 'fba.column.unit', kind: 'tag', source: 'identity', width: 72, sortField: null, alwaysPresent: true },
   ASIN,
   MSKU,
   FNSKU,
-  { key: 'region', labelKey: 'fba.column.region', kind: 'tag', source: 'identity', width: 76 },
+  { key: 'region', labelKey: 'fba.column.region', kind: 'tag', source: 'identity', width: 72 },
   WAREHOUSE,
-  quantity('available', 'fba.column.available'),
-  quantity('inbound', 'fba.column.inbound'),
-  quantity('reserved', 'fba.column.reserved'),
-  quantity('fcTransfer', 'fba.column.fcTransfer'),
-  quantity('erpAwaitingOut', 'fba.column.erpAwaitingOut', 104),
-  quantity('erpAwaitingShipment', 'fba.column.erpAwaitingShipment', 116),
-  quantity('onHand', 'fba.column.onHand'),
-  quantity('unsellable', 'fba.column.unsellable'),
+  bandQuantity('onHand', 'fba.column.onHand', 'stock', 88),
+  bandQuantity('available', 'fba.column.available', 'stock', 92),
+  bandQuantity('fcProcessing', 'fba.column.reserved', 'stock', 84),
+  bandQuantity('fcTransfer', 'fba.column.fcTransfer', 'stock', 84),
+  bandQuantity('unsellable', 'fba.column.unsellable', 'stock', 80),
+  bandQuantity('reserved', 'fba.column.reserved', 'stock', 132),
+  bandQuantity('goodAvailable', 'fba.column.available', 'stock', 92),
+  bandQuantity('customerOrders', 'fba.column.reserved', 'stock', 104),
+  bandQuantity('erpAwaitingOut', 'fba.column.erpAwaitingOut', 'erp', 96),
+  bandQuantity('erpAwaitingShipment', 'fba.column.erpAwaitingShipment', 'erp', 96),
+  bandQuantity('erpInboundShipped', 'fba.column.inbound', 'erp', 96),
+  bandQuantity('erpInboundReceiving', 'fba.column.inbound', 'erp', 96),
+  bandQuantity('inbound', 'fba.column.inbound', 'erp', 96),
+  reconColumn('pendingShipment', 96),
+  reconColumn('shippedNotArrived', 96),
+  reconColumn('arrivedNotReceived', 96),
+  reconColumn('unknownStage', 98),
+  reconColumn('discrepancy', 128),
   // Inventory-age bucket quantities; the header is the day range. Sorting follows the server `sortableFields`.
   quantity('age0To30', 'fba.column.age0To30', 96),
   quantity('age31To60', 'fba.column.age31To60', 96),
@@ -140,6 +175,7 @@ export const FBA_COLUMNS: Record<FbaMode, readonly FbaColumnDef[]> = {
 const CURRENT_GROUPS: readonly FbaGroupDef[] = [
   { key: 'stock', labelKey: 'fba.group.stock', defaultOn: true },
   { key: 'erp', labelKey: 'fba.group.erp', defaultOn: true },
+  { key: 'shipment', labelKey: 'fba.group.quantity', defaultOn: true },
   { key: 'aging', labelKey: 'fba.group.aging', defaultOn: true },
   { key: 'stockDetail', labelKey: 'fba.group.stockDetail', defaultOn: false },
   { key: 'classification', labelKey: 'fba.group.classification', defaultOn: false },
@@ -170,19 +206,30 @@ const CURRENT_GROUP_OF: Record<string, string> = {
   image: FBA_IDENTITY_GROUP,
   productName: FBA_IDENTITY_GROUP,
   sku: FBA_IDENTITY_GROUP,
+  unit: FBA_IDENTITY_GROUP,
   asin: FBA_IDENTITY_GROUP,
   msku: FBA_IDENTITY_GROUP,
   fnsku: FBA_IDENTITY_GROUP,
   region: FBA_IDENTITY_GROUP,
   warehouse: FBA_IDENTITY_GROUP,
+  onHand: 'stock',
   available: 'stock',
-  inbound: 'stock',
-  reserved: 'stock',
+  fcProcessing: 'stock',
   fcTransfer: 'stock',
+  unsellable: 'stock',
+  reserved: 'stock',
+  goodAvailable: 'stockDetail',
+  customerOrders: 'stockDetail',
   erpAwaitingOut: 'erp',
   erpAwaitingShipment: 'erp',
-  onHand: 'stockDetail',
-  unsellable: 'stockDetail',
+  erpInboundShipped: 'erp',
+  erpInboundReceiving: 'erp',
+  inbound: 'erp',
+  pendingShipment: 'shipment',
+  shippedNotArrived: 'shipment',
+  arrivedNotReceived: 'shipment',
+  unknownStage: 'shipment',
+  discrepancy: 'shipment',
   age0To30: 'aging',
   age31To60: 'aging',
   age61To90: 'aging',

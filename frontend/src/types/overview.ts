@@ -97,12 +97,14 @@ export interface OverviewMarketplaces {
 
 export const FBA_BALANCE_KEYS = [
   'available', 'inbound', 'reserved', 'fcTransfer', 'erpAwaitingOut', 'erpAwaitingShipment', 'onHand', 'unsellable',
+  'erpInboundShipped', 'erpInboundReceiving', 'fcProcessing', 'customerOrders', 'goodAvailable',
 ] as const
 export type FbaBalanceKey = (typeof FBA_BALANCE_KEYS)[number]
 
 export const DOMESTIC_BALANCE_KEYS = [
   'availableQuantity', 'inventoryQuantity', 'reservedQuantity', 'reservedFCTransfer', 'erpInboundWorking',
   'erpInboundWaitShipped', 'inboundQuantity', 'defectiveQuantity',
+  'poQuantity', 'plQuantity', 'purchaseQuantity',
 ] as const
 export type DomesticBalanceKey = (typeof DOMESTIC_BALANCE_KEYS)[number]
 
@@ -119,6 +121,14 @@ export interface OverviewStockBucket<K extends string> {
   metrics: MetricMap<K>
 }
 
+export interface OverviewStockUnit<K extends string> {
+  /** Exact trimmed unit string, or null for the missing-unit bucket. */
+  unit: string | null
+  unitState: OverviewUnitState | null
+  rows: number | null
+  totals: MetricMap<K>
+}
+
 /** One current stock snapshot. FBA and domestic are always separate objects. */
 export interface OverviewStockPosition<K extends string> {
   source: string
@@ -132,6 +142,7 @@ export interface OverviewStockPosition<K extends string> {
   unitVariants: number | null
   totals: MetricMap<K>
   byCategory: OverviewStockBucket<K>[]
+  byUnit: OverviewStockUnit<K>[]
 }
 
 export interface OverviewInventory {

@@ -1,0 +1,62 @@
+{
+  "scope": "local offline validation only",
+  "production_connection": false,
+  "production_http_measured": false,
+  "release_steps_executed_in_production": [],
+  "private_directory_read": false,
+  "migration_files_modified": false,
+  "source_checks": {
+    "release_pdb_domain_source_files_matched": 117,
+    "sql_text_equal_to_released_assembly": ["campaigns", "overview", "anomalies", "asin", "product evidence"],
+    "local_program_cs_differs_from_release": true,
+    "candidate_host_and_all_117_verified_domain_files_compiled_offline_with_roslyn": true,
+    "emitted_bytes_in_memory": 4953088,
+    "sdk_restore_and_build_command_run": false,
+    "candidate_http_started": false
+  },
+  "postgres_fixture": {
+    "version": "17.9",
+    "market": "49",
+    "first_day": "2026-11-09",
+    "last_day": "2026-12-08",
+    "days_compared_exactly": 30,
+    "populated_days": 1,
+    "last_day_old_rows": 3,
+    "last_day_new_rows": 3,
+    "old_only": 0,
+    "new_only": 0,
+    "drift": 0,
+    "old_and_candidate_query_plans_executed_per_view": 6,
+    "each_plan_actual_rows": 1,
+    "target_asin_campaign_ids": ["123"],
+    "excluded_other_asin_campaign_id": "456",
+    "production_volume_or_latency_proven": false
+  },
+  "offline_checks": ["Node syntax for runner and browser sampler", "Python syntax for all 4 modules", "explicit SHA-256 manifest and migration overlap guard", "PowerShell VerifyOnly PDB and release SQL checks", "ungated S5 rejected before transport", "invalid S6 day rejected before transport", "simulated local proof accepted", "simulated read-write proof rejected", "simulated different ASIN roots rejected", "simulated S5 health failure retained committed=true"],
+  "footer_and_baseline_revision": {
+    "previous_manifest_sha256": "d706d6d368e68093709bdbd39552d63d985ba398c17420091f5075edbc5e7570",
+    "replay": "python -B docs/release/ad-effective-batch-20261209/test-release.py -v",
+    "footer": "Deployed final nonblank footer passed. Bare completed, prose, trailing output, wrong symbol, missing dots failed. Nonzero exit, traceback and writer failure still block.",
+    "window_and_period": "Local synthetic latest-five and interval observations passed. The first window probe reported five raw footers and separately distinguished zero and one active writer.",
+    "old_sql": "Each S0 ASIN lookup and timed plan was checked at 60 seconds. Statement timeout records timeout_ms=lower_bound_ms=60000. Dependent plan is unmeasured and five independent plans still run after lookup timeout.",
+    "acceptance": "Candidate timeout, empty ASIN evidence and empty plan rejected. Offline S4 and S5 HTTP receipt validator rejected empty, invalid, slow and failed responses.",
+    "previous_blocked_receipts_sha256": ["0834a777c26de7dad08a412ae86365f4fcfcb28a6bed692254544a03293b2ac2", "9035295450da9e5f1d8cd6e7e7a57beb0f70db66cf8d6613322617318e015b22"]
+  },
+  "s0_completed_execution_revision": {
+    "previous_manifest_sha256": "af862763af106c8cea996445de2759ce13100b2f02afcce3a44b024298012fd2",
+    "fixture": "local SQLite and temporary logs; both S0 gates use the same sample",
+    "passed": "eight unfinished jobs; five recent completions 107,58,49,107,107; integer seconds/milliseconds; log-relative and data-relative paths",
+    "blocked": ["new failed status=3 execution (exit 7) retained among newest five", "missing exit code", "missing raw end marker", "traceback despite end marker", "project failed=1", "resolved path outside log root", "missing file", "only four completed executions"],
+    "production_marker_counts": "not measured by this session"
+  },
+  "cluster_preservation": {
+    "original": "docs/release/ad-effective-batch-20261209/.verify",
+    "destination": "tmp/广告有效批次-本地演练/release-verify-20261209T161142Z",
+    "port": 55439,
+    "owned_instance_stopped": true,
+    "pg_version_file_preserved": true,
+    "postmaster_pid_absent": true,
+    "original_directory_absent": true
+  },
+  "remaining": ["coordinator's current S0 receipt and normal-session production baselines", "S1 and elapsed 24h S2 observations", "S3 and measured S4 single-market data / four authenticated business requests", "S5 live approval and post-commit verification", "seven daily real observations and intermediate samples"]
+}

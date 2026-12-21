@@ -23,6 +23,7 @@ import {
   type OverviewStockBucket,
   type OverviewStockPosition,
   type OverviewStockState,
+  type OverviewStockUnit,
   type OverviewTotalsLine,
   type OverviewTrendPoint,
   type OverviewTrendSeries,
@@ -185,8 +186,21 @@ function stockBucketParser<K extends string>(keys: readonly K[]): Parser<Overvie
   }
 }
 
+function stockUnitParser<K extends string>(keys: readonly K[]): Parser<OverviewStockUnit<K>> {
+  return (raw, path) => {
+    const r = rec(raw, path)
+    return {
+      unit: strOrNull(r.unit, `${path}.unit`),
+      unitState: unitStateOrNull(r.unitState, `${path}.unitState`),
+      rows: intOrNull(r.rows, `${path}.rows`),
+      totals: looseMetrics(r.totals, `${path}.totals`, keys),
+    }
+  }
+}
+
 function stockParser<K extends string>(keys: readonly K[]): Parser<OverviewStockPosition<K>> {
   const bucket = stockBucketParser(keys)
+  const unitBucket = stockUnitParser(keys)
   return (raw, path) => {
     const r = rec(raw, path)
     return {
@@ -201,6 +215,7 @@ function stockParser<K extends string>(keys: readonly K[]): Parser<OverviewStock
       unitVariants: intOrNull(r.unitVariants, `${path}.unitVariants`),
       totals: looseMetrics(r.totals, `${path}.totals`, keys),
       byCategory: listOf(r.byCategory, `${path}.byCategory`, bucket),
+      byUnit: listOf(r.byUnit, `${path}.byUnit`, unitBucket),
     }
   }
 }

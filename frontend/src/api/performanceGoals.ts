@@ -25,8 +25,10 @@ import type {
   PgPeriodMode,
   PgPrevActual,
   PgQuarter,
+  PgQuarterRoster,
   PgQuarterSheet,
   PgQuarterSheetQuery,
+  PgRosterName,
   PgSavedRevision,
   PgSheetCell,
   PgSheetRow,
@@ -101,6 +103,41 @@ function revisionStr(value: unknown, path: string): string {
   const text = str(value, path)
   if (!REVISION.test(text)) throw new ValidationError(path, 'non-negative integer string')
   return text
+}
+
+function nonNegInt(value: unknown, path: string): number {
+  const n = int(value, path)
+  if (n < 0) throw new ValidationError(path, 'non-negative integer')
+  return n
+}
+
+function rosterRevisionStr(value: unknown, path: string): string {
+  const text = str(value, path)
+  if (text.trim() === '') throw new ValidationError(path, 'non-empty string')
+  return text
+}
+
+function parsePgRosterName(raw: unknown, path: string): PgRosterName {
+  const r = rec(raw, path)
+  const operator = str(need(r, 'operator', path), `${path}.operator`)
+  if (operator === '') throw new ValidationError(`${path}.operator`, 'non-empty string')
+  return {
+    operator,
+    listingCount: nonNegInt(need(r, 'listingCount', path), `${path}.listingCount`),
+    isNew: bool(need(r, 'isNew', path), `${path}.isNew`),
+  }
+}
+
+function parsePgQuarterRoster(raw: unknown, path: string): PgQuarterRoster {
+  const r = rec(raw, path)
+  return {
+    year: int(need(r, 'year', path), `${path}.year`),
+    quarter: quarterNum(need(r, 'quarter', path), `${path}.quarter`),
+    rosterRevision: rosterRevisionStr(need(r, 'rosterRevision', path), `${path}.rosterRevision`),
+    active: arr(need(r, 'active', path), `${path}.active`, parsePgRosterName),
+    removed: arr(need(r, 'removed', path), `${path}.removed`, parsePgRosterName),
+    candidates: arr(need(r, 'candidates', path), `${path}.candidates`, parsePgRosterName),
+  }
 }
 
 // ---------------------------------------------------------------- context & period
@@ -195,6 +232,8 @@ export function parsePgOverview(raw: unknown): PgOverview {
     currency: oneOf(need(r, 'currency', '$'), '$.currency', CURRENCIES),
     period: parsePgPeriod(need(r, 'period', '$'), '$.period'),
     team: parsePgTotals(need(r, 'team', '$'), '$.team'),
+    listingCount: nonNegInt(need(r, 'listingCount', '$'), '$.listingCount'),
+    rosters: arr(need(r, 'rosters', '$'), '$.rosters', parsePgQuarterRoster),
     months: arr(need(r, 'months', '$'), '$.months', parsePgMonthBreakdown),
     operators: arr(need(r, 'operators', '$'), '$.operators', parsePgOperatorRow),
     warnings: arr(need(r, 'warnings', '$'), '$.warnings', str),
@@ -294,7 +333,9 @@ export function parsePgQuarterSheet(raw: unknown): PgQuarterSheet {
     prevQuarter: quarterNum(need(r, 'prevQuarter', '$'), '$.prevQuarter'),
     currency: oneOf(need(r, 'currency', '$'), '$.currency', CURRENCIES),
     months: arr(need(r, 'months', '$'), '$.months', monthNum),
+    roster: parsePgQuarterRoster(need(r, 'roster', '$'), '$.roster'),
     rows: arr(need(r, 'rows', '$'), '$.rows', parsePgSheetRow),
+    availableRows: arr(need(r, 'availableRows', '$'), '$.availableRows', parsePgSheetRow),
     warnings: arr(need(r, 'warnings', '$'), '$.warnings', str),
   }
 }
@@ -315,6 +356,8 @@ export function parsePgSaveResponse(raw: unknown): PgSheetSaveResponse {
     quarter: quarterNum(need(r, 'quarter', '$'), '$.quarter'),
     savedOperators: int(need(r, 'savedOperators', '$'), '$.savedOperators'),
     savedMonths: int(need(r, 'savedMonths', '$'), '$.savedMonths'),
+    rosterRevision: rosterRevisionStr(need(r, 'rosterRevision', '$'), '$.rosterRevision'),
+    savedRosterChanges: nonNegInt(need(r, 'savedRosterChanges', '$'), '$.savedRosterChanges'),
     revisions: arr(need(r, 'revisions', '$'), '$.revisions', parsePgSavedRevision),
     warnings: arr(need(r, 'warnings', '$'), '$.warnings', str),
   }

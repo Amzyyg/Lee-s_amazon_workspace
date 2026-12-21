@@ -1,0 +1,37 @@
+# sale-orders-backfill-20261210 step 01: migrate 0040 + upload new scripts + project existing 108d orders/refunds (0 ERP requests)
+# 目的：在云端数据库 yfn-postgres 应用已审增量迁移 database/migrations/0040_sale_orders_processed.sql（建 5 张 core 订单/退款加工表与 4 个 mart 只读视图，保持 core.schema_version=3），将 4 个新增脚本上传至云端青龙 /opt/yfn-qinglong/data/scripts/yfn_new/（既有运行脚本与 runtime JSON 零改动），并在青龙容器内执行一次订单独立投影器，将库内已有的近 108 天（2026-08-24 至今）020 主订单/商品明细与 023 退款单投影进 mart 层验证真实数据（全程 0 次上游 ERP 请求）。
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-01.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/01-migrate-and-project.stdout.txt
+# 约束：只新增表/视图与 4 个新脚本文件；不修改任何既有采集/投影脚本及 daily_runtime.json / raw_runtime.json；不重启任何容器或 Web/API 服务；不发任何 ERP 请求；不回显任何凭据或买家隐私。
+
+## 服务器端执行动作（按序）
+1. **数据库预检与执行 `0040` 迁移**：
+   - 核对本地 `database/migrations/0040_sale_orders_processed.sql` SHA256，确认云端 `yfn-postgres` (`yfn_data`) 当前 `max(core.schema_version) = 3` 且新表尚未存在；
+   - 通过 `docker exec -i yfn-postgres psql -XqAt -v ON_ERROR_STOP=1 -U yfn_admin -d yfn_data` 单事务执行 `0040_sale_orders_processed.sql`（内置 `lock_timeout = '10s'`）。
+2. **数据库权限与结构核验（只读事务）**：
+   - 确认 `max(core.schema_version) = 3` 未变；
+   - 确认 `yfn_reader` 与 `yfn_data_viewer` 可 `SELECT` `mart.sale_orders`、`mart.sale_order_items`、`mart.sale_refund_orders`、`mart.sale_order_publications`，且对 `core.*` / `raw.*` 无访问或写权限；
+   - 确认 `hermes_reader`（若存在）在 `mart` 下的 `SELECT` 对象数仍保持原白名单不变，且新表/视图列名不含任何 `buyer_name/email/id`、`address_name/phone/line*`、`gift_message*`、`memo`。
+3. **上传 4 个新增脚本至云端青龙（既有文件零覆盖）**：
+   - 先核对远端 `/opt/yfn-qinglong/data/scripts/yfn_new/` 下尚无同名文件，再上传：
+     - `collectors/sale_orders_project.py`
+     - `collectors/yfn_sale_orders_project.py`
+     - `collectors/raw_backfill.py`
+     - `collectors/yfn_backfill.py`
+4. **存量 108 天订单与退款零请求投影验收**：
+   - 在 `yfn-qinglong` 容器内使用私有 venv 执行：
+     `/ql/data/yfn-new-private/venv/bin/python /ql/data/scripts/yfn_new/yfn_sale_orders_project.py --config /ql/data/yfn-new-private/reporting_runtime.json --batch-cap 50 --max-passes 25`（使用独立隧道端口 `16993` 与独立咨询锁 `yfn-sale-orders-project`，0 次 ERP 请求）；
+   - 只读对账核验：
+     - 投影输出 `erp_requests = 0`、`failed = 0`、`pending_before = 0`（或已排空）；
+     - `COUNT(mart.sale_orders) == COUNT(raw.entity_head WHERE dataset='api_020')`；
+     - `SUM(mart.sale_orders.item_count) == COUNT(mart.sale_order_items)`；
+     - `COUNT(mart.sale_refund_orders) == SUM(mart.sale_order_publications.row_count WHERE dataset='api_023')`。
+
+## 回滚方案
+本步仅新增独立表、视图与 4 个新脚本文件，未改动任何既有表、视图或线上脚本。如需回滚，可在单事务内 `DROP VIEW IF EXISTS mart.sale_refund_orders, mart.sale_order_items, mart.sale_orders, mart.sale_order_publications; DROP TABLE IF EXISTS core.sale_order_item_processed, core.sale_order_processed, core.sale_refund_order_processed, core.sale_order_publication, core.sale_order_projected_batch;` 并移除上述 4 个新增 `.py` 文件与 `sale_orders_progress.json`。
+
+## 后续分步预告（每步均在上一阶段验收后单独提供 txt 并获授权再执行）
+- Step 02：创建私有 `/ql/data/yfn-new-private/backfill_runtime.json` 并执行四接口双边界 5 天探路（`2026-08-22..2026-08-23` + `2025-01-01..2025-01-03`），验证上游 2025 年初历史保留期、单日耗时与数据库磁盘余量。
+- Step 03：白天避开 `00:35-01:20` 三路并行补采 `020/023/027` 剩余 `2025-01-04..2026-08-21` 并排空投影。
+- Step 04：利用夜间纯空闲窗口（`19:00-01:30` 与 `02:30-07:45`）倒序补采 `072` 销售表现 `2025-01-04..2026-08-21`（自动短持锁 + 黑窗自动停机让路，每分钟 `yfn_project.py` 随采随投）。
+- Step 05：在青龙启用 `yfn_sale_orders_project.py` 错峰定时任务、关闭 `backfill_runtime.json` 开关，并派 Flash 用只读脚本完成 `2025-01-01` 至今全量连续性与行数对账。

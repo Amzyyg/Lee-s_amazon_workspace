@@ -537,9 +537,12 @@ describe('daily review navigation and localization', () => {
   it('sits in the original Operations hub order and retains its own route before the generic project route', () => {
     const operations = NAVIGATION.find((group) => group.labelKey === 'nav.group.operations')!
     const routes = operations.entries.flatMap((entry) => ('items' in entry ? entry.items : [entry])).map((item) => item.routeName)
-    // Exact current order: the browser-collected Amazon monitor (its own /operations/amazon-monitor route) sits between the
-    // promotion calendar and after-sales; nothing else moved.
-    assert.deepEqual(routes, ['operations', 'sales', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'agent-chat', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'])
+    // Exact current order: sales and sales-order-time sit in the sales subgroup before adv-campaigns; the browser-collected
+    // Amazon monitor (its own /operations/amazon-monitor route) sits between the promotion calendar and after-sales.
+    assert.deepEqual(routes, ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'])
+    const salesGroup = operations.entries.find((entry) => 'items' in entry && entry.labelKey === 'nav.salesGroup')
+    assert.ok(salesGroup && 'items' in salesGroup, 'sales subgroup exists under operations')
+    assert.deepEqual(salesGroup.items.map((item) => item.routeName), ['sales', 'sales-order-time'])
     assert.equal(t('nav.dailyReview'), '每日经营复盘')
     const router = readFileSync(new URL('../src/router/index.ts', import.meta.url), 'utf8')
     const own = router.indexOf("path: '/operations/daily-review'")

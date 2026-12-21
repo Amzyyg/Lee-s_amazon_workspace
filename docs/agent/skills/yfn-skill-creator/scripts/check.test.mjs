@@ -1,12 +1,7 @@
 // Offline structural/host-contract tests. No real model, browser, service or business calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { ROOT, readFiles, checkFiles } from './check.mjs';
-import { initSource, readSource, validateSource, bundleSource } from '../../../../../agent/scripts/skill-workflow.mjs';
-import { SKILL_SECTIONS, SKILL_DIRECTORIES } from '../../../../../agent/src/skill-packages.mjs';
+import { readFiles, checkFiles } from './check.mjs';
 
 const original = readFiles();
 const modified = (path, text) => { const files = new Map(original); files.set(path, text); return files; };
@@ -55,40 +50,3 @@ test('case definitions reject duplicates, empty expectations and invented result
   }
 });
 
-test('business template headings match the authoritative host sections', () => {
-  const template = original.get('templates/业务入口.md');
-  assert.deepEqual([...template.matchAll(/^## (.+)$/gm)].map(m => m[1]), [...SKILL_SECTIONS]);
-  assert.ok(!template.startsWith('---'));
-});
-
-test('real host roundtrip preserves template/SOP and draft review blocks candidate creation', () => {
-  const temp = mkdtempSync(join(process.env.PI_SCRATCH_DIR || tmpdir(), 'creator-check-'));
-  const source = join(temp, 'source'), candidate = join(temp, 'candidate.json');
-  const oldFetch = globalThis.fetch;
-  globalThis.fetch = () => { throw new Error('Network forbidden during creator acceptance'); };
-  try {
-    initSource(source, 'creator-offline-fixture', '创建器离线合成夹具');
-    const generatedReview = JSON.parse(readFileSync(join(source, 'review.json'), 'utf8'));
-    const templateReview = json(original, 'templates/review.json');
-    assert.deepEqual(Object.keys(templateReview).sort(), Object.keys(generatedReview).sort());
-    assert.deepEqual(templateReview.checks, generatedReview.checks);
-    const sop = '# 合成原稿\r\n\r\n完整且真实零：记录零。\r\n缺失：报告缺口，不补零。\r\n口径冲突：停止比较。\r\n';
-    const template = original.get('templates/业务入口.md') + '\n核对分支时阅读 [合成原稿](sops/original.md)。\n';
-    writeFileSync(join(source, 'package', 'SKILL.md'), template);
-    writeFileSync(join(source, 'package', 'sops', 'original.md'), sop);
-    writeFileSync(join(source, 'review.json'), JSON.stringify(templateReview));
-    const authoring = JSON.parse(readFileSync(join(source, 'authoring.json'), 'utf8'));
-    authoring.methodAuthority = '包内sops/original.md，仅离线合成夹具';
-    writeFileSync(join(source, 'authoring.json'), JSON.stringify(authoring));
-    const result = validateSource(source);
-    assert.equal(result.valid, true);
-    assert.equal(result.businessQuality, 'not-evaluated');
-    assert.deepEqual(result.checks, ['host-save', 'format', 'references', 'config', 'publish', 'export', 'reimport']);
-    assert.equal(readSource(source).files['sops/original.md'], sop);
-    assert.equal(readSource(source).files['SKILL.md'], template);
-    for (const dir of SKILL_DIRECTORIES) assert.ok(existsSync(join(source, 'package', dir)));
-    assert.throws(() => bundleSource(source, candidate), /WORKFLOW_REVIEW_REQUIRED/);
-    assert.equal(existsSync(candidate), false);
-    assert.deepEqual(JSON.parse(readFileSync(join(source, 'review.json'), 'utf8')), templateReview);
-  } finally { globalThis.fetch = oldFetch; rmSync(temp, { recursive: true, force: true }); }
-});

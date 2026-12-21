@@ -1,6 +1,13 @@
 # Redis 读缓存实例部署（新服务器）
 
-用途：只做 `.NET API` 总览接口（`POST /api/overview/query`）的60秒读结果缓存。PostgreSQL 仍是唯一事实来源，Redis 只保存最近一次成功且完整的同一请求响应；实例不可用或请求不完整时，API 直接读数据库。
+2026-12-15 09:33 北京时间，生产 API `redis-fresh-20261215-r1` 已恢复两个总览接口的结果缓存。PostgreSQL 仍是唯一事实来源。[发布核验与回退](../../docs/release/redis-fresh-20261215/RESULT.md)
+
+## 当前准入与回退
+
+- 期间总览 `GET /api/operations/overview` 仅缓存有事实记录的 available、partial。库存总览 `POST /api/overview/query` 要求有销售事实且总体可用或部分可用。缺失提示、覆盖和币种原样保留。月度目标、实时状态、认证、写操作不接入。
+- 每次鉴权和参数检查后，在本次可重复读事务内先取完整 `pg_current_snapshot()`。仅主库、接口和调用身份、完整筛选、上海业务日、API 进程与快照均相同才可复用。命中提交读事务后返回，未命中走同一事务直查，成功提交后才尝试写入。无关写入也可能导致未命中。
+- 键前缀为 `yfn:cache:v2:overview:`，结果绑定键并校验 HMAC，正文最多 1 MiB。60 秒仅限制存留时长。Redis 读写分别限等 50 ms，断连、超时或无效值走源库。数据库失败沿用原报错，不用历史结果兜底。
+- 查看响应头 `X-Yfn-Overview-Cache`。hit 表示复用，stored 表示直查并存入，bypass 表示跳过缓存。响应仍为 no-store。关闭可设置 `Cache:Redis:Enabled=false` 后重启 API，或按本次发布的回退脚本恢复原 API，无需清空 Redis。
 
 ## 实际部署
 
@@ -13,7 +20,7 @@
 | 认证 | 不使用 `--requirepass`/环境变量；`users.acl` 定义带密码的 default 用户，文件 `/opt/yfn-redis/users.acl`（服务器本地 `openssl rand -hex 24` 生成，600） |
 | 属主 | `users.acl` 与 `data/` 的属主取自镜像内 `redis` 用户（安装脚本用一次性 `--rm --network none` 身份探测读取真实 UID/GID，不假定 999） |
 | 内存 | `maxmemory 128mb` + `maxmemory-policy allkeys-lru`，容器 `mem_limit 256m` |
-| 健康检查 | Compose healthcheck 用同一 `users.acl` 读取密码后 `redis-cli ping` 判 `PONG`，不引入额外框架 |
+| 健康检查 | 2026-12-14 起：不带密码 `redis-cli ping`，应答 `PONG` 或 `NOAUTH` 即存活。原检查从 `users.acl` 取明文密码，11-05 轮换后文件只存摘要，自此一直 unhealthy（Redis 本身正常），见 `docs/release/redis-health-20261214/RESULT.md` |
 | 持久化 | 关闭（`save ""`、`appendonly no`）：缓存重启后为空，不复活过期答案 |
 | 挂载 | `redis.conf`（ro）、`users.acl`（ro）、`data/` |
 | 日志 | json-file，10m × 3 |
@@ -32,11 +39,13 @@
 
 本机预览经独立 SSH 隧道访问：本机 `127.0.0.1:15434` → 服务器 `127.0.0.1:6379`。启用或重启 API 属于单独授权的操作，本文件不代表已启用。
 
-## 缓存准入与验证状态
+## 历史说明（10 月的旧缓存）
 
 准入：只有完成且数据库读取成功的 HTTP 200 响应才进入缓存，条件是 `completeness` 为 `complete` 或 `partial`，且 sales、FBA、国内仓三个块的状态为 `available`、`empty` 或 `partial`。`unavailable` 块、非法请求、异常与失败一律不缓存；响应内容（partial 标记、warnings、币种/空值语义、时间戳）原样保存，不重标、不改分类。键与参数一一对应（含站点原始顺序），绝对 60 秒 TTL，命中不续期，缓存陈旧不超过 60 秒。
 
 已验证（临时 API 5093 + 隧道 15434，一次运行 19/19 断言通过，证据 `tmp/mcp-redis-218/check-admission-result.json`、`api-admission.*.log`、`220-build.log`）：真实 `partial` 响应写入且值与响应体逐字节一致（68871 字节）；同参数命中返回同一 payload 且 PTTL 59939→58352 递减（不续期）；不同参数各自成键、互不影响；非法请求 400 不留下键；真实 61.4 秒后条目不存在，随后同参数重新写入。Redis 不可用回退沿用 2026-10-26 证据（代码路径未改，本次未重跑）。
+
+> 2026-11-19 至 12-15 本次上线前，总览暂停读写 Redis。12-14 实测零键、零命中。以下仅为 10 月本机的旧记录。
 
 运行状态（2026-10-27 起启用）：本机 5080 已运行 `tmp/mcp-redis-218/build`（PID 23364，启动 2026-10-27T09:58:20，健康200），私有配置 `Cache:Redis` 指向本机 `127.0.0.1:15434` 隧道（`Enabled=true`，ACL 已收紧，其它键保留）。实测同一已完成单日+站点请求两次：两次均200、payload 逐字节一致(68871字节)、partial 元数据保留、`GET`=响应体、PTTL 59952→58323 递减不续期。隧道是分离式进程（PID 19572，ssh，精确 `-L 127.0.0.1:15434:127.0.0.1:6379`，状态文件 `private/redis-tunnel.json` 600），**不是** Windows 服务：机器或进程重启后需 `node tmp/mcp-redis-218/218-redis-tunnel.cjs start`；隧道不在时缓存自动回退数据库。回滚：`node tmp/mcp-redis-218/222-activation.cjs rollback`（收据 `tmp/mcp-redis-218/222-activation-receipt.json`，第1次尝试证据 `*-attempt1.json`，配置备份 `private/backend.local.json.bak-*`）。手工刷新在到期前可能返回同一 payload，即比数据库多≤60秒陈旧；业务数据自身时效不变。
 

@@ -8,6 +8,7 @@ import {
   OPS_CATEGORY_OPTIONS,
   OPS_PRESETS,
   OPS_SHOP_OPTIONS,
+  opsLocalText,
   type OpsDatePreset,
   type OpsPeriodStatus,
   type OpsResolvedRange,
@@ -40,6 +41,7 @@ const emit = defineEmits<{
 
 const nonDefault = computed(() => props.preset !== 'thisMonth' || props.category !== 'all' || props.shop !== 'all')
 const missingDays = computed(() => props.data?.coverage.missingDates.length ?? 0)
+const dayCountText = computed(() => (props.range ? opsLocalText(`${props.range.dayCount}天`, `${props.range.dayCount}d`) : ''))
 const partial = computed(() => {
   const data = props.data
   if (data === null || data.dataStatus === 'empty') return false
@@ -67,7 +69,7 @@ function value(event: Event): string {
           :aria-label="t('opov.date.end')" :aria-invalid="customIssue !== null" data-custom="end"
           @input="emit('custom', 'end', value($event), false)" @change="emit('custom', 'end', value($event), true)" />
       </div>
-      <span v-else-if="range" class="ops-range ops-mono">{{ range.startDate }} ~ {{ range.endDate }}</span>
+      <span v-else-if="range" class="ops-range ops-mono">{{ range.startDate }} ~ {{ range.endDate }} <span class="ops-range__days">{{ dayCountText }}</span></span>
 
       <span v-if="status === 'invalid'" class="ops-badge ops-badge--danger" role="alert">{{ t(customIssue ?? 'opov.date.invalid', { today }) }}</span>
       <span v-else-if="status === 'loading'" class="ops-badge ops-badge--info">{{ t('opov.state.loading') }}</span>
@@ -92,7 +94,7 @@ function value(event: Event): string {
       </div>
       <span class="ops-badge">CNY</span>
       <button v-if="nonDefault" type="button" class="ops-btn" @click="emit('reset')">{{ t('opov.action.reset') }}</button>
-      <button type="button" class="ops-btn" data-action="refresh" :disabled="anyLoading || status === 'invalid'" @click="emit('refresh')">
+      <button type="button" class="ops-btn ops-btn--primary" data-action="refresh" :disabled="anyLoading || status === 'invalid'" @click="emit('refresh')">
         {{ anyLoading ? t('opov.state.loading') : t('opov.action.refresh') }}
       </button>
     </div>

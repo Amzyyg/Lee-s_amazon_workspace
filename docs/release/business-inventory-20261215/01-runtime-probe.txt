@@ -1,0 +1,47 @@
+# 本地执行 node tmp/经营库存云端发布-20261215/phase.cjs 01-runtime-probe
+# 只读确认云端现有模型运行条件及目录权限、网关插入点和服务依赖版本。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/redis-fresh-20261215-r1'
+new=root/'releases/biz-stock-20261215-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/biz-stock-20261215-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+r={'ok':False}
+try:
+    assert current.resolve(strict=True)==old and sha(old/api)=='f922807f5b7034ba83a133e841ab9621e34efe3091d4b0784e597b40630a351f'
+    assert sha(web)=='e295dfb757a30a878bfd698badec7504ec2b4576c83e6ab398e2229b8eb841ef' and not web.is_symlink()
+    assert services()==[True]*3 and redis()
+    mp=priv.parent/'agent/models.json'
+    m=json.loads(mp.read_text('utf-8-sig'));ls=m.get('channels',[])
+    r['channels']=len(ls)
+    r['httpsEnabled']=[{'proto':x['protocol'] if x.get('protocol') in ('openai-responses','openai-completions','anthropic-messages') else 'other','models':sum(1 for y in x['models'] if y.get('enabled',True) and y.get('id'))} for x in ls if x.get('enabled') and x.get('apiKey') and x.get('baseUrl','').startswith('https://')]
+    r['permissions']={p.name:[p.stat().st_uid,p.stat().st_gid,oct(stat.S_IMODE(p.stat().st_mode))] for p in (mp,priv,web,old,old/'backend',old/api,old/'frontend/index.html',old/'release-manifest.json')}
+    r['agentPath']=str((old/'agent').resolve().relative_to(root))
+    r['moduleVersions']={pkg:json.loads((old/'agent/node_modules'/pkg/'package.json').read_text())['version'] for pkg in ['typebox','@earendil-works/pi-ai']}
+    r['agentLock']=sha(old/'agent/package-lock.json')
+    r['backendFiles']=sorted(p.name for p in (old/'backend').iterdir() if p.is_file())
+    r['webConditions']={s:web.read_text().count(s) for s in ['location ^~ /api/agent/ {','$untrusted_origin','$yfn_request_scheme','auth_request /_auth_verify;','error_page 401 = @loginRequired;','/api/agent/v2/','server_name 42.194.143.38;','location ^~ /api/agent/ { return 404; }']}
+    r['unitArgs']=run('systemctl','show','yfn-workbench-web','-p','CanReload','--value')
+    r['db']=psql("select current_setting('server_version_num'),has_table_privilege('yfn_reader','mart.domestic_inventory_current','SELECT'),has_table_privilege('yfn_reader','mart.fba_inventory_current','SELECT')")
+    r['ok']=bool(r['httpsEnabled']) and r['unitArgs']=='yes'
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

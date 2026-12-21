@@ -15,16 +15,86 @@ public static class PerformanceCurrentListingRead
         string? Currency, decimal? Sales, decimal? Profit, decimal? Units, decimal? Spend, bool IsHose = false);
     public sealed record Attribution(Fact Fact, Listing? Listing, string Kind)
     {
-        public string Operator => Listing?.Owner is { } owner && owner != UnassignedOperator ? owner : UnassignedOperator;
+        // Raw ownership of the winning match: the current listing owner as published, or the reserved unassigned bucket
+        // when no listing matched. Candidates, the roster drawer and listing-only rows read this, so excluding a name
+        // from a quarter never rewrites which owner a listing physically belongs to.
+        public string RawOperator => Listing?.Owner is { } owner && owner != UnassignedOperator ? owner : UnassignedOperator;
+
+        // The bucket this fact counts in after the quarter roster projection: the unassigned bucket when the roster of
+        // the fact's own quarter excludes its winner; never rematched to another owner.
+        public string? EffectiveOperator { get; init; }
+
+        public string Operator => EffectiveOperator ?? RawOperator;
     }
     public sealed record CoverageDay(string Account, string Scope, DateOnly Day, bool Projected);
     public sealed record Amount(decimal? Full, decimal? Known, string State);
     public sealed record Actual(Amount Sales, Amount Profit, Amount Units, Amount Spend);
-    public sealed record Data(Listing[] Listings, Shop[] Shops, Attribution[] Facts, string[] Accounts, CoverageDay[] Coverage,
-        RateBook Rates, string[] Warnings, int UnknownShops = 0, string[]? OutsideOwners = null)
+
+    // The effective members of the calendar quarters one request touches, built from the roster rules. It only excludes
+    // a name inside a quarter it was given: a quarter nobody supplied keeps its raw owners, so the projection never
+    // invents an exclusion for a quarter that was not resolved.
+    public sealed class QuarterScopes
     {
+        private readonly Dictionary<int, HashSet<string>> _active;
+
+        public QuarterScopes(IEnumerable<(int Year, int Quarter, IReadOnlyList<string> Active)> quarters)
+        {
+            var supplied = quarters.ToArray();
+            _active = supplied.ToDictionary(q => Key(q.Year, q.Quarter), q => q.Active.ToHashSet(StringComparer.Ordinal));
+            Keys = [.. supplied.Select(q => (q.Year, q.Quarter)).Distinct()];
+        }
+
+        // The quarters whose roster was supplied, in the order they arrived.
+        public (int Year, int Quarter)[] Keys { get; }
+
+        public static int Key(int year, int quarter) => year * 4 + quarter;
+
+        // Whether an owner belongs to one quarter. The reserved unassigned bucket is not a roster name and always
+        // belongs; a quarter without a supplied roster excludes nobody either.
+        public bool Member((int Year, int Quarter) quarter, string owner) =>
+            owner == UnassignedOperator || !_active.TryGetValue(Key(quarter.Year, quarter.Quarter), out var active)
+                || active.Contains(owner);
+
+        // The bucket one fact counts in for its own Shanghai business day: the unassigned bucket when that quarter's
+        // roster excludes the winner, so the team total never changes with the roster.
+        public string Bucket(DateOnly day, string rawOperator) =>
+            Member((day.Year, PerformanceGoals.QuarterOf(day.Month)), rawOperator) ? rawOperator : UnassignedOperator;
+    }
+
+    public sealed record Data(Listing[] Listings, Shop[] Shops, Attribution[] Facts, string[] Accounts, CoverageDay[] Coverage,
+        RateBook Rates, string[] Warnings, int UnknownShops = 0, string[]? OutsideOwners = null, QuarterScopes? Scopes = null)
+    {
+        // Current raw listings of one owner, whatever quarter bucket they land in: the roster drawer explains an excluded
+        // name through these links.
         public int ListingCount(string owner) => Listings.Count(l => (l.Owner ?? UnassignedOperator) == owner);
+
         public bool HasUnassigned => ListingCount(UnassignedOperator) > 0 || Facts.Any(f => f.Operator == UnassignedOperator);
+
+        // Listing-only ownership inside the requested quarter buckets: a current listing counts in a quarter only when
+        // its own owner belongs there, and a physical listing is one row per bucket however it was found.
+        public int ListingCount(string owner, IEnumerable<(int Year, int Quarter)> quarters) =>
+            Buckets(quarters).Where(bucket => bucket.Owner == owner).Select(bucket => bucket.Key).ToHashSet().Count;
+
+        // The team count over the whole requested period: unique physical listings of every bucket member plus the
+        // unassigned bucket, so a listing that lands in two quarters is still counted once.
+        public int TeamListingCount(IEnumerable<(int Year, int Quarter)> quarters) =>
+            Buckets(quarters).Select(bucket => bucket.Key).ToHashSet().Count;
+
+        // Listing-only rows of one operator in the requested quarters, deduplicated by physical key and kept in listing
+        // order; the caller adds the ones no matched fact has already described.
+        public Listing[] BucketListings(string owner, IEnumerable<(int Year, int Quarter)> quarters)
+        {
+            var keys = Buckets(quarters).Where(bucket => bucket.Owner == owner).Select(bucket => bucket.Key).ToHashSet();
+            return Listings.Where(l => keys.Contains((l.Account, l.Market, l.Id))).ToArray();
+        }
+
+        // One entry per current listing and requested quarter bucket it belongs to. A listing whose owner is outside
+        // that quarter's roster lands in the unassigned bucket, so team counts never change with the roster.
+        private IEnumerable<(string Owner, (string Account, string Market, string Id) Key)> Buckets(
+            IEnumerable<(int Year, int Quarter)> quarters) =>
+            quarters.SelectMany(quarter => Listings
+                .Select(l => (Quarter: quarter, Owner: l.Owner ?? UnassignedOperator, Key: (l.Account, l.Market, l.Id)))
+                .Select(x => (Scopes?.Member(x.Quarter, x.Owner) ?? true ? x.Owner : UnassignedOperator, x.Key)));
     }
 
     public static string? ExtractPrimaryOperator(string? value) => (value ?? "").Split([',', '，', '、', ';', '；', '/'])
@@ -93,7 +163,7 @@ public static class PerformanceCurrentListingRead
         """;
 
     public static async Task<Data> Load(WorkbenchDbContext db, DateOnly? from, DateOnly? to, CancellationToken ct,
-        bool home = false, string shop = "all", string category = "all")
+        bool home = false, string shop = "all", string category = "all", QuarterScopes? scopes = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var shopRows = await Rows(db, """
@@ -147,12 +217,18 @@ public static class PerformanceCurrentListingRead
                 r.N("sales"), r.N("net_profit"), r.N("units"), r.N("ad_spend"), r["is_hose"] is true);
             return new Attribution(f, winner, r.S("match_kind")!);
         });
-        var (facts, unknown, outside) = home ? FilterHomeFacts(attributed, homeScope, category) : (attributed.ToArray(), 0, []);
+        // Project the winning match onto the effective roster of the fact's own Shanghai business-day quarter. An
+        // excluded winner counts for nobody: the row is dropped here, once, and is never rematched to another owner nor
+        // copied into another bucket, so every surviving fact keeps its own currency, coverage and scope evidence.
+        var projected = scopes is null ? attributed : attributed
+            .Select(row => row with { EffectiveOperator = scopes.Bucket(row.Fact.Day, row.RawOperator) })
+            .Where(row => row.EffectiveOperator is not null);
+        var (facts, unknown, outside) = home ? FilterHomeFacts(projected, homeScope, category) : (projected.ToArray(), 0, []);
         var convert = facts.Where(a => Currency.Normalize(a.Fact.Currency) is not (null or "CNY") &&
             (a.Fact.Sales is not null || a.Fact.Profit is not null || home && a.Fact.Spend is not null)).ToArray();
         var rates = convert.Length == 0 ? new RateBook() : await Currency.Load(db, convert.Select(a => a.Fact.Account),
             convert.Select(a => a.Fact.Day), ct);
-        return new(listings, shops, facts, accounts, coverage, rates, [.. warnings], unknown, outside);
+        return new(listings, shops, facts, accounts, coverage, rates, [.. warnings], unknown, outside, scopes);
     }
 
     private static string CoverageScope(string scope, DateOnly day) =>
@@ -192,17 +268,32 @@ public static class PerformanceCurrentListingRead
     public sealed class Window
     {
         private readonly RateBook _rates;
+        private readonly QuarterScopes? _scopes;
+        private readonly (int Year, int Quarter)[] _quarters;
         public bool Started { get; }
         public DateOnly[] Days { get; }
         public DateOnly[] MissingDays { get; }
         public bool HasProjection { get; }
         public bool Complete => Started && MissingDays.Length == 0;
 
+        // Reference amounts of an operator the window's quarter roster does not hold: unavailable, never a measured zero,
+        // so a previous-quarter reference cannot fabricate a figure for a name that was not in that roster.
+        private static readonly Actual Unavailable = new(new Amount(null, null, "unknown"), new Amount(null, null, "unknown"),
+            new Amount(null, null, "unknown"), new Amount(null, null, "unknown"));
+
+        // The quarter buckets this window covers, taken from its own business days.
+        public (int Year, int Quarter)[] Quarters => _quarters;
+
+        // True when the day lies inside this window; a window that has not started restricts no day yet.
+        public bool Covers(DateOnly day) => !Started || day >= Days[0] && day <= Days[^1];
+
         public Window(Data data, DateOnly? from, DateOnly? to)
         {
             _rates = data.Rates;
+            _scopes = data.Scopes;
             Started = from is not null && to is not null;
             Days = from is { } first && to is { } last ? Enumerable.Range(0, last.DayNumber - first.DayNumber + 1).Select(first.AddDays).ToArray() : [];
+            _quarters = Days.Select(d => (d.Year, PerformanceGoals.QuarterOf(d.Month))).Distinct().ToArray();
             var scopes = data.Coverage.GroupBy(c => c.Account).ToDictionary(g => g.Key, g => g.Select(c => c.Scope).Distinct().ToArray());
             var projected = data.Coverage.Where(c => c.Projected).Select(c => (c.Account, c.Scope, c.Day)).ToHashSet();
             var unprojected = data.Coverage.Where(c => !c.Projected).Select(c => (c.Account, c.Scope, c.Day)).ToHashSet();
@@ -211,8 +302,14 @@ public static class PerformanceCurrentListingRead
             HasProjection = Days.Length > 0 && data.Coverage.Any(c => c.Projected && c.Day >= Days[0] && c.Day <= Days[^1]);
         }
 
-        public Actual Aggregate(IEnumerable<Attribution> rows, ICollection<string>? warnings = null, bool home = false)
+        // Aggregate one bucket's rows. When the caller names the operator, a name the window's quarter roster does not
+        // hold reports unavailable reference amounts instead of a complete zero, and every measure of the surviving rows
+        // is still summed together from the rates and coverage the data was loaded with.
+        public Actual Aggregate(IEnumerable<Attribution> rows, ICollection<string>? warnings = null, bool home = false,
+            string? owner = null)
         {
+            if (owner is not null && _scopes is { } scopes && _quarters.Length > 0
+                && !_quarters.Any(quarter => scopes.Member(quarter, owner))) return Unavailable;
             if (!Started)
             {
                 var pending = new Amount(null, null, "notStarted");
@@ -245,8 +342,12 @@ public static class PerformanceCurrentListingRead
     public static PerformanceListingRowDto[] ListingRows(Data data, Window window, string owner, ICollection<string> warnings)
     {
         var shops = data.Shops.ToDictionary(s => (s.Account, s.Market));
-        var facts = data.Facts.Where(f => f.Operator == owner).ToArray();
-        var seen = facts.Where(f => f.Listing is not null).Select(f => f.Listing!).ToHashSet();
+        // Facts of the effective bucket this window asks for: the fact's own business day already picked its quarter
+        // roster, and the window's days pick which of those facts this period reports.
+        var facts = data.Facts.Where(f => f.Operator == owner && window.Covers(f.Fact.Day)).ToArray();
+        var quarters = window.Quarters.Length > 0 ? window.Quarters : data.Scopes?.Keys ?? Array.Empty<(int Year, int Quarter)>();
+        var seen = facts.Where(f => f.Listing is not null)
+            .Select(f => (f.Listing!.Account, f.Listing.Market, f.Listing.Id)).ToHashSet();
         var rows = new List<(PerformanceListingRowDto Row, decimal? Sales, decimal? Known)>();
         void Add(string account, string? market, string? sku, string? asin, Listing? listing, string kind, Actual? actual)
         {
@@ -263,7 +364,7 @@ public static class PerformanceCurrentListingRead
         foreach (var g in facts.GroupBy(a => (a.Fact.Account, a.Fact.Market, a.Listing, a.Kind,
                      Sku: a.Listing is { } l ? l.Sku : a.Fact.Sku, Asin: a.Listing is { } w ? w.Asin : a.Fact.Asin)))
             Add(g.Key.Account, g.Key.Market, g.Key.Sku, g.Key.Asin, g.Key.Listing, g.Key.Kind, window.Aggregate(g, warnings));
-        foreach (var l in data.Listings.Where(l => (l.Owner ?? UnassignedOperator) == owner && !seen.Contains(l)))
+        foreach (var l in data.BucketListings(owner, quarters).Where(l => !seen.Contains((l.Account, l.Market, l.Id))))
             Add(l.Account, l.Market, l.Sku, l.Asin, l, "listingOnly", null);
         var ordinalNullLast = Comparer<string?>.Create((a, b) => a is null ? b is null ? 0 : 1 : b is null ? -1 : StringComparer.Ordinal.Compare(a, b));
         return rows.OrderByDescending(r => r.Sales).ThenByDescending(r => r.Known)

@@ -1,0 +1,9 @@
+STEP 06 公网只读校验（本机执行，不传私密配置）
+命令：
+  node tmp/workbench-performance-release-20261210/public.cjs
+核对内容：
+  1) GET http://42.194.143.38:18080/ 及 /overview、/goals/performance、/sales、/advertising/campaigns 共 5 个入口均返回 200，且响应体 sha256 与本次构建 index.html 完全一致；
+  2) 首屏入口及核心模块静态块（含 PerformanceGoalsView、OverviewView、LoginView 等）全部返回 200 且 sha256 完全一致；
+  3) /api/auth/session 返回 200 JSON；未登录访问 /api/modules 与 /api/performance-goals/overview 均被门禁拒绝（401/403）。
+回执：
+  tmp/workbench-performance-release-20261210/06-public.json

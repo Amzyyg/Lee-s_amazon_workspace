@@ -3,7 +3,8 @@ using Yfn.Workbench.Api.Infrastructure;
 
 namespace Yfn.Workbench.Api.Modules;
 
-// The single administrator's login surface for the whole workbench and the Agent UI. Four endpoints, one cookie, one
+// The single administrator's login surface for the whole workbench and the Agent UI. Login, logout, session, verify and
+// device-management endpoints, one cookie, one
 // account, no registration and no role: the fixed contract is documented in docs/admin-login.md.
 //
 // The loopback transport key is NOT a user login: it only proves that the caller is the local gateway, which is why these
@@ -20,6 +21,9 @@ public static class AdminAuthQueries
         app.MapGet("/api/auth/session", Session);
         app.MapPost("/api/auth/login", Login);
         app.MapPost("/api/auth/logout", Logout);
+        // Device endpoints require a live session cookie themselves: /api/auth is exempt from the session gate.
+        app.MapGet("/api/auth/devices", Devices);
+        app.MapPost("/api/auth/devices/{id}/revoke", RevokeDevice);
         // Gateway only: 204 when the forwarded cookie is a live session, 401 otherwise. It never reports whether an
         // administrator is configured, so it cannot be used to probe the account from the browser.
         app.MapGet("/api/auth/verify", Verify);
@@ -57,7 +61,7 @@ public static class AdminAuthQueries
             return Error(StatusCodes.Status400BadRequest, "invalidRequest", "登录请求格式不正确。");
 
         var result = auth.Login(username, password, context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow, context.Request.Headers.UserAgent.ToString());
         switch (result.Status)
         {
             case AdminLoginStatus.Succeeded:
@@ -93,6 +97,39 @@ public static class AdminAuthQueries
         return Results.Json(new { ok = true });
     }
 
+    private static IResult Devices(HttpContext context, AdminAuthService auth)
+    {
+        NoStore(context);
+        var devices = auth.ListSessions(AdminSessionCookie.Read(context.Request.Headers.Cookie.ToString()), DateTimeOffset.UtcNow);
+        if (devices.Count == 0)
+            return Error(StatusCodes.Status401Unauthorized, "loginRequired", "请先登录");
+        return Results.Json(new
+        {
+            devices = devices.Select(device => new
+            {
+                id = device.Id,
+                device = device.Device,
+                createdAt = device.CreatedAt.ToString("o"),
+                expiresAt = device.ExpiresAt.ToString("o"),
+                current = device.Current
+            })
+        });
+    }
+
+    private static IResult RevokeDevice(HttpContext context, AdminAuthService auth, string id)
+    {
+        NoStore(context);
+        if (!SameOrigin(context))
+            return Error(StatusCodes.Status403Forbidden, "originRejected", "仅允许同源请求。");
+        var result = auth.RevokeOther(AdminSessionCookie.Read(context.Request.Headers.Cookie.ToString()), id, DateTimeOffset.UtcNow);
+        return result switch
+        {
+            AdminSessionRevokeResult.Revoked => Results.Json(new { ok = true }),
+            AdminSessionRevokeResult.Current => Error(StatusCodes.Status400BadRequest, "invalidRequest", "不能吊销当前登录设备。"),
+            AdminSessionRevokeResult.Unauthorized => Error(StatusCodes.Status401Unauthorized, "loginRequired", "请先登录"),
+            _ => Error(StatusCodes.Status404NotFound, "notFound", "设备会话不存在或已失效。")
+        };
+    }
     private static IResult Verify(HttpContext context, AdminAuthService auth)
     {
         NoStore(context);

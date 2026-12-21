@@ -13,9 +13,12 @@ import {
   type PgPeriodMode,
   type PgPrevActual,
   type PgQuarter,
+  type PgQuarterRoster,
   type PgQuarterSheet,
+  type PgSheetRow,
   type PgSheetSaveBody,
   type PgSheetSaveCell,
+  type PgSheetSaveRoster,
   type PgSheetSaveRow,
   type PgTargetState,
 } from '../../types/performanceGoals'
@@ -166,6 +169,7 @@ export interface SheetRowDraft {
   listingCount: number
   prevActual: PgPrevActual
   isNew: boolean
+  removed?: boolean
   cells: SheetCellDraft[]
 }
 
@@ -178,15 +182,16 @@ export function sheetColumns(months: readonly number[]): SheetColSpec[] {
   return out
 }
 
-export function createSheetDrafts(sheet: PgQuarterSheet): SheetRowDraft[] {
-  return sheet.rows.map((row) => ({
+function sheetRowToDraft(row: PgSheetRow, months: readonly number[]): SheetRowDraft {
+  return {
     operator: row.operator,
     personId: row.personId,
     planRevision: row.planRevision,
     listingCount: row.listingCount,
     prevActual: row.prevActual,
     isNew: false,
-    cells: sheet.months.map((month) => {
+    removed: false,
+    cells: months.map((month) => {
       const cell = row.months.find((c) => c.month === month)
       const baseSales = cell?.salesTarget ?? null
       const baseProfit = cell?.profitTarget ?? null
@@ -199,13 +204,36 @@ export function createSheetDrafts(sheet: PgQuarterSheet): SheetRowDraft[] {
         profitInput: yuanTargetToWanInput(baseProfit),
       }
     }),
-  }))
+  }
+}
+
+export function indexSheetRows(
+  sheet: Partial<Pick<PgQuarterSheet, 'rows' | 'availableRows'>>,
+): Map<string, PgSheetRow> {
+  const index = new Map<string, PgSheetRow>()
+  for (const row of sheet.rows ?? []) {
+    if (!index.has(row.operator)) index.set(row.operator, row)
+  }
+  for (const row of sheet.availableRows ?? []) {
+    if (!index.has(row.operator)) index.set(row.operator, row)
+  }
+  return index
+}
+
+export function createSheetDrafts(sheet: PgQuarterSheet): SheetRowDraft[] {
+  return sheet.rows.map((row) => sheetRowToDraft(row, sheet.months))
 }
 
 export function createNewOperatorDraft(
   operator: string,
-  sheet: Pick<PgQuarterSheet, 'prevYear' | 'prevQuarter' | 'months'>,
+  sheet: Pick<PgQuarterSheet, 'prevYear' | 'prevQuarter' | 'months'> &
+    Partial<Pick<PgQuarterSheet, 'rows' | 'availableRows'>>,
+  indexedRows?: ReadonlyMap<string, PgSheetRow>,
 ): SheetRowDraft {
+  const existing = (indexedRows ?? indexSheetRows(sheet)).get(operator)
+  if (existing) {
+    return sheetRowToDraft(existing, sheet.months)
+  }
   return {
     operator,
     personId: null,
@@ -222,6 +250,7 @@ export function createNewOperatorDraft(
       actualState: 'unknown',
     },
     isNew: true,
+    removed: false,
     cells: sheet.months.map((month) => ({
       month,
       baseSales: null,
@@ -270,6 +299,7 @@ export function applySheetPaste(
 ): SheetPasteResult {
   const matrix = parseExcelTsvPaste(text)
   const cols = sheetColumns(months)
+  const visibleRows = rows.filter((r) => !r.removed)
   let appliedCells = 0
   let suspectCells = 0
   let overflowRows = 0
@@ -280,11 +310,11 @@ export function applySheetPaste(
     const line = matrix[rOffset]!
     const rowExtraCols = Math.max(0, startColIndex + line.length - cols.length)
     if (rowExtraCols > overflowCols) overflowCols = rowExtraCols
-    if (targetRow < 0 || targetRow >= rows.length) {
+    if (targetRow < 0 || targetRow >= visibleRows.length) {
       overflowRows += 1
       continue
     }
-    const row = rows[targetRow]!
+    const row = visibleRows[targetRow]!
     for (let cOffset = 0; cOffset < line.length; cOffset += 1) {
       const targetCol = startColIndex + cOffset
       if (targetCol < 0 || targetCol >= cols.length) continue
@@ -356,6 +386,10 @@ export interface SheetTeamSummary {
   vsPrevSalesRate: string | null
   dirtyRows: number
   dirtyCells: number
+  rosterAdded: number
+  rosterRemoved: number
+  rosterChanges: number
+  hasPendingChanges: boolean
   invalidCells: number
   conflictCells: number
   suspectCells: number
@@ -461,24 +495,45 @@ export function computeSheetRowSummary(row: SheetRowDraft): SheetRowSummary {
   }
 }
 
+function compareOrdinal(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+export function computeRosterDiff(
+  rows: readonly SheetRowDraft[],
+  roster: PgQuarterRoster,
+): PgSheetSaveRoster {
+  const baselineActive = new Set(roster.active.map((entry) => entry.operator))
+  const currentActive = new Set(rows.filter((r) => !r.removed).map((r) => r.operator))
+  const add = [...currentActive].filter((op) => !baselineActive.has(op)).sort(compareOrdinal)
+  const remove = [...baselineActive].filter((op) => !currentActive.has(op)).sort(compareOrdinal)
+  return {
+    rosterRevision: roster.rosterRevision,
+    add,
+    remove,
+  }
+}
+
 export function computeSheetTeamSummary(
   rows: readonly SheetRowDraft[],
   months: readonly number[],
+  roster?: PgQuarterRoster | null,
 ): SheetTeamSummary {
-  const rowSummaries = rows.map(computeSheetRowSummary)
+  const visibleRows = rows.filter((r) => !r.removed)
+  const visibleSummaries = visibleRows.map(computeSheetRowSummary)
 
   const monthSummaries: SheetMonthTeamSummary[] = months.map((month, mIdx) => {
-    const salesVals = rowSummaries.map((rs) => {
+    const salesVals = visibleSummaries.map((rs) => {
       const c = rs.cells[mIdx]
       return c && c.sales.valid ? c.sales.yuan : null
     })
-    const profitVals = rowSummaries.map((rs) => {
+    const profitVals = visibleSummaries.map((rs) => {
       const c = rs.cells[mIdx]
       return c && c.profit.valid ? c.profit.yuan : null
     })
-    const conflicted = rowSummaries.some((rs) => rs.cells[mIdx]?.conflicted === true)
-    const sAgg = rows.length === 0 ? { sum: null, state: 'unset' as const } : aggregateTargets(salesVals, conflicted)
-    const pAgg = rows.length === 0 ? { sum: null, state: 'unset' as const } : aggregateTargets(profitVals, conflicted)
+    const conflicted = visibleSummaries.some((rs) => rs.cells[mIdx]?.conflicted === true)
+    const sAgg = visibleRows.length === 0 ? { sum: null, state: 'unset' as const } : aggregateTargets(salesVals, conflicted)
+    const pAgg = visibleRows.length === 0 ? { sum: null, state: 'unset' as const } : aggregateTargets(profitVals, conflicted)
     return {
       month,
       salesSum: sAgg.sum,
@@ -489,11 +544,11 @@ export function computeSheetTeamSummary(
     }
   })
 
-  const prevSalesKnown = rows.map((r) => r.prevActual.sales).filter((v): v is string => v !== null)
-  const prevProfitKnown = rows.map((r) => r.prevActual.profit).filter((v): v is string => v !== null)
+  const prevSalesKnown = visibleRows.map((r) => r.prevActual.sales).filter((v): v is string => v !== null)
+  const prevProfitKnown = visibleRows.map((r) => r.prevActual.profit).filter((v): v is string => v !== null)
   const prevSalesSum = prevSalesKnown.length > 0 ? addDecimals(prevSalesKnown) : null
   const prevProfitSum = prevProfitKnown.length > 0 ? addDecimals(prevProfitKnown) : null
-  const prevListingsSum = rows.reduce((sum, r) => sum + r.listingCount, 0)
+  const prevListingsSum = visibleRows.reduce((sum, r) => sum + r.listingCount, 0)
 
   const quarterConflict = monthSummaries.some((m) => m.salesState === 'conflict' || m.profitState === 'conflict')
   const qSalesVals = monthSummaries.map((m) => m.salesSum)
@@ -505,18 +560,32 @@ export function computeSheetTeamSummary(
   const profitPartial =
     qProfitAgg.state === 'complete' && monthSummaries.some((m) => m.profitState === 'partial') ? 'partial' : qProfitAgg.state
 
+  const baselineActive = roster ? new Set(roster.active.map((entry) => entry.operator)) : null
+  const submittableSummaries = baselineActive
+    ? rows.filter((r) => !r.removed || baselineActive.has(r.operator)).map(computeSheetRowSummary)
+    : visibleSummaries
+
   let dirtyRows = 0
   let dirtyCells = 0
   let invalidCells = 0
-  let conflictCells = 0
-  let suspectCells = 0
-  for (const rs of rowSummaries) {
+  for (const rs of submittableSummaries) {
     if (rs.rowDirty) dirtyRows += 1
     dirtyCells += rs.dirtyCells
     invalidCells += rs.invalidCells
+  }
+
+  let conflictCells = 0
+  let suspectCells = 0
+  for (const rs of visibleSummaries) {
     conflictCells += rs.conflictCells
     suspectCells += rs.suspectCells
   }
+
+  const rosterDiff = roster ? computeRosterDiff(rows, roster) : null
+  const rosterAdded = rosterDiff ? rosterDiff.add.length : 0
+  const rosterRemoved = rosterDiff ? rosterDiff.remove.length : 0
+  const rosterChanges = rosterAdded + rosterRemoved
+  const hasPendingChanges = dirtyRows > 0 || rosterChanges > 0
 
   return {
     months: monthSummaries,
@@ -532,24 +601,37 @@ export function computeSheetTeamSummary(
     vsPrevSalesRate: vsPreviousRate(qSalesAgg.sum, prevSalesSum),
     dirtyRows,
     dirtyCells,
+    rosterAdded,
+    rosterRemoved,
+    rosterChanges,
+    hasPendingChanges,
     invalidCells,
     conflictCells,
     suspectCells,
-    canSave: dirtyRows > 0 && invalidCells === 0,
+    canSave: hasPendingChanges && invalidCells === 0,
   }
 }
 
 /**
  * Builds the strict `PUT /api/performance-goals/quarter-sheet/{year}/{quarter}` payload:
- * - Includes ONLY dirty rows (1..100).
+ * - Includes ONLY dirty submittable rows (active in baseline or active in submitted result).
  * - Sends ONLY dirty cells within each dirty row, with explicit `salesTarget` & `profitTarget` (`string | null`).
- * - Preserves `row.operator` verbatim and uses `"0"` for newly added rows.
+ * - Preserves `row.operator` verbatim and uses its real `planRevision` (`"0"` for genuinely new names).
+ * - When `roster` is supplied, always includes the versioned `{ rosterRevision, add, remove }` delta.
  */
-export function buildQuarterSheetSaveBody(rows: readonly SheetRowDraft[], note: string): PgSheetSaveBody {
+export function buildQuarterSheetSaveBody(
+  rows: readonly SheetRowDraft[],
+  note: string,
+  roster?: PgQuarterRoster | null,
+): PgSheetSaveBody {
   const trimmedNote = note.trim()
+  const baselineActive = roster ? new Set(roster.active.map((entry) => entry.operator)) : null
+  const submittableRows = baselineActive
+    ? rows.filter((r) => !r.removed || baselineActive.has(r.operator))
+    : rows.filter((r) => !r.removed)
   const outRows: PgSheetSaveRow[] = []
 
-  for (const row of rows) {
+  for (const row of submittableRows) {
     const months: PgSheetSaveCell[] = []
     for (const cell of row.cells) {
       const ev = evaluateCellDraft(cell)
@@ -566,15 +648,19 @@ export function buildQuarterSheetSaveBody(rows: readonly SheetRowDraft[], note: 
     if (months.length === 0) continue
     outRows.push({
       operator: row.operator,
-      planRevision: row.isNew ? '0' : row.planRevision,
+      planRevision: row.planRevision,
       months,
     })
   }
 
-  return {
+  const body: PgSheetSaveBody = {
     note: trimmedNote === '' ? null : trimmedNote,
     rows: outRows,
   }
+  if (roster) {
+    body.roster = computeRosterDiff(rows, roster)
+  }
+  return body
 }
 
 // ---------------------------------------------------------------- dashboard leaderboard & listing sorting
@@ -584,6 +670,7 @@ export type LeaderboardSortKey =
   | 'salesActual'
   | 'salesTarget'
   | 'salesCompletion'
+  | 'salesGap'
   | 'profitActual'
   | 'profitTarget'
   | 'profitCompletion'
@@ -635,6 +722,13 @@ function compareNullableInt(a: number | null, b: number | null, dir: SortDir): n
   return dir === 'desc' ? -cmp : cmp
 }
 
+export function leaderboardSalesGap(row: PgOperatorRow): string | null {
+  const sales = row.totals.sales
+  if (sales.targetState !== 'complete' || sales.actualState !== 'complete') return null
+  if (sales.target === null || sales.actual === null) return null
+  return subtractDecimals(sales.actual, sales.target)
+}
+
 function leaderboardDecimal(row: PgOperatorRow, key: Exclude<LeaderboardSortKey, 'listings'>): string | null {
   switch (key) {
     case 'salesActual':
@@ -643,6 +737,8 @@ function leaderboardDecimal(row: PgOperatorRow, key: Exclude<LeaderboardSortKey,
       return row.totals.sales.target
     case 'salesCompletion':
       return row.totals.sales.completionRate
+    case 'salesGap':
+      return leaderboardSalesGap(row)
     case 'profitActual':
       return row.totals.profit.actual
     case 'profitTarget':
@@ -728,6 +824,14 @@ export interface AuditClaim {
 export type AuditDetail =
   | { kind: 'targets'; rows: AuditTargetRow[] }
   | { kind: 'roster'; before: number[] | null; after: number[] | null; added: number[]; removed: number[] }
+  | {
+      kind: 'quarterRoster'
+      quarter: number | null
+      operator: string | null
+      beforeStatus: string | null
+      afterStatus: string | null
+      entries: Array<[string, string]>
+    }
   | { kind: 'claims'; before: AuditClaim[]; after: AuditClaim[] }
   | { kind: 'person'; before: { displayName: string | null; state: string | null } | null; after: { displayName: string | null; state: string | null } | null }
   | { kind: 'transfer'; transferId: string | null; fromMonth: string | null; throughMonth: string | null; cells: Array<{ month: number; sales: string | null; profit: string | null }>; before: AuditTargetRow[] }
@@ -834,6 +938,44 @@ export function describeAudit(action: string, before: unknown, after: unknown): 
     }
   }
 
+  if (
+    action === 'quarterRosterAdded' ||
+    action === 'quarterRosterRemoved' ||
+    action === 'quarterRosterRestored'
+  ) {
+    const pick = (
+      v: unknown,
+    ): { quarter: number | null; operator: string | null; status: string | null } | null => {
+      if (!isRecord(v)) return null
+      const quarter = auditInt(v.quarter ?? v.Quarter)
+      const operator =
+        typeof v.operator === 'string' ? v.operator : typeof v.Operator === 'string' ? v.Operator : null
+      const status = typeof v.status === 'string' ? v.status : typeof v.Status === 'string' ? v.Status : null
+      if (quarter === null && operator === null && status === null) return null
+      return { quarter, operator, status }
+    }
+    const b = pick(before)
+    const a = pick(after)
+    if (b || a) {
+      const quarter = a?.quarter ?? b?.quarter ?? null
+      const operator = a?.operator ?? b?.operator ?? null
+      const beforeStatus = b?.status ?? null
+      const afterStatus = a?.status ?? null
+      const entries: Array<[string, string]> = []
+      if (quarter !== null) entries.push([t('pg.quarter'), `Q${quarter}`])
+      if (beforeStatus !== null || afterStatus !== null) {
+        const statusLabel = (s: string | null): string => {
+          if (s === 'active') return t('pg.audit.status.active')
+          if (s === 'removed') return t('pg.audit.status.removed')
+          if (s === 'outside') return t('pg.audit.status.outside')
+          return s ?? '—'
+        }
+        entries.push([operator ?? t('pg.operator'), `${statusLabel(beforeStatus)} → ${statusLabel(afterStatus)}`])
+      }
+      return { kind: 'quarterRoster', quarter, operator, beforeStatus, afterStatus, entries }
+    }
+  }
+
   if (action === 'rosterChanged') {
     const b = isRecord(before) ? readIntArray(before.months ?? before.Months) : readIntArray(before)
     const a = isRecord(after) ? readIntArray(after.months ?? after.Months) : readIntArray(after)
@@ -913,6 +1055,9 @@ const AUDIT_ACTION_KEYS: Record<string, MessageKey> = {
   sourceIdentityAdded: 'pg.audit.action.sourceIdentityAdded',
   sourceIdentityEnded: 'pg.audit.action.sourceIdentityEnded',
   rosterChanged: 'pg.audit.action.rosterChanged',
+  quarterRosterAdded: 'pg.audit.action.quarterRosterAdded',
+  quarterRosterRemoved: 'pg.audit.action.quarterRosterRemoved',
+  quarterRosterRestored: 'pg.audit.action.quarterRosterRestored',
   targetsSaved: 'pg.audit.action.targetsSaved',
   transferOut: 'pg.audit.action.transferOut',
   transferIn: 'pg.audit.action.transferIn',
@@ -924,6 +1069,17 @@ export function auditActionLabel(action: string): string {
 }
 
 export function auditOperatorName(row: PgAuditRow): string {
+  const isQuarterRoster =
+    row.action === 'quarterRosterAdded' ||
+    row.action === 'quarterRosterRemoved' ||
+    row.action === 'quarterRosterRestored'
+  if (isQuarterRoster) {
+    for (const snap of [row.after, row.before]) {
+      if (!isRecord(snap)) continue
+      if (typeof snap.operator === 'string' && snap.operator !== '') return snap.operator
+      if (typeof snap.Operator === 'string' && snap.Operator !== '') return snap.Operator
+    }
+  }
   if (row.personDisplayName && row.personDisplayName.trim() !== '') return row.personDisplayName
   for (const snap of [row.after, row.before]) {
     if (!isRecord(snap)) continue
@@ -955,8 +1111,30 @@ export function groupAuditByDate(rows: readonly PgAuditRow[]): Array<{ date: str
 // ---------------------------------------------------------------- error & 409 conflict formatting
 export function extractPgConflict(error: ApiError | null): PgConflictInfo | null {
   if (error === null || error.status !== 409) return null
-  if (error.code !== 'staleRevision' && error.code !== 'duplicateTargetIdentity') return null
+  if (
+    error.code !== 'staleRevision' &&
+    error.code !== 'staleRosterRevision' &&
+    error.code !== 'duplicateTargetIdentity'
+  ) {
+    return null
+  }
   const ctx = isRecord(error.context) ? error.context : null
+  if (error.code === 'staleRosterRevision') {
+    const year = typeof ctx?.year === 'number' && Number.isInteger(ctx.year) ? ctx.year : null
+    const qRaw = ctx?.quarter
+    const quarter = qRaw === 1 || qRaw === 2 || qRaw === 3 || qRaw === 4 ? qRaw : null
+    const currentRosterRevision =
+      typeof ctx?.currentRosterRevision === 'string' ? ctx.currentRosterRevision : null
+    return {
+      code: 'staleRosterRevision',
+      operator: null,
+      currentRevision: null,
+      year,
+      quarter,
+      currentRosterRevision,
+      detail: error.detail ?? error.reason ?? null,
+    }
+  }
   const operator = ctx && typeof ctx.operator === 'string' ? ctx.operator : null
   const revRaw = ctx?.currentRevision
   const currentRevision =
@@ -977,6 +1155,18 @@ export function describePgError(error: ApiError | null): string {
       return t('pg.sheet.conflictBanner.stale', {
         operator: conflict.operator,
         revision: conflict.currentRevision ?? '?',
+      })
+    }
+    if (
+      conflict.code === 'staleRosterRevision' &&
+      conflict.year !== null &&
+      conflict.year !== undefined &&
+      conflict.quarter !== null &&
+      conflict.quarter !== undefined
+    ) {
+      return t('pg.sheet.conflictBanner.staleRoster', {
+        year: conflict.year,
+        quarter: conflict.quarter,
       })
     }
     if (conflict.code === 'duplicateTargetIdentity' && conflict.operator) {

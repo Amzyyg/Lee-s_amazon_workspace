@@ -113,8 +113,12 @@ function onDrawerChange(nextOpen: boolean): void {
         </div>
       </section>
 
-      <div v-if="status === 'loading' || status === 'idle'" class="pd-detail-status">
-        <span class="pd-badge pd-badge--brand">{{ t('products.badge.loading') }}</span>
+      <div v-if="status === 'loading' || status === 'idle'" class="pd-detail-status" role="status">
+        <div class="pd-skel" aria-hidden="true">
+          <span class="pd-skel-bar" style="width: 76%" />
+          <span class="pd-skel-bar" style="width: 54%" />
+        </div>
+        <span class="yfn-sr-only">{{ t('products.badge.loading') }}</span>
       </div>
 
       <div

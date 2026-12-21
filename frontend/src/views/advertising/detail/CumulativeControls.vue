@@ -15,7 +15,6 @@ const emit = defineEmits<{ 'update:enabled': [value: boolean]; 'update:plus14': 
       <span class="cum-controls__fixed" :title="t('ads.cumulative.required')">{{ t('ads.cumulative.selected') }} · {{ t('ads.cumulative.plus7') }}</span>
       <label><input type="checkbox" :checked="plus14" @change="emit('update:plus14', ($event.target as HTMLInputElement).checked)" /> {{ t('ads.cumulative.plus14') }}</label>
       <label><input type="checkbox" :checked="plus21" @change="emit('update:plus21', ($event.target as HTMLInputElement).checked)" /> {{ t('ads.cumulative.plus21') }}</label>
-      <el-tooltip :content="t('ads.cumulative.hint')" placement="bottom"><span tabindex="0" class="cum-controls__help" :aria-label="t('ads.cumulative.hint')">?</span></el-tooltip>
       <span v-if="loading" class="ads-sub" role="status">{{ t('ads.window.loading') }}</span>
       <span v-if="error" class="ads-notice ads-notice--err" role="alert">{{ t('ads.window.failed') }} {{ error }} <el-button size="small" @click="emit('retry')">{{ t('state.retry') }}</el-button></span>
     </template>
@@ -27,5 +26,4 @@ const emit = defineEmits<{ 'update:enabled': [value: boolean]; 'update:plus14': 
 .cum-controls label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 .cum-controls__toggle { font-weight: var(--yfn-fw-medium); }
 .cum-controls__fixed { color: var(--yfn-text-secondary); }
-.cum-controls__help { color: var(--yfn-brand-600); cursor: help; }
 </style>

@@ -185,12 +185,12 @@ function onChange(value: boolean): void {
 }
 
 .simd__run {
-  --el-button-bg-color: var(--yfn-whatif-600);
+  --el-button-bg-color: var(--yfn-whatif-50);
   --el-button-border-color: var(--yfn-whatif-600);
-  --el-button-text-color: var(--yfn-text-inverse);
-  --el-button-hover-bg-color: var(--yfn-whatif-600);
+  --el-button-text-color: var(--yfn-whatif-600);
+  --el-button-hover-bg-color: var(--yfn-whatif-100);
   --el-button-hover-border-color: var(--yfn-whatif-600);
-  --el-button-hover-text-color: var(--yfn-text-inverse);
+  --el-button-hover-text-color: var(--yfn-text-primary);
 }
 
 .simd__excluded li {

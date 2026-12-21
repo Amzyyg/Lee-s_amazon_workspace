@@ -354,7 +354,6 @@ function reload(): void {
                 </el-tooltip>
               </span>
             </div>
-            <p class="rv-ov__note">{{ t('reviews.note.overview') }}</p>
           </div>
 
           <div class="rv-analysis">

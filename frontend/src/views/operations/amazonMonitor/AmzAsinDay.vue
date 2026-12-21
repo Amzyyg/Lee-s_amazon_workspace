@@ -21,7 +21,7 @@ import AmzTargetRail from './AmzTargetRail.vue'
 import { PRODUCT_PAGE_SIZES, isCompletedState, productsMatch, resolveRunDate, resolveTargetId, runForDate, targetName, type AmzLayout } from './amazonMonitorModel'
 import { useAmzRuns } from './useAmzRuns'
 
-const props = defineProps<{ targets: AmzTarget[]; layout: AmzLayout }>()
+const props = defineProps<{ targets: AmzTarget[]; layout: AmzLayout; suspended?: boolean }>()
 const emit = defineEmits<{ 'update:layout': [value: AmzLayout] }>()
 
 const targetId = ref<string | null>(resolveTargetId(props.targets, null))
@@ -39,7 +39,31 @@ const draftQ = ref('')
 const appliedQ = ref('')
 const page = ref(1)
 const pageSize = ref<number>(PRODUCT_PAGE_SIZES[0])
-watch(runId, () => { page.value = 1 })
+const readAt = ref<string | null>(null)
+const selected = ref<{ asin: string; runId: string } | null>(null)
+const selectedKey = computed(() => (selected.value ? `${selected.value.runId}:${selected.value.asin}` : null))
+
+// Reset page / drawer only on real target or settled run changes, never during transient loading reloads.
+let lastResolvedRunId: string | null = null
+watch(
+  [targetId, () => (runsApi.request.phase.value === 'success' ? runId.value : undefined)],
+  ([nextTarget, nextRun], [prevTarget]) => {
+    if (nextTarget !== prevTarget) {
+      lastResolvedRunId = null
+      page.value = 1
+      selected.value = null
+      readAt.value = null
+      return
+    }
+    if (nextRun === undefined) return
+    if (lastResolvedRunId !== null && nextRun !== lastResolvedRunId) {
+      page.value = 1
+      selected.value = null
+      readAt.value = null
+    }
+    lastResolvedRunId = nextRun
+  },
+)
 
 const query = computed<AmzProductsQuery | null>(() =>
   targetId.value !== null && runId.value !== null ? { targetId: targetId.value, runId: runId.value, q: appliedQ.value, page: page.value, pageSize: pageSize.value } : null,
@@ -61,13 +85,8 @@ onDeactivated(() => { active.value = false; products.abort() })
 const data = computed(() => (productsMatch(products.data.value, targetId.value, runId.value) ? products.data.value : null))
 const items = computed<AmzShopDayItem[]>(() => data.value?.products.map((product) => ({ product, isNew: null })) ?? [])
 const loading = computed(() => runsApi.request.phase.value === 'loading' || products.phase.value === 'loading')
-const readAt = ref<string | null>(null)
 watch(products.settledTicket, () => { readAt.value = new Date().toLocaleTimeString() })
 const incomplete = computed(() => run.value !== null && (!isCompletedState(run.value.state) || !run.value.listingComplete || run.value.error !== null))
-
-const selected = ref<{ asin: string; runId: string } | null>(null)
-const selectedKey = computed(() => (selected.value ? `${selected.value.runId}:${selected.value.asin}` : null))
-watch([targetId, runId], () => { selected.value = null; readAt.value = null })
 
 function chooseTarget(id: string): void { targetId.value = id; page.value = 1 }
 function chooseDate(date: string): void { pinnedDate.value = date; page.value = 1 }
@@ -83,7 +102,7 @@ const open = (product: AmzProduct): void => { selected.value = { asin: product.a
 </script>
 
 <template>
-  <div class="ad">
+  <div v-if="!suspended" class="ad">
     <StateNotice v-if="targets.length === 0" kind="empty" :title="t('amz.targets.none')" :detail="t('amz.targets.noneAsin')" />
     <div v-else class="ad__layout">
       <AmzTargetRail :targets="targets" :selected-id="targetId" kind="asin" :label="t('amz.tab.asin')" @choose="chooseTarget" />
@@ -127,7 +146,7 @@ const open = (product: AmzProduct): void => { selected.value = { asin: product.a
       </section>
     </div>
 
-    <AmzProductDrawer :target-id="targetId" :run-id="selected?.runId ?? null" :asin="selected?.asin ?? null" :active="active" :refresh-token="products.settledTicket.value" @close="selected = null" />
+    <AmzProductDrawer :target-id="targetId" :run-id="selected?.runId ?? null" :asin="selected?.asin ?? null" :active="active" :suspended="suspended || runsApi.request.phase.value !== 'success' || products.phase.value !== 'success'" :refresh-token="products.settledTicket.value" @close="selected = null" />
   </div>
 </template>
 

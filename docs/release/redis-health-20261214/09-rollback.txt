@@ -1,0 +1,10 @@
+Redis 健康检查修复 —— 手动回退（只在需要时执行）
+
+恢复修复前的 compose.yaml 并按原配置重建容器（原健康检查会继续显示 unhealthy，但 Redis 本身照常运行）：
+
+  cd /opt/yfn-redis
+  sudo cp -p compose.yaml.bak-20261214 compose.yaml
+  sudo docker compose up -d --pull never
+  sudo docker ps --filter name=yfn-redis --format '{{.Names}} {{.Status}}'
+
+本地模板同步回退：deploy/redis/compose.yaml 恢复为旧健康检查一行（见 01-diagnose 回执里的 healthcheck.test）。

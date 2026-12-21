@@ -77,6 +77,18 @@ function countText(value: number): string {
   return formatCount(value) ?? String(value)
 }
 
+const telemetryCards = computed(() => {
+  const d = data.value
+  if (d === null) return []
+  const partial = d.completeness !== 'complete' || d.quality.unassessableCount > 0 || d.quality.reasons.length > 0
+  return [
+    { key: 'total', label: t('anomalies.ws.register'), value: countText(d.total), glyph: d.total > 0 ? '⚠' : '', warn: d.total > 0, accent: '--yfn-danger-600', meta: t('anomalies.pager.total', { count: countText(d.total) }) },
+    { key: 'rule', label: t('anomalies.filter.rule'), value: applied.value.rule === 'all' ? t('anomalies.rule.all') : ruleLabel(applied.value.rule), glyph: '', warn: false, accent: '--yfn-brand-600', meta: t(`anomalies.ws.${applied.value.section}Grain`) },
+    { key: 'assessed', label: t('anomalies.ws.scope'), value: countText(d.quality.assessedCount), glyph: '', warn: false, accent: '--yfn-chart-1', meta: t('anomalies.quality.counts', { assessed: countText(d.quality.assessedCount), unassessable: countText(d.quality.unassessableCount) }) },
+    { key: 'unassessable', label: t('anomalies.ws.rowCoverage'), value: countText(d.quality.unassessableCount), glyph: partial ? '⚠' : '▲', warn: partial, accent: partial ? '--yfn-warning-600' : '--yfn-success-600', meta: d.completeness === 'unavailable' ? t('anomalies.quality.unavailableTitle') : partial ? t('anomalies.quality.partialTitle') : t('anomalies.quality.ok') },
+  ]
+})
+
 function setSection(section: AnomalySection): void {
   if (section !== applied.value.section) qs.patchApplied({ section, rule: 'all', page: 1 })
 }
@@ -147,6 +159,16 @@ function retry(): void {
           <AnomalyContext :response="data" :loading="loading" />
           <DataState :phase="request.phase.value" :error="shownError" :has-data="data !== null" :is-empty="false" :meta="null" @retry="retry">
             <template v-if="data !== null">
+              <section class="an-kpis" :aria-label="t('anomalies.ws.register')">
+                <article v-for="card in telemetryCards" :key="card.key" class="an-kpi" :style="{ '--an-kpi-accent': `var(${card.accent})` }">
+                  <h3 class="an-kpi__label">{{ card.label }}</h3>
+                  <p class="an-kpi__value" :class="{ 'an-kpi__value--warn': card.warn, 'an-kpi__value--text': card.key === 'rule' }">
+                    <span v-if="card.glyph" aria-hidden="true" class="an-kpi__glyph">{{ card.glyph }}</span>
+                    <span class="an-kpi__num">{{ card.value }}</span>
+                  </p>
+                  <p class="an-kpi__meta">{{ card.meta }}</p>
+                </article>
+              </section>
               <div class="an-notices"><AnomalyQuality :response="data" /></div>
 
               <StateNotice

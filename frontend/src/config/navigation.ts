@@ -87,7 +87,14 @@ export const NAVIGATION: readonly NavGroup[] = [
     entries: [
       // The dynamic project list stays directly under the dashboard item.
       { routeName: 'operations', labelKey: 'nav.operations', icon: DataBoard, children: 'operationsProjects' },
-      { routeName: 'sales', labelKey: 'nav.sales', icon: TrendCharts },
+      {
+        labelKey: 'nav.salesGroup',
+        icon: TrendCharts,
+        items: [
+          { routeName: 'sales', labelKey: 'nav.sales', icon: TrendCharts },
+          { routeName: 'sales-order-time', labelKey: 'nav.orderTime', icon: Timer },
+        ],
+      },
       { routeName: 'adv-campaigns', labelKey: 'nav.campaigns', icon: Aim },
       {
         labelKey: 'nav.group.inventory',
@@ -101,7 +108,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       },
       { routeName: 'daily-review', labelKey: 'nav.dailyReview', icon: Compass },
       { routeName: 'business-diagnostics', labelKey: 'nav.businessDiagnostics', icon: DataAnalysis },
-      { routeName: 'agent-chat', labelKey: 'agent.nav.chat', icon: ChatDotRound },
+      { routeName: 'business-analysis', labelKey: 'nav.businessAnalysis', icon: TrendCharts },
+      { routeName: 'business-agent', labelKey: 'agent.nav.chat', icon: ChatDotRound },
       { routeName: 'overview-anomalies', labelKey: 'nav.anomalies', icon: Warning },
       { routeName: 'promotion-calendar', labelKey: 'promo.title', icon: Calendar },
       // Browser-collected competitor monitor (shop / ASIN / keyword); separate from the existing competitor monitoring module.

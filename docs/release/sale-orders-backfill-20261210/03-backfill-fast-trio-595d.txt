@@ -1,0 +1,17 @@
+# sale-orders-backfill-20261210 step 03: parallel daytime backfill of fast trio (020/023/027) for 2025-01-04..2026-08-21 (595 days) + projection drain
+# 目的：在 Step 02 双端 5 天探路验证上游 2025-01 可查、磁盘充裕且幂等跳过正常后，利用当前白天无排班窗口（避开凌晨 00:35-01:20），在云端青龙三路并行倒序补采 020（主订单列表）、023（退款单列表）、027（退货单列表）剩余的 595 天（2025-01-04 至 2026-08-21），使三路订单类数据从 2025-01-01 至今全部连续闭环，并排空订单/退款/退货投影进 mart 层。
+# 本地执行入口（获用户明确授权本步后再创建并执行）：node .\tmp\业务数据补采与订单入库-20261210\exec-03.cjs
+# 回执路径：tmp/业务数据补采与订单入库-20261210/03-backfill-fast-trio-595d.stdout.txt
+# 约束：只运行 020/023/027 三个白天零排班接口（072 销售表现保持白天避让，留待 Step 04 夜间 19:00 起纯空闲窗口跑）；单日短持锁即放、遵守 0.2s/次契约限流、不修改任何既有脚本与日常配置、不写日常完成回执、不回显任何凭据或买家隐私。
+
+## 服务器端执行动作（按序）
+1. **在云端青龙后台三路并行补采 `2025-01-04..2026-08-21`（共 595 天，默认从近往远倒序 `desc`）**：
+   - `020`（独立隧道端口 `16820`）：`yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 020 --start 2025-01-04 --end 2026-08-21`
+   - `023`（独立隧道端口 `16823`）：`yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 023 --start 2025-01-04 --end 2026-08-21`
+   - `027`（独立隧道端口 `16827`）：`yfn_backfill.py --runtime /ql/data/yfn-new-private/backfill_runtime.json --interface 027 --start 2025-01-04 --end 2026-08-21`
+   - 注：分月或整段运行在云服务器后台执行（不依赖本机长连接，本机仅收集进度与结果），已采完的日期自动跳过。
+2. **排空订单与退款投影至 `pending_before = 0`**：
+   - 执行 `yfn_sale_orders_project.py --config /ql/data/yfn-new-private/reporting_runtime.json --batch-cap 100 --max-passes 30`（`027` 由现有每分钟 `yfn_project.py` 自动排空进 `mart.product_return_orders`）。
+3. **只读完整性对账**：
+   - 核验 `2025-01-01` 至昨日，`020`、`023`、`027` 在 `raw.current_batch` 中每日均已 `published`（0 缺日）；
+   - 核验 `mart.sale_orders` == `raw.entity_head(api_020)`、`SUM(item_count)` == `mart.sale_order_items`、`mart.sale_refund_orders` == `SUM(api_023 row_count)`、`mart.product_return_orders` == `raw.entity_head(api_027)`，并派 Flash 用只读账号独立核验。

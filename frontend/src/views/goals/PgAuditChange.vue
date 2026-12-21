@@ -15,7 +15,14 @@ const monthsText = (list: readonly number[] | null): string =>
 const wanText = (yuan: string | null): string => (yuan === null ? t('pg.audit.blank') : formatWanSmart(yuan))
 const exactTip = (yuan: string | null): string | undefined => formatMoneyExact(yuan) || undefined
 const claimText = (c: AuditClaim): string =>
-  `${c.sourceAccount} · ${c.ownerName} · ${c.fromMonth} → ${c.toMonth ?? t('pg.audit.openWindow')}`
+  `${c.ownerName} · ${c.fromMonth} → ${c.toMonth ?? t('pg.audit.openWindow')}`
+
+function statusLabel(status: string | null): string {
+  if (status === 'active') return t('pg.audit.status.active')
+  if (status === 'removed') return t('pg.audit.status.removed')
+  if (status === 'outside') return t('pg.audit.status.outside')
+  return status ?? '—'
+}
 </script>
 
 <template>
@@ -45,6 +52,23 @@ const claimText = (c: AuditClaim): string =>
           </tr>
         </tbody>
       </table>
+    </template>
+
+    <template v-else-if="detail.kind === 'quarterRoster'">
+      <p class="pga__qr">
+        <span v-if="detail.quarter !== null" class="pga__mono">
+          {{ row.year !== null ? `${row.year} Q${detail.quarter}` : `Q${detail.quarter}` }}
+        </span>
+        <strong v-if="detail.operator">{{ detail.operator }}</strong>
+        <span class="pga__old">{{ statusLabel(detail.beforeStatus) }}</span>
+        <span class="pga__arr" aria-hidden="true">→</span>
+        <strong :class="detail.afterStatus === 'removed' ? 'pga__del' : 'pga__add'">
+          {{ statusLabel(detail.afterStatus) }}
+        </strong>
+      </p>
+      <p v-if="row.action === 'quarterRosterRemoved'" class="pga__muted">
+        {{ t('pg.roster.effectRemovedNote') }}
+      </p>
     </template>
 
     <template v-else-if="detail.kind === 'roster'">
@@ -114,6 +138,8 @@ const claimText = (c: AuditClaim): string =>
 .pga__add { color: var(--yfn-success-600); }
 .pga__del { color: var(--yfn-danger-600); }
 .pga__muted { color: var(--yfn-text-muted); }
+.pga__mono { font-family: var(--yfn-font-mono); font-variant-numeric: tabular-nums; }
+.pga__qr { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .pga__raw { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 0; }
 .pga__raw dd { margin: 0; overflow-wrap: anywhere; }
 </style>

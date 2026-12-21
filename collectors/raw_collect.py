@@ -283,6 +283,50 @@ def parent_records(conn, parent, account):
                 yield row
 
 
+def dependency_rows(conn, spec, contracts, account, runtime, state):
+    parent = contracts[spec['dependency']['parent']]
+    if spec['id'] != '121':
+        yield from parent_records(conn, parent, account)
+        return
+
+    for row in parent_records(conn, parent, account):
+        code = get(row, 'code')
+        yield {'code': code.strip() if isinstance(code, str) else code}
+
+    # 129 may still be collecting on the legacy detail schedule. Snapshot just its
+    # published codes under the shared lock, then release it before further API calls.
+    # The audit already has a repeatable-read snapshot and needs no file lock.
+    links = contracts['129']
+    codes = {}
+    with ExitStack() as locks:
+        if state is not None:
+            key = endpoint_key(account, links['endpoint'])
+            locks.enter_context(file_lock(state / ('raw-endpoint-' + key + '.lock'), shared=True, wait=True))
+        params = [links['dataset'], account]
+        phase = sql.SQL('')
+        if runtime.get('phase_id'):
+            phase = sql.SQL(" AND b.scope->>'phase_id'=ANY(%s)")
+            params.append([runtime['phase_id'], *runtime.get('reuse_phases', [])])
+        statement = sql.SQL(
+            "SELECT p.payload->'data' FROM raw.current_batch c "
+            "JOIN raw.collection_batch b USING (batch_id,dataset,source_account,scope_key) "
+            "JOIN {} p USING (batch_id,dataset) "
+            "WHERE c.dataset=%s AND c.source_account=%s AND c.status='published' AND b.status='published' "
+            "AND c.scope_key LIKE 'current:%%' AND NOT (b.scope ? 'creation_day'){}"
+        ).format(sql.Identifier('raw', links['table']), phase)
+        with conn.transaction(), conn.cursor(name='purchase_links') as cursor:
+            cursor.itersize = PARENT_PAGE_BATCH
+            cursor.execute(statement, tuple(params))
+            for data, in cursor:
+                if isinstance(data, list):
+                    for link in data:
+                        code = get(link, 'poCode')
+                        if isinstance(code, str) and code.strip():
+                            codes[code.strip()] = None
+    for code in codes:
+        yield {'code': code}
+
+
 def run(interface_id, mode, runtime):
     os.umask(0o077)
     contracts = load_contracts()
@@ -297,7 +341,7 @@ def run(interface_id, mode, runtime):
     key = endpoint_key(account, endpoint)
     # Different endpoints do not share a run lock or request clock.
     with ExitStack() as locks:
-        locks.enter_context(file_lock(state / ('raw-endpoint-' + key + '.lock')))
+        locks.enter_context(file_lock(state / ('raw-endpoint-' + key + '.lock'), wait=interface_id == '129'))
         api = RawApi(config['erp'], state)
         if interface_id == '001':
             api.token()  # Reuse a valid cache; do not invalidate tokens held by other tasks.
@@ -351,10 +395,16 @@ def run(interface_id, mode, runtime):
                 old_receipt = json.loads(completion.read_text())
                 runtime['last_complete_day'] = old_receipt.get('latest_complete_day', old_receipt['end'])
             if parent:
-                if not conn.execute('SELECT 1 FROM raw.current_batch WHERE dataset=%s AND source_account=%s LIMIT 1', (parent['dataset'], account)).fetchone():
+                ready = 'SELECT 1 FROM raw.current_batch WHERE dataset=%s AND source_account=%s LIMIT 1'
+                if interface_id == '121':
+                    ready = ("SELECT 1 FROM raw.current_batch c JOIN raw.collection_batch b "
+                             "USING (batch_id,dataset,source_account,scope_key) "
+                             "WHERE c.dataset=%s AND c.source_account=%s AND b.status='published' "
+                             "AND c.scope_key NOT LIKE 'purchase-create-v1:%%' AND NOT (b.scope ? 'creation_day') LIMIT 1")
+                if not conn.execute(ready, (parent['dataset'], account)).fetchone():
                     raise PlanError('PARENT_NOT_COLLECTED')
                 seen = set()
-                for row in parent_records(conn, parent, account):
+                for row in dependency_rows(conn, spec, contracts, account, runtime, state):
                     for body in dependency_requests(spec, row, runtime):
                         marker = dumps(body)
                         if marker not in seen:

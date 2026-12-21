@@ -13,7 +13,7 @@ import { formatCount, formatDecimal } from '../../utils/format'
 import OverviewBlock from './OverviewBlock.vue'
 import OverviewDistribution from './OverviewDistribution.vue'
 import { productKeysLabel } from './reviewsCodec'
-import { formatPoints, healthTone, returnReasonLabel } from './reviewsFormat'
+import { formatPoints, healthLabel, healthTone, returnReasonLabel } from './reviewsFormat'
 
 const props = defineProps<{
   block: ReviewsAggregateBlock | null
@@ -35,7 +35,7 @@ const emit = defineEmits<{
 const focused = computed(() => props.keys.length > 0)
 const focusText = computed(() => (props.keys.length === 0 ? null : productKeysLabel(props.keys)))
 
-const healthLabel = (value: string | null): string => (value === null ? t('reviews.overview.noValue') : value)
+const healthText = (value: string | null): string => healthLabel(value) ?? t('reviews.overview.noValue')
 
 /** A raw reason as published: a null stays "no value", an empty string stays visibly empty. */
 function reasonText(value: string | null): string {
@@ -72,13 +72,6 @@ const shownText = computed(() => {
 
 const remaining = computed(() => (props.count === null ? 0 : Math.max(0, props.count - props.rows.length)))
 
-const notes = computed(() => {
-  const lines = [t('reviews.overview.snapshotWindow'), t('reviews.overview.snapshotCurrent')]
-  if (props.block?.snapshotNote != null) lines.push(props.block.snapshotNote)
-  lines.push(t('reviews.overview.vocReasonsNote'))
-  lines.push(t('reviews.overview.barsNote'))
-  return lines
-})
 
 function pointsText(value: string | null): string {
   return formatPoints(value) ?? t('value.missing')
@@ -91,14 +84,13 @@ function pointsText(value: string | null): string {
     :block="block"
     :loading="loading"
     :failed="failed"
-    :notes="notes"
   >
     <div class="rv-ovr">
       <div class="rv-ovr__col">
         <OverviewDistribution
           :title="t('reviews.overview.healths')"
           :entries="block?.healths ?? []"
-          :label-of="healthLabel"
+          :label-of="healthText"
           :action-of="healthAction"
           @pick="onHealth"
         />
@@ -128,7 +120,7 @@ function pointsText(value: string | null): string {
             <li v-for="row in rows" :key="row.rowKey" class="rv-snap">
               <p class="rv-snap__name">{{ row.itemName ?? row.productName ?? t('reviews.inspector.noName') }}</p>
               <p class="rv-snap__meta">
-                <TagBadge v-if="row.pcxHealth !== null" :label="row.pcxHealth" :tone="healthTone(row.pcxHealth)" />
+                <TagBadge v-if="row.pcxHealth !== null" :label="healthLabel(row.pcxHealth) ?? row.pcxHealth" :tone="healthTone(row.pcxHealth)" />
                 <span v-if="row.marketId !== null" class="rv-snap__market">{{ row.marketId }}</span>
               </p>
               <dl class="rv-snap__grid">

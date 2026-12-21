@@ -13,9 +13,11 @@ defineProps<{ provider: SharedProvider; disabled: boolean; highlighted: boolean 
 const emit = defineEmits<{ changed: []; unavailable: [reason: string] }>()
 
 const savedHint = ref<string | null>(null)
+const addOpen = ref(false)
 
 function onSaved(hint: string): void {
   savedHint.value = hint
+  addOpen.value = false
   emit('changed')
 }
 </script>
@@ -30,6 +32,7 @@ function onSaved(hint: string): void {
       </div>
       <div class="mpc__head-right yfn-num">
         <span class="mpc__ring-pill">{{ t('mcpsvc.card.ring', { active: provider.ring.active, invalid: provider.ring.invalid, disabled: provider.ring.disabled }) }}</span>
+        <el-button size="small" type="primary" plain :disabled="disabled" @click="addOpen = true">+ {{ t('mcpsvc.form.secret') }}</el-button>
       </div>
     </header>
 
@@ -65,16 +68,25 @@ function onSaved(hint: string): void {
           <p class="od-note">{{ t('mcpsvc.card.noKeys') }}</p>
         </div>
         <McpCredentialList v-else :credentials="provider.credentials" :disabled="disabled" @changed="emit('changed')" @unavailable="(reason) => emit('unavailable', reason)" />
-        <McpCredentialForm
-          :provider-id="provider.providerId"
-          :provider-name="provider.name"
-          :disabled="disabled"
-          @saved="onSaved"
-          @unavailable="(reason) => emit('unavailable', reason)"
-        />
         <p v-if="savedHint" class="mpc__saved" role="status">{{ t('mcpsvc.form.saved', { hint: savedHint }) }}</p>
       </div>
     </div>
+
+    <el-dialog
+      v-model="addOpen"
+      :title="`${provider.name} · ${t('mcpsvc.form.save')}`"
+      width="min(520px, calc(100vw - 24px))"
+      destroy-on-close
+    >
+      <McpCredentialForm
+        :provider-id="provider.providerId"
+        :provider-name="provider.name"
+        :disabled="disabled"
+        @saved="onSaved"
+        @cancel="addOpen = false"
+        @unavailable="(reason) => emit('unavailable', reason)"
+      />
+    </el-dialog>
   </section>
 </template>
 

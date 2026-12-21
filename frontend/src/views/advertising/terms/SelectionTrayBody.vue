@@ -2,13 +2,18 @@
 // Selection tray body (AC-ADV-36/38/39/40/48). Keyboard: Delete/Backspace on a focused item removes it
 // and moves focus to the next item (or previous when it was last). Clear asks for confirmation.
 import { computed, nextTick, ref } from 'vue'
+import { ElPopconfirm as epPopconfirm } from 'element-plus/es/components/popconfirm/index'
 import CopyButton from '../../../components/value/CopyButton.vue'
 import TagBadge from '../../../components/value/TagBadge.vue'
 import { announce } from '../../../composables/useAnnouncer'
 import { t } from '../../../i18n'
+import { registerLocalElementPlus } from '../../../plugins/elementPlus'
 import { useTermSelectionStore } from '../../../stores/termSelection'
 import type { TermKind } from '../../../types/advertising'
 import { buildSelectionText, buildSelectionTsv } from '../../../utils/copyFormats'
+import 'element-plus/theme-chalk/el-popconfirm.css'
+
+registerLocalElementPlus(epPopconfirm)
 
 const props = defineProps<{ kind: TermKind; viewedGroupKey: string | null; showTitle: boolean; title: string }>()
 const emit = defineEmits<{ simulate: [] }>()
@@ -75,7 +80,7 @@ function clearAll(): void {
           <span class="tray__item-badges">
             <TagBadge :label="item.sourceFamily === 'keyword' ? t('family.keyword') : t('family.productTarget')" />
             <TagBadge v-if="otherKeys.has(item.itemKey)" :label="t('terms.selection.otherGroup')" tone="warning" />
-            <TagBadge v-if="item.targetId === null" :label="t('terms.noTargetId')" tone="warning" :title="t('terms.noTargetIdHint')" />
+            <TagBadge v-if="item.targetId === null" :label="t('terms.noTargetId')" tone="warning" />
           </span>
         </button>
         <button type="button" class="tray__remove" :aria-label="t('terms.selection.remove', { text: item.text })" @click="removeAt(index)">

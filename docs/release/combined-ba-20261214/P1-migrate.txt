@@ -1,0 +1,8 @@
+# P1 生产建表：0044_ba_finance → 0045_ba_operations → 0046_ba_finance_refresh
+执行：node tmp/合并发布-20261214/release/exec-p1-migrate.cjs     回执：tmp/合并发布-20261214/release/P1-migrate.stdout.txt
+做什么：三个迁移各自一个短事务（lock_timeout 10 秒、语句上限 120 秒），只新建 core.ba_finance_line / core.ba_finance_publication /
+  mart.ba_finance_daily / core.ba_pack / mart.ba_pack 和两个刷新函数，授权 yfn_collector 写、yfn_reader 读。不改任何已有表和视图。
+先核（任一不符即停、不写）：库名 yfn_data、core.schema_version=3、上述对象都还不存在；本地文件 sha256（LF）：
+  0044 d209e2e6…cd03  0045 c07f7f79…db10  0046 1df47cc4…2f59
+后核：对象齐全、三张表 0 行、两类授权到位、两个公开报表视图指纹不变、数据库没有重启。
+回滚（另行授权）：先 P4 disable，再执行 database/rollbacks/0044_0046_down_business_analysis.sql。

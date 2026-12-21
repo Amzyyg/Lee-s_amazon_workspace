@@ -1,0 +1,10 @@
+出单时间分布 2026-12-12 仅前端和 API。保留现有配置、Agent、Web 和数据。每次单独执行一行，核准回执后再继续。
+node tmp/order-time-release-20261212/remote.cjs 01-preflight
+node tmp/order-time-release-20261212/upload.cjs
+node tmp/order-time-release-20261212/remote.cjs 03-install
+node tmp/order-time-release-20261212/remote.cjs 04-activate
+node tmp/order-time-release-20261212/remote.cjs 05-verify
+node tmp/order-time-release-20261212/public.cjs
+
+仅故障时回滚到 performance-roster-20261210T1002Z，确认当前为 order-time-20261212T0032Z 后执行
+node tmp/order-time-release-20261212/remote.cjs 09-rollback

@@ -1,0 +1,6 @@
+复核实时窗口后执行经审核的 0038，记录索引大小和前后磁盘。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='S3'
+node docs/release/ad-effective-batch-20261209/run.cjs S3
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

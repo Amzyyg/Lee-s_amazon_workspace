@@ -9,11 +9,13 @@ import TagBadge from '../../components/value/TagBadge.vue'
 import ValueText from '../../components/value/ValueText.vue'
 import { t } from '../../i18n'
 import type { ReviewsRow } from '../../types/reviews'
+import { categoryDisplayName } from '../../utils/categoryLabel'
 import { formatDecimal } from '../../utils/format'
 import type { ReviewsColumnDef } from './reviewsColumns'
 import { cellValue, productNameOf } from './reviewsColumns'
 import {
   dispositionLabel,
+  healthLabel,
   formatPoints,
   healthTone,
   isSourceFlag,
@@ -134,7 +136,7 @@ const bucketPercent = computed(() => formatPoints(valueOf('mostCommonReturnReaso
   </span>
 
   <span v-else-if="column.kind === 'health'" class="rv-inline">
-    <TagBadge v-if="raw !== null" :label="raw" :tone="healthTone(raw)" />
+    <TagBadge v-if="raw !== null" :label="healthLabel(raw) ?? raw" :tone="healthTone(raw)" />
     <ValueText v-else state="null" />
   </span>
 
@@ -175,6 +177,12 @@ const bucketPercent = computed(() => formatPoints(valueOf('mostCommonReturnReaso
 
   <span v-else-if="column.key === 'reason'" class="rv-inline">
     <span v-if="raw" class="rv-clip" :title="sourceValueTip(raw) ?? undefined">{{ returnReasonLabel(raw) }}</span>
+    <ValueText v-else :state="state" />
+    <CopyButton v-if="raw" :text="raw" :label="t(column.labelKey)" icon />
+  </span>
+
+  <span v-else-if="column.key === 'categoryName'" class="rv-inline">
+    <span v-if="raw" class="rv-clip" :title="raw" :aria-label="raw">{{ categoryDisplayName(raw) }}</span>
     <ValueText v-else :state="state" />
     <CopyButton v-if="raw" :text="raw" :label="t(column.labelKey)" icon />
   </span>

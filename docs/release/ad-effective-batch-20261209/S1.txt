@@ -1,0 +1,6 @@
+复核当日排班、五份日志、实时锁、上海时钟和磁盘，执行 0037。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='S1'
+node docs/release/ad-effective-batch-20261209/run.cjs S1
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

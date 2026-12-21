@@ -105,6 +105,7 @@ export const parseDomesticRow: Parser<DomesticRow> = (raw, path) => {
       defectiveQuantity: q('defectiveQuantity'),
       poQuantity: q('poQuantity'),
       purchaseQuantity: q('purchaseQuantity'),
+      plQuantity: q('plQuantity'),
     },
     sourceCreatedAt: strOrNull(r.sourceCreatedAt, `${path}.sourceCreatedAt`),
     sourceUpdatedAt: strOrNull(r.sourceUpdatedAt, `${path}.sourceUpdatedAt`),

@@ -3,6 +3,7 @@
 // Read-only view of server state plus three explicit actions: refresh (GET), key sync retry and a manual
 // full-missing dispatch. No polling, no timer, no automatic resubmission after an unknown outcome.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { ElPopconfirm as epPopconfirm } from 'element-plus/es/components/popconfirm/index'
 import { toApiError } from '../../api/http'
 import { syncModelSettings } from '../../api/modelSettings'
 import {
@@ -12,6 +13,10 @@ import {
   type TranslationAutomationStatus,
 } from '../../api/translations'
 import { t, type MessageKey } from '../../i18n'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
+import 'element-plus/theme-chalk/el-popconfirm.css'
+
+registerLocalElementPlus(epPopconfirm)
 
 type ActionKind = 'sync' | 'run'
 

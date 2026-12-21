@@ -23,22 +23,48 @@ function quantity(key: string, labelKey: MessageKey, width = 92): FbaColumnDef {
   return { key, labelKey, kind: 'quantity', source: 'quantities', align: 'right', width }
 }
 
+export const DOMESTIC_OBSERVED_KEYS = [
+  'undeliveredQuantity',
+  'deliveredNotReceivedQuantity',
+  'receivedQuantity',
+  'positiveGap',
+  'excess',
+] as const
+
+export type DomesticObservedKey = (typeof DOMESTIC_OBSERVED_KEYS)[number]
+
+const OBSERVED_KEY_SET: ReadonlySet<string> = new Set(DOMESTIC_OBSERVED_KEYS)
+
+export function isDomesticObservedColumn(column: FbaColumnDef): boolean {
+  return OBSERVED_KEY_SET.has(column.key)
+}
+
+function observed(key: DomesticObservedKey, labelKey: MessageKey, width = 96): FbaColumnDef {
+  return { key, labelKey, kind: 'quantity', source: 'row', align: 'right', width, sortField: null }
+}
+
 export const DOMESTIC_COLUMNS: readonly FbaColumnDef[] = [
   IMAGE,
   PRODUCT_NAME,
   SKU,
-  { key: 'owner', labelKey: 'domestic.column.owner', kind: 'text', source: 'identity', field: 'ownerName', minWidth: 110, sortField: 'owner' },
   WAREHOUSE,
-  quantity('poQuantity', 'domestic.column.poQuantity', 112),
-  quantity('purchaseQuantity', 'domestic.column.purchaseQuantity', 104),
-  quantity('availableQuantity', 'domestic.column.available'),
-  quantity('inboundQuantity', 'domestic.column.inbound'),
-  quantity('reservedQuantity', 'domestic.column.reserved'),
-  quantity('reservedFCTransfer', 'domestic.column.fcTransfer'),
-  quantity('erpInboundWorking', 'domestic.column.erpAwaitingOut', 104),
-  quantity('erpInboundWaitShipped', 'domestic.column.erpAwaitingShipment', 116),
-  quantity('inventoryQuantity', 'domestic.column.onHand'),
-  quantity('defectiveQuantity', 'domestic.column.unsellable'),
+  { key: 'owner', labelKey: 'domestic.column.owner', kind: 'text', source: 'identity', field: 'ownerName', minWidth: 104, sortField: 'owner' },
+  quantity('inventoryQuantity', 'domestic.ws.colOnHand', 88),
+  quantity('availableQuantity', 'domestic.column.available', 88),
+  quantity('reservedQuantity', 'domestic.column.reserved', 88),
+  quantity('defectiveQuantity', 'domestic.ws.colDefective', 84),
+  quantity('plQuantity', 'domestic.ws.colErpPlan', 100),
+  quantity('poQuantity', 'domestic.ws.colErpOrder', 100),
+  quantity('purchaseQuantity', 'domestic.ws.colRefTotal', 96),
+  observed('undeliveredQuantity', 'domestic.ws.colUndelivered', 98),
+  observed('deliveredNotReceivedQuantity', 'domestic.ws.colAwaitingReceipt', 104),
+  observed('receivedQuantity', 'domestic.ws.colReceived', 92),
+  observed('positiveGap', 'domestic.ws.colPositiveGap', 98),
+  observed('excess', 'domestic.ws.colExcess', 92),
+  quantity('inboundQuantity', 'domestic.column.inbound', 96),
+  quantity('reservedFCTransfer', 'domestic.column.fcTransfer', 112),
+  quantity('erpInboundWorking', 'domestic.column.erpAwaitingOut', 116),
+  quantity('erpInboundWaitShipped', 'domestic.column.erpAwaitingShipment', 120),
   // The cell shows the dictionary name; no published field orders by it, so this header never sorts.
   { key: 'category', labelKey: 'fba.column.category', kind: 'category', source: 'identity', minWidth: 190, sortField: null },
   { key: 'productState', labelKey: 'fba.column.productState', kind: 'text', source: 'identity', minWidth: 96 },
@@ -52,14 +78,14 @@ export const DOMESTIC_COLUMNS: readonly FbaColumnDef[] = [
  * not publish stays invisible in both views.
  */
 export const DOMESTIC_SKU_COLUMNS: readonly FbaColumnDef[] = DOMESTIC_COLUMNS.flatMap((column) =>
-  column.key === 'warehouse' ? [column, UNIT] : [column],
+  column.key === 'warehouse' ? [UNIT, column] : [column],
 )
 
-// Same concepts as the FBA groups, so the same labels apply; none of them mentions FBA transit.
 export const DOMESTIC_GROUPS: readonly FbaGroupDef[] = [
-  { key: 'stock', labelKey: 'fba.group.stock', defaultOn: true },
-  { key: 'erp', labelKey: 'fba.group.erp', defaultOn: true },
-  { key: 'stockDetail', labelKey: 'fba.group.stockDetail', defaultOn: false },
+  { key: 'stock', labelKey: 'domestic.ws.groupStock', defaultOn: true },
+  { key: 'purchase', labelKey: 'domestic.ws.groupPurchase', defaultOn: true },
+  { key: 'observed', labelKey: 'domestic.ws.groupObserved', defaultOn: true },
+  { key: 'erpExtra', labelKey: 'domestic.ws.groupErpExtra', defaultOn: false },
   { key: 'classification', labelKey: 'fba.group.classification', defaultOn: false },
   { key: 'snapshot', labelKey: 'fba.group.snapshot', defaultOn: false },
 ]
@@ -68,19 +94,25 @@ const DOMESTIC_GROUP_OF: Record<string, string> = {
   image: FBA_IDENTITY_GROUP,
   productName: FBA_IDENTITY_GROUP,
   sku: FBA_IDENTITY_GROUP,
-  owner: FBA_IDENTITY_GROUP,
-  warehouse: FBA_IDENTITY_GROUP,
   unit: FBA_IDENTITY_GROUP,
-  poQuantity: 'erp',
-  purchaseQuantity: 'erp',
+  warehouse: FBA_IDENTITY_GROUP,
+  owner: FBA_IDENTITY_GROUP,
+  inventoryQuantity: 'stock',
   availableQuantity: 'stock',
-  inboundQuantity: 'stock',
   reservedQuantity: 'stock',
-  reservedFCTransfer: 'stock',
-  erpInboundWorking: 'erp',
-  erpInboundWaitShipped: 'erp',
-  inventoryQuantity: 'stockDetail',
-  defectiveQuantity: 'stockDetail',
+  defectiveQuantity: 'stock',
+  plQuantity: 'purchase',
+  poQuantity: 'purchase',
+  purchaseQuantity: 'purchase',
+  undeliveredQuantity: 'observed',
+  deliveredNotReceivedQuantity: 'observed',
+  receivedQuantity: 'observed',
+  positiveGap: 'observed',
+  excess: 'observed',
+  inboundQuantity: 'erpExtra',
+  reservedFCTransfer: 'erpExtra',
+  erpInboundWorking: 'erpExtra',
+  erpInboundWaitShipped: 'erpExtra',
   category: 'classification',
   productState: 'classification',
   sourceCreatedAt: 'snapshot',

@@ -164,7 +164,6 @@ const measure = ref<(typeof measures)[number]>('sellable')
       <div class="fbd-command__head">
         <h2 class="fbd-pool__heading">{{ t('fbw.scope.pool') }}</h2>
         <div v-if="scope" class="fbd-pool__ids">
-          <IdText :value="scope.sourceAccount" :label="t('fbd.id.account')" :prefix="t('fbd.id.account')" :max="24" icon-copy />
           <IdText :value="scope.warehouseId" :label="t('fba.column.warehouseId')" :prefix="t('fba.column.warehouseId')" :max="24" icon-copy />
         </div>
       </div>
@@ -216,7 +215,7 @@ const measure = ref<(typeof measures)[number]>('sellable')
         :has-data="options.data.value !== null" :is-empty="scopes.length === 0" :meta="null" :empty-title="t('fbd.empty.scopes')" :empty-detail="t('fbd.empty.scopesDetail')" @retry="options.run(null)" />
       <template v-else>
         <section v-if="shown && shown.state !== 'unavailable' && list.phase.value === 'success'" class="fbd-book" :aria-label="t('fbd.totals.label')">
-          <div class="fbd-book__caption"><h3>{{ t('fbd.totals.label') }}</h3><p>{{ shown.queryEcho.text ? t('fbd.totals.scopeSearch', { text: shown.queryEcho.text }) : t('fbd.totals.scopeAll') }}</p></div>
+          <div class="fbd-book__caption"><h3>{{ t('fbd.totals.label') }}</h3><p v-if="shown.queryEcho.text">{{ t('fbd.totals.scopeSearch', { text: shown.queryEcho.text }) }}</p></div>
           <dl class="fbd-book__figures">
             <div class="fbd-book__total"><dt>{{ t('fbd.col.total') }}</dt><dd><QuantityCell :value="shown.totals.total" /></dd></div>
             <div><dt>{{ t('fbd.col.sellable') }}</dt><dd><QuantityCell :value="shown.totals.sellable" /></dd></div>
@@ -240,7 +239,7 @@ const measure = ref<(typeof measures)[number]>('sellable')
           :is-empty="shown?.state !== 'unavailable' && (shown?.rows.length ?? 0) === 0"
           :empty-title="shown?.queryEcho.text ? t('fbd.empty.search') : t('fbd.empty.list')" :empty-detail="t('fbd.empty.listDetail')" @retry="list.retry">
           <StateNotice v-if="shown?.state === 'unavailable'" kind="unavailable" :title="t('state.unavailable.title')" />
-          <el-table v-else class="fb-table fbd-table" :data="shown?.rows ?? []" row-key="key" size="small" border max-height="var(--yfn-table-max-h)">
+          <el-table v-else class="fb-table fbd-table" :data="shown?.rows ?? []" row-key="key" size="small" border highlight-current-row max-height="var(--yfn-table-max-h)">
             <el-table-column :label="t('fbd.col.product')" min-width="232" :fixed="fixed ? 'left' : false">
               <template #default="{ row }">
                 <div class="fbd-prod">

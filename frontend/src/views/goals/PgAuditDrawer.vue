@@ -45,6 +45,18 @@ onScopeDispose(abortActive)
 const years = computed(() => (props.context ? yearOptions(props.context) : []))
 const groups = computed(() => groupAuditByDate(rows.value))
 
+function actionBadgeClass(action: string): string {
+  if (action === 'quarterRosterRemoved') return 'pgad-badge--warn'
+  if (action === 'quarterRosterAdded' || action === 'quarterRosterRestored') return 'pgad-badge--ok'
+  if (action === 'targetsSaved') return 'pgad-badge--info'
+  return ''
+}
+
+function onYearSelectChange(ev: Event): void {
+  const val = (ev.target as HTMLSelectElement).value
+  filterYear.value = val === 'all' ? 'all' : Number(val)
+}
+
 async function loadPage(offset: number, append: boolean): Promise<void> {
   abortActive()
   const current = new AbortController()
@@ -126,22 +138,24 @@ watch(
 
 <template>
   <InspectorDrawer :model-value="modelValue" :title="t('pg.audit.title')" @update:model-value="emit('update:modelValue', $event)">
-    <form class="pg-bar" @submit.prevent="reloadFirstPage">
-      <div class="pg-bar__left">
-        <el-select v-model="filterYear" class="pg-select-yr" :aria-label="t('pg.year')">
-          <el-option value="all" :label="t('pg.allYears')" />
-          <el-option v-for="y in years" :key="y" :value="y" :label="String(y)" />
-        </el-select>
-        <el-input
-          v-model="operatorKeyword"
-          clearable
-          class="pg-select-op"
-          :placeholder="t('pg.audit.operatorPlaceholder')"
-          :aria-label="t('pg.audit.operatorPlaceholder')"
-          @clear="reloadFirstPage"
-        />
-        <el-button native-type="submit">{{ t('pg.action.audit') === '修改记录' ? '筛选' : 'Filter' }}</el-button>
-      </div>
+    <form class="pgad-toolbar" @submit.prevent="reloadFirstPage">
+      <select
+        class="pgad-select"
+        :value="String(filterYear)"
+        :aria-label="t('pg.year')"
+        @change="onYearSelectChange"
+      >
+        <option value="all">{{ t('pg.allYears') }}</option>
+        <option v-for="y in years" :key="y" :value="String(y)">{{ y }}</option>
+      </select>
+      <input
+        v-model="operatorKeyword"
+        type="search"
+        class="pgad-input"
+        :placeholder="t('pg.audit.operatorPlaceholder')"
+        :aria-label="t('pg.audit.operatorPlaceholder')"
+      />
+      <button type="submit" class="pgad-btn">{{ t('pg.action.audit') === '修改记录' ? '筛选' : 'Filter' }}</button>
     </form>
 
     <DataState
@@ -153,21 +167,21 @@ watch(
       :skeleton-rows="5"
       @retry="reloadFirstPage"
     >
-      <div class="pg-timeline">
-        <section v-for="group in groups" :key="group.date">
-          <div class="pg-timeline__date">{{ group.date }}</div>
-          <ul class="pg-timeline__items">
-            <li v-for="row in group.rows" :key="row.auditId" class="pg-timeline__card">
-              <div class="pg-timeline__head">
-                <span class="pg-timeline__who">
-                  <span>{{ auditOperatorName(row) }}</span>
-                  <span class="pg-badge">{{ auditActionLabel(row.action) }}</span>
-                  <span v-if="row.year !== null" class="pg-muted pg-mono">{{ row.year }}</span>
+      <div class="pgad-timeline">
+        <section v-for="group in groups" :key="group.date" class="pgad-group">
+          <div class="pgad-date">{{ group.date }}</div>
+          <ul class="pgad-items">
+            <li v-for="row in group.rows" :key="row.auditId" class="pgad-card">
+              <div class="pgad-card__head">
+                <span class="pgad-card__who">
+                  <strong>{{ auditOperatorName(row) }}</strong>
+                  <span class="pgad-badge" :class="actionBadgeClass(row.action)">{{ auditActionLabel(row.action) }}</span>
+                  <span v-if="row.year !== null" class="pgad-muted pgad-mono">{{ row.year }}</span>
                 </span>
-                <time class="pg-timeline__time" :datetime="row.occurredAt">{{ formatAuditTime(row.occurredAt) }}</time>
+                <time class="pgad-time pgad-mono" :datetime="row.occurredAt">{{ formatAuditTime(row.occurredAt) }}</time>
               </div>
               <PgAuditChange :row="row" />
-              <p v-if="row.reason" class="pg-timeline__reason">{{ row.reason }}</p>
+              <p v-if="row.reason" class="pgad-reason">{{ row.reason }}</p>
             </li>
           </ul>
         </section>
@@ -180,3 +194,164 @@ watch(
     </DataState>
   </InspectorDrawer>
 </template>
+
+<style scoped>
+.pgad-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--yfn-border-subtle);
+}
+
+.pgad-select,
+.pgad-input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--yfn-border-control);
+  border-radius: var(--yfn-radius-sm, 4px);
+  background: var(--yfn-surface-panel);
+  color: var(--yfn-text-primary);
+  font: inherit;
+  font-size: var(--yfn-fs-sm, 11.5px);
+}
+
+.pgad-select:focus,
+.pgad-input:focus {
+  outline: none;
+  border-color: var(--yfn-brand-600);
+  box-shadow: var(--yfn-brand-focus-glow);
+}
+
+.pgad-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pgad-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--yfn-border-control);
+  border-radius: var(--yfn-radius-sm, 4px);
+  background: var(--yfn-surface-head);
+  color: var(--yfn-text-body);
+  font: inherit;
+  font-size: var(--yfn-fs-sm, 11.5px);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pgad-btn:hover {
+  border-color: var(--yfn-brand-500);
+  color: var(--yfn-text-primary);
+}
+
+.pgad-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pgad-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pgad-date {
+  font-family: var(--yfn-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--yfn-fs-xs, 11px);
+  font-weight: 700;
+  color: var(--yfn-text-muted);
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--yfn-border-subtle);
+}
+
+.pgad-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pgad-card {
+  padding: 7px 9px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-sm, 4px);
+  background: var(--yfn-surface-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pgad-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pgad-card__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--yfn-fs-base, 12px);
+}
+
+.pgad-time {
+  font-size: var(--yfn-fs-xs, 11px);
+  color: var(--yfn-text-muted);
+}
+
+.pgad-reason {
+  margin: 0;
+  font-size: var(--yfn-fs-xs, 11px);
+  color: var(--yfn-text-muted);
+}
+
+.pgad-muted {
+  color: var(--yfn-text-muted);
+}
+
+.pgad-mono {
+  font-family: var(--yfn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pgad-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--yfn-surface-sunken);
+  border: 1px solid var(--yfn-border-subtle);
+  color: var(--yfn-text-secondary);
+}
+
+.pgad-badge--ok {
+  background: var(--yfn-success-50);
+  border-color: var(--yfn-success-border);
+  color: var(--yfn-brand-700);
+}
+
+.pgad-badge--info {
+  background: var(--yfn-info-50);
+  border-color: var(--yfn-info-border);
+  color: var(--yfn-sky-hi, var(--yfn-info-600));
+}
+
+.pgad-badge--warn {
+  background: var(--yfn-warning-50);
+  border-color: var(--yfn-warning-border);
+  color: var(--yfn-ochre-hi, var(--yfn-warning-600));
+}
+</style>

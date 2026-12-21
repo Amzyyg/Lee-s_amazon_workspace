@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ElPopconfirm as epPopconfirm } from 'element-plus/es/components/popconfirm/index'
 import { fetchMonitor, fetchRanks, fetchRefreshRun, isRunFinished, saveMonitor, clearMonitor, startRefresh, RANK_POSITIONS, MONITOR_PROVIDERS, type MonitorProvider, type MonitorState, type RankMatrix, type RankPosition, type RankPoint, type RefreshRun } from '../../../api/keywordMonitoring'
 import { NATURAL_GAP_POLICY } from '../../../api/keywordMonitoring'
 import { toApiError } from '../../../api/http'
 import type { ScopeRef, SiteCode } from '../../../types/operations'
 import { t } from '../../../i18n'
+import { registerLocalElementPlus } from '../../../plugins/elementPlus'
 import { dateBefore, lines, matrixRows } from './rankMatrix'
 import { allState, columnState, normalizeKeywords, pairCounts, pairRows, rowState, selectedPairs, selectionFromPairs, setAll, setColumn, setPair, setRow } from './pairSelection'
-import KeywordExportDialog from './KeywordExportDialog.vue'
-import { EXPORT_DATE_PRESETS, exportRange, type ExportDatePreset, type KeywordExportRequest } from './rankExport'
+import InfoTip from '../../../components/value/InfoTip.vue'
+import { EXPORT_DATE_PRESETS, exportRange, type ExportDatePreset } from './rankExportRange'
+import type { KeywordExportRequest } from './rankExport'
+import 'element-plus/theme-chalk/el-popconfirm.css'
+
+registerLocalElementPlus(epPopconfirm)
+
+// The dialog, the export transport (./rankExport) and the PNG renderer (./rankExportPng) load only when an export opens.
+const KeywordExportDialog = defineAsyncComponent(() => import('./KeywordExportDialog.vue'))
 
 const POLL_MS = 15_000
 const props = defineProps<{ scope: ScopeRef; projectName?: string; projectSiteCodes?: SiteCode[] }>()
@@ -320,7 +329,10 @@ onBeforeUnmount(() => { alive.abort(); queryController?.abort(); stopPolling() }
     <el-alert v-if="activeRun" :type="runAlertType" :title="t('km.runStatus', { state: runStateText(activeRun.state) })" :description="runDescription" :closable="false" role="status" />
     <el-alert v-for="warning in runWarnings" :key="warning" type="warning" :title="warning" :closable="false" />
     <el-alert v-if="pollError" type="error" :title="pollError" :closable="false" />
-    <p v-if="!state && loading && !error" class="km-hint km-loading" role="status">{{ t('state.loading') }}</p>
+    <p v-if="!state && loading && !error" class="km-hint km-loading" role="status" aria-busy="true">
+      <span class="od-skel-bar" aria-hidden="true" />
+      <span class="yfn-sr-only">{{ t('state.loading') }}</span>
+    </p>
 
     <template v-if="state">
       <div v-if="!state.config.keywords.length || !state.config.asins.length" class="km-empty">
@@ -339,14 +351,16 @@ onBeforeUnmount(() => { alive.abort(); queryController?.abort(); stopPolling() }
             <label class="km-date-field"><span>{{ t('km.end') }}</span><input v-model="endModel" type="date" /></label>
             <el-button size="small" type="primary" plain :loading="querying" @click="query">{{ t('km.query') }}</el-button>
             <el-button v-if="rangeMode === 'custom'" size="small" @click="useAutoRange">{{ t('km.rangeAutoUse') }}</el-button>
-            <span v-else class="km-hint">{{ t('km.rangeAuto') }}</span>
           </div>
-          <span class="km-legend">{{ t('km.legend') }}</span>
+          <InfoTip :text="t('km.legend')" />
         </div>
 
         <el-alert v-if="queryError" type="error" :title="queryError" :closable="false" />
         <!-- query() clears the matrix first, so a previous keyword / position / range is never shown as current while this runs. -->
-        <p v-if="querying" class="km-hint km-loading" role="status">{{ t('state.loading') }}</p>
+        <p v-if="querying" class="km-hint km-loading" role="status" aria-busy="true">
+          <span class="od-skel-bar" aria-hidden="true" />
+          <span class="yfn-sr-only">{{ t('state.loading') }}</span>
+        </p>
 
         <div v-if="matrix && (matrix.dates.length || rows.length)" class="km-scroll" tabindex="0" :aria-label="t('km.table')">
           <table class="km-table">
@@ -512,7 +526,7 @@ small { font-size: var(--yfn-fs-xs); }
 
 .km-up { background: var(--yfn-trend-up-bg); color: var(--yfn-trend-up-fg); }
 .km-down { background: var(--yfn-trend-down-bg); color: var(--yfn-trend-down-fg); }
-.km-same { background: var(--yfn-trend-same-bg); color: var(--yfn-trend-same-fg); }
+.km-same { background: var(--yfn-gray-100); color: var(--yfn-text-secondary); }
 .km-up .km-page, .km-down .km-page, .km-same .km-page { color: inherit; }
 
 .km-dlg { display: flex; flex-direction: column; gap: 10px; }

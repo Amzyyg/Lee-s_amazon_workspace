@@ -5,7 +5,7 @@
 // only an explicit, confirmed click sends { capabilityKey } of a fixed action. No job ids, windows or new tasks.
 // recentTwoDayAdsSales now updates yesterday/today advertising only; the historical key is retained for task binding.
 // salesYesterdayToday updates yesterday/today sales through the same fixed-task UI.
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../../plugins/elementPlus'
 import { computed, onMounted, onUnmounted, watch } from 'vue'
 import CapabilityGate from '../../../components/state/CapabilityGate.vue'
 import TagBadge from '../../../components/value/TagBadge.vue'
@@ -48,7 +48,8 @@ const tone = (state: RunState) => (state === 'succeeded' ? 'success' : state ===
 
 async function start(key: CollectionCapabilityKey): Promise<void> {
   try {
-    await ElMessageBox.confirm(t('collection.confirm.body'), t('collection.confirm.title', { task: t(`collection.task.${key}` as MessageKey) }), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('collection.confirm.body'), t('collection.confirm.title', { task: t(`collection.task.${key}` as MessageKey) }), {
       confirmButtonText: t('collection.confirm.ok'),
       cancelButtonText: t('common.cancel'),
       type: 'info',

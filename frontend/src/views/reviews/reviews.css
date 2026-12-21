@@ -330,6 +330,10 @@ button.rv-chip:hover {
   background: var(--yfn-table-row-hover);
 }
 
+.rv-table .el-table__row.rv-row--selected > td.el-table__cell {
+  background: var(--yfn-table-row-selected);
+}
+
 .rv-table .cell {
   padding: 0 7px;
   line-height: 19px;
@@ -930,7 +934,8 @@ button.rv-chip:hover {
 
 .rv-rail__row:disabled {
   cursor: default;
-  opacity: 0.6;
+  background: var(--yfn-disabled-bg);
+  color: var(--yfn-text-disabled);
 }
 
 .rv-rail__row:focus-visible,
@@ -1105,15 +1110,6 @@ button.rv-chip:hover {
   font-size: var(--yfn-fs-sm);
 }
 
-.rv-ovp__notes {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: auto;
-  padding: 6px 12px;
-  border-top: 1px solid var(--yfn-border-subtle);
-  background: var(--yfn-surface-subtle);
-}
 
 .rv-ovp__note {
   margin: 0;
@@ -1321,11 +1317,6 @@ button.rv-chip:hover {
   border-bottom: 1px solid var(--yfn-border-subtle);
 }
 
-.rv-rs__denom {
-  margin: 0;
-  color: var(--yfn-text-secondary);
-  font-size: var(--yfn-fs-xs);
-}
 
 .rv-rs__stats {
   list-style: none;
@@ -1341,8 +1332,9 @@ button.rv-chip:hover {
 }
 
 .rv-rs__stats li {
-  padding: 1px 6px;
+  padding: 2px 7px;
   border: 1px solid var(--yfn-border);
+  border-left: 3px solid var(--yfn-brand-600);
   border-radius: var(--yfn-radius-sm);
   background: var(--yfn-surface-panel);
 }
@@ -1388,18 +1380,7 @@ button.rv-chip:hover {
   min-width: 0;
 }
 
-.rv-rs__caps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 12px;
-}
 
-.rv-rs__cap {
-  margin: 0;
-  color: var(--yfn-text-muted);
-  font-size: var(--yfn-fs-xs);
-}
 
 .rv-rs__chartbox {
   height: 280px;
@@ -1547,9 +1528,8 @@ button.rv-chip:hover {
 }
 
 .rv-rs__open:disabled {
-  color: var(--yfn-text-muted);
+  color: var(--yfn-text-disabled);
   cursor: default;
-  opacity: 0.4;
 }
 
 .rv-rs__details {
@@ -1738,6 +1718,31 @@ button.rv-chip:hover {
 }
 
 @media (max-width: 639px) {
+  .rv-f {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .rv-f:not(.rv-f--group) :is(.el-select, .el-input, .el-textarea),
+  .rv-f--wide:not(.rv-f--group) :is(.el-input, .el-textarea),
+  .rv-f .el-date-editor--daterange {
+    flex: 1 1 160px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .rv-bar__actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .rv-info__tools {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
   .rv-rs__rankhead,
   .rv-rs__row {
     grid-template-columns: 24px minmax(0, 1fr) 48px 48px 48px 24px;
@@ -1832,5 +1837,33 @@ button.rv-chip:hover {
 
   .rv-analysis .rv-rs__chartbox {
     height: 240px;
+  }
+}
+
+/* Shimmer skeleton utility for overview loading blocks */
+.rv-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.rv-skel__bar {
+  display: block;
+  height: 12px;
+  border-radius: var(--yfn-radius-sm);
+  background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: rv-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes rv-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rv-skel__bar {
+    animation: none;
   }
 }

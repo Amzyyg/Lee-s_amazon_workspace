@@ -20,7 +20,6 @@ function stateLabel(family: MetricFamily): string {
       <TagBadge :tone="family.state === 'available' ? 'success' : 'neutral'" :label="stateLabel(family)" />
       <span v-if="family.family === 'abaWeeklySearchVolume' && family.state === 'available'" class="mmf__sub">{{ t('ops.mt.family.abaSub') }}</span>
       <span v-if="family.state !== 'available' && family.unavailableReason" class="mmf__reason">{{ family.unavailableReason }}</span>
-      <span v-if="family.family === 'googleSearchInterest'" class="mmf__reason">{{ t('ops.mt.family.googleNote') }}</span>
     </li>
   </ul>
 </template>

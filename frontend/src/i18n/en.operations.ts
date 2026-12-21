@@ -61,7 +61,7 @@ export const enOperations = {
   'km.end': "To",
   'km.query': "Query",
   'km.rangeError': "Select a valid range of up to 30 consecutive days.",
-  'km.legend': "Ppage-position. Compare with yesterday by page first, then within-page rank: green improves, red declines, blue unchanged. No color on the first day or with insufficient information.",
+  'km.legend': "Ppage-position. Compare with yesterday by page first, then within-page rank: blue ↑ improves, red ↓ declines, gray = unchanged. No color on the first day or with insufficient information.",
   'km.table': "Daily ASIN keyword ranks",
   'km.missing': "No rank record for this date",
   'km.up': "Rank improved",

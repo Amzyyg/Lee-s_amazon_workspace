@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { ElPopconfirm as epPopconfirm } from 'element-plus/es/components/popconfirm/index'
 import { fetchModelSettings, MODEL_PURPOSES, removeModelCredential, reorderModelCredentials, saveModelCredential, type ModelCredential, type ModelPurpose, type ModelSettings } from '../../api/modelSettings'
 import { beginCredentialEdit, type JevPreset } from './credentialForm'
 import { toApiError } from '../../api/http'
 import PageFrame from '../../components/layout/PageFrame.vue'
 import TranslationAutomationPanel from './TranslationAutomationPanel.vue'
 import { t } from '../../i18n'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
+import 'element-plus/theme-chalk/el-popconfirm.css'
+
+registerLocalElementPlus(epPopconfirm)
 
 const settings = shallowRef<ModelSettings | null>(null)
 const loading = ref(false)
@@ -120,6 +125,9 @@ onBeforeUnmount(() => { readController?.abort(); writeController?.abort(); form.
         </header>
 
         <div class="model-workspace">
+          <div v-if="purpose === 'jev' && settings?.jevStatus === 'pending'" class="model-policy" role="note">
+            <p class="model-note">{{ t('models.jevNotePending') }}</p>
+          </div>
           <div class="model-config">
             <div v-if="settings && !settings[purpose].length" class="model-empty">
               <p class="model-note">{{ t('models.empty') }}</p>

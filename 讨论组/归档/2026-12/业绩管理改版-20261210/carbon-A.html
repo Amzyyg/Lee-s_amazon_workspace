@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>业绩管理改版 · Carbon-A（双栏联动驾驶舱 + 左侧本季名单坞 + 双列微卡）</title>
+<style>
+  /* =========================================================================
+     CARBON-C OFFICIAL TOKENS (Exact --yfn-* variable names from tokens.css)
+     ========================================================================= */
+  :root {
+    --yfn-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+    --yfn-font-mono: "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei UI", monospace;
+    --yfn-fs-xs: 11px;
+    --yfn-fs-sm: 11.5px;
+    --yfn-fs-base: 12px;
+    --yfn-fs-md: 12.5px;
+    --yfn-fs-lg: 13.5px;
+    --yfn-fs-xl: 17px;
+    --yfn-fs-xxl: 20px;
+    --yfn-radius-sm: 4px;
+    --yfn-radius-md: 5px;
+    --yfn-radius-panel: 6px;
+    --yfn-dur-fast: 100ms;
+    --yfn-ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  :root,
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --yfn-gray-0: #f8f9fb;
+    --yfn-gray-25: #f2f5f8;
+    --yfn-gray-50: #eef1f4;
+    --yfn-gray-75: #eff2f6;
+    --yfn-gray-100: #e2e7ee;
+    --yfn-gray-200: #d2d9e2;
+    --yfn-gray-300: #b4bfcb;
+    --yfn-gray-400: #758395;
+    --yfn-gray-500: #596778;
+    --yfn-gray-600: #4b596b;
+    --yfn-gray-700: #3b495b;
+    --yfn-gray-800: #334155;
+    --yfn-gray-900: #1f2a37;
+
+    --yfn-rail-bg: #e3e8ef;
+    --yfn-rail-bg-deep: #dde3eb;
+    --yfn-rail-hover: #eef2f7;
+    --yfn-rail-border: #d2d9e2;
+    --yfn-rail-text: #4b596b;
+    --yfn-rail-muted: #596778;
+    --yfn-rail-active-bg: #dceee8;
+    --yfn-rail-active-text: #176852;
+
+    --yfn-primary-fill: #1f7a61;
+    --yfn-primary-fill-hover: #176852;
+    --yfn-danger-fill: #b43c42;
+    --yfn-danger-fill-hover: #9d3036;
+
+    --yfn-brand-700: #176852;
+    --yfn-brand-600: #1f7a61;
+    --yfn-brand-500: #1f7a61;
+    --yfn-brand-200: rgba(23, 104, 82, 0.36);
+    --yfn-brand-100: rgba(31, 122, 97, 0.18);
+    --yfn-brand-50: rgba(31, 122, 97, 0.11);
+    --yfn-brand-focus-glow: 0 0 0 2px rgba(33, 91, 145, 0.18);
+
+    --yfn-info-600: #2969a3;
+    --yfn-info-border: rgba(33, 91, 145, 0.34);
+    --yfn-info-50: rgba(41, 105, 163, 0.11);
+    --yfn-sky-hi: #215b91;
+
+    --yfn-success-600: #1f7a61;
+    --yfn-success-border: rgba(23, 104, 82, 0.36);
+    --yfn-success-50: rgba(31, 122, 97, 0.11);
+
+    --yfn-warning-600: #a16216;
+    --yfn-warning-border: rgba(143, 83, 11, 0.34);
+    --yfn-warning-50: rgba(161, 98, 22, 0.12);
+    --yfn-ochre-hi: #8f530b;
+
+    --yfn-danger-600: #b53f45;
+    --yfn-danger-border: rgba(163, 50, 56, 0.38);
+    --yfn-danger-50: rgba(181, 63, 69, 0.11);
+    --yfn-rose-hi: #a33238;
+
+    --yfn-led-off: #d4dce5;
+    --yfn-skel-base: #e2e7ef;
+    --yfn-skel-shine: #eef2f7;
+
+    --yfn-surface-app: var(--yfn-gray-50);
+    --yfn-surface-panel: var(--yfn-gray-0);
+    --yfn-surface-head: #eff2f6;
+    --yfn-surface-overlay: #fcfdfe;
+    --yfn-surface-sunken: #e9edf2;
+    --yfn-surface-subtle: var(--yfn-gray-25);
+    --yfn-border: var(--yfn-gray-200);
+    --yfn-border-subtle: var(--yfn-gray-100);
+    --yfn-border-control: #bfc9d5;
+    --yfn-border-strong: #b4bfcb;
+    --yfn-text-primary: var(--yfn-gray-900);
+    --yfn-text-body: var(--yfn-gray-800);
+    --yfn-text-secondary: var(--yfn-gray-600);
+    --yfn-text-muted: var(--yfn-gray-500);
+    --yfn-text-disabled: #758395;
+    --yfn-disabled-bg: #e6ebf1;
+    --yfn-disabled-border: #cbd3de;
+    --yfn-focus-outline: #215b91;
+
+    --yfn-table-head-bg: #eff2f6;
+    --yfn-table-head-fg: var(--yfn-gray-600);
+    --yfn-table-head-border: #c5ced9;
+    --yfn-table-border: #d2d9e2;
+    --yfn-table-cell-divider: #e2e7ee;
+    --yfn-table-row-bg: var(--yfn-gray-0);
+    --yfn-table-row-hover: #e6ecf3;
+    --yfn-table-row-selected: #dceee8;
+    --yfn-table-total-bg: #eff2f6;
+    --yfn-table-total-border: #b4bfcb;
+    --yfn-table-pin-edge: 1px 0 0 #d2d9e2;
+
+    --yfn-period-head-bg: var(--yfn-brand-50);
+    --yfn-period-head-fg: var(--yfn-brand-700);
+    --yfn-group-global-bg: rgba(107, 79, 163, 0.11);
+    --yfn-group-global-fg: #593d8f;
+
+    --yfn-chart-1: #2969a3;
+    --yfn-chart-2: #1f7a61;
+    --yfn-chart-3: #a16216;
+    --yfn-chart-grid: #e2e7ee;
+    --yfn-chart-sales-fill: rgba(41, 105, 163, 0.30);
+
+    --yfn-shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    --yfn-shadow-2: 0 12px 28px rgba(31, 42, 55, 0.16), 0 2px 6px rgba(31, 42, 55, 0.08);
+    --yfn-scrim: rgba(19, 28, 38, 0.42);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --yfn-gray-0: #232a35;
+    --yfn-gray-25: #1e2530;
+    --yfn-gray-50: #1d232c;
+    --yfn-gray-75: #29313e;
+    --yfn-gray-100: #2e3745;
+    --yfn-gray-200: #384354;
+    --yfn-gray-300: #52627a;
+    --yfn-gray-400: #728196;
+    --yfn-gray-500: #8594a8;
+    --yfn-gray-600: #9eacbf;
+    --yfn-gray-700: #bac5d4;
+    --yfn-gray-800: #cbd4e1;
+    --yfn-gray-900: #dce3ec;
+
+    --yfn-rail-bg: #181e26;
+    --yfn-rail-bg-deep: #141920;
+    --yfn-rail-hover: #29313e;
+    --yfn-rail-border: #343f4f;
+    --yfn-rail-text: #9eacbf;
+    --yfn-rail-muted: #8594a8;
+    --yfn-rail-active-bg: #253837;
+    --yfn-rail-active-text: #66c4a6;
+
+    --yfn-primary-fill: #2b7d65;
+    --yfn-primary-fill-hover: #348f74;
+    --yfn-danger-fill: #a84848;
+    --yfn-danger-fill-hover: #bc5555;
+
+    --yfn-brand-700: #66c4a6;
+    --yfn-brand-600: #48ad8d;
+    --yfn-brand-500: #66c4a6;
+    --yfn-brand-200: rgba(102, 196, 166, 0.38);
+    --yfn-brand-100: rgba(72, 173, 141, 0.24);
+    --yfn-brand-50: rgba(72, 173, 141, 0.16);
+    --yfn-brand-focus-glow: 0 0 0 2px rgba(122, 179, 227, 0.24);
+
+    --yfn-info-600: #5e9ed6;
+    --yfn-info-border: rgba(122, 179, 227, 0.38);
+    --yfn-info-50: rgba(94, 158, 214, 0.16);
+    --yfn-sky-hi: #7ab3e3;
+
+    --yfn-success-600: #48ad8d;
+    --yfn-success-border: rgba(102, 196, 166, 0.38);
+    --yfn-success-50: rgba(72, 173, 141, 0.16);
+
+    --yfn-warning-600: #d19a52;
+    --yfn-warning-border: rgba(223, 174, 109, 0.38);
+    --yfn-warning-50: rgba(209, 154, 82, 0.16);
+    --yfn-ochre-hi: #dfae6d;
+
+    --yfn-danger-600: #d47272;
+    --yfn-danger-border: rgba(224, 135, 135, 0.42);
+    --yfn-danger-50: rgba(212, 114, 114, 0.17);
+    --yfn-rose-hi: #e08787;
+
+    --yfn-led-off: #293240;
+    --yfn-skel-base: #262f3c;
+    --yfn-skel-shine: #344052;
+
+    --yfn-surface-app: var(--yfn-gray-50);
+    --yfn-surface-panel: var(--yfn-gray-0);
+    --yfn-surface-head: #29313e;
+    --yfn-surface-overlay: #2c3543;
+    --yfn-surface-sunken: #1a2029;
+    --yfn-surface-subtle: var(--yfn-gray-25);
+    --yfn-border: var(--yfn-gray-200);
+    --yfn-border-subtle: var(--yfn-gray-100);
+    --yfn-border-control: #52627a;
+    --yfn-border-strong: #5c6e87;
+    --yfn-text-primary: var(--yfn-gray-900);
+    --yfn-text-body: var(--yfn-gray-800);
+    --yfn-text-secondary: var(--yfn-gray-600);
+    --yfn-text-muted: var(--yfn-gray-500);
+    --yfn-text-disabled: #728196;
+    --yfn-disabled-bg: #1b212a;
+    --yfn-disabled-border: #384354;
+    --yfn-focus-outline: #7ab3e3;
+
+    --yfn-table-head-bg: #29313e;
+    --yfn-table-head-fg: var(--yfn-gray-600);
+    --yfn-table-head-border: #435064;
+    --yfn-table-border: #343f4f;
+    --yfn-table-cell-divider: #2e3745;
+    --yfn-table-row-bg: var(--yfn-gray-0);
+    --yfn-table-row-hover: #2f3847;
+    --yfn-table-row-selected: #253837;
+    --yfn-table-total-bg: #29313e;
+    --yfn-table-total-border: #4a586e;
+    --yfn-table-pin-edge: 1px 0 0 #384354;
+
+    --yfn-period-head-bg: var(--yfn-brand-50);
+    --yfn-period-head-fg: var(--yfn-brand-700);
+    --yfn-group-global-bg: rgba(179, 157, 219, 0.14);
+    --yfn-group-global-fg: #c5b4e6;
+
+    --yfn-chart-1: #5e9ed6;
+    --yfn-chart-2: #48ad8d;
+    --yfn-chart-3: #d19a52;
+    --yfn-chart-grid: #2e3745;
+    --yfn-chart-sales-fill: rgba(94, 158, 214, 0.42);
+
+    --yfn-shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    --yfn-shadow-2: 0 14px 34px rgba(10, 14, 20, 0.52), 0 2px 8px rgba(10, 14, 20, 0.34);
+    --yfn-scrim: rgba(10, 14, 20, 0.64);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: var(--yfn-surface-app);
+    color: var(--yfn-text-primary);
+    font-family: var(--yfn-font-sans);
+    font-size: var(--yfn-fs-base);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--yfn-focus-outline); outline-offset: 1px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--yfn-border-strong) transparent; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-thumb { background: var(--yfn-border-strong); border-radius: 3px; }
+
+  .mono { font-family: var(--yfn-font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .num { font-family: var(--yfn-font-mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .neg { color: var(--yfn-danger-600) !important; }
+  .pos { color: var(--yfn-brand-700) !important; }
+  .warn-fg { color: var(--yfn-ochre-hi) !important; }
+  .muted { color: var(--yfn-text-muted); }
+
+  /* ================= PROTOTYPE CONTROL RIBBON ================= */
+  .proto-bar {
+    position: sticky;
+    top: 0;
+    z-index: 200;
+    min-height: 38px;
+    padding: 4px 14px;
+    background: var(--yfn-rail-bg-deep);
+    border-bottom: 1px solid var(--yfn-border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .proto-bar__left, .proto-bar__mid, .proto-bar__right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .proto-tag {
+    padding: 1px 7px;
+    border-radius: 3px;
+    background: var(--yfn-brand-50);
+    border: 1px solid var(--yfn-brand-200);
+    color: var(--yfn-brand-700);
+    font-family: var(--yfn-font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .proto-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background: var(--yfn-rail-bg);
+    border: 1px solid var(--yfn-border);
+    border-radius: var(--yfn-radius-md);
+  }
+  .proto-group__lbl { padding: 0 6px; font-size: 10.5px; color: var(--yfn-text-muted); font-weight: 600; }
+  .p-btn {
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--yfn-text-secondary);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .p-btn:hover { background: var(--yfn-surface-panel); color: var(--yfn-text-primary); }
+  .p-btn.is-on { background: var(--yfn-primary-fill); color: #ffffff; }
+  .p-btn--ghost {
+    border: 1px solid var(--yfn-border);
+    background: var(--yfn-surface-panel);
+    color: var(--yfn-text-body);
+  }
+  .p-btn--ghost:hover { border-color: var(--yfn-brand-200); color: var(--yfn-brand-700); }
+
+  /* ================= WORKBENCH SHELL (58PX DOCK + MAIN) ================= */
+  .shell {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    min-height: calc(100vh - 38px);
+    max-width: 1660px;
+    margin: 0 auto;
+  }
+  .dock {
+    background: var(--yfn-rail-bg);
+    border-right: 1px solid var(--yfn-rail-border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 5px 10px;
+    gap: 4px;
+    position: sticky;
+    top: 38px;
+    height: calc(100vh - 38px);
+    user-select: none;
+  }
+  .dock__logo {
+    width: 38px; height: 27px; margin-bottom: 5px;
+    border-radius: var(--yfn-radius-md);
+    background: var(--yfn-brand-50);
+    border: 1px solid var(--yfn-brand-200);
+    color: var(--yfn-brand-700);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--yfn-font-mono); font-weight: 800; font-size: 11px;
+  }
+  .dock__item {
+    width: 46px; padding: 6px 2px 5px;
+    border-radius: var(--yfn-radius-md);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--yfn-rail-text);
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .dock__item:hover { background: var(--yfn-rail-hover); color: var(--yfn-text-primary); }
+  .dock__item.is-active {
+    background: var(--yfn-rail-active-bg);
+    border-color: var(--yfn-brand-200);
+    color: var(--yfn-rail-active-text);
+  }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+
+  /* IDE Visited Tabbar */
+  .ide-tabs {
+    height: 34px;
+    background: var(--yfn-rail-bg);
+    border-bottom: 1px solid var(--yfn-border);
+    display: flex; align-items: flex-end; justify-content: space-between;
+    padding: 0 12px 0 8px; gap: 8px;
+  }
+  .ide-tabs__list { display: flex; align-items: flex-end; gap: 3px; }
+  .ide-tab {
+    height: 28px; padding: 0 11px;
+    background: var(--yfn-surface-sunken);
+    border: 1px solid var(--yfn-border-subtle); border-bottom: 0;
+    border-radius: 5px 5px 0 0;
+    color: var(--yfn-text-secondary);
+    font-size: 11.5px; display: inline-flex; align-items: center; gap: 6px;
+    cursor: pointer;
+  }
+  .ide-tab.is-on {
+    background: var(--yfn-surface-panel);
+    border-color: var(--yfn-border);
+    color: var(--yfn-text-primary);
+    font-weight: 700;
+    box-shadow: inset 0 2px 0 var(--yfn-brand-600);
+  }
+  .ide-tab__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--yfn-brand-600); }
+  .ide-tabs__meta { align-self: center; display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--yfn-text-secondary); }
+
+  /* ================= UNIFIED GOALS COMMAND HEADER ================= */
+  .pg-head {
+    padding: 7px 14px;
+    background: var(--yfn-surface-panel);
+    border-bottom: 1px solid var(--yfn-border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px 14px;
+  }
+  .pg-head__left, .pg-head__right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .pg-title {
+    margin: 0; font-size: 13.5px; font-weight: 700; color: var(--yfn-text-primary);
+    display: inline-flex; align-items: center; gap: 7px; padding-right: 8px;
+    border-right: 1px solid var(--yfn-border);
+  }
+  .pg-title__bar { width: 4px; height: 14px; border-radius: 2px; background: var(--yfn-brand-600); }
+
+  /* Segmented Control */
+  .seg {
+    display: inline-flex; gap: 2px; padding: 2px;
+    background: var(--yfn-surface-sunken);
+    border: 1px solid var(--yfn-border);
+    border-radius: var(--yfn-radius-md);
+  }
+  .seg__btn {
+    height: 24px; padding: 0 10px;
+    border: 0; border-radius: 3px;
+    background: transparent; color: var(--yfn-text-secondary);
+    font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .seg__btn:hover { color: var(--yfn-text-primary); }
+  .seg__btn.is-on {
+    background: var(--yfn-surface-panel);
+    color: var(--yfn-brand-700);
+    box-shadow: 0 0 0 1px var(--yfn-border-strong);
+  }
+
+  /* Stepper & Controls */
+  .stepper {
+    display: inline-flex; align-items: center;
+    border: 1px solid var(--yfn-border-control);
+    border-radius: var(--yfn-radius-sm);
+    background: var(--yfn-surface-panel);
+    overflow: hidden; height: 26px;
+  }
+  .stepper__btn {
+    width: 25px; height: 26px; border: 0;
+    background: var(--yfn-surface-subtle); color: var(--yfn-text-secondary);
+    font-size: 13px; cursor: pointer;
+  }
+  .stepper__btn:hover { background: var(--yfn-brand-50); color: var(--yfn-brand-700); }
+  .stepper__lbl {
+    padding: 0 9px; border-left: 1px solid var(--yfn-border); border-right: 1px solid var(--yfn-border);
+    font-family: var(--yfn-font-mono); font-weight: 700; font-size: 12px;
+  }
+  .ctrl-sel, .ctrl-in {
+    height: 26px; padding: 0 8px;
+    border: 1px solid var(--yfn-border-control);
+    border-radius: var(--yfn-radius-sm);
+    background: var(--yfn-surface-panel);
+    color: var(--yfn-text-primary);
+    font: inherit; font-size: 11.5px;
+  }
+  .btn {
+    height: 26px; padding: 0 10px;
+    border: 1px solid var(--yfn-border-control);
+    border-radius: var(--yfn-radius-sm);
+    background: var(--yfn-surface-head);
+    color: var(--yfn-text-body);
+    font: inherit; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--yfn-brand-500); color: var(--yfn-text-primary); }
+  .btn:disabled { background: var(--yfn-disabled-bg); border-color: var(--yfn-disabled-border); color: var(--yfn-text-disabled); cursor: not-allowed; }
+  .btn--primary {
+    background: var(--yfn-primary-fill); border-color: var(--yfn-primary-fill); color: #ffffff; font-weight: 700;
+  }
+  .btn--primary:hover:not(:disabled) { background: var(--yfn-primary-fill-hover); color: #ffffff; }
+  .btn--sage {
+    background: var(--yfn-brand-50); border-color: var(--yfn-brand-200); color: var(--yfn-brand-700); font-weight: 700;
+  }
+  .btn--danger {
+    background: var(--yfn-danger-fill); border-color: var(--yfn-danger-border); color: #ffffff; font-weight: 700;
+  }
+  .btn--xs { height: 22px; padding: 0 7px; font-size: 11px; }
+
+  /* Chips & Badges */
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 22px; padding: 0 8px;
+    border-radius: var(--yfn-radius-sm);
+    border: 1px solid var(--yfn-border);
+    background: var(--yfn-surface-sunken);
+    color: var(--yfn-text-secondary);
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .chip--brand { background: var(--yfn-brand-50); border-color: var(--yfn-brand-200); color: var(--yfn-brand-700); }
+  .chip--info { background: var(--yfn-info-50); border-color: var(--yfn-info-border); color: var(--yfn-sky-hi); }
+  .chip--warn { background: var(--yfn-warning-50); border-color: var(--yfn-warning-border); color: var(--yfn-ochre-hi); }
+  .chip--danger { background: var(--yfn-danger-50); border-color: var(--yfn-danger-border); color: var(--yfn-rose-hi); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 3px;
+    height: 17px; padding: 0 5px;
+    border-radius: 3px; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+    background: var(--yfn-surface-sunken); color: var(--yfn-text-secondary);
+  }
+  .badge--ok { background: var(--yfn-success-50); color: var(--yfn-brand-700); }
+  .badge--info { background: var(--yfn-info-50); color: var(--yfn-sky-hi); }
+  .badge--warn { background: var(--yfn-warning-50); color: var(--yfn-ochre-hi); }
+  .badge--danger { background: var(--yfn-danger-50); color: var(--yfn-rose-hi); }
+
+  /* Panels & Banners */
+  .canvas { padding: 10px 14px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .panel {
+    background: var(--yfn-surface-panel);
+    border: 1px solid var(--yfn-border);
+    border-radius: var(--yfn-radius-panel);
+    box-shadow: var(--yfn-shadow-panel);
+    overflow: hidden; min-width: 0;
+  }
+  .panel__head {
+    min-height: 33px; padding: 5px 11px;
+    background: var(--yfn-surface-head);
+    border-bottom: 1px solid var(--yfn-border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 6px 10px;
+  }
+  .panel__title {
+    margin: 0; font-size: 12px; font-weight: 700; color: var(--yfn-text-primary);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .panel__title i { width: 4px; height: 11px; border-radius: 2px; background: var(--yfn-brand-600); display: inline-block; }
+
+  .banner {
+    padding: 7px 11px; border-radius: var(--yfn-radius-md);
+    border: 1px solid var(--yfn-border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px 12px; font-size: 11.5px;
+  }
+  .banner--warn { background: var(--yfn-warning-50); border-color: var(--yfn-warning-border); color: var(--yfn-ochre-hi); }
+  .banner--danger { background: var(--yfn-danger-50); border-color: var(--yfn-danger-border); color: var(--yfn-rose-hi); }
+  .banner--ok { background: var(--yfn-success-50); border-color: var(--yfn-success-border); color: var(--yfn-brand-700); }
+
+  /* ================= VERSION A SCREEN 1: ASYMMETRIC SPLIT COCKPIT ================= */
+  .dash-split {
+    display: grid;
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .dash-left { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+
+  /* Time-Pace LED Telemetry Box */
+  .pace-box { padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+  .pace-box__top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .led-strip {
+    position: relative; display: grid; grid-template-columns: repeat(20, 1fr);
+    gap: 2px; height: 8px;
+  }
+  .led-cell { background: var(--yfn-led-off); border-radius: 1px; }
+  .led-cell.is-lit { background: var(--yfn-brand-600); }
+  .led-cell.is-sky { background: var(--yfn-info-600); }
+  .pace-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-size: 11px; color: var(--yfn-text-secondary); }
+
+  /* Stacked Team KPI Ledger Cards */
+  .kpi-stack { display: flex; flex-direction: column; gap: 8px; }
+  .kpi-ledger {
+    position: relative; padding: 9px 11px 9px 14px;
+    background: var(--yfn-surface-panel);
+    border: 1px solid var(--yfn-border);
+    border-radius: var(--yfn-radius-panel);
+    box-shadow: var(--yfn-shadow-panel);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .kpi-ledger::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    border-radius: 6px 0 0 6px; background: var(--yfn-info-600);
+  }
+  .kpi-ledger--profit::before { background: var(--yfn-brand-600); }
+  .kpi-ledger__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--yfn-text-secondary); font-weight: 600; }
+  .kpi-ledger__nums { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .kpi-ledger__actual { font-size: 20px; font-weight: 700; color: var(--yfn-text-primary); line-height: 1.15; }
+  .kpi-ledger__foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--yfn-text-secondary); }
+
+  .prog-bar { position: relative; height: 6px; background: var(--yfn-led-off); border-radius: 999px; overflow: visible; }
+  .prog-bar__clip { width: 100%; height: 100%; border-radius: 999px; overflow: hidden; }
+  .prog-bar__fill { height: 100%; border-radius: 999px; background: var(--yfn-info-600); }
+  .prog-bar__fill.is-profit { background: var(--yfn-brand-600); }
+  .prog-bar__fill.is-behind { background: var(--yfn-warning-600); }
+  .prog-bar__tick {
+    position: absolute; top: -3px; bottom: -3px; width: 2px;
+    background: var(--yfn-text-primary); border-radius: 2px; z-index: 2;
+  }
+
+  .margin-strip {
+    padding: 8px 11px; background: var(--yfn-surface-panel);
+    border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-panel);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .margin-kv { display: flex; flex-direction: column; gap: 2px; }
+  .margin-kv span { font-size: 11px; color: var(--yfn-text-muted); }
+  .margin-kv strong { font-size: 14px; font-weight: 700; }
+
+  /* Left Monthly Mini Chart + Compact Table */
+  .mini-chart-wrap { padding: 8px 10px 4px; }
+  .mini-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .mini-table th, .mini-table td {
+    padding: 4.5px 8px; border-top: 1px solid var(--yfn-table-cell-divider);
+  }
+  .mini-table th { background: var(--yfn-surface-subtle); color: var(--yfn-text-secondary); font-size: 11px; text-align: left; }
+
+  /* Right Full-Height Operator Leaderboard */
+  .grid-wrap { overflow-x: auto; }
+  .data-grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+  .data-grid th, .data-grid td {
+    padding: 5.5px 8px;
+    border-bottom: 1px solid var(--yfn-table-cell-divider);
+    background: var(--yfn-table-row-bg);
+    vertical-align: middle; white-space: nowrap;
+  }
+  .data-grid thead th {
+    position: sticky; top: 0; z-index: 3;
+    background: var(--yfn-table-head-bg);
+    color: var(--yfn-table-head-fg);
+    font-size: 11px; font-weight: 700;
+    border-bottom: 1px solid var(--yfn-table-head-border);
+    text-align: left;
+  }
+  .data-grid thead tr.group-row th {
+    padding: 3.5px 8px; font-size: 10.5px; text-align: center;
+    border-bottom: 1px solid var(--yfn-border-subtle);
+  }
+  .th-sales-grp { background: var(--yfn-info-50) !important; color: var(--yfn-sky-hi) !important; border-left: 1px solid var(--yfn-table-head-border); }
+  .th-profit-grp { background: var(--yfn-brand-50) !important; color: var(--yfn-brand-700) !important; border-left: 1px solid var(--yfn-table-head-border); }
+  .col-sep { border-left: 1px solid var(--yfn-table-border); }
+
+  .data-grid tbody tr.is-clickable { cursor: pointer; }
+  .data-grid tbody tr.is-clickable:hover > * { background: var(--yfn-table-row-hover); }
+  .data-grid tbody tr.is-selected > * { background: var(--yfn-table-row-selected) !important; }
+  .data-grid tfoot tr.row-total > * {
+    background: var(--yfn-table-total-bg);
+    border-top: 1px solid var(--yfn-table-total-border);
+    font-weight: 700;
+  }
+  .data-grid tfoot tr.row-unassigned > * {
+    background: var(--yfn-surface-subtle);
+    border-top: 1px dashed var(--yfn-border-strong);
+    color: var(--yfn-text-secondary);
+    cursor: pointer;
+  }
+  .data-grid tfoot tr.row-unassigned:hover > * { background: var(--yfn-table-row-hover); }
+
+  .sort-btn {
+    border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 3px;
+  }
+  .sort-btn:hover { color: var(--yfn-brand-700); }
+  .sort-btn.is-active { color: var(--yfn-brand-700); }
+
+  .rank-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 17px; border-radius: 3px;
+    background: var(--yfn-surface-sunken); border: 1px solid var(--yfn-border);
+    font-family: var(--yfn-font-mono); font-size: 10px; font-weight: 700; color: var(--yfn-text-secondary);
+  }
+  .rank-pill.is-top { background: var(--yfn-brand-50); border-color: var(--yfn-brand-200); color: var(--yfn-brand-700); }
+
+  .cell-prog { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 106px; }
+  .cell-prog__track { position: relative; width: 52px; height: 5px; background: var(--yfn-led-off); border-radius: 3px; }
+  .cell-prog__clip { width: 100%; height: 100%; border-radius: 3px; overflow: hidden; }
+  .cell-prog__fill { height: 100%; background: var(--yfn-info-600); border-radius: 3px; }
+  .cell-prog__fill.is-profit { background: var(--yfn-brand-600); }
+  .cell-prog__fill.is-behind { background: var(--yfn-warning-600); }
+  .cell-prog__tick { position: absolute; top: -2px; bottom: -2px; width: 1.5px; background: var(--yfn-text-primary); }
+
+  /* ================= VERSION A SCREEN 2: LEFT ROSTER DOCK + ZERO-H-SCROLL MATRIX ================= */
+  .sheet-split {
+    display: grid;
+    grid-template-columns: 256px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .roster-dock { display: flex; flex-direction: column; }
+  .roster-inherit {
+    padding: 6px 10px; background: var(--yfn-surface-subtle);
+    border-bottom: 1px solid var(--yfn-border);
+    font-size: 11px; color: var(--yfn-text-secondary);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .roster-sec-lbl {
+    padding: 5px 10px; background: var(--yfn-surface-sunken);
+    border-bottom: 1px solid var(--yfn-border-subtle);
+    font-size: 10.5px; font-weight: 700; color: var(--yfn-text-muted);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .roster-list { list-style: none; margin: 0; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; }
+  .roster-item {
+    padding: 5px 7px; border-radius: var(--yfn-radius-sm);
+    border: 1px solid transparent;
+    display: flex; flex-direction: column; gap: 5px;
+    background: var(--yfn-surface-panel);
+  }
+  .roster-item:hover { background: var(--yfn-surface-subtle); border-color: var(--yfn-border); }
+  .roster-item.is-confirming { background: var(--yfn-danger-50); border-color: var(--yfn-danger-border); }
+  .roster-item--out { background: var(--yfn-surface-sunken); border: 1px dashed var(--yfn-border); }
+  .roster-item__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .roster-item__who { display: flex; align-items: center; gap: 5px; font-weight: 600; color: var(--yfn-text-primary); min-width: 0; }
+  .roster-item__sub { font-size: 10.5px; color: var(--yfn-text-muted); }
+  .roster-rm-btn {
+    height: 20px; padding: 0 6px; border: 1px solid transparent; border-radius: 3px;
+    background: transparent; color: var(--yfn-text-muted); font-size: 10.5px; cursor: pointer;
+  }
+  .roster-item:hover .roster-rm-btn { border-color: var(--yfn-border); color: var(--yfn-text-secondary); background: var(--yfn-surface-panel); }
+  .roster-rm-btn:hover { border-color: var(--yfn-danger-border) !important; background: var(--yfn-danger-50) !important; color: var(--yfn-rose-hi) !important; }
+  .confirm-box {
+    padding: 6px 7px; border-radius: 3px; background: var(--yfn-surface-panel);
+    border: 1px solid var(--yfn-danger-border); font-size: 11px; color: var(--yfn-text-body);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .roster-add-box {
+    padding: 7px 8px; border-top: 1px solid var(--yfn-border);
+    background: var(--yfn-surface-head); display: flex; gap: 5px;
+  }
+
+  /* Compact Target Entry Matrix (Zero Horizontal Scroll on 1440px!) */
+  .sheet-right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .sheet-summary-bar {
+    padding: 7px 12px; background: var(--yfn-surface-panel);
+    border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-panel);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px;
+  }
+  .sum-kpis { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 11.5px; color: var(--yfn-text-secondary); }
+  .sum-kpis strong { font-size: 13px; color: var(--yfn-text-primary); margin-left: 4px; }
+
+  .sheet-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; }
+  .sheet-table th, .sheet-table td {
+    padding: 4px 6px; border-bottom: 1px solid var(--yfn-table-border);
+    background: var(--yfn-table-row-bg); vertical-align: middle;
+  }
+  .sheet-table thead th {
+    background: var(--yfn-table-head-bg); color: var(--yfn-table-head-fg);
+    font-size: 11px; font-weight: 700; white-space: nowrap;
+    border-bottom: 1px solid var(--yfn-table-head-border);
+  }
+  .sheet-table thead tr:first-child th { text-align: center; padding: 4px 6px; }
+  .th-m-grp { background: var(--yfn-period-head-bg) !important; color: var(--yfn-period-head-fg) !important; border-left: 1px solid var(--yfn-table-head-border); }
+  .th-q-grp { background: var(--yfn-group-global-bg) !important; color: var(--yfn-group-global-fg) !important; border-left: 1px solid var(--yfn-table-head-border); }
+  .sheet-table tbody tr.is-dirty > * { background: var(--yfn-surface-subtle); }
+  .sheet-table tfoot tr > * {
+    background: var(--yfn-table-total-bg); border-top: 1px solid var(--yfn-table-total-border); font-weight: 700;
+  }
+  .sheet-table tfoot tr.sheet-unassigned-note > * {
+    background: var(--yfn-surface-subtle); border-top: 1px dashed var(--yfn-border-strong);
+    font-weight: 500; font-size: 11px; color: var(--yfn-text-secondary);
+  }
+
+  .wan-in {
+    width: 68px; height: 25px; padding: 0 5px;
+    border: 1px solid var(--yfn-border-strong); border-radius: 3px;
+    background: var(--yfn-surface-panel); color: var(--yfn-text-primary);
+    font-family: var(--yfn-font-mono); font-size: 12px; font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .wan-in:focus { outline: none; border-color: var(--yfn-brand-600); box-shadow: var(--yfn-brand-focus-glow); }
+  .wan-in.is-blank { border-style: dashed; background: var(--yfn-surface-subtle); }
+  .wan-in.is-dirty { border-color: var(--yfn-brand-500); background: var(--yfn-brand-50); }
+  .wan-in.is-conflict { border-color: var(--yfn-danger-600); background: var(--yfn-danger-50); }
+  .wan-in.is-suspect { border-color: var(--yfn-warning-600); background: var(--yfn-warning-50); }
+
+  /* ================= VERSION A SCREEN 3: HOMEPAGE 2-COL OWNER CARDS ================= */
+  .ov-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 2.05fr) 444px;
+    gap: 12px;
+    align-items: start;
+  }
+  .ov-context-stub {
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    opacity: 0.92;
+  }
+  .ov-kpis-stub { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ov-kpi-mini {
+    padding: 9px 10px 9px 12px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-md);
+    background: var(--yfn-surface-panel); position: relative;
+  }
+  .ov-kpi-mini::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--yfn-brand-600); border-radius: 5px 0 0 5px; }
+
+  /* Compact 2-Cards-Per-Row Personal Overview inside 444px Right Rail! */
+  .ops-rail-body { padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 8px; }
+  .ops-overall-box {
+    padding: 8px 9px; border: 1px solid var(--yfn-border-subtle); border-radius: var(--yfn-radius-md);
+    background: var(--yfn-surface-sunken); display: flex; flex-direction: column; gap: 6px;
+  }
+  .ops-owners-grid-a {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    list-style: none; margin: 0; padding: 0;
+    /* No 460px scroll trap needed — all 9 cards visible at once! */
+  }
+  .owner-tile-a {
+    padding: 6px 8px;
+    background: var(--yfn-surface-sunken);
+    border: 1px solid var(--yfn-border-subtle);
+    border-radius: var(--yfn-radius-md);
+    display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  }
+  .owner-tile-a.is-lag { border-color: var(--yfn-warning-border); }
+  .owner-tile-a.is-synthetic { border-style: dashed; background: var(--yfn-surface-subtle); }
+  .owner-tile-a__head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .owner-tile-a__who { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-weight: 700; font-size: 11.5px; }
+  .owner-tile-a__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .owner-tile-a__bar-row {
+    display: grid; grid-template-columns: 14px minmax(0, 1fr) 38px;
+    align-items: center; gap: 4px; font-size: 10.5px;
+  }
+  .owner-tile-a__lbl { font-weight: 700; color: var(--yfn-text-muted); }
+  .owner-tile-a__meter { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .owner-tile-a__nums { font-size: 10.5px; color: var(--yfn-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .owner-tile-a__nums strong { color: var(--yfn-text-primary); }
+  .owner-tile-a__foot {
+    padding-top: 3px; border-top: 1px solid var(--yfn-border-subtle);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; color: var(--yfn-text-muted); white-space: nowrap;
+  }
+
+  /* ================= RESTYLED DRAWERS (LISTINGS & AUDIT) ================= */
+  .drawer-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 300;
+    background: var(--yfn-scrim); justify-content: flex-end;
+  }
+  .drawer-backdrop.is-open { display: flex; }
+  .drawer {
+    width: 660px; max-width: 94vw; height: 100%;
+    background: var(--yfn-surface-panel);
+    border-left: 1px solid var(--yfn-border-strong);
+    box-shadow: var(--yfn-shadow-2);
+    display: flex; flex-direction: column;
+  }
+  .drawer--narrow { width: 460px; }
+  .drawer__head {
+    padding: 10px 14px; background: var(--yfn-surface-head);
+    border-bottom: 1px solid var(--yfn-border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .drawer__body { padding: 10px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .drawer-kpis {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
+    padding: 8px 10px; background: var(--yfn-surface-sunken);
+    border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-md);
+  }
+  .timeline-group { display: flex; flex-direction: column; gap: 6px; }
+  .timeline-date { font-family: var(--yfn-font-mono); font-size: 11px; font-weight: 700; color: var(--yfn-text-muted); border-bottom: 1px solid var(--yfn-border-subtle); padding-bottom: 2px; }
+  .timeline-card { padding: 8px 10px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-md); background: var(--yfn-surface-subtle); display: flex; flex-direction: column; gap: 4px; }
+
+  /* ================= SKELETON & EMPTY STATES ================= */
+  @keyframes yfnShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  .skel-box {
+    padding: 12px; background: var(--yfn-surface-panel);
+    border: 1px dashed var(--yfn-border-strong); border-radius: var(--yfn-radius-panel);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .skel-bar {
+    height: 24px; border-radius: 4px;
+    background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
+    background-size: 200% 100%; animation: yfnShimmer 1.4s ease-in-out infinite;
+  }
+  .empty-box {
+    padding: 36px 20px; text-align: center; background: var(--yfn-surface-panel);
+    border: 1px dashed var(--yfn-border-strong); border-radius: var(--yfn-radius-panel);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+
+  @media (max-width: 1240px) {
+    .dash-split, .sheet-split, .ov-preview { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= TOP PROTOTYPE SWITCHER BAR ================= -->
+<nav class="proto-bar" aria-label="Carbon-A 原型视图、状态与主题切换栏">
+  <div class="proto-bar__left">
+    <span class="proto-tag">CARBON-A · 双栏驾驶舱 + 名单左坞</span>
+    <div class="proto-group" role="tablist" aria-label="三大界面切换">
+      <button type="button" class="p-btn is-on" data-screen="dashboard" onclick="setScreen('dashboard')">1. 业绩看板</button>
+      <button type="button" class="p-btn" data-screen="sheet" onclick="setScreen('sheet')">2. 季度目标录入 (含本组名单)</button>
+      <button type="button" class="p-btn" data-screen="home" onclick="setScreen('home')">3. 首页 · 个人经营速览 (双列卡)</button>
+    </div>
+  </div>
+
+  <div class="proto-bar__mid">
+    <div class="proto-group" role="group" aria-label="状态演示">
+      <span class="proto-group__lbl">状态:</span>
+      <button type="button" class="p-btn is-on" data-state="normal" onclick="setViewState('normal')">正常数据</button>
+      <button type="button" class="p-btn" data-state="loading" onclick="setViewState('loading')">加载骨架</button>
+      <button type="button" class="p-btn" data-state="empty" onclick="setViewState('empty')">空状态</button>
+      <button type="button" class="p-btn" data-state="conflict" onclick="setViewState('conflict')">409 冲突</button>
+    </div>
+    <button type="button" class="p-btn p-btn--ghost" onclick="openListingsDrawer('__unassigned__')">抽屉: 未分配/移出链接</button>
+    <button type="button" class="p-btn p-btn--ghost" onclick="toggleAuditDrawer(true)">抽屉: 修改记录</button>
+  </div>
+
+  <div class="proto-bar__right">
+    <div class="proto-group" role="group" aria-label="主题切换">
+      <button type="button" class="p-btn is-on" data-theme-btn="light" onclick="setTheme('light')">☀ 浅色</button>
+      <button type="button" class="p-btn" data-theme-btn="dark" onclick="setTheme('dark')">☾ 暗色</button>
+    </div>
+  </div>
+</nav>
+
+<div class="shell">
+  <!-- 58px Carbon-C Left Domain Dock -->
+  <aside class="dock" aria-label="一级导航坞">
+    <div class="dock__logo">YFN</div>
+    <button type="button" class="dock__item" id="dockHome" onclick="setScreen('home')" title="运营总览">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>总览</span>
+    </button>
+    <button type="button" class="dock__item is-active" id="dockGoals" onclick="setScreen('dashboard')" title="目标管理 › 业绩管理">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+      <span>目标</span>
+    </button>
+    <button type="button" class="dock__item" title="广销与广告">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+      <span>广销</span>
+    </button>
+    <button type="button" class="dock__item" title="诊断与复盘">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <span>诊断</span>
+    </button>
+    <button type="button" class="dock__item" title="库存与评价">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/></svg>
+      <span>库存</span>
+    </button>
+  </aside>
+
+  <div class="main">
+    <!-- IDE Visited Tabs -->
+    <header class="ide-tabs">
+      <div class="ide-tabs__list">
+        <div class="ide-tab" id="itabHome" onclick="setScreen('home')"><span>运营总览</span></div>
+        <div class="ide-tab is-on" id="itabGoals" onclick="setScreen('dashboard')"><i class="ide-tab__dot"></i><span>业绩管理 · /goals/performance</span></div>
+        <div class="ide-tab"><span>广告活动 · 全站点</span></div>
+      </div>
+      <div class="ide-tabs__meta mono">
+        <span>实绩截止: 2026-12-09 (上海时区)</span>
+        <span>本币: CNY ¥ (展示单位: 万元)</span>
+      </div>
+    </header>
+
+    <!-- Dynamic App Mount -->
+    <div id="appMount"></div>
+  </div>
+</div>
+
+<!-- ================= DRAWER 1: OPERATOR -> LISTINGS DRILL-DOWN ================= -->
+<div class="drawer-backdrop" id="listingsModal" onclick="if(event.target===this)closeListingsDrawer()">
+  <aside class="drawer" role="dialog" aria-label="负责人链接明细抽屉">
+    <div class="drawer__head">
+      <div>
+        <strong id="ldTitle" style="font-size:13px;">负责人链接明细</strong>
+        <div id="ldSub" class="muted mono" style="font-size:11px;">2026 Q4 · 实绩按当前 Listing 主负责人归属</div>
+      </div>
+      <button type="button" class="btn btn--xs" onclick="closeListingsDrawer()">关闭 ESC</button>
+    </div>
+    <div class="drawer__body" id="ldBody"></div>
+  </aside>
+</div>
+
+<!-- ================= DRAWER 2: AUDIT TIMELINE (修改记录) ================= -->
+<div class="drawer-backdrop" id="auditModal" onclick="if(event.target===this)toggleAuditDrawer(false)">
+  <aside class="drawer drawer--narrow" role="dialog" aria-label="修改记录抽屉">
+    <div class="drawer__head">
+      <div>
+        <strong style="font-size:13px;">修改记录 · 业绩目标与本组名单</strong>
+        <div class="muted" style="font-size:11px;">按日期分组 · 金额单位：万元（悬停看精确 ¥ 元）</div>
+      </div>
+      <button type="button" class="btn btn--xs" onclick="toggleAuditDrawer(false)">关闭 ESC</button>
+    </div>
+    <div class="drawer__body" id="auditBody"></div>
+  </aside>
+</div>
+<script>
+/* =========================================================================
+   CARBON-A SELF-CONTAINED INTERACTIVE STATE & DATASET (Lithium Power Tools)
+   ========================================================================= */
+const STATE = {
+  screen: 'dashboard',   // 'dashboard' | 'sheet' | 'home'
+  viewState: 'normal',   // 'normal' | 'loading' | 'empty' | 'conflict'
+  theme: 'light',
+  dashMode: 'quarter',   // 'month' | 'quarter' | 'year'
+  year: 2026,
+  quarter: 4,
+  month: 12,
+  metric: 'sales',       // 'sales' | 'profit'
+  sortKey: 'salesActual',
+  sortDir: 'desc',
+  showPrevCols: false,   // Compact inline Q3 ref (zero H-scroll) vs expanded columns
+  confirmRemoveId: null, // operator id currently confirming removal in roster dock
+  selectedDrawerOp: null,
+  note: '',
+  bannerMsg: '',
+  auditFilterOp: '',
+};
+
+// 8 Active Group Operators + 1 Removed (赵凯) + 1 Store Non-Group Candidate (孙悦)
+const INITIAL_ROSTER = [
+  {
+    id: 'lin', name: '林晓峰', groupStatus: 'active', roleHint: 'DE/UK 鼓风机·电锤', listings: 54, rev: 13,
+    prevSales: 580.00, prevProfit: 99.76,
+    q4ActualSales: 538.20, q4ActualProfit: 94.18,
+    m12Sales: 74.50, m12Profit: 13.12, m12Tacos: 8.8, m12Units: 1685, m12Ad: 6.56,
+    targets: [ { m: 10, s: '200', p: '34' }, { m: 11, s: '220', p: '38' }, { m: 12, s: '230', p: '40' } ]
+  },
+  {
+    id: 'chen', name: '陈思远', groupStatus: 'active', roleHint: 'DE/FR 无刷角磨机', listings: 46, rev: 9,
+    prevSales: 445.00, prevProfit: 71.20,
+    q4ActualSales: 396.50, q4ActualProfit: 65.42,
+    m12Sales: 52.40, m12Profit: 8.70, m12Tacos: 9.6, m12Units: 1190, m12Ad: 5.03,
+    targets: [ { m: 10, s: '155', p: '25' }, { m: 11, s: '170', p: '28' }, { m: 12, s: '175', p: '29' } ]
+  },
+  {
+    id: 'wang', name: '王梓涵', groupStatus: 'active', roleHint: 'UK/DE 便携锂电链锯', listings: 42, rev: 11,
+    prevSales: 390.00, prevProfit: 60.45,
+    q4ActualSales: 336.60, q4ActualProfit: 53.18,
+    m12Sales: 45.20, m12Profit: 7.14, m12Tacos: 10.4, m12Units: 1028, m12Ad: 4.70,
+    targets: [ { m: 10, s: '135', p: '21' }, { m: 11, s: '150', p: '24' }, { m: 12, s: '155', p: '25' } ]
+  },
+  {
+    id: 'zhou', name: '周明哲', groupStatus: 'active', roleHint: 'FR/IT 冲击扳手·电钻', listings: 38, rev: 7,
+    prevSales: 340.00, prevProfit: 48.96,
+    q4ActualSales: 255.30, q4ActualProfit: 36.25,
+    m12Sales: 29.10, m12Profit: 4.02, m12Tacos: 12.6, m12Units: 664, m12Ad: 3.67,
+    targets: [ { m: 10, s: '115', p: '17' }, { m: 11, s: '125', p: '19' }, { m: 12, s: '130', p: '20' } ]
+  },
+  {
+    id: 'liu', name: '刘畅', groupStatus: 'active', roleHint: 'ES/IT 锂电清洗机', listings: 35, rev: 6,
+    prevSales: 285.00, prevProfit: 42.75,
+    q4ActualSales: 239.32, q4ActualProfit: 37.09,
+    m12Sales: 32.80, m12Profit: 5.12, m12Tacos: 10.8, m12Units: 742, m12Ad: 3.54,
+    targets: [ { m: 10, s: '95', p: '14.5' }, { m: 11, s: '105', p: '16' }, { m: 12, s: '110', p: '17' } ]
+  },
+  {
+    id: 'huang', name: '黄嘉怡', groupStatus: 'active', roleHint: 'UK/EU 锂电热风枪', listings: 31, rev: 8,
+    prevSales: 240.00, prevProfit: 38.88,
+    q4ActualSales: 218.40, q4ActualProfit: 36.47,
+    m12Sales: 30.10, m12Profit: 5.06, m12Tacos: 9.5, m12Units: 715, m12Ad: 2.86,
+    targets: [ { m: 10, s: '85', p: '14' }, { m: 11, s: '95', p: '15.5' }, { m: 12, s: '100', p: '16.5' } ]
+  },
+  {
+    id: 'zheng', name: '郑宇航', groupStatus: 'active', roleHint: 'AZ12EU 二店链锯·角磨', listings: 27, rev: 5,
+    prevSales: 180.00, prevProfit: 23.40,
+    q4ActualSales: 150.70, q4ActualProfit: 18.69,
+    m12Sales: 18.40, m12Profit: 2.15, m12Tacos: 13.9, m12Units: 412, m12Ad: 2.56,
+    targets: [ { m: 10, s: '65', p: '8.5' }, { m: 11, s: '75', p: '10' }, { m: 12, s: '80', p: '11' } ]
+  },
+  {
+    id: 'xu', name: '许诺', groupStatus: 'active', roleHint: '11月新接手 · 锂电修枝剪', listings: 19, rev: 2,
+    prevSales: null, prevProfit: null,
+    q4ActualSales: 78.40, q4ActualProfit: 10.58,
+    m12Sales: 16.20, m12Profit: 2.24, m12Tacos: 11.8, m12Units: 386, m12Ad: 1.91,
+    // Empty != 0 demonstrated: Oct target intentionally blank ('')
+    targets: [ { m: 10, s: '', p: '' }, { m: 11, s: '45', p: '6' }, { m: 12, s: '55', p: '7.5' } ]
+  },
+  {
+    id: 'zhao', name: '赵凯', groupStatus: 'removed', roleHint: '原配件组 · 本季已移出', listings: 14, rev: 4,
+    prevSales: 36.20, prevProfit: 5.10,
+    q4ActualSales: 38.60, q4ActualProfit: 5.40,
+    m12Sales: 5.35, m12Profit: 0.74, m12Tacos: 11.0, m12Units: 128, m12Ad: 0.59,
+    targets: [ { m: 10, s: '15', p: '2' }, { m: 11, s: '15', p: '2' }, { m: 12, s: '15', p: '2' } ]
+  },
+  {
+    id: 'sun', name: '孙悦', groupStatus: 'candidate', roleHint: 'Listing识别 · 店铺二组', listings: 0, candidateListings: 8, rev: 0,
+    prevSales: 22.80, prevProfit: 3.19,
+    q4ActualSales: 0, q4ActualProfit: 0,
+    m12Sales: 0, m12Profit: 0, m12Tacos: 10.2, m12Units: 0, m12Ad: 0,
+    targets: [ { m: 10, s: '', p: '' }, { m: 11, s: '', p: '' }, { m: 12, s: '', p: '' } ]
+  }
+];
+
+// Base ownerless listings (before adding removed operators' listings)
+const BASE_UNASSIGNED = {
+  listings: 9,
+  q4ActualSales: 14.20,
+  q4ActualProfit: 1.78,
+  m12Sales: 2.10,
+  m12Profit: 0.27,
+  m12Tacos: 11.5,
+  m12Units: 50,
+  m12Ad: 0.24,
+};
+
+let roster = JSON.parse(JSON.stringify(INITIAL_ROSTER)).map(op => ({
+  ...op,
+  baseTargets: JSON.parse(JSON.stringify(op.targets))
+}));
+
+/* ================= FORMATTING HELPERS (Exact ¥ on Hover, 万 Display) ================= */
+function fmtWan(val) {
+  if (val === null || val === undefined || Number.isNaN(val)) return '—';
+  return Number(val).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fmtWanCompact(val) {
+  if (val === null || val === undefined || Number.isNaN(val)) return '—';
+  const s = Number(val).toFixed(2);
+  return s.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
+function exactYuan(wanVal) {
+  if (wanVal === null || wanVal === undefined || Number.isNaN(wanVal)) return '';
+  const yuan = Math.round(Number(wanVal) * 10000 * 100) / 100;
+  return '精确金额: ¥' + yuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function fmtPct(rate) {
+  if (rate === null || rate === undefined || Number.isNaN(rate)) return '—';
+  return Number(rate).toFixed(1) + '%';
+}
+function clampBar(pct) {
+  if (pct === null || pct === undefined || Number.isNaN(pct)) return 0;
+  return Math.max(0, Math.min(100, Number(pct)));
+}
+function parseInputWan(str) {
+  const trimmed = String(str ?? '').trim();
+  if (trimmed === '') return { empty: true, valid: true, val: null, suspect: false };
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) return { empty: false, valid: false, val: null, suspect: false };
+  return { empty: false, valid: true, val: n, suspect: n >= 100000 };
+}
+
+/* ================= DERIVED METRICS (Dynamic Roster -> Unassigned Rollup!) ================= */
+function computeDerived() {
+  const activeOps = roster.filter(o => o.groupStatus === 'active');
+  const removedOps = roster.filter(o => o.groupStatus === 'removed');
+  const candidateOps = roster.filter(o => o.groupStatus === 'candidate');
+
+  // Unassigned row absorbs removed operators' actuals & listings (team-total rule!)
+  const unassigned = {
+    operator: '__unassigned__',
+    name: '未分配负责人链接',
+    listings: BASE_UNASSIGNED.listings + removedOps.reduce((s, o) => s + o.listings, 0),
+    q4Sales: BASE_UNASSIGNED.q4ActualSales + removedOps.reduce((s, o) => s + o.q4ActualSales, 0),
+    q4Profit: BASE_UNASSIGNED.q4ActualProfit + removedOps.reduce((s, o) => s + o.q4ActualProfit, 0),
+    m12Sales: BASE_UNASSIGNED.m12Sales + removedOps.reduce((s, o) => s + o.m12Sales, 0),
+    m12Profit: BASE_UNASSIGNED.m12Profit + removedOps.reduce((s, o) => s + o.m12Profit, 0),
+    m12Units: BASE_UNASSIGNED.m12Units + removedOps.reduce((s, o) => s + o.m12Units, 0),
+    m12Ad: BASE_UNASSIGNED.m12Ad + removedOps.reduce((s, o) => s + o.m12Ad, 0),
+    removedNames: removedOps.map(o => `${o.name}(${o.listings}条·${fmtWan(o.q4ActualSales)}万)`),
+    removedCount: removedOps.length,
+  };
+  unassigned.q4Margin = unassigned.q4Sales > 0 ? (unassigned.q4Profit / unassigned.q4Sales) * 100 : null;
+  unassigned.m12Margin = unassigned.m12Sales > 0 ? (unassigned.m12Profit / unassigned.m12Sales) * 100 : null;
+  unassigned.m12Tacos = unassigned.m12Sales > 0 ? (unassigned.m12Ad / unassigned.m12Sales) * 100 : null;
+
+  const isMonth = STATE.dashMode === 'month';
+  const isYear = STATE.dashMode === 'year';
+  const scale = isYear ? 3.6 : 1;
+  const timeProgress = isMonth ? 29.0 : (isYear ? 93.9 : 76.1);
+  const elapsedDays = isMonth ? 9 : (isYear ? 343 : 70);
+  const totalDays = isMonth ? 31 : (isYear ? 365 : 92);
+  const remainDays = totalDays - elapsedDays;
+
+  let dirtyRows = 0, dirtyCells = 0, suspectCells = 0, invalidCells = 0;
+  let teamSalesTarget = 0, teamProfitTarget = 0, hasPartialSales = false, hasPartialProfit = false;
+  let teamSalesActual = unassigned[isMonth ? 'm12Sales' : 'q4Sales'] * (isMonth ? 1 : scale);
+  let teamProfitActual = unassigned[isMonth ? 'm12Profit' : 'q4Profit'] * (isMonth ? 1 : scale);
+
+  const rows = activeOps.map(op => {
+    let sSum = 0, pSum = 0, sCount = 0, pCount = 0, rowDirty = false;
+    const evalCells = op.targets.map((c, idx) => {
+      const ps = parseInputWan(c.s);
+      const pp = parseInputWan(c.p);
+      const bs = op.baseTargets[idx];
+      const sDirty = String(c.s).trim() !== String(bs.s).trim();
+      const pDirty = String(c.p).trim() !== String(bs.p).trim();
+      if (sDirty) { dirtyCells++; rowDirty = true; }
+      if (pDirty) { dirtyCells++; rowDirty = true; }
+      if (ps.suspect) suspectCells++;
+      if (pp.suspect) suspectCells++;
+      if (!ps.valid) invalidCells++;
+      if (!pp.valid) invalidCells++;
+      if (ps.valid && !ps.empty) { sSum += ps.val; sCount++; }
+      if (pp.valid && !pp.empty) { pSum += pp.val; pCount++; }
+      const mRate = (ps.valid && !ps.empty && ps.val > 0 && pp.valid && !pp.empty) ? (pp.val / ps.val) * 100 : null;
+      return { ...c, ps, pp, sDirty, pDirty, mRate };
+    });
+    if (rowDirty) dirtyRows++;
+
+    const m12Cell = evalCells[2];
+    const periodSalesTarget = isMonth
+      ? (m12Cell.ps.valid && !m12Cell.ps.empty ? m12Cell.ps.val : null)
+      : (sCount > 0 ? sSum * scale : null);
+    const periodProfitTarget = isMonth
+      ? (m12Cell.pp.valid && !m12Cell.pp.empty ? m12Cell.pp.val : null)
+      : (pCount > 0 ? pSum * scale : null);
+    const salesPartial = !isMonth && sCount > 0 && sCount < 3;
+    const profitPartial = !isMonth && pCount > 0 && pCount < 3;
+    if (salesPartial) hasPartialSales = true;
+    if (profitPartial) hasPartialProfit = true;
+
+    const periodSalesActual = (isMonth ? op.m12Sales : op.q4ActualSales * scale);
+    const periodProfitActual = (isMonth ? op.m12Profit : op.q4ActualProfit * scale);
+
+    if (periodSalesTarget !== null) teamSalesTarget += periodSalesTarget;
+    if (periodProfitTarget !== null) teamProfitTarget += periodProfitTarget;
+    teamSalesActual += periodSalesActual;
+    teamProfitActual += periodProfitActual;
+
+    const salesComp = (periodSalesTarget && periodSalesTarget > 0) ? (periodSalesActual / periodSalesTarget) * 100 : null;
+    const profitComp = (periodProfitTarget && periodProfitTarget > 0) ? (periodProfitActual / periodProfitTarget) * 100 : null;
+    const actualMargin = periodSalesActual > 0 ? (periodProfitActual / periodSalesActual) * 100 : null;
+    const sheetMargin = sSum > 0 && pCount > 0 ? (pSum / sSum) * 100 : null;
+    const vsPrev = (op.prevSales && sCount > 0) ? ((sSum - op.prevSales) / op.prevSales) * 100 : null;
+
+    return {
+      ...op, evalCells, rowDirty,
+      sSum: sCount > 0 ? sSum : null, pSum: pCount > 0 ? pSum : null,
+      sPartial: sCount > 0 && sCount < 3, pPartial: pCount > 0 && pCount < 3,
+      sheetMargin, vsPrev,
+      periodSalesTarget, periodProfitTarget, salesPartial, profitPartial,
+      periodSalesActual, periodProfitActual, salesComp, profitComp, actualMargin,
+      behindPace: salesComp !== null && (salesComp + 1.5 < timeProgress)
+    };
+  });
+
+  const teamSalesComp = teamSalesTarget > 0 ? (teamSalesActual / teamSalesTarget) * 100 : null;
+  const teamProfitComp = teamProfitTarget > 0 ? (teamProfitActual / teamProfitTarget) * 100 : null;
+  const teamActualMargin = teamSalesActual > 0 ? (teamProfitActual / teamSalesActual) * 100 : null;
+  const teamTargetMargin = teamSalesTarget > 0 ? (teamProfitTarget / teamSalesTarget) * 100 : null;
+  const dailyReqSales = remainDays > 0 && teamSalesTarget > teamSalesActual ? (teamSalesTarget - teamSalesActual) / remainDays : null;
+  const dailyReqProfit = remainDays > 0 && teamProfitTarget > teamProfitActual ? (teamProfitTarget - teamProfitActual) / remainDays : null;
+
+  return {
+    rows, removedOps, candidateOps, unassigned,
+    timeProgress, elapsedDays, totalDays, remainDays,
+    teamSalesActual, teamSalesTarget, teamSalesComp, hasPartialSales, dailyReqSales,
+    teamProfitActual, teamProfitTarget, teamProfitComp, hasPartialProfit, dailyReqProfit,
+    teamActualMargin, teamTargetMargin,
+    totalListings: rows.reduce((s, r) => s + r.listings, 0) + unassigned.listings,
+    dirtyRows, dirtyCells, suspectCells, invalidCells
+  };
+}
+
+/* ================= NAVIGATION & STATE HANDLERS ================= */
+function setTheme(mode) {
+  STATE.theme = mode;
+  document.documentElement.setAttribute('data-theme', mode);
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('is-on', b.dataset.themeBtn === mode));
+}
+
+function setScreen(scr) {
+  STATE.screen = scr;
+  document.querySelectorAll('[data-screen]').forEach(b => b.classList.toggle('is-on', b.dataset.screen === scr));
+  document.getElementById('dockHome').classList.toggle('is-active', scr === 'home');
+  document.getElementById('dockGoals').classList.toggle('is-active', scr !== 'home');
+  document.getElementById('itabHome').classList.toggle('is-on', scr === 'home');
+  document.getElementById('itabGoals').classList.toggle('is-on', scr !== 'home');
+  render();
+}
+
+function setViewState(st) {
+  STATE.viewState = st;
+  if (st === 'conflict' && STATE.screen === 'dashboard') {
+    // 409 conflict belongs to quarter target save; auto-switch to sheet so it's immediately visible
+    STATE.screen = 'sheet';
+    document.querySelectorAll('[data-screen]').forEach(b => b.classList.toggle('is-on', b.dataset.screen === 'sheet'));
+  }
+  document.querySelectorAll('[data-state]').forEach(b => b.classList.toggle('is-on', b.dataset.state === st));
+  render();
+}
+
+function setDashMode(m) { STATE.dashMode = m; render(); }
+function setMetric(m) { STATE.metric = m; render(); }
+function stepPeriod(delta) {
+  if (STATE.dashMode === 'month') {
+    STATE.month = Math.max(1, Math.min(12, STATE.month + delta));
+    STATE.quarter = Math.ceil(STATE.month / 3);
+  } else if (STATE.dashMode === 'quarter') {
+    STATE.quarter = Math.max(1, Math.min(4, STATE.quarter + delta));
+  } else {
+    STATE.year = Math.max(2025, Math.min(2027, STATE.year + delta));
+  }
+  render();
+}
+function toggleSort(k) {
+  if (STATE.sortKey === k) STATE.sortDir = STATE.sortDir === 'desc' ? 'asc' : 'desc';
+  else { STATE.sortKey = k; STATE.sortDir = 'desc'; }
+  render();
+}
+
+/* ================= ROSTER MANAGEMENT ACTIONS ================= */
+function askRemoveOp(id) { STATE.confirmRemoveId = id; render(); }
+function cancelRemoveOp() { STATE.confirmRemoveId = null; render(); }
+function confirmRemoveOp(id) {
+  const op = roster.find(o => o.id === id);
+  if (op) {
+    op.groupStatus = 'removed';
+    STATE.bannerMsg = `已将「${op.name}」移出 ${STATE.year} Q${STATE.quarter} 本组名单：其名下 ${op.listings} 条链接实绩已归入「未分配负责人链接」，本季目标不再计入团队合计。`;
+  }
+  STATE.confirmRemoveId = null;
+  render();
+}
+function restoreOp(id) {
+  const op = roster.find(o => o.id === id);
+  if (op) {
+    if (op.groupStatus === 'candidate' && op.candidateListings) {
+      op.listings = op.candidateListings;
+      op.q4ActualSales = 21.40;
+      op.q4ActualProfit = 3.04;
+      op.m12Sales = 3.10;
+      op.m12Profit = 0.45;
+    }
+    op.groupStatus = 'active';
+    STATE.bannerMsg = `已将「${op.name}」加入 ${STATE.year} Q${STATE.quarter} 本组名单，可为其录入本季三个月目标。`;
+  }
+  render();
+}
+function addCustomOperator() {
+  const el = document.getElementById('newOpNameIn');
+  if (!el) return;
+  const name = el.value.trim();
+  if (!name) return;
+  if (roster.some(o => o.name === name)) {
+    STATE.bannerMsg = `负责人「${name}」已存在于名单或候选池中，请直接恢复或检查重名。`;
+    render();
+    return;
+  }
+  roster.push({
+    id: 'custom_' + Date.now(),
+    name, groupStatus: 'active', roleHint: '新加入本组 · 待分配链接', listings: 0, rev: 0, isNew: true,
+    prevSales: null, prevProfit: null, q4ActualSales: 0, q4ActualProfit: 0,
+    m12Sales: 0, m12Profit: 0, m12Tacos: null, m12Units: 0, m12Ad: 0,
+    targets: [ { m: 10, s: '', p: '' }, { m: 11, s: '', p: '' }, { m: 12, s: '', p: '' } ],
+    baseTargets: [ { m: 10, s: '', p: '' }, { m: 11, s: '', p: '' }, { m: 12, s: '', p: '' } ]
+  });
+  STATE.bannerMsg = `已新增本季负责人「${name}」（当前 0 条在售链接），填写目标后点击保存生效。`;
+  render();
+}
+
+/* ================= SHEET EDITING, PASTE & SAVE ================= */
+function onCellChange(opId, mIdx, field, val) {
+  const op = roster.find(o => o.id === opId);
+  if (!op) return;
+  op.targets[mIdx][field] = val;
+  STATE.bannerMsg = '';
+  render();
+}
+function demoPasteTsv() {
+  // Simulates pasting a 2x4 TSV block from Excel into 周明哲 & 刘畅
+  const zhou = roster.find(o => o.id === 'zhou');
+  const liu = roster.find(o => o.id === 'liu');
+  if (zhou) { zhou.targets[1].s = '132'; zhou.targets[1].p = '20.5'; zhou.targets[2].s = '138'; zhou.targets[2].p = '21.5'; }
+  if (liu) { liu.targets[1].s = '110'; liu.targets[1].p = '17'; liu.targets[2].s = '116'; liu.targets[2].p = '18'; }
+  STATE.bannerMsg = '已从剪贴板多格粘贴 2名负责人 × 4格目标（单位：万），小计与团队合计已即时重算。';
+  render();
+}
+function handleCellPaste(e, startOpIdx, startColIdx) {
+  const txt = e.clipboardData?.getData('text/plain');
+  if (!txt || (!txt.includes('\t') && !txt.includes('\n'))) return;
+  e.preventDefault();
+  const active = roster.filter(o => o.groupStatus === 'active');
+  const lines = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l, i, arr) => !(i === arr.length - 1 && l === ''));
+  lines.forEach((line, rOff) => {
+    const targetOp = active[startOpIdx + rOff];
+    if (!targetOp) return;
+    line.split('\t').forEach((cellVal, cOff) => {
+      const col = startColIdx + cOff;
+      if (col >= 6) return;
+      const mIdx = Math.floor(col / 2);
+      const field = col % 2 === 0 ? 's' : 'p';
+      targetOp.targets[mIdx][field] = cellVal.trim();
+    });
+  });
+  STATE.bannerMsg = `已粘贴 ${lines.length} 行 Excel TSV 数据，小计已即时更新。`;
+  render();
+}
+function resetSheet() {
+  roster.forEach(op => { op.targets = JSON.parse(JSON.stringify(op.baseTargets)); });
+  STATE.bannerMsg = '已放弃未保存草稿，恢复至上次已保存状态。';
+  if (STATE.viewState === 'conflict') STATE.viewState = 'normal';
+  render();
+}
+function saveSheet() {
+  roster.forEach(op => { op.baseTargets = JSON.parse(JSON.stringify(op.targets)); op.rev += 1; op.isNew = false; });
+  STATE.bannerMsg = `保存成功：已原子提交 ${STATE.year} Q${STATE.quarter} 本组名单与季度目标（审计记录已同步生成）。`;
+  STATE.viewState = 'normal';
+  document.querySelectorAll('[data-state]').forEach(b => b.classList.toggle('is-on', b.dataset.state === 'normal'));
+  render();
+}
+
+/* ================= RENDER MAIN APP ================= */
+function render() {
+  const d = computeDerived();
+  const mount = document.getElementById('appMount');
+  if (STATE.screen === 'home') {
+    mount.innerHTML = renderHomeScreen(d);
+    return;
+  }
+  mount.innerHTML = renderGoalsHeader(d) + (STATE.screen === 'dashboard' ? renderDashboard(d) : renderQuarterSheet(d));
+}
+
+function renderGoalsHeader(d) {
+  const periodLbl = STATE.dashMode === 'month'
+    ? `${STATE.year}年${STATE.month}月`
+    : (STATE.dashMode === 'quarter' ? `${STATE.year} Q${STATE.quarter}` : `${STATE.year} 全年`);
+
+  return `
+  <section class="pg-head" aria-label="业绩管理顶栏">
+    <div class="pg-head__left">
+      <h1 class="pg-title"><span class="pg-title__bar"></span>目标管理 › 业绩管理</h1>
+      <div class="seg" role="tablist" aria-label="业绩管理页签">
+        <button type="button" class="seg__btn ${STATE.screen === 'dashboard' ? 'is-on' : ''}" onclick="setScreen('dashboard')">业绩看板</button>
+        <button type="button" class="seg__btn ${STATE.screen === 'sheet' ? 'is-on' : ''}" onclick="setScreen('sheet')">
+          季度目标录入
+          ${d.dirtyRows > 0 ? `<span class="badge badge--info mono">${d.dirtyCells}改</span>` : ''}
+        </button>
+      </div>
+
+      ${STATE.screen === 'dashboard' ? `
+        <div class="seg" role="group" aria-label="期间粒度">
+          <button type="button" class="seg__btn ${STATE.dashMode === 'month' ? 'is-on' : ''}" onclick="setDashMode('month')">本月</button>
+          <button type="button" class="seg__btn ${STATE.dashMode === 'quarter' ? 'is-on' : ''}" onclick="setDashMode('quarter')">本季度</button>
+          <button type="button" class="seg__btn ${STATE.dashMode === 'year' ? 'is-on' : ''}" onclick="setDashMode('year')">全年</button>
+        </div>
+      ` : ''}
+
+      <div class="stepper">
+        <button type="button" class="stepper__btn" onclick="stepPeriod(-1)" title="上一期间">‹</button>
+        <span class="stepper__lbl">${STATE.screen === 'sheet' ? `${STATE.year} Q${STATE.quarter}` : periodLbl}</span>
+        <button type="button" class="stepper__btn" onclick="stepPeriod(1)" title="下一期间">›</button>
+      </div>
+
+      <button type="button" class="chip chip--brand" style="cursor:pointer;" onclick="setScreen('sheet')" title="点击在季度目标录入左侧管理本季本组名单">
+        <span>本季本组 <strong>${d.rows.length}</strong> 人</span>
+        ${d.unassigned.removedCount > 0 ? `<span style="opacity:.85;">· 已移出 ${d.unassigned.removedCount} 人(归未分配)</span>` : ''}
+      </button>
+    </div>
+
+    <div class="pg-head__right">
+      <span class="chip chip--warn" title="AZ12EU 西班牙站 12-09 有 2 条配件新品汇率覆盖待入库，已知小计不冒充完整实绩">⚠ 1 条覆盖提示</span>
+      <span class="chip mono">单位：万元 (悬停看精确 ¥)</span>
+      <button type="button" class="btn" onclick="toggleAuditDrawer(true)">修改记录</button>
+    </div>
+  </section>`;
+}
+
+/* ================= SCREEN 1: ASYMMETRIC SPLIT COCKPIT (业绩看板) ================= */
+function renderDashboard(d) {
+  if (STATE.viewState === 'loading') {
+    return `
+    <main class="canvas">
+      <div class="dash-split">
+        <div class="skel-box">
+          <div class="muted mono" style="font-size:11px;">⟳ 正在拉取 ${STATE.year} Q${STATE.quarter} 团队进度与逐月拆解…</div>
+          <div class="skel-bar" style="height:48px;"></div>
+          <div class="skel-bar" style="height:78px;"></div>
+          <div class="skel-bar" style="height:78px;"></div>
+          <div class="skel-bar" style="height:190px;"></div>
+        </div>
+        <div class="skel-box">
+          <div class="muted mono" style="font-size:11px;">⟳ 正在拉取本组负责人业绩榜 (清空旧结果，禁闪旧值)…</div>
+          <div class="skel-bar" style="height:32px;"></div>
+          ${Array.from({length: 8}, () => `<div class="skel-bar" style="height:30px;"></div>`).join('')}
+        </div>
+      </div>
+    </main>`;
+  }
+
+  if (STATE.viewState === 'empty') {
+    return `
+    <main class="canvas">
+      <div class="empty-box">
+        <strong style="font-size:14px;">${STATE.year} Q${STATE.quarter} 尚未配置本组名单与业绩目标</strong>
+        <span class="muted">新季度默认可一键继承上一季度本组名单（8人），并在季度目标录入页批量粘贴或填写目标。</span>
+        <div style="margin-top:6px;display:flex;gap:8px;">
+          <button type="button" class="btn btn--primary" onclick="setViewState('normal');setScreen('sheet')">前往配置本季名单与目标 →</button>
+          <button type="button" class="btn" onclick="setViewState('normal')">恢复示例数据</button>
+        </div>
+      </div>
+    </main>`;
+  }
+
+  // Sort operator rows
+  const sorted = [...d.rows].sort((a, b) => {
+    const map = {
+      salesActual: [a.periodSalesActual, b.periodSalesActual],
+      salesTarget: [a.periodSalesTarget ?? -1, b.periodSalesTarget ?? -1],
+      salesComp: [a.salesComp ?? -1, b.salesComp ?? -1],
+      profitActual: [a.periodProfitActual, b.periodProfitActual],
+      profitTarget: [a.periodProfitTarget ?? -1, b.periodProfitTarget ?? -1],
+      profitComp: [a.profitComp ?? -1, b.profitComp ?? -1],
+      margin: [a.actualMargin ?? -1, b.actualMargin ?? -1],
+      listings: [a.listings, b.listings],
+    };
+    const [va, vb] = map[STATE.sortKey] || [a.periodSalesActual, b.periodSalesActual];
+    return STATE.sortDir === 'desc' ? (vb - va) : (va - vb);
+  });
+
+  const litSegs = Math.round((d.timeProgress / 100) * 20);
+  const ledsHtml = Array.from({length: 20}, (_, i) => `<span class="led-cell ${i < litSegs ? 'is-sky' : ''}"></span>`).join('');
+
+  const mRows = STATE.metric === 'sales'
+    ? [
+        { m: '10月', t: 850.00, a: 892.40, r: 105.0, partial: true },
+        { m: '11月', t: 985.00, a: 1067.67, r: 108.4, partial: false },
+        { m: '12月(至09日)', t: 1035.00, a: 306.15, r: 29.6, partial: false },
+      ]
+    : [
+        { m: '10月', t: 134.00, a: 141.20, r: 105.4, partial: true },
+        { m: '11月', t: 156.50, a: 169.28, r: 108.2, partial: false },
+        { m: '12月(至09日)', t: 166.00, a: 48.56, r: 29.3, partial: false },
+      ];
+  const maxBar = Math.max(...mRows.map(x => Math.max(x.t, x.a))) * 1.12;
+
+  return `
+  <main class="canvas">
+    <div class="dash-split">
+      <!-- LEFT 356PX COLUMN: TIME PACE + TEAM DUAL LEDGERS + MONTHLY RHYTHM -->
+      <div class="dash-left">
+        <section class="panel pace-box" aria-label="时间进度与截止口径">
+          <div class="pace-box__top">
+            <span style="font-weight:700;font-size:12px;">期间时间进度 <span class="muted" style="font-weight:400;">(不折算目标)</span></span>
+            <strong class="mono" style="font-size:15px;color:var(--yfn-sky-hi);">${fmtPct(d.timeProgress)}</strong>
+          </div>
+          <div class="led-strip" aria-hidden="true">${ledsHtml}</div>
+          <div class="pace-meta mono">
+            <span>已过 ${d.elapsedDays}/${d.totalDays} 天 · 剩 ${d.remainDays} 天</span>
+            <span>实绩截至 2026-12-09</span>
+          </div>
+        </section>
+
+        <div class="kpi-stack">
+          <!-- Team Sales Ledger -->
+          <article class="kpi-ledger">
+            <div class="kpi-ledger__head">
+              <span>团队销售额 (万) ${d.hasPartialSales ? '<span class="badge badge--warn" title="许诺 10月未设目标，按已知月份汇总">部分目标</span>' : ''}</span>
+              <span class="badge ${(d.teamSalesComp ?? 0) >= d.timeProgress ? 'badge--ok' : 'badge--warn'} mono">
+                ${(d.teamSalesComp ?? 0) >= d.timeProgress ? '▲ 超时间线 +' + ((d.teamSalesComp - d.timeProgress).toFixed(1)) + 'pp' : '⚠ 落后时间线'}
+              </span>
+            </div>
+            <div class="kpi-ledger__nums">
+              <span class="kpi-ledger__actual mono" title="${exactYuan(d.teamSalesActual)}">${fmtWan(d.teamSalesActual)}</span>
+              <span class="mono" style="font-size:13.5px;font-weight:700;color:var(--yfn-sky-hi);">达成 ${fmtPct(d.teamSalesComp)}</span>
+            </div>
+            <div class="prog-bar" title="进度条=目标达成率 ${fmtPct(d.teamSalesComp)}；深色竖线=时间进度 ${fmtPct(d.timeProgress)}">
+              <div class="prog-bar__clip"><div class="prog-bar__fill ${(d.teamSalesComp ?? 0) < d.timeProgress ? 'is-behind' : ''}" style="width:${clampBar(d.teamSalesComp)}%"></div></div>
+              <span class="prog-bar__tick" style="left:${clampBar(d.timeProgress)}%"></span>
+            </div>
+            <div class="kpi-ledger__foot mono">
+              <span title="${exactYuan(d.teamSalesTarget)}">目标 <strong>${fmtWan(d.teamSalesTarget)}</strong> 万</span>
+              <span title="${exactYuan(d.dailyReqSales)}">${d.dailyReqSales ? `剩余日均需 <strong>${fmtWan(d.dailyReqSales)}</strong> 万` : '已达成目标'}</span>
+            </div>
+          </article>
+
+          <!-- Team Net Profit Ledger -->
+          <article class="kpi-ledger kpi-ledger--profit">
+            <div class="kpi-ledger__head">
+              <span>团队净毛利 (万) ${d.hasPartialProfit ? '<span class="badge badge--warn">部分目标</span>' : ''}</span>
+              <span class="badge ${(d.teamProfitComp ?? 0) >= d.timeProgress ? 'badge--ok' : 'badge--warn'} mono">
+                ${(d.teamProfitComp ?? 0) >= d.timeProgress ? '▲ 超时间线 +' + ((d.teamProfitComp - d.timeProgress).toFixed(1)) + 'pp' : '⚠ 落后时间线'}
+              </span>
+            </div>
+            <div class="kpi-ledger__nums">
+              <span class="kpi-ledger__actual mono pos" title="${exactYuan(d.teamProfitActual)}">${fmtWan(d.teamProfitActual)}</span>
+              <span class="mono pos" style="font-size:13.5px;font-weight:700;">达成 ${fmtPct(d.teamProfitComp)}</span>
+            </div>
+            <div class="prog-bar">
+              <div class="prog-bar__clip"><div class="prog-bar__fill is-profit ${(d.teamProfitComp ?? 0) < d.timeProgress ? 'is-behind' : ''}" style="width:${clampBar(d.teamProfitComp)}%"></div></div>
+              <span class="prog-bar__tick" style="left:${clampBar(d.timeProgress)}%"></span>
+            </div>
+            <div class="kpi-ledger__foot mono">
+              <span title="${exactYuan(d.teamProfitTarget)}">目标 <strong>${fmtWan(d.teamProfitTarget)}</strong> 万</span>
+              <span title="${exactYuan(d.dailyReqProfit)}">${d.dailyReqProfit ? `剩余日均需 <strong>${fmtWan(d.dailyReqProfit)}</strong> 万` : '已达成目标'}</span>
+            </div>
+          </article>
+
+          <!-- Compact Margin & Coverage Strip (eliminates half-empty 3rd KPI card) -->
+          <div class="margin-strip">
+            <div class="margin-kv">
+              <span>团队净毛利率</span>
+              <strong class="mono">${fmtPct(d.teamActualMargin)} <small class="muted" style="font-weight:500;font-size:11px;">/ 目标 ${fmtPct(d.teamTargetMargin)}</small></strong>
+            </div>
+            <div class="margin-kv">
+              <span>在售链接归属</span>
+              <strong class="mono">${d.totalListings} <small class="muted" style="font-weight:500;font-size:11px;">条 (未分配 ${d.unassigned.listings})</small></strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Rhythm Card (Quarter / Year) or Daily Pace Breakdown (Month) -->
+        <section class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title"><i></i>${STATE.dashMode === 'month' ? '当月日均节奏校准' : '逐月推进对照 (万)'}</h2>
+            ${STATE.dashMode !== 'month' ? `
+            <div class="seg">
+              <button type="button" class="seg__btn ${STATE.metric === 'sales' ? 'is-on' : ''}" style="height:20px;padding:0 7px;font-size:11px;" onclick="setMetric('sales')">销售额</button>
+              <button type="button" class="seg__btn ${STATE.metric === 'profit' ? 'is-on' : ''}" style="height:20px;padding:0 7px;font-size:11px;" onclick="setMetric('profit')">净毛利</button>
+            </div>` : '<span class="badge mono">12-01 ~ 12-09</span>'}
+          </div>
+
+          ${STATE.dashMode === 'month' ? `
+            <div style="padding:10px 12px;display:flex;flex-direction:column;gap:7px;font-size:11.5px;">
+              <div style="display:flex;justify-content:space-between;"><span class="muted">前 9 日日均销售额</span><strong class="mono">${fmtWan(d.teamSalesActual / 9)} 万/日</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span class="muted">后 22 日达标需日均</span><strong class="mono" style="color:var(--yfn-sky-hi);">${fmtWan(d.dailyReqSales)} 万/日</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span class="muted">前 9 日日均净毛利</span><strong class="mono pos">${fmtWan(d.teamProfitActual / 9)} 万/日</strong></div>
+              <div class="muted" style="font-size:10.5px;border-top:1px solid var(--yfn-border-subtle);padding-top:5px;">切换至「本季度」或「全年」可查看逐月柱线图与月度达成表。</div>
+            </div>
+          ` : `
+            <div class="mini-chart-wrap">
+              <svg viewBox="0 0 326 116" width="100%" height="116" role="img" aria-label="逐月目标与实绩对比图">
+                <line x1="28" y1="92" x2="314" y2="92" stroke="var(--yfn-border-strong)" stroke-width="1"/>
+                <line x1="28" y1="54" x2="314" y2="54" stroke="var(--yfn-chart-grid)" stroke-width="1" stroke-dasharray="2 2"/>
+                <line x1="28" y1="18" x2="314" y2="18" stroke="var(--yfn-chart-grid)" stroke-width="1" stroke-dasharray="2 2"/>
+                ${mRows.map((r, idx) => {
+                  const x = 54 + idx * 92;
+                  const th = Math.round((r.t / maxBar) * 72);
+                  const ah = Math.round((r.a / maxBar) * 72);
+                  const barColor = STATE.metric === 'sales' ? 'var(--yfn-chart-1)' : 'var(--yfn-chart-2)';
+                  return `
+                    <rect x="${x}" y="${92 - th}" width="18" height="${th}" rx="2" fill="var(--yfn-surface-sunken)" stroke="var(--yfn-border-strong)" />
+                    <rect x="${x + 21}" y="${92 - ah}" width="18" height="${ah}" rx="2" fill="${barColor}" />
+                    <text x="${x + 19}" y="107" text-anchor="middle" font-size="10" fill="var(--yfn-text-secondary)" font-family="var(--yfn-font-mono)">${r.m.replace('(至09日)','')}</text>
+                    <text x="${x + 30}" y="${Math.max(12, 88 - ah)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--yfn-text-primary)" font-family="var(--yfn-font-mono)">${r.r.toFixed(0)}%</text>
+                  `;
+                }).join('')}
+                <rect x="32" y="3" width="8" height="6" fill="var(--yfn-surface-sunken)" stroke="var(--yfn-border-strong)"/>
+                <text x="43" y="9" font-size="9.5" fill="var(--yfn-text-muted)">目标</text>
+                <rect x="74" y="3" width="8" height="6" fill="${STATE.metric === 'sales' ? 'var(--yfn-chart-1)' : 'var(--yfn-chart-2)'}"/>
+                <text x="85" y="9" font-size="9.5" fill="var(--yfn-text-muted)">实绩</text>
+              </svg>
+            </div>
+            <table class="mini-table">
+              <thead><tr><th>月份</th><th class="num">目标(万)</th><th class="num">实绩(万)</th><th class="num">完成率</th></tr></thead>
+              <tbody>
+                ${mRows.map(r => `
+                  <tr>
+                    <td>${r.m} ${r.partial ? '<span class="badge badge--warn">部分</span>' : ''}</td>
+                    <td class="num" title="${exactYuan(r.t)}">${fmtWan(r.t)}</td>
+                    <td class="num" title="${exactYuan(r.a)}"><strong>${fmtWan(r.a)}</strong></td>
+                    <td class="num">${fmtPct(r.r)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `}
+        </section>
+      </div>
+
+      <!-- RIGHT FULL-HEIGHT LEADERBOARD: ALL 8 OPERATORS ABOVE THE FOLD -->
+      <section class="panel" aria-label="本组负责人业绩榜">
+        <div class="panel__head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 class="panel__title"><i></i>本组负责人业绩榜 (${d.rows.length}人)</h2>
+            <span class="muted" style="font-size:11px;">进度条竖线 = 时间进度 ${fmtPct(d.timeProgress)} · 点击任意行下钻链接明细</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${d.unassigned.removedCount > 0 ? `<span class="badge badge--info">已移出 ${d.unassigned.removedCount} 人实绩归入底部未分配</span>` : ''}
+            <button type="button" class="btn btn--xs" onclick="setScreen('sheet')">管理本季名单 / 录目标 →</button>
+          </div>
+        </div>
+
+        <div class="grid-wrap">
+          <table class="data-grid">
+            <thead>
+              <tr class="group-row">
+                <th rowspan="2" style="text-align:left;min-width:146px;">运营负责人</th>
+                <th colspan="3" class="th-sales-grp">销售额 (万元 · 悬停看精确 ¥)</th>
+                <th colspan="3" class="th-profit-grp">净毛利 (万元 · 悬停看精确 ¥)</th>
+                <th rowspan="2" class="num col-sep">${sortBtnHtml('margin', '净毛利率')}</th>
+                <th rowspan="2" class="num">${sortBtnHtml('listings', '在售链接')}</th>
+              </tr>
+              <tr>
+                <th class="num col-sep">${sortBtnHtml('salesActual', '实绩')}</th>
+                <th class="num">${sortBtnHtml('salesTarget', '目标')}</th>
+                <th class="num">${sortBtnHtml('salesComp', '完成进度')}</th>
+                <th class="num col-sep">${sortBtnHtml('profitActual', '实绩')}</th>
+                <th class="num">${sortBtnHtml('profitTarget', '目标')}</th>
+                <th class="num">${sortBtnHtml('profitComp', '完成进度')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sorted.map((r, idx) => `
+                <tr class="is-clickable ${STATE.selectedDrawerOp === r.id ? 'is-selected' : ''}" onclick="openListingsDrawer('${r.id}')" tabindex="0">
+                  <td>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span class="rank-pill ${idx < 3 ? 'is-top' : ''}">${idx + 1}</span>
+                        <div>
+                          <div style="font-weight:700;color:var(--yfn-text-primary);">${r.name} ${r.behindPace ? '<span class="badge badge--warn" title="完成率落后于时间进度">⚠ 滞后</span>' : ''}</div>
+                          <div class="muted" style="font-size:10.5px;">${r.roleHint}</div>
+                        </div>
+                      </div>
+                      <span class="muted">›</span>
+                    </div>
+                  </td>
+                  <td class="num col-sep" title="${exactYuan(r.periodSalesActual)}"><strong>${fmtWan(r.periodSalesActual)}</strong></td>
+                  <td class="num muted" title="${exactYuan(r.periodSalesTarget)}">
+                    ${r.periodSalesTarget !== null ? fmtWan(r.periodSalesTarget) : '未设'}
+                    ${r.salesPartial ? '<span class="badge badge--warn">部分</span>' : ''}
+                  </td>
+                  <td class="num">
+                    <div class="cell-prog">
+                      <span class="${r.behindPace ? 'warn-fg' : ''}" style="font-weight:700;">${fmtPct(r.salesComp)}</span>
+                      <span class="cell-prog__track" aria-hidden="true">
+                        <span class="cell-prog__clip"><span class="cell-prog__fill ${r.behindPace ? 'is-behind' : ''}" style="width:${clampBar(r.salesComp)}%"></span></span>
+                        <span class="cell-prog__tick" style="left:${clampBar(d.timeProgress)}%"></span>
+                      </span>
+                    </div>
+                  </td>
+                  <td class="num col-sep pos" title="${exactYuan(r.periodProfitActual)}"><strong>${fmtWan(r.periodProfitActual)}</strong></td>
+                  <td class="num muted" title="${exactYuan(r.periodProfitTarget)}">
+                    ${r.periodProfitTarget !== null ? fmtWan(r.periodProfitTarget) : '未设'}
+                    ${r.profitPartial ? '<span class="badge badge--warn">部分</span>' : ''}
+                  </td>
+                  <td class="num">
+                    <div class="cell-prog">
+                      <span style="font-weight:700;">${fmtPct(r.profitComp)}</span>
+                      <span class="cell-prog__track" aria-hidden="true">
+                        <span class="cell-prog__clip"><span class="cell-prog__fill is-profit ${(r.profitComp ?? 100) + 1.5 < d.timeProgress ? 'is-behind' : ''}" style="width:${clampBar(r.profitComp)}%"></span></span>
+                        <span class="cell-prog__tick" style="left:${clampBar(d.timeProgress)}%"></span>
+                      </span>
+                    </div>
+                  </td>
+                  <td class="num col-sep">${fmtPct(r.actualMargin)}</td>
+                  <td class="num">${r.listings}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="row-total">
+                <td>团队合计 (含未分配实绩)</td>
+                <td class="num col-sep" title="${exactYuan(d.teamSalesActual)}">${fmtWan(d.teamSalesActual)}</td>
+                <td class="num" title="${exactYuan(d.teamSalesTarget)}">${fmtWan(d.teamSalesTarget)} ${d.hasPartialSales ? '<span class="badge badge--warn">部分</span>' : ''}</td>
+                <td class="num">${fmtPct(d.teamSalesComp)}</td>
+                <td class="num col-sep pos" title="${exactYuan(d.teamProfitActual)}">${fmtWan(d.teamProfitActual)}</td>
+                <td class="num" title="${exactYuan(d.teamProfitTarget)}">${fmtWan(d.teamProfitTarget)}</td>
+                <td class="num">${fmtPct(d.teamProfitComp)}</td>
+                <td class="num col-sep">${fmtPct(d.teamActualMargin)}</td>
+                <td class="num">${d.totalListings}</td>
+              </tr>
+              <tr class="row-unassigned" onclick="openListingsDrawer('__unassigned__')" tabindex="0" title="点击查看未分配及已移出本组人员的链接销售明细">
+                <td>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <div>
+                      <span style="font-weight:700;">未分配负责人链接</span>
+                      <div style="font-size:10.5px;color:var(--yfn-ochre-hi);">
+                        ${d.unassigned.removedCount > 0
+                          ? `含无主链接 ${BASE_UNASSIGNED.listings} 条 + 已移出本组销售计入未分配：${d.unassigned.removedNames.join('、')}`
+                          : `全部为店铺无主链接 (${BASE_UNASSIGNED.listings}条)`}
+                      </div>
+                    </div>
+                    <span>›</span>
+                  </div>
+                </td>
+                <td class="num col-sep" title="${exactYuan(d.unassigned[STATE.dashMode === 'month' ? 'm12Sales' : 'q4Sales'])}">${fmtWan(d.unassigned[STATE.dashMode === 'month' ? 'm12Sales' : 'q4Sales'])}</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num col-sep" title="${exactYuan(d.unassigned[STATE.dashMode === 'month' ? 'm12Profit' : 'q4Profit'])}">${fmtWan(d.unassigned[STATE.dashMode === 'month' ? 'm12Profit' : 'q4Profit'])}</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td class="num col-sep">${fmtPct(d.unassigned[STATE.dashMode === 'month' ? 'm12Margin' : 'q4Margin'])}</td>
+                <td class="num">${d.unassigned.listings}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>`;
+}
+
+function sortBtnHtml(key, label) {
+  const active = STATE.sortKey === key;
+  const arrow = !active ? '↕' : (STATE.sortDir === 'desc' ? '↓' : '↑');
+  return `<button type="button" class="sort-btn ${active ? 'is-active' : ''}" onclick="toggleSort('${key}')"><span>${label}</span><span style="font-size:10px;">${arrow}</span></button>`;
+}
+
+/* ================= SCREEN 2: LEFT ROSTER DOCK + COMPACT MATRIX (季度目标录入) ================= */
+function renderQuarterSheet(d) {
+  if (STATE.viewState === 'loading') {
+    return `
+    <main class="canvas">
+      <div class="sheet-split">
+        <div class="skel-box">
+          <div class="muted mono" style="font-size:11px;">⟳ 加载 ${STATE.year} Q${STATE.quarter} 本组名单…</div>
+          ${Array.from({length: 7}, () => `<div class="skel-bar" style="height:34px;"></div>`).join('')}
+        </div>
+        <div class="skel-box">
+          <div class="muted mono" style="font-size:11px;">⟳ 加载季度目标矩阵与上季实绩参考…</div>
+          <div class="skel-bar" style="height:40px;"></div>
+          ${Array.from({length: 8}, () => `<div class="skel-bar" style="height:30px;"></div>`).join('')}
+        </div>
+      </div>
+    </main>`;
+  }
+
+  if (STATE.viewState === 'empty') {
+    return `
+    <main class="canvas">
+      <div class="empty-box">
+        <strong style="font-size:14px;">${STATE.year} Q${STATE.quarter} 名单为空</strong>
+        <span class="muted">可一键从上一季度 (2026 Q3) 复制本组 8 人名单，或从店铺 Listing 负责人中勾选加入。</span>
+        <div style="margin-top:6px;display:flex;gap:8px;">
+          <button type="button" class="btn btn--primary" onclick="setViewState('normal')">一键继承 2026 Q3 本组名单 (8人)</button>
+        </div>
+      </div>
+    </main>`;
+  }
+
+  const prevSalesSum = d.rows.reduce((s, r) => s + (r.prevSales ?? 0), 0);
+  const prevProfitSum = d.rows.reduce((s, r) => s + (r.prevProfit ?? 0), 0);
+  const sheetSalesSum = d.rows.reduce((s, r) => s + (r.sSum ?? 0), 0);
+  const sheetProfitSum = d.rows.reduce((s, r) => s + (r.pSum ?? 0), 0);
+  const sheetMargin = sheetSalesSum > 0 ? (sheetProfitSum / sheetSalesSum) * 100 : null;
+  const sheetVsPrev = prevSalesSum > 0 ? ((sheetSalesSum - prevSalesSum) / prevSalesSum) * 100 : null;
+
+  const mTotals = [0, 1, 2].map(mIdx => {
+    let ms = 0, mp = 0, sc = 0, pc = 0;
+    d.rows.forEach(r => {
+      const c = r.evalCells[mIdx];
+      if (c.ps.valid && !c.ps.empty) { ms += c.ps.val; sc++; }
+      if (c.pp.valid && !c.pp.empty) { mp += c.pp.val; pc++; }
+    });
+    return {
+      ms: sc > 0 ? ms : null, mp: pc > 0 ? mp : null,
+      sPart: sc > 0 && sc < d.rows.length, pPart: pc > 0 && pc < d.rows.length,
+      rate: ms > 0 && pc > 0 ? (mp / ms) * 100 : null
+    };
+  });
+
+  return `
+  <main class="canvas">
+    ${STATE.viewState === 'conflict' ? `
+      <div class="banner banner--danger" role="alert">
+        <div>
+          <strong>⚠ 409 版本冲突 (staleRevision)：</strong>
+          <span>「林晓峰」的 2026 年度计划已被其他会话更新至 <strong>v14</strong>（您当前编辑草稿基于 <strong>v13</strong>）。系统未自动覆盖线上数据，请加载最新记录后再合并修改。</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn--danger" onclick="setViewState('normal');STATE.bannerMsg='已重新拉取 v14 最新目标与名单。';render();">加载最新记录</button>
+        </div>
+      </div>
+    ` : ''}
+
+    ${d.suspectCells > 0 ? `
+      <div class="banner banner--warn" role="status">
+        <span>⚠ 检测到单元格数值达到或超过 100,000 万（即 10 亿元）：录入单位为「万元」（填 120 = 120 万），请核对是否误填为人民币「元」。</span>
+      </div>
+    ` : ''}
+
+    ${STATE.bannerMsg ? `
+      <div class="banner banner--ok" role="status">
+        <span>${STATE.bannerMsg}</span>
+        <button type="button" class="btn btn--xs" onclick="STATE.bannerMsg='';render();">知道了</button>
+      </div>
+    ` : ''}
+
+    <div class="sheet-split">
+      <!-- LEFT 256PX PERSISTENT QUARTER ROSTER DOCK -->
+      <aside class="panel roster-dock" aria-label="本季本组名单管理坞">
+        <div class="panel__head">
+          <h2 class="panel__title"><i></i>${STATE.year} Q${STATE.quarter} 本组名单</h2>
+          <span class="badge badge--ok mono">${d.rows.length} 人在组</span>
+        </div>
+        <div class="roster-inherit">
+          <span><strong>按季独立维护</strong> · 初始复制自 2026 Q3</span>
+          <span>移出人员不影响历史季度，其链接销售自动归入「未分配负责人链接」。</span>
+        </div>
+
+        <div class="roster-sec-lbl">
+          <span>当前本组成员 (${d.rows.length})</span>
+          <span>链接 · Q4目标</span>
+        </div>
+        <ul class="roster-list">
+          ${d.rows.map(r => {
+            const confirming = STATE.confirmRemoveId === r.id;
+            return `
+            <li class="roster-item ${confirming ? 'is-confirming' : ''}">
+              <div class="roster-item__row">
+                <div class="roster-item__who">
+                  <span>${r.name}</span>
+                  ${r.isNew ? '<span class="badge badge--ok">新</span>' : ''}
+                  ${r.rowDirty ? '<span class="badge badge--info">已改</span>' : ''}
+                </div>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <span class="roster-item__sub mono">${r.listings}条 · ${r.sSum !== null ? fmtWanCompact(r.sSum) + 'w' : '未填'}</span>
+                  ${!confirming ? `<button type="button" class="roster-rm-btn" onclick="askRemoveOp('${r.id}')" title="移出本季本组名单">移出</button>` : ''}
+                </div>
+              </div>
+              ${confirming ? `
+                <div class="confirm-box" role="alertdialog" aria-label="确认移出本季名单">
+                  <div>确认将 <strong>${r.name}</strong> 移出 <strong>${STATE.year} Q${STATE.quarter}</strong> 本组？</div>
+                  <div class="muted" style="font-size:10.5px;">• 看板、录入与首页本季不再单列该人<br/>• 其 ${r.listings} 条链接实绩 (${fmtWan(r.q4ActualSales)}万) 计入「未分配」<br/>• 其本季目标不再计入团队合计，可随时恢复</div>
+                  <div style="display:flex;justify-content:flex-end;gap:5px;">
+                    <button type="button" class="btn btn--xs" onclick="cancelRemoveOp()">取消</button>
+                    <button type="button" class="btn btn--xs btn--danger" onclick="confirmRemoveOp('${r.id}')">确认移出</button>
+                  </div>
+                </div>
+              ` : ''}
+            </li>`;
+          }).join('')}
+        </ul>
+
+        <div class="roster-sec-lbl" style="border-top:1px solid var(--yfn-border);">
+          <span>已移出 / 店铺其他负责人 (${d.removedOps.length + d.candidateOps.length})</span>
+          <span>可入组</span>
+        </div>
+        <ul class="roster-list">
+          ${d.removedOps.map(o => `
+            <li class="roster-item roster-item--out">
+              <div class="roster-item__row">
+                <div>
+                  <div class="roster-item__who"><span>${o.name}</span><span class="badge badge--warn">本季已移出</span></div>
+                  <div class="roster-item__sub mono">${o.listings}条链接 · 实绩 ${fmtWan(o.q4ActualSales)}万→未分配</div>
+                </div>
+                <button type="button" class="btn btn--xs btn--sage" onclick="restoreOp('${o.id}')">+ 恢复</button>
+              </div>
+            </li>
+          `).join('')}
+          ${d.candidateOps.map(o => `
+            <li class="roster-item roster-item--out">
+              <div class="roster-item__row">
+                <div>
+                  <div class="roster-item__who"><span>${o.name}</span><span class="badge">非本组</span></div>
+                  <div class="roster-item__sub">${o.roleHint} (${o.candidateListings}条链接)</div>
+                </div>
+                <button type="button" class="btn btn--xs" onclick="restoreOp('${o.id}')">+ 加入</button>
+              </div>
+            </li>
+          `).join('')}
+        </ul>
+
+        <div class="roster-add-box">
+          <input id="newOpNameIn" type="text" class="ctrl-in" style="flex:1;min-width:0;" placeholder="输入新姓名加入本组…" onkeydown="if(event.key==='Enter')addCustomOperator()" />
+          <button type="button" class="btn btn--xs btn--sage" style="height:26px;" onclick="addCustomOperator()">+ 添加</button>
+        </div>
+      </aside>
+
+      <!-- RIGHT TARGET MATRIX WORKSPACE -->
+      <div class="sheet-right">
+        <!-- Sticky Team Budget Summary & Atomic Save Bar -->
+        <div class="sheet-summary-bar">
+          <div class="sum-kpis mono">
+            <span>Q4 销售目标合计<strong title="${exactYuan(sheetSalesSum)}">${fmtWan(sheetSalesSum)} 万</strong></span>
+            <span>Q4 净毛利目标<strong class="pos" title="${exactYuan(sheetProfitSum)}">${fmtWan(sheetProfitSum)} 万</strong></span>
+            <span>目标毛利率<strong>${fmtPct(sheetMargin)}</strong></span>
+            <span>较 Q3 实绩<strong class="${(sheetVsPrev ?? 0) >= 0 ? 'pos' : 'neg'}">${sheetVsPrev !== null ? (sheetVsPrev >= 0 ? '+' : '') + sheetVsPrev.toFixed(1) + '%' : '—'}</strong></span>
+          </div>
+
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="btn btn--xs" onclick="STATE.showPrevCols=!STATE.showPrevCols;render();">
+              ${STATE.showPrevCols ? '收起 Q3 参考独立列' : '展开 Q3 参考独立列'}
+            </button>
+            <button type="button" class="btn btn--xs" onclick="demoPasteTsv()" title="演示从 Excel 多格复制粘贴 TSV">粘贴 Excel 示例</button>
+            <input type="text" class="ctrl-in" style="width:168px;" placeholder="保存备注 (可选)…" value="${STATE.note}" oninput="STATE.note=this.value" />
+            <button type="button" class="btn" ${d.dirtyRows === 0 ? 'disabled' : ''} onclick="resetSheet()">重置</button>
+            <button type="button" class="btn btn--primary" ${(d.dirtyRows === 0 || d.invalidCells > 0) ? 'disabled' : ''} onclick="saveSheet()">
+              保存本季目标 ${d.dirtyCells > 0 ? `(${d.dirtyCells})` : ''}
+            </button>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="grid-wrap">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th rowspan="2" style="text-align:left;min-width:154px;">本组负责人 (${STATE.showPrevCols ? '在售链接' : '含上季参考 &amp; 链接'})</th>
+                  ${STATE.showPrevCols ? `<th colspan="3" style="border-left:1px solid var(--yfn-table-head-border);">2026 Q3 实绩参考 (只读)</th>` : ''}
+                  <th colspan="3" class="th-m-grp">10月 目标 (万)</th>
+                  <th colspan="3" class="th-m-grp">11月 目标 (万)</th>
+                  <th colspan="3" class="th-m-grp">12月 目标 (万)</th>
+                  <th colspan="4" class="th-q-grp">2026 Q4 个人小计</th>
+                </tr>
+                <tr>
+                  ${STATE.showPrevCols ? `
+                    <th class="num col-sep">销售(万)</th>
+                    <th class="num">毛利(万)</th>
+                    <th class="num">毛利率</th>
+                  ` : ''}
+                  <th class="num col-sep">销售额</th><th class="num">净毛利</th><th class="num">率</th>
+                  <th class="num col-sep">销售额</th><th class="num">净毛利</th><th class="num">率</th>
+                  <th class="num col-sep">销售额</th><th class="num">净毛利</th><th class="num">率</th>
+                  <th class="num col-sep">销售(万)</th><th class="num">毛利(万)</th><th class="num">毛利率</th><th class="num">较上季</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${d.rows.map((r, rIdx) => `
+                  <tr class="${r.rowDirty ? 'is-dirty' : ''}">
+                    <td>
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                        <strong>${r.name}</strong>
+                        <span class="badge mono" title="当前在售链接数">${r.listings}条</span>
+                      </div>
+                      ${!STATE.showPrevCols ? `
+                        <div class="muted mono" style="font-size:10px;margin-top:1px;" title="${r.prevSales ? exactYuan(r.prevSales) : '上季无实绩'}">
+                          Q3实绩: ${r.prevSales !== null ? `${fmtWanCompact(r.prevSales)} / ${fmtWanCompact(r.prevProfit)}万 (${fmtPct((r.prevProfit/r.prevSales)*100)})` : '— (新入组)'}
+                        </div>
+                      ` : ''}
+                    </td>
+                    ${STATE.showPrevCols ? `
+                      <td class="num col-sep muted" title="${exactYuan(r.prevSales)}">${fmtWan(r.prevSales)}</td>
+                      <td class="num muted" title="${exactYuan(r.prevProfit)}">${fmtWan(r.prevProfit)}</td>
+                      <td class="num muted">${r.prevSales ? fmtPct((r.prevProfit / r.prevSales) * 100) : '—'}</td>
+                    ` : ''}
+                    ${r.evalCells.map((c, mIdx) => {
+                      const isConflictCell = STATE.viewState === 'conflict' && r.id === 'lin' && mIdx === 2;
+                      return `
+                      <td class="num col-sep">
+                        <input type="text" inputmode="decimal"
+                          class="wan-in ${c.ps.empty ? 'is-blank' : ''} ${c.sDirty ? 'is-dirty' : ''} ${c.ps.suspect ? 'is-suspect' : ''} ${(!c.ps.valid || isConflictCell) ? 'is-conflict' : ''}"
+                          value="${c.s}" placeholder="—"
+                          title="${c.ps.empty ? '未填 (空白 ≠ 0)' : exactYuan(c.ps.val)}"
+                          onchange="onCellChange('${r.id}', ${mIdx}, 's', this.value)"
+                          onpaste="handleCellPaste(event, ${rIdx}, ${mIdx * 2})" />
+                      </td>
+                      <td class="num">
+                        <input type="text" inputmode="decimal"
+                          class="wan-in ${c.pp.empty ? 'is-blank' : ''} ${c.pDirty ? 'is-dirty' : ''} ${c.pp.suspect ? 'is-suspect' : ''} ${(!c.pp.valid || isConflictCell) ? 'is-conflict' : ''}"
+                          value="${c.p}" placeholder="—"
+                          title="${c.pp.empty ? '未填 (空白 ≠ 0)' : exactYuan(c.pp.val)}"
+                          onchange="onCellChange('${r.id}', ${mIdx}, 'p', this.value)"
+                          onpaste="handleCellPaste(event, ${rIdx}, ${mIdx * 2 + 1})" />
+                      </td>
+                      <td class="num muted" style="font-size:11px;">${fmtPct(c.mRate)}</td>
+                    `}).join('')}
+                    <td class="num col-sep" title="${exactYuan(r.sSum)}">
+                      <strong>${fmtWan(r.sSum)}</strong>
+                      ${r.sPartial ? '<span class="badge badge--warn" title="存在空白未填月份">部分</span>' : ''}
+                    </td>
+                    <td class="num pos" title="${exactYuan(r.pSum)}">
+                      <strong>${fmtWan(r.pSum)}</strong>
+                    </td>
+                    <td class="num">${fmtPct(r.sheetMargin)}</td>
+                    <td class="num ${r.vsPrev !== null ? (r.vsPrev >= 0 ? 'pos' : 'neg') : 'muted'}">
+                      ${r.vsPrev !== null ? (r.vsPrev >= 0 ? '+' : '') + r.vsPrev.toFixed(1) + '%' : '—'}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>团队合计 (${d.rows.length}人)</td>
+                  ${STATE.showPrevCols ? `
+                    <td class="num col-sep">${fmtWan(prevSalesSum)}</td>
+                    <td class="num">${fmtWan(prevProfitSum)}</td>
+                    <td class="num">${fmtPct((prevProfitSum / prevSalesSum) * 100)}</td>
+                  ` : ''}
+                  ${mTotals.map(m => `
+                    <td class="num col-sep" title="${exactYuan(m.ms)}">${fmtWan(m.ms)} ${m.sPart ? '<span class="badge badge--warn">部分</span>' : ''}</td>
+                    <td class="num" title="${exactYuan(m.mp)}">${fmtWan(m.mp)}</td>
+                    <td class="num">${fmtPct(m.rate)}</td>
+                  `).join('')}
+                  <td class="num col-sep" title="${exactYuan(sheetSalesSum)}">${fmtWan(sheetSalesSum)}</td>
+                  <td class="num pos" title="${exactYuan(sheetProfitSum)}">${fmtWan(sheetProfitSum)}</td>
+                  <td class="num">${fmtPct(sheetMargin)}</td>
+                  <td class="num ${sheetVsPrev !== null && sheetVsPrev >= 0 ? 'pos' : ''}">${sheetVsPrev !== null ? (sheetVsPrev >= 0 ? '+' : '') + sheetVsPrev.toFixed(1) + '%' : '—'}</td>
+                </tr>
+                <tr class="sheet-unassigned-note">
+                  <td colspan="${STATE.showPrevCols ? 17 : 14}">
+                    ⓘ <strong>未分配负责人链接（当前 ${d.unassigned.listings} 条）</strong>不参与个人目标录入；${d.unassigned.removedCount > 0 ? `本季已移出本组的 <strong>${d.unassigned.removedNames.join('、')}</strong> 的链接销售实绩已自动归入「未分配负责人链接」，` : ''}看板「团队总实绩」统计口径保持不变。空白格代表未设目标（空白 ≠ 0），填 0 代表明确零目标；支持直接从 Excel 框选多格粘贴。
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>`;
+}
+
+/* ================= SCREEN 3: HOMEPAGE 2-COLUMN COMPACT OWNER CARDS ================= */
+function renderHomeScreen(d) {
+  const m12Pace = 29.0; // Dec 1~9 = 9/31 = 29.0%
+  let ovSalesAct = d.unassigned.m12Sales, ovProfitAct = d.unassigned.m12Profit;
+  let ovSalesTgt = 0, ovProfitTgt = 0;
+  d.rows.forEach(r => {
+    ovSalesAct += r.m12Sales; ovProfitAct += r.m12Profit;
+    const s = parseInputWan(r.targets[2].s); const p = parseInputWan(r.targets[2].p);
+    if (s.valid && !s.empty) ovSalesTgt += s.val;
+    if (p.valid && !p.empty) ovProfitTgt += p.val;
+  });
+  const ovSalesRate = ovSalesTgt > 0 ? (ovSalesAct / ovSalesTgt) * 100 : null;
+  const ovProfitRate = ovProfitTgt > 0 ? (ovProfitAct / ovProfitTgt) * 100 : null;
+  const litSales = Math.round(((ovSalesRate ?? 0) / 100) * 20);
+  const litProfit = Math.round(((ovProfitRate ?? 0) / 100) * 20);
+
+  return `
+  <section class="pg-head">
+    <div class="pg-head__left">
+      <h1 class="pg-title"><span class="pg-title__bar"></span>运营总览 › 月度目标与进度（右侧 444px 栏位真实宽度预览）</h1>
+      <span class="chip chip--brand">改进点：个人经营速览改为双列紧凑微卡，8人+未分配共 9 卡一屏尽览、零内部滚动条</span>
+    </div>
+    <div class="pg-head__right">
+      <button type="button" class="btn btn--sage" onclick="setScreen('dashboard')">返回业绩管理 ↗</button>
+    </div>
+  </section>
+
+  <main class="canvas">
+    <div class="ov-preview">
+      <!-- Left 8-Col Operations Overview Context Stub -->
+      <div class="panel ov-context-stub">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <strong style="font-size:12.5px;">运营总览左侧主舱（8:4 比例上下文示意 · 右侧即为真实宽度的月度目标与进度栏）</strong>
+          <span class="chip mono">区间: 2026-12-01 ~ 12-09 · 全部店铺 (AZ01/AZ12)</span>
+        </div>
+        <div class="ov-kpis-stub">
+          <div class="ov-kpi-mini"><div class="muted" style="font-size:11px;">12月累计销售额</div><strong class="mono" style="font-size:18px;" title="${exactYuan(ovSalesAct)}">${fmtWan(ovSalesAct)} 万</strong></div>
+          <div class="ov-kpi-mini"><div class="muted" style="font-size:11px;">12月累计净毛利</div><strong class="mono pos" style="font-size:18px;" title="${exactYuan(ovProfitAct)}">${fmtWan(ovProfitAct)} 万</strong></div>
+          <div class="ov-kpi-mini"><div class="muted" style="font-size:11px;">有效出单件数</div><strong class="mono" style="font-size:18px;">6,972 件</strong></div>
+          <div class="ov-kpi-mini"><div class="muted" style="font-size:11px;">综合 TACOS</div><strong class="mono" style="font-size:18px;">10.3%</strong></div>
+        </div>
+        <div style="padding:14px;border:1px dashed var(--yfn-border-strong);border-radius:5px;background:var(--yfn-surface-sunken);color:var(--yfn-text-secondary);font-size:12px;line-height:1.6;">
+          <strong>为什么右侧双列微卡能彻底消除 460px 滚动框？</strong><br/>
+          • 旧版单列宽卡每张高 ~126px（6项键值对 + 2条长标题进度条），9张卡总高 1,130px，在 460px 容器中只能看到 3.5 人。<br/>
+          • <strong>Carbon-A 双列微卡</strong>（每行 2 张，单卡宽 ~206px、高 ~76px）：保留全部核心信息（排名、姓名、净利率/滞后警示、销售与毛利「实绩/目标+进度条+达成率」、底部 TACOS·件数·广告），<strong>${d.rows.length} 名本组人员 + 1 张未分配卡在 ~390px 高度内全部平铺可见</strong>，且本季已移出人员（赵凯）自动隐藏、实绩归入未分配卡。
+        </div>
+      </div>
+
+      <!-- AUTHENTIC 444PX RIGHT RAIL: OpsMonthlyProgress REDESIGN -->
+      <section class="panel" aria-label="月度目标与进度">
+        <div class="panel__head">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <h2 class="panel__title"><i></i>月度目标与进度</h2>
+            <span class="badge badge--ok mono">2026-12</span>
+            <span class="muted mono" style="font-size:10.5px;">12-01~12-09 (进度 29.0%)</span>
+          </div>
+          <a href="#" onclick="setScreen('dashboard');return false;" style="color:var(--yfn-brand-700);font-size:11px;font-weight:700;text-decoration:none;">业绩管理 ↗</a>
+        </div>
+
+        ${STATE.viewState === 'loading' ? `
+          <div class="ops-rail-body">
+            <div class="skel-bar" style="height:82px;"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              ${Array.from({length: 8}, () => `<div class="skel-bar" style="height:74px;"></div>`).join('')}
+            </div>
+          </div>
+        ` : STATE.viewState === 'empty' ? `
+          <div class="ops-rail-body"><div class="empty-box" style="padding:24px 12px;"><span class="muted">当月暂无实绩与本组负责人记录</span></div></div>
+        ` : `
+          <div class="ops-rail-body">
+            <!-- Overall Team Monthly LED Block -->
+            <div class="ops-overall-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;">
+                <strong>团队总体目标进度</strong><span class="badge mono">万元 · 竖线=29.0%</span>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">
+                  <span>销售额</span>
+                  <span class="mono"><strong style="color:var(--yfn-sky-hi);" title="${exactYuan(ovSalesAct)}">${fmtWan(ovSalesAct)}</strong> / <span title="${exactYuan(ovSalesTgt)}">${fmtWanCompact(ovSalesTgt)}</span> (${fmtPct(ovSalesRate)})</span>
+                </div>
+                <div class="led-strip" style="height:7px;">
+                  ${Array.from({length: 20}, (_, i) => `<span class="led-cell ${i < litSales ? 'is-sky' : ''}"></span>`).join('')}
+                  <span class="prog-bar__tick" style="left:${m12Pace}%"></span>
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">
+                  <span>净毛利</span>
+                  <span class="mono"><strong class="pos" title="${exactYuan(ovProfitAct)}">${fmtWan(ovProfitAct)}</strong> / <span title="${exactYuan(ovProfitTgt)}">${fmtWanCompact(ovProfitTgt)}</span> (${fmtPct(ovProfitRate)})</span>
+                </div>
+                <div class="led-strip" style="height:7px;">
+                  ${Array.from({length: 20}, (_, i) => `<span class="led-cell ${i < litProfit ? 'is-lit' : ''}"></span>`).join('')}
+                  <span class="prog-bar__tick" style="left:${m12Pace}%"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2-COLUMN COMPACT PERSONAL OVERVIEW -->
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;padding:0 2px;">
+              <strong>个人经营速览</strong>
+              <span class="muted mono" style="font-size:10.5px;">本组 ${d.rows.length}人 + 未分配 · 万元</span>
+            </div>
+
+            <ul class="ops-owners-grid-a">
+              ${[...d.rows].sort((a, b) => b.m12Sales - a.m12Sales).map((op, idx) => {
+                const sTgt = parseInputWan(op.targets[2].s).val;
+                const pTgt = parseInputWan(op.targets[2].p).val;
+                const sRate = sTgt ? (op.m12Sales / sTgt) * 100 : null;
+                const pRate = pTgt ? (op.m12Profit / pTgt) * 100 : null;
+                const lag = sRate !== null && (sRate + 2 < m12Pace);
+                const mRate = op.m12Sales > 0 ? (op.m12Profit / op.m12Sales) * 100 : null;
+                return `
+                <li class="owner-tile-a ${lag ? 'is-lag' : ''}">
+                  <div class="owner-tile-a__head">
+                    <div class="owner-tile-a__who">
+                      <span class="rank-pill ${idx < 3 ? 'is-top' : ''}">#${idx + 1}</span>
+                      <span class="owner-tile-a__name" title="${op.name}">${op.name}</span>
+                    </div>
+                    <span class="badge ${lag ? 'badge--warn' : 'badge--ok'} mono">${lag ? '⚠ 滞后' : '利 ' + fmtPct(mRate)}</span>
+                  </div>
+
+                  <div class="owner-tile-a__bar-row">
+                    <span class="owner-tile-a__lbl">销</span>
+                    <div class="owner-tile-a__meter">
+                      <div class="owner-tile-a__nums mono"><strong title="${exactYuan(op.m12Sales)}">${fmtWan(op.m12Sales)}</strong>/<span title="${exactYuan(sTgt)}">${sTgt ? fmtWanCompact(sTgt) : '未设'}</span></div>
+                      <div class="prog-bar" style="height:4px;">
+                        <div class="prog-bar__clip"><div class="prog-bar__fill ${lag ? 'is-behind' : ''}" style="width:${clampBar(sRate)}%"></div></div>
+                        <span class="prog-bar__tick" style="left:${m12Pace}%;width:1.5px;top:-1.5px;bottom:-1.5px;"></span>
+                      </div>
+                    </div>
+                    <strong class="num ${lag ? 'warn-fg' : ''}" style="font-size:10.5px;">${fmtPct(sRate)}</strong>
+                  </div>
+
+                  <div class="owner-tile-a__bar-row">
+                    <span class="owner-tile-a__lbl">利</span>
+                    <div class="owner-tile-a__meter">
+                      <div class="owner-tile-a__nums mono"><strong class="pos" title="${exactYuan(op.m12Profit)}">${fmtWan(op.m12Profit)}</strong>/<span title="${exactYuan(pTgt)}">${pTgt ? fmtWanCompact(pTgt) : '未设'}</span></div>
+                      <div class="prog-bar" style="height:4px;">
+                        <div class="prog-bar__clip"><div class="prog-bar__fill is-profit" style="width:${clampBar(pRate)}%"></div></div>
+                        <span class="prog-bar__tick" style="left:${m12Pace}%;width:1.5px;top:-1.5px;bottom:-1.5px;"></span>
+                      </div>
+                    </div>
+                    <strong class="num" style="font-size:10.5px;">${fmtPct(pRate)}</strong>
+                  </div>
+
+                  <div class="owner-tile-a__foot mono">
+                    <span>T ${op.m12Tacos ? op.m12Tacos.toFixed(1) + '%' : '—'}</span>
+                    <span>${op.m12Units}件</span>
+                    <span title="${exactYuan(op.m12Ad)}">广 ${fmtWanCompact(op.m12Ad)}w</span>
+                  </div>
+                </li>`;
+              }).join('')}
+
+              <!-- Visually Distinct Unassigned Tile (2nd col of 5th row!) -->
+              <li class="owner-tile-a is-synthetic" title="含无主链接及本季已移出人员（${d.unassigned.removedNames.join('、') || '无'}）的当月实绩">
+                <div class="owner-tile-a__head">
+                  <div class="owner-tile-a__who"><span class="owner-tile-a__name">未分配链接</span></div>
+                  <span class="badge badge--warn">${d.unassigned.removedCount > 0 ? `含移出${d.unassigned.removedCount}人` : '未分配'}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:11px;padding:3px 0;" class="mono">
+                  <span>销 <strong title="${exactYuan(d.unassigned.m12Sales)}">${fmtWan(d.unassigned.m12Sales)}</strong></span>
+                  <span>利 <strong title="${exactYuan(d.unassigned.m12Profit)}">${fmtWan(d.unassigned.m12Profit)}</strong></span>
+                </div>
+                <div class="muted" style="font-size:10px;">不设个人目标 · 实绩已计入上方团队总值</div>
+                <div class="owner-tile-a__foot mono">
+                  <span>利 ${fmtPct(d.unassigned.m12Margin)}</span>
+                  <span>${d.unassigned.m12Units}件</span>
+                  <span>T ${fmtPct(d.unassigned.m12Tacos)}</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+        `}
+      </section>
+    </div>
+  </main>`;
+}
+
+/* ================= DRAWER 1: OPERATOR LISTINGS DRILL-DOWN ================= */
+function openListingsDrawer(opId) {
+  STATE.selectedDrawerOp = opId;
+  const d = computeDerived();
+  const isUnassigned = opId === '__unassigned__';
+  const op = isUnassigned ? d.unassigned : d.rows.find(r => r.id === opId);
+  if (!op) return;
+
+  document.getElementById('ldTitle').textContent = isUnassigned
+    ? `链接明细 · 未分配负责人链接（共 ${op.listings} 条）`
+    : `链接明细 · ${op.name}（在售 ${op.listings} 条）`;
+  document.getElementById('ldSub').textContent = isUnassigned
+    ? `2026 Q4 · 含无主链接 ${BASE_UNASSIGNED.listings} 条 + 本季已移出本组人员链接 ${op.listings - BASE_UNASSIGNED.listings} 条`
+    : `2026 Q4 · ${op.roleHint} · 品类名已去除编码前缀`;
+
+  const sampleListings = isUnassigned
+    ? [
+        { asin: 'B0D4K8M2P1', sku: 'YFN-GF-20V-ACC', title: '鼓风机集尘袋与宽扁风嘴套装（鼓风机）', store: 'AZ01EU · DE', ownerTag: '原负责人: 赵凯 (本季移出)', match: 'SKU匹配', units: 420, sales: 14.80, profit: 2.15 },
+        { asin: 'B0D2L9X4Q8', sku: 'YFN-LJ-CHAIN2', title: '6寸便携锂电链锯替换导板链条双件套（便携锂电链锯）', store: 'AZ01EU · FR', ownerTag: '原负责人: 赵凯 (本季移出)', match: 'SKU匹配', units: 365, sales: 12.40, profit: 1.72 },
+        { asin: 'B0C9R3V7T2', sku: 'YFN-BAT-40AH', title: '20V 4.0Ah 高倍率锂电池包通用底座（锂电电池包）', store: 'AZ01UK · UK', ownerTag: '原负责人: 赵凯 (本季移出)', match: 'ASIN匹配', units: 260, sales: 11.40, profit: 1.53 },
+        { asin: 'B0B8H1N5W4', sku: 'YFN-OLD-JM01', title: '老款有刷角磨机清仓尾货链接（角磨机）', store: 'AZ12EU · IT', ownerTag: 'Listing 无负责人', match: 'ASIN匹配', units: 195, sales: 8.60, profit: 0.98 },
+        { asin: 'B0B5M2K9J7', sku: 'YFN-OLD-DZ03', title: '12V 家用轻型锂电手电钻单电版（锂电手电钻）', store: 'AZ12EU · ES', ownerTag: 'Listing 无负责人', match: '未匹配归属', units: 142, sales: 5.60, profit: 0.80 },
+      ]
+    : [
+        { asin: 'B0C9X2L8M1', sku: 'YFN-GF-BL01-DE', title: '20V 无刷大功率暴风鼓风机 4.0Ah双电版（鼓风机）', store: 'AZ01EU · DE', ownerTag: op.name, match: 'SKU匹配', units: 3420, sales: 186.40, profit: 34.85 },
+        { asin: 'B0CB7N4P9Q', sku: 'YFN-DH-SDS20-DE', title: 'SDS-Plus 无刷锂电电锤 三功能工业级（锂电电锤）', store: 'AZ01EU · DE', ownerTag: op.name, match: 'SKU匹配', units: 2180, sales: 142.80, profit: 26.42 },
+        { asin: 'B0CD4W8R2K', sku: 'YFN-JM-125BL-UK', title: '125mm 无刷锂电角磨机 三档调速防自启（无刷角磨机）', store: 'AZ01UK · UK', ownerTag: op.name, match: 'SKU匹配', units: 1640, sales: 98.50, profit: 16.25 },
+        { asin: 'B0CF1M6T3V', sku: 'YFN-BS-650NM-FR', title: '650N·m 大扭矩无刷冲击扳手 汽修套筒版（冲击扳手）', store: 'AZ01EU · FR', ownerTag: op.name, match: 'ASIN匹配', units: 1120, sales: 72.10, profit: 11.40 },
+        { asin: 'B0CH9P2X5L', sku: 'YFN-LJ-6IN-ES', title: '6寸单手便携锂电链锯 自动注油款（便携锂电链锯）', store: 'AZ12EU · ES', ownerTag: op.name, match: 'SKU匹配', units: 685, sales: 38.40, profit: 5.26, partialKnown: true },
+      ];
+
+  const sVal = isUnassigned ? op.q4Sales : op.periodSalesActual;
+  const pVal = isUnassigned ? op.q4Profit : op.periodProfitActual;
+  const mVal = isUnassigned ? op.q4Margin : op.actualMargin;
+
+  document.getElementById('ldBody').innerHTML = `
+    <div class="drawer-kpis">
+      <div class="margin-kv"><span>期间销售额 (万)</span><strong class="mono" title="${exactYuan(sVal)}">${fmtWan(sVal)}</strong></div>
+      <div class="margin-kv"><span>期间净毛利 (万)</span><strong class="mono pos" title="${exactYuan(pVal)}">${fmtWan(pVal)}</strong></div>
+      <div class="margin-kv"><span>净毛利率</span><strong class="mono">${fmtPct(mVal)}</strong></div>
+      <div class="margin-kv"><span>归属在售链接</span><strong class="mono">${op.listings} 条</strong></div>
+    </div>
+
+    ${isUnassigned && op.removedCount > 0 ? `
+      <div class="banner banner--warn" style="font-size:11px;">
+        <span>ⓘ 当前季度已将 <strong>${op.removedNames.join('、')}</strong> 移出本组名单，其链接实绩在当前季度自动归入此处统计，团队总实绩不重不漏。</span>
+      </div>
+    ` : ''}
+
+    <div class="panel">
+      <table class="data-grid" style="font-size:11.5px;">
+        <thead>
+          <tr>
+            <th>ASIN / SKU / 品名</th>
+            <th>店铺 · 站点</th>
+            <th>归属来源</th>
+            <th class="num">销量(件)</th>
+            <th class="num">销售额(万)</th>
+            <th class="num">净毛利(万)</th>
+            <th class="num">净毛利率</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sampleListings.map(item => `
+            <tr>
+              <td style="white-space:normal;max-width:230px;">
+                <div class="mono" style="font-weight:700;font-size:11px;">${item.asin} <span class="muted" style="font-weight:400;">· ${item.sku}</span></div>
+                <div class="muted" style="font-size:11px;">${item.title}</div>
+              </td>
+              <td class="mono" style="font-size:11px;">${item.store}</td>
+              <td>
+                <span class="badge ${item.ownerTag.includes('移出') ? 'badge--warn' : (item.ownerTag.includes('无') ? '' : 'badge--ok')}">${item.ownerTag}</span>
+              </td>
+              <td class="num">${item.units.toLocaleString()}</td>
+              <td class="num" title="${exactYuan(item.sales)}">${item.partialKnown ? '~' : ''}${fmtWan(item.sales)}</td>
+              <td class="num pos" title="${exactYuan(item.profit)}">${item.partialKnown ? '~' : ''}${fmtWan(item.profit)}</td>
+              <td class="num">${fmtPct((item.profit / item.sales) * 100)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  document.getElementById('listingsModal').classList.add('is-open');
+  render();
+}
+
+function closeListingsDrawer() {
+  STATE.selectedDrawerOp = null;
+  document.getElementById('listingsModal').classList.remove('is-open');
+  render();
+}
+
+/* ================= DRAWER 2: AUDIT TIMELINE (修改记录) ================= */
+function toggleAuditDrawer(open) {
+  const modal = document.getElementById('auditModal');
+  if (!open) { modal.classList.remove('is-open'); return; }
+  document.getElementById('auditBody').innerHTML = `
+    <div style="display:flex;gap:6px;">
+      <select class="ctrl-sel"><option>2026 年</option><option>2025 年</option></select>
+      <input type="text" class="ctrl-in" style="flex:1;" placeholder="按负责人姓名筛选 (如：林晓峰、赵凯)…" />
+      <button type="button" class="btn">筛选</button>
+    </div>
+
+    <div class="timeline-group">
+      <div class="timeline-date">2026-12-09</div>
+      <div class="timeline-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>赵凯</strong> <span class="badge badge--warn">移出本季名单</span> <span class="muted mono">2026 Q4</span></div>
+          <time class="muted mono" style="font-size:11px;">18:42</time>
+        </div>
+        <div style="font-size:11.5px;">移出 2026 Q4 本组名单；名下 14 条链接实绩自动归入「未分配负责人链接」，原 Q4 目标不计入本季团队合计。</div>
+        <div class="muted" style="font-size:11px;">备注：配件组独立核算，不纳入本组 Q4 考核</div>
+      </div>
+
+      <div class="timeline-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>林晓峰</strong> <span class="badge badge--ok">更新月度目标</span> <span class="muted mono">2026-12</span></div>
+          <time class="muted mono" style="font-size:11px;">16:15</time>
+        </div>
+        <div class="mono" style="font-size:11.5px;">
+          销售额目标: <span class="muted">215.00 万</span> → <strong title="¥2,300,000.00">230.00 万</strong> ·
+          净毛利目标: <span class="muted">36.50 万</span> → <strong class="pos" title="¥400,000.00">40.00 万</strong>
+        </div>
+        <div class="muted" style="font-size:11px;">备注：DE 德国站无刷鼓风机黑五补货到仓，上调 12 月冲刺目标</div>
+      </div>
+    </div>
+
+    <div class="timeline-group">
+      <div class="timeline-date">2026-11-02</div>
+      <div class="timeline-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div><strong>许诺</strong> <span class="badge badge--info">加入本季名单 &amp; 设目标</span> <span class="muted mono">2026 Q4</span></div>
+          <time class="muted mono" style="font-size:11px;">10:08</time>
+        </div>
+        <div class="mono" style="font-size:11.5px;">
+          10月: <span class="muted">未填(—)</span> · 11月: <strong>45.00 / 6.00 万</strong> · 12月: <strong>55.00 / 7.50 万</strong>
+        </div>
+        <div class="muted" style="font-size:11px;">备注：11月新接手锂电修枝剪产品线</div>
+      </div>
+    </div>
+  `;
+  modal.classList.add('is-open');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeListingsDrawer();
+    toggleAuditDrawer(false);
+  }
+});
+
+render();
+</script>
+</body>
+</html>

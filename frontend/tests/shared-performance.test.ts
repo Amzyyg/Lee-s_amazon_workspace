@@ -13,14 +13,20 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { createRenderer, defineComponent, effectScope, h, inject, nextTick, shallowRef, toRaw, type Component, type VNode } from 'vue'
 import { configProviderContextKey, useGlobalConfig } from 'element-plus/es/components/config-provider/index'
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import CopyButton from '../src/components/value/CopyButton.vue'
 import EChart from '../src/components/metrics/EChart.vue'
 import { loadChartEngine, setChartEngineLoader, type ChartEngine, type ChartInstance } from '../src/components/metrics/chartEngine'
 import type { ChartPick, TrendChartOption } from '../src/components/metrics/chartTypes'
 import { useCopy } from '../src/composables/useCopy'
 import { t } from '../src/i18n'
-import { ELEMENT_COMPONENTS, ELEMENT_SERVICES, installElementPlus } from '../src/plugins/elementPlus'
+import {
+  ELEMENT_COMPONENTS,
+  ELEMENT_SERVICES,
+  LOCAL_ELEMENT_COMPONENTS,
+  installElementPlus,
+  loadMessageBox,
+  registerLocalElementPlus,
+} from '../src/plugins/elementPlus'
 
 // ---------------------------------------------------------------- DOM-free client host
 interface HostNode {
@@ -116,34 +122,58 @@ afterEach(() => {
 })
 
 // ================================================================ 1) Element Plus registration
-const sources = import.meta.glob(['../src/**/*.vue', '../src/**/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const sources = import.meta.glob(['../src/**/*.vue', '../src/**/*.ts', '../src/styles/base.css', '../src/styles/foundation.css'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 // The registration module documents the unsupported services in comments; everything else is application code.
 const appSources = Object.entries(sources).filter(([path]) => !path.startsWith('../src/plugins/'))
 
 const pascal = (kebab: string): string => kebab.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')
 
-function usedTags(): Set<string> {
-  const used = new Set<string>()
+function usedTagsByFile(): Map<string, Set<string>> {
+  const byFile = new Map<string, Set<string>>()
   for (const [path, text] of appSources) {
     if (!path.endsWith('.vue')) continue
-    for (const match of text.matchAll(/<(el-[a-z][a-z0-9-]*)/g)) used.add(pascal(match[1]!))
-    for (const match of text.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) used.add(match[1]!)
+    const tags = new Set<string>()
+    for (const match of text.matchAll(/<(el-[a-z][a-z0-9-]*)/g)) tags.add(pascal(match[1]!))
+    for (const match of text.matchAll(/<(El[A-Z][A-Za-z0-9]*)/g)) tags.add(match[1]!)
+    if (tags.size > 0) byFile.set(path, tags)
   }
-  return used
+  return byFile
 }
 
 describe('Element Plus explicit registration', () => {
   const newApp = () => host.createApp({ render: () => null })
 
-  it('registers every <el-*> tag used under src/ and nothing that is unused', () => {
+  it('covers every <el-*> tag via global startup or consumer-local registration without overlap or unused entries', () => {
     const app = newApp()
     installElementPlus(app)
-    const used = usedTags()
+    const byFile = usedTagsByFile()
+    const used = new Set<string>()
+    for (const tags of byFile.values()) for (const tag of tags) used.add(tag)
     assert.ok(used.size > 20, `expected the app to use many Element Plus tags, found ${used.size}`)
-    for (const name of used) assert.ok(app.component(name) !== undefined, `<${name}> is used under src/ but not registered in src/plugins/elementPlus.ts`)
+    for (const name of used) {
+      const isGlobal = app.component(name) !== undefined
+      const isLocal = Object.hasOwn(LOCAL_ELEMENT_COMPONENTS, name)
+      assert.ok(isGlobal || isLocal, `<${name}> is used under src/ but neither globally registered nor in LOCAL_ELEMENT_COMPONENTS`)
+      assert.ok(!(isGlobal && isLocal), `<${name}> must not be both globally registered and in LOCAL_ELEMENT_COMPONENTS`)
+    }
+    for (const [path, tags] of byFile) {
+      const text = sources[path]!
+      for (const name of tags) {
+        const localStyles = LOCAL_ELEMENT_COMPONENTS[name]
+        if (!localStyles) continue
+        assert.ok(!path.startsWith('../src/components/') && path !== '../src/App.vue', `${path} is shared shell/UI so ${name} cannot be route-local`)
+        assert.ok(text.includes('registerLocalElementPlus('), `${path} uses <${name}> without calling registerLocalElementPlus(...)`)
+        for (const cssFile of localStyles) {
+          assert.ok(text.includes(`element-plus/theme-chalk/${cssFile}`), `${path} uses <${name}> without importing theme-chalk/${cssFile}`)
+        }
+      }
+    }
     for (const component of ELEMENT_COMPONENTS) {
       const name = (component as unknown as { name?: string }).name
-      assert.ok(typeof name === 'string' && used.has(name), `${String(name)} is registered but no template uses it (unneeded bytes)`)
+      assert.ok(typeof name === 'string' && used.has(name), `${String(name)} is registered globally but no template uses it`)
+    }
+    for (const name of Object.keys(LOCAL_ELEMENT_COMPONENTS)) {
+      assert.ok(used.has(name), `${name} is listed in LOCAL_ELEMENT_COMPONENTS but no template uses it`)
     }
   })
 
@@ -159,7 +189,7 @@ describe('Element Plus explicit registration', () => {
     assert.deepEqual(offenders, [], 'register the missing pieces in src/plugins/elementPlus.ts (and styles) before using them')
     const app = newApp()
     installElementPlus(app)
-    assert.equal(ELEMENT_SERVICES.length, 1)
+    assert.equal(ELEMENT_SERVICES.length, 0)
     assert.equal(app.directive('loading'), undefined)
   })
 
@@ -173,37 +203,60 @@ describe('Element Plus explicit registration', () => {
     }
     assert.deepEqual(offenders, [])
     const main = sources['../src/main.ts']
-    assert.ok(main !== undefined && !/use\(\s*ElementPlus/.test(main) && /installElementPlus/.test(main) && /elementPlusStyles/.test(main))
+    const appVue = sources['../src/App.vue']
+    const boot = sources['../src/plugins/workbenchBoot.ts']
+    assert.ok(main !== undefined && appVue !== undefined && boot !== undefined)
+    assert.ok(!/use\(\s*ElementPlus/.test(main) && !/installElementPlus/.test(main) && !/elementPlusStyles/.test(main) && !/styles\/base\.css/.test(main), 'main.ts must stay free of eager Element Plus JS/CSS')
+    assert.ok(/tokens\.css/.test(main) && /foundation\.css/.test(main) && /bindWorkbenchApp/.test(main), 'main.ts loads shared tokens + native foundation and binds the single app')
+    assert.ok(!/AppShell/.test(appVue) && !/<el-/.test(appVue), 'App.vue must not eagerly import AppShell or render <el-*> on public/standalone routes')
+    assert.ok(boot.indexOf('./elementPlusStyles') >= 0 && boot.indexOf('../styles/base.css') > boot.indexOf('./elementPlusStyles'), 'workbenchBoot.ts loads elementPlusStyles before base.css')
   })
 
-  it('every registered component has its stylesheet entry in elementPlusStyles.ts', () => {
+  it('reaches the MessageBox implementation only through the shared on-demand loader', () => {
+    const offenders = appSources.filter(([, text]) => text.includes('ElMessageBox')).map(([path]) => path)
+    assert.deepEqual(offenders, [], 'use loadMessageBox() instead of importing ElMessageBox eagerly')
+    const sessionControl = sources['../src/components/auth/SessionControl.vue']
+    assert.ok(sessionControl !== undefined && sessionControl.includes('../../plugins/messageBox') && !sessionControl.includes('elementPlus'), 'SessionControl must import standalone messageBox.ts so /agent pulls no ELEMENT_COMPONENTS')
+  })
+
+  it('keeps startup elementPlusStyles.ts aligned with ELEMENT_COMPONENTS while local widgets and MessageBox load CSS on demand', () => {
     const styles = sources['../src/plugins/elementPlusStyles.ts']
-    assert.ok(styles !== undefined)
+    const messageBox = sources['../src/plugins/messageBox.ts']
+    const baseCss = sources['../src/styles/base.css']
+    const foundationCss = sources['../src/styles/foundation.css']
+    assert.ok(styles !== undefined && messageBox !== undefined && baseCss !== undefined && foundationCss !== undefined)
     const imported = new Set([...styles.matchAll(/components\/([a-z-]+)\/style\/css/g)].map((match) => match[1]))
     const kebab = (name: string): string => name.replace(/^El/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
-    for (const component of [...ELEMENT_COMPONENTS, ...ELEMENT_SERVICES]) {
-      const name = (component as unknown as { name?: string }).name ?? 'MessageBox'
-      // ElTabPane/ElOption/... have their own style entries; ElMessageBox's entry is message-box.
-      const entry = name === 'MessageBox' || name === 'ElMessageBox' ? 'message-box' : kebab(name)
-      assert.ok(imported.has(entry), `no style entry for ${name} (${entry})`)
+    for (const component of ELEMENT_COMPONENTS) {
+      const name = (component as unknown as { name?: string }).name
+      assert.ok(imported.has(kebab(String(name))), `no startup style entry for ${String(name)}`)
     }
+    for (const localName of Object.keys(LOCAL_ELEMENT_COMPONENTS)) {
+      assert.ok(!imported.has(kebab(localName)), `route-local style components/${kebab(localName)}/style/css must not stay in startup elementPlusStyles.ts`)
+    }
+    assert.ok(!imported.has('message-box'), 'message-box/style/css must load on demand inside loadMessageBox()')
+    assert.ok(messageBox.includes("import('element-plus/theme-chalk/el-message-box.css')"), 'loadMessageBox() must load el-message-box.css')
+    assert.ok(baseCss.includes(':root .el-message-box') && foundationCss.includes(':root .el-message-box'), 'MessageBox theme overrides must outrank lazily loaded el-message-box.css')
+    assert.ok(baseCss.includes(':root[data-theme]') && foundationCss.includes(':root[data-theme]'), ':root[data-theme] compact sizing must outrank lazily loaded theme-chalk/base.css')
     assert.ok(imported.has('base'), 'theme variables (base) must be loaded')
   })
 
-  it('installs the zh-CN locale app-wide, including for the ElMessageBox service', () => {
+  it('installs the zh-CN locale app-wide, binds lazily loaded MessageBox and local plugins to the installed app', async () => {
     const app = newApp()
     installElementPlus(app)
     const injected = app.runWithContext(() => inject(configProviderContextKey)) as { value: { locale: { name: string; el: Record<string, Record<string, unknown>> } } } | undefined
     assert.ok(injected !== undefined, 'the global config must be provided on the app')
     const locale = injected.value.locale
     assert.equal(locale.name, 'zh-cn')
-    assert.equal(locale.el.datepicker?.year, '年') // date picker headers
+    assert.equal(locale.el.datepicker?.year, '年')
     assert.equal(locale.el.pagination?.goto, '前往')
     assert.equal(locale.el.messagebox?.confirm, '确定')
-    // Outside any component the module-level fallback (used by services rendered into their own container) is zh-CN too.
     assert.equal((useGlobalConfig('locale').value as { name: string }).name, 'zh-cn')
-    // The service renders with the app context, so it inherits the provides above.
-    assert.equal((ElMessageBox as unknown as { _context: unknown })._context, (app as unknown as { _context: unknown })._context)
+    const messageBox = await loadMessageBox()
+    assert.equal((messageBox as unknown as { _context: unknown })._context, (app as unknown as { _context: unknown })._context)
+    const syntheticLocal = { install: (target: typeof app) => void target.component('ElSyntheticLocalProbe', { render: () => null }) }
+    registerLocalElementPlus(syntheticLocal)
+    assert.ok(app.component('ElSyntheticLocalProbe') !== undefined, 'registerLocalElementPlus must install on the active app')
   })
 })
 

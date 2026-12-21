@@ -1,15 +1,20 @@
 <script setup lang="ts">
 // Wide right inspector drawer showing listing-level breakdown for one operator (including "__unassigned__").
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { ElEmpty as epEmpty } from 'element-plus/es/components/empty/index'
 import { toApiError, type ApiError } from '../../api/http'
 import { fetchPgOperatorListings } from '../../api/performanceGoals'
 import InspectorDrawer from '../../components/inspector/InspectorDrawer.vue'
 import DataState from '../../components/state/DataState.vue'
 import type { RequestPhase } from '../../composables/useRequest'
 import { t } from '../../i18n'
-import type { PgListingMatchKind, PgListingRow, PgOperatorListings, PgOverviewQuery } from '../../types/performanceGoals'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
+import { PG_UNASSIGNED_OPERATOR, type PgListingMatchKind, type PgListingRow, type PgOperatorListings, type PgOverviewQuery } from '../../types/performanceGoals'
 import { formatMoneyExact, formatPercent, formatWanSmart, groupDigits, isNegativeDecimal } from './pgDecimal'
 import { describePgError, filterAndSortListings, nextSortState, type ListingSortKey, type SortState } from './pgModel'
+import 'element-plus/theme-chalk/el-empty.css'
+
+registerLocalElementPlus(epEmpty)
 
 const PAGE_LIMIT = 200
 
@@ -42,6 +47,36 @@ function abortActive(): void {
 onScopeDispose(abortActive)
 
 const drawerTitle = computed(() => t('pg.listings.title', { name: headerData.value?.displayName ?? (props.displayName || props.operator || '') }))
+const isUnassigned = computed(() => props.operator === PG_UNASSIGNED_OPERATOR || headerData.value?.operator === PG_UNASSIGNED_OPERATOR)
+const periodLabel = computed(() => {
+  const q = props.periodQuery
+  if (!q) return ''
+  if (q.mode === 'month') return t('pg.dash.periodMonth', { year: q.year, month: q.month })
+  if (q.mode === 'quarter') return t('pg.dash.periodQuarter', { year: q.year, quarter: q.quarter })
+  return t('pg.dash.periodYear', { year: q.year })
+})
+const salesPartial = computed(() => {
+  const m = headerData.value?.totals.sales
+  return m !== undefined && m.actual === null && m.knownActual !== null
+})
+const profitPartial = computed(() => {
+  const m = headerData.value?.totals.profit
+  return m !== undefined && m.actual === null && m.knownActual !== null
+})
+const totalSalesText = computed(() => {
+  const m = headerData.value?.totals.sales
+  if (!m) return '—'
+  if (m.actual !== null) return formatWanSmart(m.actual)
+  if (m.knownActual !== null) return `~${formatWanSmart(m.knownActual)}`
+  return '—'
+})
+const totalProfitText = computed(() => {
+  const m = headerData.value?.totals.profit
+  if (!m) return '—'
+  if (m.actual !== null) return formatWanSmart(m.actual)
+  if (m.knownActual !== null) return `~${formatWanSmart(m.knownActual)}`
+  return '—'
+})
 
 const visibleRows = computed(() => filterAndSortListings(allRows.value, keyword.value, sort.value))
 const totalCount = computed(() => headerData.value?.total ?? 0)
@@ -150,6 +185,36 @@ watch(
 
 <template>
   <InspectorDrawer :model-value="modelValue" wide :title="drawerTitle" @update:model-value="emit('update:modelValue', $event)">
+    <div v-if="periodLabel" class="pgld-sub pgld-mono">
+      <span>{{ periodLabel }}</span>
+      <span v-if="headerData">· {{ t('pg.roster.listingsCount', { count: headerData.listingCount }) }}</span>
+    </div>
+
+    <div class="pgld-toolbar">
+      <input
+        v-model="keyword"
+        type="search"
+        class="pgld-input"
+        :placeholder="t('pg.listings.searchPlaceholder')"
+        :aria-label="t('pg.listings.searchPlaceholder')"
+      />
+      <div class="pgld-toolbar__right">
+        <span v-if="headerData" class="pgld-muted pgld-mono">
+          {{ t('pg.listings.summaryCount', { shown: visibleRows.length, total: totalCount }) }}
+        </span>
+        <el-popover v-if="headerData && headerData.warnings.length > 0" placement="bottom-end" :width="340" trigger="click">
+          <template #reference>
+            <button type="button" class="pg-chip pg-chip--warn pg-chip--btn">
+              {{ t('pg.dash.warningsPill', { count: headerData.warnings.length }) }}
+            </button>
+          </template>
+          <ul class="pg-warn-list">
+            <li v-for="(w, idx) in headerData.warnings" :key="idx">{{ w }}</li>
+          </ul>
+        </el-popover>
+      </div>
+    </div>
+
     <DataState
       :phase="phase"
       :error="error"
@@ -159,66 +224,53 @@ watch(
       @retry="loadListings(0, false)"
     >
       <template v-if="headerData">
-        <div class="pg-drawer-strip">
-          <div class="pg-drawer-kv">
+        <div class="pgld-summary">
+          <div class="pgld-kv">
             <span>{{ t('pg.sales') }}</span>
-            <strong :title="exactTip(headerData.totals.sales.actual ?? headerData.totals.sales.knownActual)">
-              {{ formatWanSmart(headerData.totals.sales.actual ?? headerData.totals.sales.knownActual) }}
+            <strong
+              class="pgld-mono"
+              :class="{ 'pgld-warn': salesPartial }"
+              :title="exactTip(headerData.totals.sales.actual ?? headerData.totals.sales.knownActual)"
+            >
+              {{ totalSalesText }}
             </strong>
           </div>
-          <div class="pg-drawer-kv">
+          <div class="pgld-kv">
             <span>{{ t('pg.profit') }}</span>
             <strong
-              :class="{ 'pg-neg': isNegativeDecimal(headerData.totals.profit.actual ?? headerData.totals.profit.knownActual) }"
+              class="pgld-mono"
+              :class="{
+                'pg-neg': isNegativeDecimal(headerData.totals.profit.actual ?? headerData.totals.profit.knownActual),
+                'pgld-warn': profitPartial,
+              }"
               :title="exactTip(headerData.totals.profit.actual ?? headerData.totals.profit.knownActual)"
             >
-              {{ formatWanSmart(headerData.totals.profit.actual ?? headerData.totals.profit.knownActual) }}
+              {{ totalProfitText }}
             </strong>
           </div>
-          <div class="pg-drawer-kv">
+          <div class="pgld-kv">
             <span>{{ t('pg.margin') }}</span>
-            <strong :class="{ 'pg-neg': isNegativeDecimal(headerData.totals.netProfitRate) }">
-              {{ formatPercent(headerData.totals.netProfitRate) }}
+            <strong class="pgld-mono" :class="{ 'pg-neg': isNegativeDecimal(headerData.totals.netProfitRate) }">
+              {{ salesPartial || profitPartial ? t('pg.dash.actualState.partialCoverage') : formatPercent(headerData.totals.netProfitRate) }}
             </strong>
           </div>
-          <div class="pg-drawer-kv">
+          <div class="pgld-kv">
             <span>{{ t('pg.listings') }}</span>
-            <strong>{{ groupDigits(String(headerData.listingCount)) }}</strong>
+            <strong class="pgld-mono">{{ groupDigits(String(headerData.listingCount)) }}</strong>
           </div>
         </div>
 
-        <div class="pg-bar">
-          <div class="pg-bar__left">
-            <el-input
-              v-model="keyword"
-              clearable
-              class="pg-search-input"
-              :placeholder="t('pg.listings.searchPlaceholder')"
-              :aria-label="t('pg.listings.searchPlaceholder')"
-            />
-          </div>
-          <div class="pg-bar__right">
-            <span class="pg-muted pg-mono">{{ t('pg.listings.summaryCount', { shown: visibleRows.length, total: totalCount }) }}</span>
-            <el-popover v-if="headerData.warnings.length > 0" placement="bottom-end" :width="340" trigger="click">
-              <template #reference>
-                <button type="button" class="pg-chip pg-chip--warn pg-chip--btn">
-                  {{ t('pg.dash.warningsPill', { count: headerData.warnings.length }) }}
-                </button>
-              </template>
-              <ul class="pg-warn-list">
-                <li v-for="(w, idx) in headerData.warnings" :key="idx">{{ w }}</li>
-              </ul>
-            </el-popover>
-          </div>
+        <div v-if="isUnassigned" class="pgld-banner pgld-banner--warn">
+          {{ t('pg.roster.effectRemovedNote') }}
         </div>
 
         <el-empty v-if="visibleRows.length === 0" :description="t('pg.listings.empty')" :image-size="40" />
         <div v-else class="pg-table-panel">
-          <div class="pg-scroll">
+          <div class="pg-scroll pg-scroll--board" tabindex="0">
             <table class="pg-grid pg-grid--plain">
               <thead>
                 <tr>
-                  <th>{{ t('pg.listings.colListing') }}</th>
+                  <th class="pg-sticky-left">{{ t('pg.listings.colListing') }}</th>
                   <th>{{ t('pg.listings.colStore') }}</th>
                   <th>{{ t('pg.listings.colMatch') }}</th>
                   <th class="pg-num" :aria-sort="ariaSort('units')">
@@ -249,7 +301,7 @@ watch(
               </thead>
               <tbody>
                 <tr v-for="(row, idx) in visibleRows" :key="`${row.sourceAccount}-${row.listingId ?? ''}-${row.sku ?? ''}-${row.asin ?? ''}-${idx}`">
-                  <td>
+                  <td class="pg-sticky-left">
                     <div class="pg-listing-ids">
                       <span v-if="row.asin">{{ row.asin }}</span>
                       <span v-if="row.sku" class="pg-muted">{{ row.sku }}</span>
@@ -258,7 +310,7 @@ watch(
                     <span v-if="row.title" class="pg-listing-title" :title="row.title">{{ row.title }}</span>
                   </td>
                   <td>
-                    <div>{{ row.storeName ?? row.sourceAccount }}</div>
+                    <div>{{ row.storeName ?? '—' }}</div>
                     <span v-if="row.site" class="pg-muted pg-mono">{{ row.site }}</span>
                   </td>
                   <td>
@@ -292,3 +344,99 @@ watch(
     </DataState>
   </InspectorDrawer>
 </template>
+
+<style scoped>
+.pgld-sub {
+  font-size: var(--yfn-fs-xs, 11px);
+  color: var(--yfn-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pgld-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--yfn-border-subtle);
+}
+
+.pgld-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pgld-input {
+  width: 246px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--yfn-border-control);
+  border-radius: var(--yfn-radius-sm, 4px);
+  background: var(--yfn-surface-panel);
+  color: var(--yfn-text-primary);
+  font: inherit;
+  font-size: var(--yfn-fs-sm, 11.5px);
+}
+
+.pgld-input:focus {
+  outline: none;
+  border-color: var(--yfn-brand-600);
+  box-shadow: var(--yfn-brand-focus-glow);
+}
+
+.pgld-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 11px;
+  background: var(--yfn-surface-sunken);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-md, 5px);
+}
+
+.pgld-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--yfn-text-muted);
+}
+
+.pgld-kv strong {
+  font-size: 14px;
+  color: var(--yfn-text-primary);
+}
+
+.pgld-banner {
+  padding: 6px 10px;
+  border-radius: var(--yfn-radius-md, 5px);
+  border: 1px solid var(--yfn-border);
+  font-size: var(--yfn-fs-xs, 11px);
+  line-height: 1.5;
+}
+
+.pgld-banner--warn {
+  background: var(--yfn-warning-50);
+  border-color: var(--yfn-warning-border);
+  color: var(--yfn-ochre-hi, var(--yfn-warning-600));
+}
+
+.pgld-warn {
+  color: var(--yfn-ochre-hi, var(--yfn-warning-600)) !important;
+}
+
+.pgld-muted {
+  font-size: var(--yfn-fs-xs, 11px);
+  color: var(--yfn-text-muted);
+}
+
+.pgld-mono {
+  font-family: var(--yfn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+</style>

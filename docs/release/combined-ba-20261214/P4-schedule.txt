@@ -1,0 +1,8 @@
+# P4 青龙每日任务（经青龙开放接口，本机隧道 127.0.0.1:15701）
+执行：node tmp/合并发布-20261214/release/exec-p4-schedule.cjs     回执：tmp/合并发布-20261214/release/P4-schedule.stdout.txt
+新建恰好 1 个任务：名称「YFN 经营分析每日计算（063 之后）」，命令 yfn_new/yfn_business_analysis_project.py --config
+  /ql/data/yfn-new-private/reporting_runtime.json，每天 06:45，不允许多实例，启用。
+为什么 06:45：063 财务采集每天 01:36 开始（12-14 那批 02:57 发布完）；当前版表的每日全量核对只在 02:00–06:00 跑；
+  订单加工在每小时 07/22/37/52 分。06:45 三者都错开。
+后核：同命令任务恰好 1 个、启用、排班正确；其他任务前后完全一致（按全部字段摘要比对）。
+回滚：node tmp/合并发布-20261214/release/exec-p4-schedule.cjs disable

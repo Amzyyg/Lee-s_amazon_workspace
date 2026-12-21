@@ -2,9 +2,14 @@
 // Expanded facts of one central run (SHARED_SERVICES_DESIGN.md 4.3): run id, requested weeks, progress only when
 // the server sends it, all translated notes, missing source weeks and the full redacted error.
 import { computed } from 'vue'
+import { ElProgress as epProgress } from 'element-plus/es/components/progress/index'
 import { t } from '../../i18n'
+import { registerLocalElementPlus } from '../../plugins/elementPlus'
 import type { RunRecord } from '../../types/operations'
 import { errorLabel, noteLabel, periodFull } from '../operations/operationsFormat'
+import 'element-plus/theme-chalk/el-progress.css'
+
+registerLocalElementPlus(epProgress)
 
 const props = defineProps<{ run: RunRecord }>()
 

@@ -158,25 +158,20 @@ public static class SalesQueries
     // currency", not a proven row code, so it is not silently read as CNY: an unrecognised code makes the
     // amount unknown until the source code is confirmed. Blank or missing means unknown as well.
 
-    // The owner list and the fact-only category members both come from the full published fact history; they used to
-    // be two separate full scans of mart.reporting_sales_daily, and the category scan ran the member split once per
-    // fact ROW. One materialized DISTINCT (owner, category) read now feeds both parts, the split runs once per
-    // distinct published category string, and the 087 dictionary view (a raw JSON expansion) is read once instead
-    // of three times. The sets are unchanged: owners are the distinct non-null owners, and the category part is the
-    // same UNION of active dictionary entries (with their parent) and fact-only members not in the active dictionary.
-    // No history bound is added. Owners are now returned in a deterministic order instead of hash order.
+    // The owner list and the fact-only category members both come from the stored option members the projector writes
+    // (mart.reporting_sales_option_members), so this read no longer scans the published fact history and does no member
+    // split at query time: each stored contribution is already split per member. The 087 dictionary view (a raw JSON
+    // expansion) is still read once, for the active entries and their same-account parents. The sets are unchanged:
+    // owners are the distinct non-null owners, and the category part is the same UNION of active dictionary entries
+    // (with their parent) and fact-only members not in the active dictionary, which keeps the global active-name
+    // suppression and the deterministic part/owner/category/parent_category order.
     public const string OwnerPart = "owner";
     public const string CategoryPart = "category";
     public static string OptionsFactSql() => """
-        WITH fact_values AS MATERIALIZED (
-            SELECT DISTINCT owner,category FROM mart.reporting_sales_daily
-        ), dictionary AS MATERIALIZED (
+        WITH dictionary AS MATERIALIZED (
             SELECT source_account,category_code,parent_code,state,category FROM mart.product_categories
-        ), fact_members AS (
-            SELECT DISTINCT btrim(member) AS category
-            FROM (SELECT DISTINCT category FROM fact_values WHERE category IS NOT NULL) f
-            CROSS JOIN LATERAL regexp_split_to_table(f.category,'[，,]') member
-            WHERE NULLIF(btrim(member),'') IS NOT NULL
+        ), members AS MATERIALIZED (
+            SELECT part,value FROM mart.reporting_sales_option_members
         ), categories AS (
             SELECT c.category,p.category AS parent_category
             FROM dictionary c
@@ -184,12 +179,13 @@ public static class SalesQueries
               ON p.source_account=c.source_account AND p.category_code=c.parent_code
             WHERE c.state='Active'
             UNION
-            SELECT m.category,NULL::text FROM fact_members m
-            WHERE NOT EXISTS (SELECT 1 FROM dictionary c
-                WHERE c.state='Active' AND c.category=m.category)
+            SELECT m.value,NULL::text FROM members m
+            WHERE m.part='category'
+              AND NOT EXISTS (SELECT 1 FROM dictionary c
+                WHERE c.state='Active' AND c.category=m.value)
         )
-        SELECT 'owner' AS part,owner,NULL::text AS category,NULL::text AS parent_category
-        FROM fact_values WHERE owner IS NOT NULL GROUP BY owner
+        SELECT 'owner' AS part,value AS owner,NULL::text AS category,NULL::text AS parent_category
+        FROM members WHERE part='owner' AND value IS NOT NULL GROUP BY value
         UNION ALL
         SELECT 'category',NULL::text,category,parent_category FROM categories
         ORDER BY 1,2,3,4

@@ -17,7 +17,7 @@ import { t, type MessageKey } from '../../i18n'
 import type { SortSpec } from '../../types/common'
 import type { SalesMetricKey, SalesRow, SalesSortField, SalesTotals } from '../../types/sales'
 import SalesMetricCell from './SalesMetricCell.vue'
-import { cellFlag, compactShopSite, diagnosticsLink, type CellFlag } from './salesFormat'
+import { cellFlag, compactShopSite, diagnosticsLink, marginTierOf, rowIdentityKey, type CellFlag } from './salesFormat'
 import { hasConciseLabel, salesColumnGroups, salesMetricLabelKey } from './salesDisplay'
 
 const props = defineProps<{
@@ -31,18 +31,37 @@ const props = defineProps<{
   siteLabels: ReadonlyMap<string, string>
   /** Opt-in: mark anomalous cells (display aid, off by default). */
   highlight: boolean
+  /** Controlled selected row key for the linked detail pane / narrow drawer. */
+  selectedKey?: string | null
 }>()
 
-const emit = defineEmits<{ sort: [value: SortSpec<SalesSortField> | null] }>()
+const emit = defineEmits<{ sort: [value: SortSpec<SalesSortField> | null]; select: [key: string | null] }>()
 
 const groups = computed(() => salesColumnGroups(props.visibleGroups))
 const metricCount = computed(() => groups.value.reduce((sum, group) => sum + group.defs.length, 0))
 // ASIN, SKU, site, owner (the currency has no column of its own).
 const IDENTITY_COLUMNS = 4
 
-function rowKey(row: SalesRow): string {
-  const id = row.identity
-  return [id.sourceId, id.sourceAccount ?? '-', id.shopId, id.siteId, id.asin ?? '-', id.sku ?? '-'].join('|')
+const rowKey = rowIdentityKey
+
+const localSelectedKey = ref<string | null>(null)
+const activeRowKey = computed(() => (props.selectedKey !== undefined ? props.selectedKey : localSelectedKey.value))
+function toggleSelectRow(key: string): void {
+  const next = activeRowKey.value === key ? null : key
+  localSelectedKey.value = next
+  emit('select', next)
+}
+function onRowClick(event: MouseEvent, key: string): void {
+  const target = event.target as Element | null
+  if (target?.closest('a, button')) return
+  toggleSelectRow(key)
+}
+function onRowKeydown(event: KeyboardEvent, key: string): void {
+  if (event.target !== event.currentTarget) return
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    toggleSelectRow(key)
+  }
 }
 
 // Sort cycle per column: first click starts at the natural direction (text ascending, numbers descending), the second flips,
@@ -158,7 +177,16 @@ const headName = (def: MetricDef<SalesMetricKey>): string | undefined => {
       </thead>
 
       <tbody>
-        <tr v-for="row in rows" :key="rowKey(row)">
+        <tr
+          v-for="row in rows"
+          :key="rowKey(row)"
+          tabindex="0"
+          :data-row-key="rowKey(row)"
+          :aria-selected="activeRowKey === rowKey(row)"
+          :class="{ 'sl-row--selected': activeRowKey === rowKey(row) }"
+          @click="onRowClick($event, rowKey(row))"
+          @keydown="onRowKeydown($event, rowKey(row))"
+        >
           <td class="sl-pin sl-code" :title="asinTitle(row)">
             <span class="sl-idcell">
               <img
@@ -196,7 +224,24 @@ const headName = (def: MetricDef<SalesMetricKey>): string | undefined => {
               :title="flagTitle(row, def.key)"
             >
               <span v-if="flagOf(row, def.key)" class="yfn-sr-only">{{ flagTitle(row, def.key) }}. </span>
-              <SalesMetricCell :def="def" :metric="row.metrics[def.key]" :comparison="row.comparison?.[def.key] ?? null" :compare="comparisonEnabled" />
+              <span class="sl-cellwrap">
+                <span v-if="flagOf(row, def.key)" class="sl-flag__mark" aria-hidden="true">{{
+                  flagOf(row, def.key)?.severity === 'severe' ? '\u26a0' : '\u25be'
+                }}</span>
+                <span
+                  v-if="def.key === 'netMargin' && marginTierOf(row.metrics.netMargin).tier !== 'null'"
+                  class="sl-rate-pill"
+                  :class="`sl-rate-pill--${marginTierOf(row.metrics.netMargin).tier}`"
+                >
+                  <span
+                    v-if="!flagOf(row, def.key) && marginTierOf(row.metrics.netMargin).sign"
+                    class="sl-rate-pill__sign"
+                    aria-hidden="true"
+                  >{{ marginTierOf(row.metrics.netMargin).sign }}</span>
+                  <SalesMetricCell :def="def" :metric="row.metrics[def.key]" :comparison="row.comparison?.[def.key] ?? null" :compare="comparisonEnabled" />
+                </span>
+                <SalesMetricCell v-else :def="def" :metric="row.metrics[def.key]" :comparison="row.comparison?.[def.key] ?? null" :compare="comparisonEnabled" />
+              </span>
             </td>
           </template>
         </tr>

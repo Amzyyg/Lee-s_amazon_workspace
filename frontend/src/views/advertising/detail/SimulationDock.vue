@@ -105,7 +105,10 @@ const label = (g: SimGroupResult): string => (hasText(g.adGroupName) ? g.adGroup
     </section>
 
     <section aria-live="polite">
-      <p v-if="current?.status === 'loading'" role="status">{{ t('ads.sim.calculating') }}</p>
+      <p v-if="current?.status === 'loading'" class="ads-empty" role="status">
+        <span class="ads-skel-bar" aria-hidden="true" />
+        <span class="yfn-sr-only">{{ t('ads.sim.calculating') }}</span>
+      </p>
       <div v-else-if="current?.status === 'error'" class="ads-notice ads-notice--err" role="alert">
         <strong>{{ t('ads.sim.failed') }}</strong> {{ current.message }}
         <el-button size="small" @click="run">{{ t('state.retry') }}</el-button>

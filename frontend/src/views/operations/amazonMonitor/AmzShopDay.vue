@@ -9,7 +9,7 @@ import AmzMerchToolbar from './AmzMerchToolbar.vue'
 import AmzTargetRail from './AmzTargetRail.vue'
 import AmzShopDayRows from './AmzShopDayRows.vue'
 import { DAY_VIEWS, resolveTargetId, targetName, type AmzLayout } from './amazonMonitorModel'
-const props = defineProps<{ targets: AmzTarget[]; layout: AmzLayout; filtered?: boolean }>()
+const props = defineProps<{ targets: AmzTarget[]; layout: AmzLayout; filtered?: boolean; suspended?: boolean }>()
 const emit = defineEmits<{ 'update:layout': [value: AmzLayout] }>()
 
 const targetId = ref<string | null>(resolveTargetId(props.targets, null))
@@ -57,9 +57,9 @@ const countOf = (v: AmzDayView) => single.value?.day?.counts[v] ?? null
 
 <template>
   <div class="sd">
-    <StateNotice v-if="targets.length === 0" kind="empty" :title="filtered ? t('amz.group.empty',{kind:t('amz.tab.shop')}) : t('amz.targets.none')" :detail="filtered ? t('amz.group.all') : t('amz.targets.noneShop')" />
-    <div v-else class="sd__stack">
-      <AmzDayDock :title="overview ? t('amz.shop.all') : target ? targetName(target) : ''" :identity="overview ? null : target?.sellerId" :site="overview ? t('amz.shop.count',{count:targets.length}) : target?.site ?? ''" :paused="!overview && !!target && !target.enabled">
+    <StateNotice v-if="!suspended && targets.length === 0" kind="empty" :title="filtered ? t('amz.group.empty',{kind:t('amz.tab.shop')}) : t('amz.targets.none')" :detail="filtered ? t('amz.group.all') : t('amz.targets.noneShop')" />
+    <div v-else-if="targets.length > 0" class="sd__stack">
+      <AmzDayDock v-if="!suspended" :title="overview ? t('amz.shop.all') : target ? targetName(target) : ''" :identity="overview ? null : target?.sellerId" :site="overview ? t('amz.shop.count',{count:targets.length}) : target?.site ?? ''" :paused="!overview && !!target && !target.enabled">
         <template #date>
           <AmzDatePicker :date="shownDate" :pinned="pinnedDate !== null" :latest="latest" @choose="chooseDate" @follow="followLatest" />
         </template>
@@ -92,13 +92,13 @@ const countOf = (v: AmzDayView) => single.value?.day?.counts[v] ?? null
 
       <!-- Below the date / change bar: compact shop list left, merchandise right. -->
       <div class="sd__layout">
-        <AmzTargetRail class="sd__rail" :targets="targets" :selected-id="overview ? null : targetId" kind="shop" :label="t('amz.tab.shop')" @all="chooseAll" @choose="chooseTarget" />
+        <AmzTargetRail v-if="!suspended" class="sd__rail" :targets="targets" :selected-id="overview ? null : targetId" kind="shop" :label="t('amz.tab.shop')" @all="chooseAll" @choose="chooseTarget" />
 
-        <section class="sd__main" :aria-label="overview ? t('amz.shop.all') : target ? targetName(target) : t('amz.tab.shop')">
-          <AmzMerchToolbar v-model:draft="draftQ" :applied="appliedQ" :layout="layout" :read-at="single?.readAt ?? null" @apply="applySearch" @reset="resetSearch" @update:layout="emit('update:layout', $event)" />
-          <nav v-if="overview && pages > 1" class="shop-pager" :aria-label="t('amz.shop.all')"><el-button :disabled="shopPage === 1" data-amz="shops-prev" @click="shopPage--">{{ t('pager.prev') }}</el-button><span>{{ t('amz.shop.page',{page:shopPage,pages}) }}</span><el-button :disabled="shopPage >= pages" data-amz="shops-next" @click="shopPage++">{{ t('pager.next') }}</el-button></nav>
+        <section class="sd__main" :aria-label="suspended ? undefined : overview ? t('amz.shop.all') : target ? targetName(target) : t('amz.tab.shop')">
+          <AmzMerchToolbar v-if="!suspended" v-model:draft="draftQ" :applied="appliedQ" :layout="layout" :read-at="single?.readAt ?? null" @apply="applySearch" @reset="resetSearch" @update:layout="emit('update:layout', $event)" />
+          <nav v-if="!suspended && overview && pages > 1" class="shop-pager" :aria-label="t('amz.shop.all')"><el-button :disabled="shopPage === 1" data-amz="shops-prev" @click="shopPage--">{{ t('pager.prev') }}</el-button><span>{{ t('amz.shop.page',{page:shopPage,pages}) }}</span><el-button :disabled="shopPage >= pages" data-amz="shops-next" @click="shopPage++">{{ t('pager.next') }}</el-button></nav>
           <div :id="panelId" class="sd__panel" role="tabpanel" :aria-labelledby="tabId(view)">
-            <AmzShopDayRows v-for="shop in visible" :key="shop.id" ref="rows" :target="shop" :date="pinnedDate" :view="view" :q="appliedQ" :layout="layout" :overview="overview" :active="active" @follow="followLatest" />
+            <AmzShopDayRows v-for="shop in visible" :key="shop.id" ref="rows" :target="shop" :date="pinnedDate" :view="view" :q="appliedQ" :layout="layout" :overview="overview" :active="active" :suspended="suspended" @follow="followLatest" />
           </div>
         </section>
       </div>

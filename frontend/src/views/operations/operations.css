@@ -177,12 +177,17 @@
 
 .od-table th,
 .od-table td {
-  padding: 5px var(--yfn-table-cell-px);
+  padding: 3px var(--yfn-table-cell-px);
   border-bottom: 1px solid var(--yfn-table-border);
   border-right: 1px solid var(--yfn-table-cell-divider);
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.od-table tbody tr > :is(th, td) {
+  height: 29px;
+  box-sizing: border-box;
 }
 
 .od-table tr > :last-child {
@@ -233,7 +238,28 @@
 .od-table td.od-num,
 .od-table th.od-num {
   text-align: right;
+  font-family: var(--yfn-font-table-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.od-skel-bar {
+  display: inline-block;
+  width: min(260px, 70%);
+  height: 12px;
+  border-radius: var(--yfn-radius-sm);
+  background: linear-gradient(90deg, var(--yfn-skel-base) 25%, var(--yfn-skel-shine) 50%, var(--yfn-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: od-shimmer 1.4s ease-in-out infinite;
+  vertical-align: middle;
+}
+
+@keyframes od-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .od-skel-bar { animation: none; }
 }
 
 .od-dl {

@@ -1,0 +1,6 @@
+从 S1 完成时刻算满 24 小时；核对真实发布、投影、非空事实、日志和任务退出码。
+
+从项目根 PowerShell 执行。
+$env:AD_RELEASE_STEP='S2'
+node docs/release/ad-effective-batch-20261209/run.cjs S2
+if ($LASTEXITCODE) { throw '步骤停止，核对本步回执' }

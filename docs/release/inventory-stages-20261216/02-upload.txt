@@ -1,0 +1,11 @@
+# 本地执行 node tmp/库存发布-20261216/phase.cjs 02-upload
+# 仅上传已比对清单的正式程序包，写入新的独立暂存目录，核对大小和摘要。
+set -eu
+umask 077
+test "$(readlink -f /opt/yfn-workbench/current)" = '/opt/yfn-workbench/releases/biz-stock-20261215-r1'
+mkdir /var/tmp/stock-stages-20261216-r1
+cd /var/tmp/stock-stages-20261216-r1
+cat > payload.tar.gz
+test "$(wc -c < payload.tar.gz)" = '9244901'
+test "$(sha256sum payload.tar.gz | cut -d' ' -f1)" = 'b97a5d05fde50f0ce74ba8d52626b6b350dddc3a7fe2dc65131de1f60ae5ee10'
+printf '%s\n' '{"ok":true,"bytes":9244901,"sha256":"b97a5d05fde50f0ce74ba8d52626b6b350dddc3a7fe2dc65131de1f60ae5ee10"}'

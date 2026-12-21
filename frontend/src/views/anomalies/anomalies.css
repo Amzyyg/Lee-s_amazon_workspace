@@ -373,6 +373,43 @@
   color: var(--yfn-text-muted);
 }
 
+/* Carbon-C 4-card telemetry KPI strip inside DataState */
+.an-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--yfn-space-2);
+  padding: 8px 10px;
+  background: var(--yfn-surface-subtle);
+  border-bottom: 1px solid var(--yfn-border-subtle);
+}
+@media (max-width: 1023px) { .an-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .an-kpis { grid-template-columns: minmax(0, 1fr); } }
+.an-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px 7px 13px;
+  background: var(--yfn-surface-panel);
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-md);
+  overflow: hidden;
+}
+.an-kpi::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--an-kpi-accent, var(--an-focus));
+}
+.an-kpi__label { margin: 0; font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-bold); color: var(--yfn-text-secondary); }
+.an-kpi__value { display: flex; align-items: baseline; gap: 4px; margin: 0; font-family: var(--yfn-font-table-mono); font-size: var(--yfn-fs-lg); font-weight: var(--yfn-fw-bold); line-height: 1.2; color: var(--yfn-text-primary); font-variant-numeric: tabular-nums; }
+.an-kpi__value--text { font-family: var(--yfn-font-sans); font-size: var(--yfn-fs-md); }
+.an-kpi__value--warn { color: var(--yfn-danger-600); }
+.an-kpi__glyph { font-size: var(--yfn-fs-xs); }
+.an-kpi__meta { margin: 0; font-size: var(--yfn-fs-xs); color: var(--yfn-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .an-notices {
   display: flex;
   flex-direction: column;
@@ -548,7 +585,8 @@
 
 .an-table th,
 .an-table td {
-  padding: 4px 6px;
+  height: var(--yfn-row-h);
+  padding: 3px 6px;
   border-bottom: 1px solid var(--yfn-table-border);
   border-right: 1px solid var(--yfn-table-cell-divider);
   background: var(--yfn-table-row-bg);
@@ -649,6 +687,13 @@
 
 .an-v--neg {
   color: var(--yfn-danger-600);
+}
+
+.an-v__glyph,
+.an-day__glyph {
+  display: inline-block;
+  margin-right: 2px;
+  font-size: 9px;
 }
 
 .an-v--inf {

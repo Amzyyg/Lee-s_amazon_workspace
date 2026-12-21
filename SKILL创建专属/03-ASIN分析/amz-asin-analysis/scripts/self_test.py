@@ -1,437 +1,468 @@
-"""Offline acceptance of C01–C21 and both public report entry points."""
-from __future__ import annotations
-
+"""Offline unit, policy and public CLI acceptance using synthetic data only."""
 import argparse
 from copy import deepcopy
-from datetime import datetime
-from decimal import Decimal as D
-from html import unescape
-from html.parser import HTMLParser
 import json
-import os
 from pathlib import Path
-import re
-import ssl
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
+import unittest
 from unittest.mock import patch
+from html.parser import HTMLParser
 
-sys.dont_write_bytecode=True
-from data import (TABLES, VERSION, TZ, normalize, normalize_table, enrich_ad, number, to_optional_float, relay_plan,
-                  recent_actions, json_text, json_read, identity, load_inputs, preflight)
-from fixtures import SCOPE, END, ad, bundle, coverage, day, facts, plan, sale, sample_tables, setup
-from engine import analyze, bridge, poisson
-from advertising import heuristic
-from render_one_pager import ACTIONS, NOTE, render
-import fetch_mart as fetch
-
-ROOT=Path(__file__).resolve().parents[1]
-TESTS={}
-
-def case(id):
-    def register(func): TESTS[id]=func; return func
-    return register
+from advertising import root,upper_tail,verdict
+from data import ROOT,VERSION,json_text,normalize
+from engine import analyze,ledger
+from fetch_mart import fetch
+from finance import detect_fees,shift
+from fixtures import DAY,SCOPE,ad,bundle
+from mart_queries import AD_PARTS,DETAIL_PARTS,QUERIES,DEPENDENCY
+from render_one_pager import render
+from tables import TITLES, fee_summary, report
 
 
-def rejects(func, message):
-    try: func()
-    except (ValueError, FileExistsError, fetch.FetchError) as error: assert message in str(error),str(error)
-    else: raise AssertionError('Expected rejection: '+ message)
+def run(raw=None,stage='off_season',**kwargs):
+    return analyze(normalize(raw or bundle(),SCOPE),stage,**kwargs)
 
 
-def judgment(f, **changes):
-    j=dict(schema_version=VERSION,scope={k:f['meta'][k] for k in SCOPE},status=f['business_lines'][0],
-           core_conclusion=f['business_lines'][1],actions=[],factor_comments={})
-    return dict(j,**changes)
+def judgment():
+    return dict(scope=SCOPE,stage='off_season',season_reason='近期订单平稳',conclusion='按明细核对')
 
 
-def action(kind,target,reason,**changes):
-    return dict(dict(kind=kind,target=target,reason_code=reason,comment=ACTIONS[kind][1],review_after='下次可比日报'),**changes)
+def with_ads(*rows):
+    raw=bundle()
+    raw['tables']['ad_daily'].extend(rows)
+    return raw
 
 
-@case('C01')
-def account(_):
-    t=setup(include_coverage=True)
-    t['sales'] += [dict(sale(),source_account='other',sales=99999)]
-    f=analyze(normalize(bundle(t,file=False),SCOPE))
-    assert f['periods']['d']['totals']['sales']==100 and f['inventory']['pool']['markets']==['DE','FR']
-    rejects(lambda:facts(t),'conflicting source_account')
+class RuleTests(unittest.TestCase):
+    def test_normal(self):
+        f=run(); self.assertTrue(f['compact']); self.assertEqual(len(report(f,judgment())[0]['blocks']),2)
+        self.assertEqual(f['stock']['cover'],55); self.assertEqual(f['money']['be'],15)
+        self.assertAlmostEqual(f['money']['target'],9.9); self.assertEqual(f['days'][-1]['price'],49.5)
+
+    def test_pause_reference(self):
+        raw=bundle(); t=raw['tables']
+        for r in t['sales'][:4]: r.update(impressions=0,clicks=0,ad_orders=0,orders=4)
+        for r in t['ad_daily']:
+            if r['business_date']>=shift(DAY,-3): r.update(serving_status='CAMPAIGN_PAUSED',impressions=0)
+        t['promotions']=[dict(source_account=SCOPE['source_account'],market_id=SCOPE['market_id'],asin=SCOPE['asin'],source_status='ENDED',starts_at=shift(DAY,-90),ends_at=shift(DAY,-5))]
+        f=run(raw);self.assertFalse(f['base']['reliable']);self.assertTrue(f['ads']['all_paused']);self.assertTrue(f['base']['rows']);self.assertEqual(f['verdict'],'真出问题')
+
+    def test_sales_coverage_fallback(self):
+        raw=bundle()
+        raw['meta']['adapter']='psycopg'
+        raw['table_status']['coverage']=dict(state='available',reason=None)
+        sales=raw['tables']['sales']
+        sales.pop()
+        note='覆盖表没有本账户记录，按销售表推断哪天有数'
+        f=run(raw)
+        self.assertEqual(f['days'][-1]['orders'],8)
+        self.assertIsNone(f['days'][0]['orders'])
+        self.assertIn(note,report(f,judgment())[13]['blocks'])
+
+    def test_account_coverage_needs_market_sales(self):
+        raw=bundle()
+        t=raw['tables']
+        account,market=SCOPE['source_account'],SCOPE['market_id']
+        publication=dict(source_account=account,market_id=None,interface_code='072',dimension='asin',row_count=200)
+        t['coverage']=[dict(publication,business_date=shift(DAY,-i),projected_rows=n)
+                       for i,n in ((0,100),(1,None),(2,0),(3,100),(5,100))]
+        t['sales']=[row for row in t['sales'] if row['business_date'] not in (DAY,shift(DAY,-3),shift(DAY,-7))]
+        t['market_sales_days']=[dict(source_account=account,market_id=m,business_date=shift(DAY,-i))
+                                for m,i in ((market,0),(market,2),('TEST-B',3),(market,7))]
+        raw['table_status']['coverage']=dict(state='available',reason=None)
+        f=run(raw)
+        days={row['date']:row for row in f['days']}
+        expected=(0,8,None,None,None,8,8,None)
+        self.assertEqual([days[shift(DAY,-i)]['orders'] for i in range(len(expected))],list(expected))
+        self.assertEqual(days[DAY]['units'],0)
+        self.assertEqual(days[DAY]['sales'],0)
+        note='覆盖表只有约 5 天历史，更早按销售表推断'
+        self.assertEqual(report(f,judgment())[13]['blocks'].count(note),1)
+        t['coverage']=[dict(publication,business_date=shift(DAY,-i),projected_rows=100) for i in range(91)]
+        f=run(raw)
+        self.assertIn('覆盖表有 91 天账户日记录，本站确认覆盖 90 天',report(f,judgment())[13]['blocks'])
+
+    def test_confirmed_zero_money_and_missing_price(self):
+        raw=bundle()
+        tables=raw['tables']
+        tables['sales'].pop(0)
+        tables['sales'][0].update(sales=None,net_profit=None)
+        account,market=SCOPE['source_account'],SCOPE['market_id']
+        tables['coverage']=[dict(source_account=account,business_date=DAY,interface_code='072',dimension='asin',projected_rows=10)]
+        tables['market_sales_days']=[dict(source_account=account,business_date=DAY,market_id=market)]
+        raw['table_status']['coverage']=dict(state='available',reason=None)
+        f=run(raw)
+        for field in ('orders','units','sales','net_profit','ad_spend','refund_amount','refunds','actual_sales','ad_orders'):
+            self.assertEqual(f['days'][-1][field],0,field)
+        self.assertEqual([r['price'] for r in f['days'][-2:]],[49.5,49.5])
+        self.assertNotIn(shift(DAY,-1),f['money']['dates'])
+        self.assertNotIn(shift(DAY,-1),f['money']['ad_dates'])
+        self.assertEqual(f['money']['be'],15)
+
+    def test_zero_unit_fee_day(self):
+        raw=bundle()
+        raw['tables']['sales'][1].update(units=0,orders=0,sales=0,refund_amount=-2,ad_spend=-3,net_profit=-21)
+        f=run(raw)
+        day=shift(DAY,-1)
+        self.assertEqual(f['money']['fees'][day],dict(unit_excess=None,amount=16))
+        self.assertNotIn(day,f['money']['ad_dates'])
+        self.assertIn('零销量日未解释成本 16',str(report(f,judgment())[5]))
+        raw['tables']['sales'][1]['net_profit']=-20
+        self.assertNotIn(day,run(raw)['money']['fees'])
+
+    def test_parent_refund_and_zero_sales_day(self):
+        raw=bundle()
+        t=raw['tables']
+        t['sales'].pop(2)
+        account,market=SCOPE['source_account'],SCOPE['market_id']
+        t['coverage']=[dict(source_account=account,business_date=shift(DAY,-i),interface_code='072',dimension='asin',projected_rows=10)
+                       for i in range(3)]
+        t['market_sales_days']=[dict(source_account=account,business_date=shift(DAY,-2),market_id=market)]
+        raw['table_status']['coverage']=dict(state='available',reason=None)
+        sibling=dict(t['sales'][1],asin='DEMOPEER',orders=4,net_profit=200,ad_spend=-16,refund_amount=-48)
+        t['parent_sales']=t['sales']+[sibling,dict(sibling,currency='USD',orders=999)]
+        money=run(raw,role='推广款')['money']
+        self.assertIn(shift(DAY,-2),money['dates'])
+        self.assertEqual(money['parent']['orders'],36)
+        self.assertAlmostEqual(money['parent']['avg_refund'],760/716)
+        self.assertAlmostEqual(money['be'],776/36-760/716)
+
+    def test_verdict_without_target_cpa(self):
+        self.assertEqual(verdict(None,None,0,None),'不打广告也亏')
+        for cost,orders in ((30,0),(47,1),(63,2),(31,3)):
+            self.assertEqual(verdict(cost,orders,10,None),'超保本')
+        self.assertEqual(verdict(20,1,10,None),'数据不够')
+        self.assertEqual(verdict(6,3,10,None),'数据不够')
+
+    def test_harvest_bid_uses_own_market_currency_targets(self):
+        raw=with_ads(ad(bid=.3),ad('target',target_id='ASIN-TARGET',bid=.2),
+                     ad('keyword',campaign='C2',target='OTHER-GROUP',group='G2',bid=.01),
+                     ad('product',campaign='C2',group='G2',asin='DEMOPEER'),
+                     ad('keyword',target='WRONG-CUR',currency='USD',bid=.01),
+                     ad('keyword',target='WRONG-SITE',market_id='TEST-B',bid=.01),
+                     ad('product',offset=1,currency='USD',ad_orders=100,clicks=100),
+                     ad('product',offset=1,market_id='TEST-B',ad_orders=100,clicks=100),
+                     ad('search_keyword',term='new harvest',cost=1,ad_orders=3,clicks=3))
+        f=run(raw)
+        self.assertEqual(f['money']['ad_orders'],16)
+        self.assertAlmostEqual(f['ads']['asin_sp_cvr'],.1)
+        item,=f['ads']['harvest']
+        self.assertAlmostEqual(item['bid'],.6)
+        rows=raw['tables']['ad_daily']
+        next(r for r in rows if r.get('keyword_id')=='K' and r['report_kind']=='keyword')['bid']=None
+        item,=run(raw)['ads']['harvest']
+        self.assertAlmostEqual(item['bid'],.4)
+        next(r for r in rows if r['report_kind']=='target')['bid']=None
+        f=run(raw)
+        item,=f['ads']['harvest']
+        self.assertAlmostEqual(item['bid'],9.9*6/33)
+        self.assertIn('无现有出价参考',str(report(f,judgment())[10]))
+
+    def test_paused_restart_bid(self):
+        raw=with_ads(ad(cost=150,ad_orders=4,clicks=60,bid=.8))
+        for row in raw['tables']['ad_daily']:
+            if row['report_kind']=='campaign': row['serving_status']='CAMPAIGN_PAUSED'
+        f=run(raw)
+        n=next(n for n in f['ads']['nodes'] if n['kind']=='投放词')
+        self.assertAlmostEqual(n['resume_bid'],.56)
+        self.assertIsNone(n['action'])
+        self.assertEqual(len(f['money']['ad_dates']),4)
+
+    def test_fees(self):
+        raw=bundle();raw['tables']['sales'][1]['net_profit']-=200
+        f=run(raw);dt=shift(DAY,-1);self.assertNotIn(dt,f['money']['dates']);self.assertEqual(f['money']['fees'][dt]['amount'],200)
+        self.assertEqual(f['money']['status'],'可用');s=report(f,judgment());self.assertIn(dt,str(s[5]));self.assertIn(dt,str(s[13]));self.assertIn('未发现',str(report(run(),judgment())[5]))
+        for excess,expected in [(15,False),(15.01,True)]:
+            values=[dict(date=str(i),units=1,sales=250,refund_amount=0,ad_spend=0,net_profit=150-(excess if i==1 else 0)) for i in range(90)]
+            self.assertEqual(bool(detect_fees(values)[0]),expected)
+            self.assertFalse(detect_fees(values,30)[0])
+
+    def test_reliability_and_missing(self):
+        raw=bundle()
+        for r in raw['tables']['sales']: r['orders']=0
+        self.assertEqual(run(raw)['money']['status'],'保本线不可靠')
+        raw=bundle();raw['tables']['sales'][0]['net_profit']=None
+        self.assertIsNone(run(raw)['days'][-1]['pre_refund'])
+        raw=bundle();raw['tables']['sales'][0].update(orders=0,units=0,sales=0)
+        self.assertEqual(run(raw)['days'][-1]['price'],49.5)
+
+    def test_partial_refund_history(self):
+        raw=bundle()
+        raw['tables']['sales'][45]['refund_amount']=None
+        f=run(raw)
+        self.assertEqual(f['money']['refund_days'],89)
+        self.assertEqual(f['money']['avg_refund'],1)
+        self.assertIn('推断',str(report(f,judgment())[5]))
+
+    def test_partial_pool(self):
+        raw=bundle()
+        raw['tables']['regional_sales']=[r for r in raw['tables']['regional_sales'] if not (r['market_id']=='TEST-B' and r['business_date']==DAY)]
+        f=run(raw)
+        self.assertTrue(f['stock']['partial'])
+        self.assertFalse(f['stock']['scale_ok'])
+        self.assertIn('可卖天数上限',str(report(f,judgment())[3]))
+
+    def test_parent(self):
+        raw=bundle(); rows=raw['tables']['sales'];raw['tables']['parent_sales']=rows+[dict(r,asin='DEMOPEER',orders=4,net_profit=200,ad_spend=-16) for r in rows]
+        f=run(raw,role='推广款');self.assertEqual(f['money']['be'],28);self.assertAlmostEqual(f['money']['share'],.15)
+
+    def test_loss_before_ads(self):
+        raw=with_ads(ad(cost=6,ad_orders=4));
+        for row in raw['tables']['sales']:row['net_profit']=-150
+        f=run(raw,'peak');self.assertLess(f['money']['be'],0);self.assertFalse(any('加价' in a['text'] for a in f['actions']))
+
+    def test_shared(self):
+        raw=with_ads(ad('product',asin='DEMOPEER',cost=999),ad(cost=700,ad_orders=0));f=run(raw)
+        nodes=f['ads']['nodes'];c=next(n for n in nodes if n['kind']=='活动');self.assertEqual(c['cost'],1200);self.assertTrue(c['shared']);self.assertFalse(f['ads']['actions'])
+        self.assertIn('活动合计前十',str(report(f,judgment())[6]))
+
+    def test_overstock_and_inventory_veto(self):
+        raw=with_ads(ad(cost=4,ad_orders=6,clicks=10));raw['tables']['inventory'][0]['available']=900
+        f=run(raw);self.assertTrue(f['stock']['overstock']);self.assertTrue(any('加价 20%' in a['text'] for a in f['actions']))
+        self.assertFalse(run(raw,peak_in=30)['stock']['overstock']);raw['tables']['inventory'][0]['available']=5
+        f=run(raw,'pre_peak');self.assertTrue(f['stock']['risk']);self.assertFalse(any('加价' in a['text'] for a in f['actions']))
+
+    def test_low_order_thresholds(self):
+        for k,factor in enumerate((3,4.7,6.3)):
+            self.assertEqual(verdict(factor*10,k,10,7),'超保本');self.assertNotEqual(verdict(factor*10-.01,k,10,7),'超保本')
+        self.assertEqual(verdict(24,3,10,7),'偏贵')
+
+    def test_head(self):
+        raw=with_ads(ad(cost=1500,ad_orders=61,clicks=600));f=run(raw);g=run(raw,previous=f['entry']);t=next(n for n in g['ads']['nodes'] if n['kind']=='投放词');self.assertIn('大词',t['tags']);self.assertNotIn('停',t['advice']);self.assertIn('降',t['advice'])
+
+    def test_confirmations_and_protection(self):
+        raw=with_ads(ad(term='Core Drill'),ad('search_keyword',term='core drill discard',cost=60,ad_orders=0),ad('search_keyword',term='core unwanted',cost=70,ad_orders=0))
+        f=run(raw);self.assertFalse(any('否定' in a['text'] for a in f['actions']));g=run(raw,previous=f['entry'])
+        neg=[n for n in g['ads']['nodes'] if n['kind']=='搜索词'];self.assertTrue(all(n['confirm']==2 and n['advice']=='广告组精准否定' for n in neg))
+
+    def test_mixed_positions(self):
+        rows=[ad(term='alpha'),ad(target='J',term='beta'),ad('search_keyword',term='portable',target='K',cost=90,ad_orders=0),ad('search_keyword',term='portable',target='J',cost=2,ad_orders=4),ad('product',group='G2',cost=0,ad_orders=0),ad('search_keyword',group='G2',target='T',term='portable',cost=600,ad_orders=0)]
+        raw=with_ads(*rows);g=run(raw,previous=run(raw)['entry']);x=g['ads']['cross'];self.assertTrue(any('整体差' in n['advice'] for n in x));self.assertTrue(any('同组' in n['advice'] for n in x));self.assertTrue(any('精准否定' in n['advice'] for n in x));self.assertTrue(any('坏位置投放词' in a['text'] for a in g['actions']))
+
+    def test_harvest_two_lists(self):
+        raw=with_ads(ad(term='battery'),ad('search_keyword',term='portable alpha',cost=6.99,ad_orders=3,clicks=12),ad('search_keyword',term='compact beta',cost=5.42,ad_orders=2),ad('search_keyword',offset=1,term='recent',cost=1,ad_orders=12),ad('search_keyword',term='battery',cost=1,ad_orders=8))
+        f=run(raw);h,w=f['ads']['harvest'],f['ads']['watch'];self.assertEqual([x['term'] for x in h],['portable alpha']);self.assertEqual([x['term'] for x in w],['compact beta']);self.assertAlmostEqual(h[0]['bid'],9.9*(3+30*.1)/(12+30))
+        self.assertLess(h[0]['p'],.05);self.assertGreater(w[0]['p'],.05);self.assertFalse(any(a['subject']==w[0]['term'] for a in f['actions']));self.assertGreater(upper_tail(2,1000),.99)
+        s=report(f,judgment())[10];self.assertIn(h[0]['term'],str(s));self.assertIn('好词候选',str(s));self.assertIn(w[0]['term'],str(s))
+
+    def test_missing_term_clicks(self):
+        raw=with_ads(ad(bid=1),ad('search_keyword',term='light attachment',cost=6.99,ad_orders=3,clicks=None))
+        item,=run(raw)['ads']['harvest']
+        self.assertAlmostEqual(item['bid_cvr'],.1)
+        self.assertAlmostEqual(item['bid'],.99)
+
+    def test_historical_registry(self):
+        raw=with_ads(ad('search_keyword',term='older term',cost=1,ad_orders=4))
+        raw['tables']['target_registry']=[dict(source_account=SCOPE['source_account'],market_id=SCOPE['market_id'],keyword_text='Older Term',match_type='BROAD')]
+        self.assertFalse(run(raw)['ads']['harvest'])
+
+    def test_confirmed_good_minimum(self):
+        self.assertEqual(verdict(.45,1,15,9.9),'数据不够')
+        self.assertEqual(verdict(1,2,15,9.9),'数据不够')
+        self.assertEqual(verdict(6.99,3,15,9.9),'好')
+        self.assertEqual(verdict(24,3,15,9.9),'数据不够')
+
+    def test_harvest_cap_and_other_campaign(self):
+        raw=with_ads(ad(bid=.3),ad('search_keyword',term='B0ABC12345',cost=1,ad_orders=3,clicks=3))
+        raw['tables']['target_registry']=[dict(source_account=SCOPE['source_account'],market_id=SCOPE['market_id'],
+                                              keyword_text='B0ABC12345',match_type='0',campaign_id='other')]
+        item,=run(raw,'clearance')['ads']['harvest']
+        self.assertAlmostEqual(item['bid_cvr'],6/33)
+        self.assertAlmostEqual(item['bid'],.6)
+        self.assertEqual((item['store_count'],item['match'],item['hold']),(1,'商品定投','季末不加'))
+
+    def test_target_cpa_window(self):
+        raw=bundle()
+        for row in raw['tables']['ad_daily']:
+            if row['report_kind']=='product' and row['business_date']==shift(DAY,-1):
+                row.update(cost=0,ad_orders=20)
+        raw['tables']['sales'][2]['net_profit']-=200
+        money=run(raw)['money']
+        self.assertEqual(money['ad_dates'],[shift(DAY,-i) for i in (6,5,4,3)])
+        self.assertEqual((money['ad_total_orders'],money['ad_orders']),(32,16))
+        raw['tables']['promotions']=[dict(source_account=SCOPE['source_account'],market_id=SCOPE['market_id'],asin=SCOPE['asin'],
+                                        source_status='ENDED',starts_at=shift(DAY,-90),ends_at=shift(DAY,-1))]
+        self.assertEqual(run(raw)['money']['ad_note'],'目标窗口含促销日')
+        raw['tables']['sales'][0]['sales']=1000
+        self.assertEqual(run(raw)['money']['ad_note'],'目标窗口价位不同，仅参考')
+
+    def test_target_cpa_same_price_promo_fallback(self):
+        raw=bundle()
+        sales=raw['tables']['sales']
+        sales[3]['net_profit']-=200
+        for row in raw['tables']['ad_daily']:
+            if row['report_kind']=='product' and row['business_date']<shift(DAY,-6):
+                row['cost']=0
+        raw['tables']['promotions']=[dict(source_account=SCOPE['source_account'],market_id=SCOPE['market_id'],asin=SCOPE['asin'],
+                                         source_status='ENDED',starts_at=shift(DAY,-6),ends_at=shift(DAY,-1))]
+        f=run(raw)
+        self.assertIn(shift(DAY,-3),detect_fees(f['days'][:-1])[0])
+        money=f['money']
+        self.assertEqual(money['ad_note'],'目标窗口含促销日')
+        self.assertEqual(money['ad_dates'],[shift(DAY,-i) for i in (5,4,2,1)])
+        self.assertEqual((money['ad_total_orders'],money['ad_orders']),(32,16))
+        self.assertAlmostEqual(money['target'],9.9)
+
+        sales[0]['sales']=1000
+        money=run(raw)['money']
+        self.assertEqual(money['ad_note'],'目标窗口价位不同，仅参考')
+        self.assertEqual(money['ad_dates'],[shift(DAY,-i) for i in (5,4,2,1)])
+
+    def test_target_fallback_requires_minimum_ad_orders(self):
+        raw=bundle()
+        for row in raw['tables']['ad_daily']:
+            if row['report_kind']=='product':
+                row['ad_orders']=0
+        money=run(raw)['money']
+        self.assertIsNone(money['ad_note'])
+        self.assertEqual(money['ad_dates'],[])
+        self.assertIsNone(money['target'])
+
+    def test_clearance_inventory(self):
+        for remaining,status,clear in ((None,'季末清货；季末天数未知，判断不了能否卖完',False),
+                                       (54,'过季前卖不完',True),(55,'按季清货节奏正常',False)):
+            f=run(stage='clearance',remaining=remaining)
+            self.assertEqual(f['stock']['status'],status)
+            self.assertFalse(f['stock']['risk'])
+            ids={a['id'] for a in f['actions']}
+            self.assertNotIn('stock',ids)
+            self.assertEqual('clear' in ids,clear)
+        raw=bundle()
+        raw['tables']['inventory'][0]['available']=5
+        self.assertTrue(run(raw)['stock']['risk'])
+        self.assertFalse(run(raw,'clearance',remaining=20)['stock']['risk'])
+
+    def test_abnormal_cpa(self):
+        raw=with_ads(*(ad(target=str(i),term='name '+str(i),cost=cost,ad_orders=orders)
+                       for i,(cost,orders) in enumerate(((24,3),(44,4),(40,4),(48,4),(66,3),(45,0),(44,0)))))
+        targets={n['term']:n for n in run(raw)['ads']['nodes'] if n['kind']=='投放词'}
+        self.assertNotIn('异常高',targets['name 0']['tags'])
+        self.assertIn('异常高',targets['name 4']['tags'])
+        self.assertIn('超保本 ×1.5',targets['name 4']['tags'][0])
+        self.assertIn('异常高',targets['name 5']['tags'])
+        self.assertNotIn('异常高',targets['name 6']['tags'])
+
+    def test_stop_events_require_spend_and_impressions(self):
+        raw=with_ads(ad('product',offset=2,campaign='B'),ad('product',offset=1,campaign='B',
+                      cost=0,impressions=0,serving_status='CAMPAIGN_PAUSED'))
+        for row in raw['tables']['ad_daily']:
+            if row['business_date'] in (DAY,shift(DAY,-1)):
+                row['serving_status']='CAMPAIGN_PAUSED'
+            if row['report_kind']=='product' and row['business_date']==DAY:
+                row.update(cost=0,impressions=0)
+        events=run(raw)['base']['events']
+        self.assertIn('停 1 个活动',events[shift(DAY,-1)])
+        self.assertNotIn('广告全停',events[shift(DAY,-1)])
+        self.assertIn('广告全停',events[DAY])
+
+    def test_root(self):
+        raw=with_ads(ad(term='20v tool tool'),ad(term='tools 20-volt',target='K2'))
+        merged=[n for n in run(raw)['ads']['nodes'] if n['kind']=='投放词']
+        self.assertEqual(len(merged),1);self.assertEqual(merged[0]['cost'],20)
+        self.assertEqual(root('TOOLS 20-volt tool'),root('20v tool'))
+
+    def test_ledger(self):
+        a=dict(id='a',subject='demo');state=dict(id='a',confirm=1,bid=1,budget=30,state='ENABLED',adjust=0)
+        prior,_=ledger([dict(a)],[state],{},shift(DAY,-2));_,changes=ledger([dict(a)],[state],prior,DAY);self.assertIn('2 天',changes[0]['status'])
+        _,changes=ledger([],[dict(state,bid=.8)],prior,DAY);self.assertIn('已执行',changes[0]['status'])
+
+    def test_current_snapshots_use_shanghai_date(self):
+        raw = bundle()
+        utc = shift(DAY, 1) + 'T16:14:00Z'
+        raw['tables']['inventory'][0]['published_at'] = utc
+        raw['tables']['domestic'][0]['published_at'] = shift(DAY, 1) + 'T15:59:00Z'
+        raw['tables']['listings'] = [dict(SCOPE, published_at=utc, title='Demo')]
+        facts = run(raw)
+        self.assertEqual(facts['stock']['cover'], 55)
+        self.assertEqual(facts['stock']['domestic'], 500)
+        self.assertEqual(facts['snapshot_times']['listings'], shift(DAY, 2) + 'T00:14:00+08:00')
+        self.assertEqual(facts['snapshot_times']['inventory'], facts['snapshot_times']['listings'])
+        sections = report(facts, judgment())
+        label = f'快照时点 {shift(DAY, 2)}，晚于分析日，仅作参考'
+        self.assertIn('可售库存 · ' + label, sections[3]['blocks'])
+        self.assertEqual(sum(isinstance(b, str) and '晚于分析日' in b for b in sections[3]['blocks']), 1)
+        self.assertIn('商品快照 · ' + label + ' · Demo', sections[4]['blocks'])
+
+    def test_successful_empty_tables_and_legacy_bundles(self):
+        with patch('fetch_mart.capability', return_value=object()), patch(
+                'fetch_mart.run_driver', return_value=dict.fromkeys(QUERIES, '[]')):
+            raw = fetch(SCOPE, 'psycopg', {})
+        for name in ('sales', 'shops', 'inventory', 'regional_sales', 'coverage'):
+            self.assertEqual(raw['table_status'][name]['state'], 'empty')
+        raw['table_status']['shops']['state'] = 'available'
+        missing = report(run(raw), judgment())[-1]['blocks']
+        for label in ('销售', '店铺', '可售库存', '共享池销量', '数据覆盖'):
+            self.assertIn(label + ' 本次 0 行', missing)
+
+    def test_fee_ranges_and_promotion_overlap(self):
+        fees = {shift(DAY, offset): dict(unit_excess=25, amount=100)
+                for offset in (-9, -8, -7, -5, -4, -3, -1)}
+        promotions = [dict(kind='秒杀', starts_at=shift(DAY, -10), ends_at=shift(DAY, -8))]
+        summary = fee_summary(dict(fees=fees, median_cost=10), promotions, 'EUR')
+        self.assertIn('成本异常日（推断，已从保本和目标窗口剔除）', summary)
+        self.assertIn(f'{shift(DAY, -9)}～{shift(DAY, -7)}，3 天，合计 €300', summary)
+        self.assertIn(f'连续 3 天，与促销 秒杀 {shift(DAY, -10)}~{shift(DAY, -8)} 重叠，可能是促销费用', summary)
+        self.assertIn('连续 3 天，可能是成本上调，请核对', summary)
+        self.assertIn(f'{shift(DAY, -1)} 每件超出 25', summary)
+        self.assertEqual(fee_summary(dict(fees={}, median_cost=10), [], 'EUR'),
+                         '一次性费用：没有逐笔数据，按每单成本异常日检测，未发现')
+
+    def test_sql(self):
+        for name,query in QUERIES.items():
+            if name in ('shops', 'inventory', 'domestic', 'listings'):
+                self.assertNotIn('@end', query, name)
+                self.assertNotIn('@start', query, name)
+            else:
+                self.assertIn('@end', query, name)
+            self.assertNotIn('published_at <', query, name)
+            self.assertNotIn('published_at BETWEEN', query, name)
+            if name=='coverage':
+                self.assertIn('@account',query)
+                self.assertNotIn('@market',query)
+                self.assertNotIn('mart.shops',query)
+            else:
+                self.assertIn('@market',query,name)
+            if name in AD_PARTS+['campaign_keys','store_targets','history_keys','target_registry']:
+                self.assertIn('report_kind=',query);self.assertIn('business_date BETWEEN',query)
+            if name in DETAIL_PARTS:
+                self.assertIn("report_kind='placement'",query)
+                self.assertIn('t.business_date BETWEEN CAST(@end AS date)-',query)
+        plan=json.loads((ROOT/'scripts'/'mart-query-program.json').read_text(encoding='utf-8'));self.assertEqual(plan['queries'],[[k,DEPENDENCY.get(k,k),q] for k,q in QUERIES.items()]);self.assertIn('READ ONLY',plan['start'][0])
 
 
-@case('C02')
-def nullable(work):
-    assert [number(x) for x in ('',None,'N/A','0','0.0010000000000001')]==[None,None,None,0,D('0.0010000000000001')]
-    for value in (True,'NaN','Infinity','seven'):
-        rejects(lambda:to_optional_float(value),'numeric')
-    path=work/'utf8.csv'; path.write_text('market_id,asin,business_date,units\nDE,SAMPLEASIN,'+day(0)+',0\n',encoding='utf-8-sig')
-    data=load_inputs(cli_inputs(sales=str(path)),SCOPE)
-    assert data['tables']['sales'][0]['source_account']==SCOPE['source_account'] and data['tables']['sales'][0]['units']==0
-    rows=normalize_table([ad(cost=None,ad_spend='1.005')],'ad_daily',SCOPE,True)
-    assert rows[0]['cost']==D('1.005')
-    rejects(lambda:normalize_table([ad(cost=0,ad_spend=1)],'ad_daily',SCOPE,True),'conflicts')
-
-
-@case('C03')
-def replay(_):
-    s=sale()
-    assert len(normalize_table([s,s,dict(s,row_no=2)],'sales',SCOPE,True))==2
-    rejects(lambda:normalize_table([s,dict(s,units=7)],'sales',SCOPE,True),'conflicting duplicate')
-    p=dict(source_account=SCOPE['source_account'],market_id='DE',asin=SCOPE['asin'],kind='deal',entity_key='example',batch_id='99',page_no='1',product_ordinal='2')
-    assert len(normalize_table([dict(p,shop_name='X'),dict(p,shop_name='Y'),dict(p,product_ordinal=3)],'promotions',SCOPE,True))==2
-    a=ad(kind='target',asin=SCOPE['asin'],target_id='A')
-    left=normalize_table([a],'ad_daily',SCOPE,True); right=normalize_table([dict(a,source_expression='matched')],'ad_details',SCOPE,True)
-    enriched=enrich_ad(left,right,SCOPE['asin'],True)
-    assert len(enriched)==1 and enriched[0]['cost']==85 and enriched[0]['source_expression']=='matched'
-    rejects(lambda:enrich_ad(left*2,right,SCOPE['asin'],True),'Ambiguous')
-
-
-@case('C04')
-def coverage_modes(_):
-    no_d=[sale(n,m) for n in range(1,36) for m in ('DE','FR')]
-    p=setup(sales=no_d,include_coverage=True)
-    result=facts(p); assert result['periods']['d']['totals']['units']==0 and result['coverage']['confirmed_zero_dates']==[day(0)]
-    p['coverage'][0]['projected_at']=None; assert not facts(p)['action_gates']['core_judgment_allowed']
-    p['coverage']=[]; assert not facts(p)['action_gates']['core_judgment_allowed']
-    del p['coverage']; assert not facts(p)['action_gates']['core_judgment_allowed']
-    p['sales'].append(sale()); assert facts(p)['action_gates']['core_judgment_allowed']
-    rejects(lambda:normalize(bundle(p,file=False),SCOPE),'core coverage')
-
-
-@case('C05')
-def clean_window(_):
-    p=setup(sales=[sale(0,units=300)]+[sale(n) for n in range(2,36) if n!=7]); f=facts(p)
-    assert f['periods']['prev_7d']['daily_avg']['units']==5 and f['periods']['prev_14d']['state']=='partial'
-    assert f['periods']['prev_day']['totals']['units'] is None and f['periods']['same_weekday']['totals']['units'] is None
-    assert set(f['periods']['prior_7d']['dates']).isdisjoint(f['periods']['recent_7d']['dates'])
-
-
-@case('C06')
-def seasons(_):
-    assert poisson(D(2))==(0,5)
-    t=setup(); t['sales']=[dict(r,units=2) for r in t['sales']]; t['sales'][0]['units']=1
-    assert facts(t)['business_lines'][2]=='今日正常，不用动'
-    for change in (dict(units=0),dict(orders=0)):
-        t=setup(); t['sales'][0].update(change)
-        assert facts(t,stage='peak')['sales_profit']['peak_zero']
-    t=setup(sales=[sale(n,m,units=0,orders=0) for n in range(36) for m in ('DE','FR')])
-    assert facts(t)['inventory']['consumption_triggers']['over_60']
-
-
-@case('C07')
-def stock_pressure(_):
-    assert not facts(setup(available=600))['inventory']['consumption_triggers']['over_60']
-    assert facts(setup(available=601))['inventory']['consumption_triggers']['over_60']
-    t=setup(ledger=[]); t['inventory'][0].update(age_91_180=1,age_over_180=None)
-    inv=facts(t,remaining=0)['inventory']
-    assert inv['active_velocity'] is None and inv['age_buckets']['age_over_180'] is None and inv['consumption_triggers']['aged']
-    assert facts(remaining=0)['inventory']['consumption_triggers']['season_end']
-
-
-@case('C08')
-def shared_pool(_):
-    t=setup(available=100,include_coverage=True)
-    t['inventory'] += [dict(t['inventory'][0],region='UK',warehouse_id='UK1',available=300)]
-    assert facts(t)['inventory']['dos']==10
-    t['sales']=[r for r in t['sales'] if (r['market_id'],r['business_date'])!=('FR',day(1))]
-    assert facts(t)['inventory']['active_velocity']==D(65)/7
-    next(r for r in t['coverage'] if (r['market_id'],r['business_date'])==('FR',day(1)))['projected_at']=None
-    assert facts(t)['inventory']['active_velocity'] is None
-    assert 'market_regions' in fetch.QUERIES['coverage']
-
-
-@case('C09')
-def ledger_country(_):
-    t=setup()
-    for row in t['ledger'][:3]: row.update(ending_balance=0,warehouse_id='FC123')
-    t['ledger'][3]['warehouse_id']=None
-    inv=facts(t)['inventory']; assert inv['active_days']==4 and inv['active_velocity']==10
-    t['ledger'][0]['country']='PL'; inv=facts(t)['inventory']; assert inv['active_velocity'] is None and inv['unresolved_ledger']
-    assert 'warehouse_id' not in fetch.QUERIES['ledger'].split(' WHERE ',1)[1]
-
-
-def cli_inputs(**changes):
-    from data import FILE_TABLES
-    args=dict.fromkeys((*FILE_TABLES,'bundle','relay_plan'))
-    return SimpleNamespace(**dict(args,**changes))
-
-
-@case('C10')
-def provenance(work):
-    t=setup(include_coverage=True)
-    files={}
-    for k in ('sales','shops','inventory','domestic','ledger','coverage'):
-        path=work/(k+'.json'); path.write_text(json_text(t[k]),encoding='utf-8'); files[k]=str(path)
-    plan_path=work/'plan.json'; bundle_path=work/'bundle.json'
-    def both(rows):
-        plan_path.write_text(json_text(rows),encoding='utf-8'); bundle_path.write_text(json_text(bundle(t,rows,file=False)),encoding='utf-8')
-        f1=analyze(load_inputs(cli_inputs(**files,relay_plan=str(plan_path)),SCOPE))
-        f2=analyze(load_inputs(cli_inputs(bundle=str(bundle_path),relay_plan=str(plan_path)),SCOPE))
-        for k in ('relay','relay_provenance'): assert f1['inventory'][k]==f2['inventory'][k]
-        return f1
-    def check(rows,days,keys,reached,brake=False):
-        f=both(rows); i=f['inventory']; assert i['relay']['continuous_days']==days and i['relay_provenance']['selected_plan_ids']==keys
-        assert f['action_gates']['budget_expansion_allowed']==reached and f['action_gates']['stockout_brake_active']==brake
-        return f
-    check([],12,[],False)
-    a,b=plan('A'),plan('B','fc_transfer'); f=check([a,b],42,['A'],False)
-    assert f['inventory']['relay_provenance']['overlap_status']=='cross_bucket_overlap_unverified'
-    check([dict(a,disjoint_confirmed=True),dict(b,disjoint_confirmed=True)],42,['A'],False)
-    check([dict(a,lot_id='LA'),dict(b,lot_id='LB')],42,['A'],False)
-    av,bv=dict(a,lot_id='LA',disjoint_confirmed=True),dict(b,lot_id='LB',disjoint_confirmed=True)
-    check([bv,av],72,['A','B'],True)
-    c=plan('C','fc_transfer',qty=100); check([c,av,bv],72,['A','B'],True)
-    check([dict(a,quantity=600),b],72,['A'],True)
-    po,purchase=plan('P','domestic_po'),plan('Q','domestic_purchase')
-    check([po,purchase],42,['P'],False)
-    check([dict(po,lot_id='P',disjoint_confirmed=True),dict(purchase,lot_id='Q',disjoint_confirmed=True)],72,['P','Q'],True)
-    check([plan('D','domestic_available',qty=400)],52,['D'],True)
-    check([plan('Z',n=30,qty=600)],12,[],False,True)
-    s1=plan('S1',qty=150,lot_id='S',split_delivery=True); s2=plan('S2',n=20,qty=150,lot_id='S',split_delivery=True)
-    check([s1,s2],42,['S1','S2'],False)
-    for rows in ([av,dict(bv,lot_id='LA')],[s1,dict(s2,split_delivery=False)],[s1,dict(s2,available_date=s1['available_date'])],
-                 [s1,dict(s2,region='UK')],[a,a]): rejects(lambda:both(rows),'uplicate')
-    rejects(lambda:both([plan('L',qty=601)]),'source-bucket balance')
-    rejects(lambda:both([plan('D1','domestic_po',qty=400),plan('D2','domestic_po',qty=300,region='UK')]),'source-bucket balance')
-    rejects(lambda:both([dict(a,split_delivery=True)]),'requires lot_id')
-    rejects(lambda:both([dict(a,lot_id=' ')]),'non-empty string')
-    rejects(lambda:both([dict(a,disjoint_confirmed='true')]),'JSON boolean')
-    unavailable=setup(); unavailable['inventory'][0]['inbound']=None
-    assert not facts(unavailable,[a])['action_gates']['budget_expansion_allowed']
-
-
-@case('C11')
-def clearance(_):
-    f=facts(plan=[plan('Late',n=30)],stage='clearance')
-    assert not f['action_gates']['stockout_brake_active'] and not f['action_gates']['restock_prompts_allowed'] and f['action_gates']['budget_expansion_allowed']
-    for t in (setup(available=0),setup(shops=[]),setup(ledger=[])):
-        assert not facts(t,stage='clearance')['action_gates']['budget_expansion_allowed']
-
-
-@case('C12')
-def break_even(_):
-    p=setup(); a=facts(p)['advertising']; assert a['operational_acoas_band']==[D('.1'),D('.2')]
-    assert a['breakeven_acoas']==D('.3') and a['effective_acoas_ceiling']==D('.2')
-    assert facts(p,stage='pre_peak')['advertising']['effective_acoas_ceiling']==D('.3')
-    assert facts(setup(available=601))['advertising']['effective_acoas_ceiling']==D('.3')
-    p['sales']=[dict(r,net_profit=-10) for r in p['sales']]; assert facts(p)['advertising']['effective_acoas_ceiling']==D('.08')
-    p['sales']=[dict(r,sales=0) for r in p['sales']]; assert facts(p)['advertising']['effective_acoas_ceiling'] is None
-
-
-@case('C13')
-def adaptive(_):
-    def data(clicks,orders):
-        hist=[sale(n,clicks=clicks if n==1 else 0,ad_orders=orders if n==1 else 0) for n in range(31)]
-        return setup(sales=hist,ad_rows=[ad(n,'product',asin=SCOPE['asin']) for n in range(1,31)])
-    assert facts(data(4,3))['advertising']['baseline']['review_clicks'] is None
-    assert facts(data(30,30))['advertising']['baseline']['review_clicks'] is None
-    assert facts(data(15,3))['advertising']['baseline']['review_clicks']==14
-    assert facts(data(15,6))['advertising']['baseline']['review_clicks']==10
-    assert facts(data(120,1))['advertising']['baseline']['review_clicks']>80
-    t=data(35,0); t['sales'][20].update(clicks=15,ad_orders=7)
-    assert facts(t)['advertising']['baseline']['window']==30 and facts(t)['advertising']['baseline']['qualified']
-    t=data(0,0)
-    for r in t['sales']: r['clicks']=None
-    assert facts(t)['advertising']['baseline']['source']=='072'
-    for r in t['sales']: del r['clicks']
-    assert facts(t)['advertising']['baseline']['source']=='product' and facts(t)['advertising']['baseline']['qualified']
-
-
-@case('C14')
-def cooldown(_):
-    def m(offset=0, clicks=2, base=3, cost='1.6', **changes):
-        return normalize_table([ad(offset,'target',target_id='X',clicks=clicks,cost=cost,**changes)]+
-                               [ad(n,'target',target_id='X',clicks=base,cost=base) for n in range(offset+1,offset+8)],'ad_daily',SCOPE,True)
-    assert heuristic(m(1),END,'target','EUR')['action_date']==day(1)
-    assert heuristic(m(clicks=1,base=1,cost='.8'),END,'target','EUR') is None
-    assert heuristic(m(clicks=1,base=3,cost='2.4'),END,'target','EUR')['kind']=='suspected_spend'
-    assert heuristic(m(clicks=1,base=1,cost='.8',state='paused'),END,'target','EUR')['kind']=='suspected_spend'
-    candidate=dict(action_date=day(-1),action_type='budget_change',description='changed',executed=True,campaign_id='A')
-    t=sample_tables(); f=facts(t, actions=recent_actions([candidate],END)); assert f['advertising']['campaigns'][0]['cooldown']['review_after']==day(-4)
-    r=dict(candidate,action_date=day(3),review_after=day(0)); assert not facts(t,actions=recent_actions([r],END))['advertising']['cooldowns']
-    r=dict(candidate,executed=False); assert not facts(t,actions=recent_actions([r],END))['advertising']['cooldowns']
-
-
-@case('C15')
-def complete_ads(_):
-    d=ad(0,'product',asin=SCOPE['asin']); rows=[d,ad(group=None),ad(kind='placement',group=None,placement='unknown')]
-    rows += [ad(kind='target',target_id=str(i),cost=i,ad_orders=0) for i in range(1,40)]
-    rows += [ad(kind='target',group='Other',target_id='excluded'),ad(kind='target',asin='OTHER',target_id='excluded')]
-    rows += [ad(kind=k,target_id='X',search_term='Same') for k in ('search_keyword','search_target','search_term')]
-    f=facts(setup(ad_rows=rows)); a=f['advertising']
-    assert len(a['targets'])==39 and a['targets'][0]['target_id']=='39' and len(a['search_terms'])==3 and len(a['placements'])==1 and len(a['campaigns'])==1
-    assert {r['source_report_kind'] for r in a['search_terms']}=={'search_keyword','search_target','search_term'}
-
-
-@case('C16')
-def money_bridge(_):
-    p=setup(); p['sales'][0].update(units=0,actual_sales=0,net_profit='-1.9981',ad_spend='17.994',refund_amount='0.9999')
-    f=facts(p); a,b=f['sales_profit']['bridges'].values()
-    assert list(a['raw'].values())[:2]==[D(-90),D(0)] and a['note']=='当日0件无成交单价变动'
-    for result in (a,b):
-        assert sum(result['display'].values())==result['display_net_delta'] and sum(result['raw'].values())==result['net_delta']
-        assert isinstance(json.loads(json_text(result))['net_delta'],str)
-    p['sales'][0]['actual_sales']=1; a=facts(p)['sales_profit']['bridges']['day_vs_prev_7d']
-    assert not a['complete'] and list(a['raw'].values())[0] is None and a['net_residual'] is not None
-    p['sales']=[dict(r,units=0) if r['business_date']!=day(0) else r for r in p['sales']]
-    assert not facts(p)['sales_profit']['bridges']['day_vs_prev_7d']['complete']
-
-
-@case('C17')
-def placements(_):
-    a=facts(sample_tables())['advertising']; assert a['budget_candidates'] and a['placements'][0]['bid_adjustment']=='10'
-    assert a['placements'][0]['bid_adjustment_name']=='源单位'
-    assert a['campaigns'][0]['prev_7d']['utilization']==D('.85')
-
-
-@case('C18')
-def render_gates(work):
-    t=sample_tables(); f=facts(t); j=judgment(f)
-    obj=f['advertising']['campaigns'][0]; target=dict(type='campaign',key=obj['key'])
-    e=action('expand_budget',target,'budget_candidate')
-    assert not f['action_gates']['stockout_brake_active']
-    rejects(lambda:render(f,judgment(f,actions=[e])),'Budget expansion')
-    rejects(lambda:render(f,judgment(f,actions=[action('inspect',target,'inspect',comment='建议把日预算提高')])),'Budget expansion')
-    rejects(lambda:render(f,judgment(f,actions=[action('inspect',target,'inspect',comment='多拿流量，今天投两倍钱')])),'Unsupported')
-    late=facts(t,plan=[plan('L',n=30)]); rejects(lambda:render(late,judgment(late,actions=[e])),'Budget expansion')
-    rejects(lambda:render(f,dict(j,scope=dict(j['scope'],asin='other'))),'scope')
-    rejects(lambda:render(f,dict(j,core_conclusion='证据编号')),'Forbidden')
-    tbl=next(x for x in f['report_tables'] if x['key']=='metrics'); key='metrics:'+tbl['rows'][0]['key']
-    rejects(lambda:render(f,dict(j,factor_comments={key:dict(comment='核对订单和每单件数是否同向变化。',claims={'d':'999999'})})),'displayed value')
-    good=facts(t,plan=[plan('A',qty=600)]); assert good['action_gates']['budget_expansion_allowed']; render(good,judgment(good,actions=[e]))
-    output=work/'collision'; output.write_text('keep',encoding='utf-8')
-    rejects(lambda:preflight((work/'other',output),False),'exists'); assert output.read_text()=='keep'
-    assert preflight((work/'other',output),True)[1]==output.resolve()
-    rejects(lambda:preflight((output,),True,(output,)),'distinct')
-
-
-class Extract(HTMLParser):
-    def __init__(self): super().__init__(convert_charrefs=True); self.rows=[]; self.cells=None; self.cell=None; self.modules=0
+class Sections(HTMLParser):
+    def __init__(self): super().__init__();self.ids=[]
     def handle_starttag(self,tag,attrs):
-        attrs=dict(attrs); assert tag not in ('script','iframe','link','img')
-        assert not any(k.startswith('on') or k in ('src','href') for k in attrs)
-        if tag=='section': self.modules+=1
-        if tag=='tr': self.cells=[]
-        if tag in ('td','th'): self.cell=''
-    def handle_data(self,data):
-        if self.cell is not None: self.cell+=data
-    def handle_endtag(self,tag):
-        if tag in ('td','th'): self.cells.append(self.cell); self.cell=None
-        if tag=='tr': self.rows.append(self.cells); self.cells=None
+        if tag=='section': self.ids.append(dict(attrs).get('id'))
 
 
-def parity(page,md):
-    parser=Extract(); parser.feed(page)
-    rows=[[unescape(v.strip()) for v in x.strip('|').split('|')] for x in md.splitlines() if x.startswith('| ') and not x.startswith('| ---')]
-    assert parser.modules==4 and parser.rows==rows and len(rows)>20
-    assert 'overflow-x:auto' in page and '@media (max-width:640px)' in page and page.count('class="summary-line"') in (3,4)
-    assert 'CAVEATS_HTML' not in page and 'default-src' in page
-    return len(rows)
-
-
-@case('C19')
-def safe_html(_):
-    t=sample_tables(); t['listings'][0]['title']='<img src=x onerror=alert(1)> | [link](https://example.invalid)'
-    f=facts(t); page,md=render(f,judgment(f)); parity(page,md)
-    assert '&lt;img' in page and '&#124;' in md and '此项未提供。' in page
-    assert len(f['sales_profit']['listing_rows'])==2 and f['sales_profit']['listing_rows'][1]['sale_price']==D('20.99')
-    t['coverage']=[]; f=facts(t); page,md=render(f,judgment(f,data_note=NOTE)); assert page.count('class="summary-line"')==4
-
-
-@case('C20')
-def adapters(_):
-    cfg=fetch.settings(env=dict(PGHOST='example.invalid',PGPORT='5432',PGDATABASE='sample',PGUSER='reader',PGPASSWORD='synthetic',PGSSLMODE='disable'))
-    rejects(lambda:fetch.settings(env={k:v for k,v in cfg.items() if k!='PGPASSWORD'}),'PGPASSWORD')
-    assert fetch.tls_context(cfg) is False
-    assert not fetch.tls_context(dict(cfg,PGSSLMODE='verify-ca')).check_hostname
-    c=fetch.tls_context(dict(cfg,PGSSLMODE='verify-full')); assert c.check_hostname and c.verify_mode==ssl.CERT_REQUIRED
-    with patch('ssl.create_default_context', wraps=ssl.create_default_context) as mock:
-        rejects(lambda:fetch.tls_context(dict(cfg,PGSSLMODE='verify-ca',PGSSLROOTCERT='absent-synthetic-ca.pem')),'PGSSLROOTCERT')
-        assert mock.call_args.kwargs['cafile']=='absent-synthetic-ca.pem'
-    assert len(fetch.RELATIONS)==15 and 'SELECT *' not in ' '.join(fetch.QUERIES.values())
-    with patch.dict(os.environ,{'PGSERVICE':'na','PGSERVICEFILE':'na','PGPASSFILE':'na','NODE_PATH':'retained'}):
-        clean=fetch.env_for(cfg); assert 'PGSERVICE' not in clean and 'PGSERVICEFILE' not in clean and clean['PGPASSFILE']==os.devnull and clean['NODE_PATH']=='retained'
-    binding=fetch.scoped_bindings(bundle()['meta'])
-    class Driver:
-        def __init__(self,code='42501',core=False): self.log=[]; self.code=code; self.aborted=False; self.core=core
-        def connect(self,**params): assert params.get('connection_timeout',params.get('connect_timeout',params.get('timeout')))==10; return self
-        def close(self): self.log.append('closed')
-        def cursor(self): return self
-        def execute(self,cmd,args=None):
-            self.log.append(cmd)
-            if cmd.startswith('ROLLBACK TO SAVEPOINT'): self.aborted=False
-            assert not self.aborted
-            if cmd==fetch.PRIVILEGES:
-                self.output=tuple(k!='listings' and not (self.core and k=='coverage') for k in fetch.RELATIONS)
-            elif 'mart.reporting_ad_details' in cmd:
-                self.aborted=True; e=RuntimeError({'C':self.code}); raise e
-            elif args:
-                self.output=('[{"value":"0.01234567890123456789","nullable":null}]',)
-        def fetchone(self): return self.output
-    for name in fetch.ADAPTERS[:3]:
-        fake=Driver(); r=fetch.run_driver(fake,name,cfg,dict(binding)); assert r['ad_details'] is r['listings'] is None
-        assert json.loads(r['transit'])==[{'value':'0.01234567890123456789','nullable':None}] and fake.log[-2:] == ['COMMIT','closed']
-        for code in ('42703','57014'):
-            rejects(lambda:fetch.run_driver(Driver(code),name,cfg,dict(binding)),code)
-        rejects(lambda:fetch.run_driver(Driver(core=True),name,cfg,dict(binding)),'Core mart permission denied')
-    script=fetch.psql_program(); assert script.count('BEGIN ISOLATION LEVEL')==1 and ':SQLSTATE' in script and 'ROLLBACK TO SAVEPOINT' in script
-    output='\n'.join('UNAVAILABLE '+k if k=='ad_details' else 'ROW '+k+' []' for k in fetch.QUERIES)
-    with patch('subprocess.run',return_value=SimpleNamespace(stdout=output+'\nCOMMITTED\n',stderr='',returncode=0)) as run:
-        assert fetch.run_psql('offline',cfg,binding)['ad_details'] is None
-        assert '-X' in run.call_args.args[0] and 'synthetic' not in run.call_args.args[0]
-    with patch('subprocess.run',return_value=SimpleNamespace(stdout='FAILURE ad_details 42703\n',stderr='',returncode=3)):
-        rejects(lambda:fetch.run_psql('offline',cfg,binding),'42703')
-    doc=json_read(ROOT/'scripts'/'mart-query-program.json'); assert doc['queries']==[[k,fetch.DEPENDENCY.get(k,k),q] for k,q in fetch.QUERIES.items()]
-
-
-@case('C21')
-def package(_):
-    assert TZ.utcoffset(None).total_seconds()==8*3600
-    expected=(datetime.now(TZ).date()-__import__('datetime').timedelta(days=1)).isoformat()
-    assert identity(SimpleNamespace(as_of=None,source_account='S',market='DE',asin='lower'))['as_of']==expected
-    content=(ROOT/'SKILL.md').read_text(encoding='utf-8'); front,body=content.split('---',2)[1:]
-    assert re.findall(r'^(\w+):',front,re.M)==['name','description']
-    assert len(front.split('description:',1)[1].strip())<=1024 and len(body.splitlines())<=250
-    manifest=(ROOT/'agents'/'openai.yaml').read_text(encoding='utf-8'); assert 'version: '+VERSION in manifest and 'dependencies: []' in manifest
-    for file in ('README.md','使用说明.md'): assert '出品署名：观己 · 无界 · Lee' in (ROOT/file).read_text(encoding='utf-8')
-    assert '2.0.0' in (ROOT/'SKILL-ONE-PAGER.html').read_text(encoding='utf-8')
-    entries=json_read(ROOT/'evals'/'evals.json'); assert entries['version']==VERSION and [r['id'] for r in entries['cases']]==list(TESTS)
-
-
-def run_cli(work):
-    def call(script,args,good=True):
-        p=subprocess.run([sys.executable,'-B',str(ROOT/'scripts'/script),*args],cwd=work,encoding='utf-8',capture_output=True,env=dict(os.environ,PYTHONUTF8='1'))
-        assert (p.returncode==0)==good,(p.returncode,p.stderr)
-        return p
-    t=sample_tables(); path=work/'synthetic-sales.json'; args=[]
-    for k in ('sales','ad_daily','inventory','shops','ledger','domestic','listings'):
-        path=work/('synthetic-'+k+'.json'); path.write_text(json_text(t[k]),encoding='utf-8'); args+=['--'+k.replace('_','-'),str(path)]
-    scope=['--source-account',SCOPE['source_account'],'--market','DE','--asin',SCOPE['asin'],'--as-of',day(0)]
-    engine=scope+args+['--out-dir',str(work)]
-    call('engine.py',engine); call('engine.py',engine,False); call('engine.py',engine+['--overwrite'])
-    f=json_read(work/'facts.json'); judge=work/'judgment.json'; judge.write_text(json_text(judgment(f)),encoding='utf-8')
-    h,m=work/'sample_one_pager.html',work/'sample_report.md'
-    render_args=['--facts',str(work/'facts.json'),'--judgment',str(judge),'--out-html',str(h),'--out-md',str(m)]
-    call('render_one_pager.py',render_args); call('render_one_pager.py',render_args,False); call('render_one_pager.py',render_args+['--overwrite'])
-    assert parity(h.read_text(encoding='utf-8'),m.read_text(encoding='utf-8'))>60
-    call('fetch_mart.py',scope+['--out',str(work/'facts.json')],False)  # collision before credentials or adapter probing
-    for src in work.glob('synthetic-*.json'): src.unlink()
-    return h,m
-
-
-def main():
-    parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--sample-dir'); args=parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='asin_offline_') as tmp:
-        work=Path(tmp)
-        for id, test in TESTS.items():
-            test(work); print(id+' PASS')
-        h,m=run_cli(work); print('CLI and full rendered table parity PASS')
-        if args.sample_dir:
-            sample=Path(args.sample_dir).resolve(); sample.mkdir(parents=True,exist_ok=True)
-            for path in (h,m):
-                out,=preflight([sample/path.name],False); out.write_bytes(path.read_bytes())
+def end_to_end(work):
+    work.mkdir(parents=True,exist_ok=True)
+    raw=with_ads(ad(term='drill'),ad('search_keyword',term='synthetic alpha',cost=6.99,ad_orders=3),ad('search_keyword',term='synthetic beta',cost=5.42,ad_orders=2))
+    raw['tables']['sales'][1]['net_profit']-=200
+    path=work/'bundle.json';path.write_text(json_text(raw),encoding='utf-8')
+    def cli(script,*args):
+        subprocess.run([sys.executable,'-B',str(ROOT/'scripts'/script),*map(str,args)],check=True)
+    judge=work/'judgment.json'
+    judge.write_text(json_text(dict(judgment(),days_to_season_end=40)),encoding='utf-8')
+    cli('engine.py','--source-account',SCOPE['source_account'],'--market',SCOPE['market_id'],'--asin',SCOPE['asin'],'--as-of',DAY,'--bundle',path,'--out-dir',work,'--overwrite','--judgment',judge)
+    h,m=work/'report.html',work/'report.md'
+    cli('render_one_pager.py','--facts',work/'facts.json','--judgment',judge,'--out-html',h,'--out-md',m,'--overwrite')
+    html,md=(x.read_text(encoding='utf-8') for x in (h,m));parser=Sections();parser.feed(html)
+    assert parser.ids==['s'+str(i) for i in range(14)]
+    assert [l[3:] for l in md.splitlines() if l.startswith('## ')]==list(TITLES)
+    for value in ('好词候选（还不够确认）','synthetic alpha','synthetic beta','每件超出 25','距季末 40 天（估计）'):
+        assert value in html and value in md,value
+    assert len(list(work.glob('ledger-*.json')))==1 and len(list(work.glob('snapshots/*/*.json')))==1
+    print('Offline CLI: bundle -> facts -> judgment -> HTML + Markdown; 14/14 sections; both harvest lists, fee exclusion, snapshot and ledger PASS')
 
 
 if __name__=='__main__':
-    main()
+    p=argparse.ArgumentParser();p.add_argument('--sample-dir',type=Path);args=p.parse_args()
+    suite=unittest.defaultTestLoader.loadTestsFromTestCase(RuleTests)
+    if not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful(): sys.exit(1)
+    if args.sample_dir: end_to_end(args.sample_dir)
+    else:
+        with tempfile.TemporaryDirectory() as tmp: end_to_end(Path(tmp))

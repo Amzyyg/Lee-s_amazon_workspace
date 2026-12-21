@@ -1,0 +1,19 @@
+# reporting-current-20261214 第 02 步：只建新表（迁移 0042）
+# 目的：在生产库 yfn-postgres / yfn_data 执行 database/migrations/0042_reporting_current.sql：新建当前版表、范围表、下拉字典表（全部为空）、期望/对账视图、刷新函数和 3 个候选视图。
+# 本地执行命令：node .\tmp\当前版表落地-20261214\release\exec-02.cjs
+# 回执：tmp/当前版表落地-20261214/release/02-create-shadow.stdout.txt
+# 约束：单事务（lock_timeout=1s、statement_timeout=120s）；不改 mart.reporting_ad_daily / mart.reporting_sales_daily 的定义和权限；不删不改任何历史行；不重启服务或容器；不碰青龙；不输出凭据。
+
+## 服务器端动作
+1. 只读核对：库名为 yfn_data、0042 对象尚不存在；记录两个公开视图定义 md5 与权限。
+2. 通过 stdin 执行 0042（先校验本地 SHA256 与单一 BEGIN/COMMIT）。
+3. 只读复核：两个公开视图定义与权限前后一致（public_views_unchanged=true）；4 张新表行数为 0；6 个新视图、刷新函数存在；yfn_collector 有刷新函数执行权。
+
+## 通过标准
+public_views_unchanged=true，新表全为 0 行，views=6，refresh_fn=true，collector_exec=true。
+
+## 影响
+页面仍读原视图，看不到任何变化；新表为空，不占明显空间。
+
+## 回滚（另行授权）
+新对象在切换前无人读取，可保留不动；如需移除，单事务按 0042 创建顺序反向 DROP（不带 CASCADE），不影响现有视图。

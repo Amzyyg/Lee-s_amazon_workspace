@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1440, initial-scale=1.0">
+<title>方案 C · 碳灰琥珀作战终端（融合版）— YFN 数据工作台</title>
+<style>
+  :root {
+    /* Carbon Industrial Fusion Tokens (Neon-B Palette + Carbon-B Structure) */
+    --bg-dock: #0b0d10;
+    --bg-canvas: #111418;
+    --bg-panel: #171b21;
+    --bg-head: #1d222a;
+    --bg-sunken: #101317;
+    --bg-hover: #232a34;
+    --bg-overlay: #1b2028;
+
+    --line-subtle: #20262f;
+    --line-base: #2a313c;
+    --line-strong: #3b4453;
+    --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+
+    --txt-1: #f2f5f8;
+    --txt-2: #b8c1ce;
+    --txt-3: #808b9b;
+    --txt-4: #56606e;
+
+    /* Primary: Industrial Amber | Secondary: Signal Cyan | Semantic: Emerald / Coral */
+    --amber: #f59e0b;
+    --amber-hi: #fbbf24;
+    --amber-soft: rgba(245, 158, 11, 0.13);
+    --amber-mid: rgba(245, 158, 11, 0.22);
+    --amber-border: rgba(245, 158, 11, 0.42);
+
+    --cyan: #38bdf8;
+    --cyan-soft: rgba(56, 189, 248, 0.12);
+    --cyan-border: rgba(56, 189, 248, 0.36);
+
+    --good: #34d399;
+    --good-soft: rgba(52, 211, 153, 0.12);
+    --good-border: rgba(52, 211, 153, 0.34);
+
+    --bad: #fb7185;
+    --bad-soft: rgba(251, 113, 133, 0.14);
+    --bad-border: rgba(251, 113, 133, 0.44);
+
+    --r-sm: 2px;
+    --r-md: 4px;
+    --r-lg: 6px;
+    --shadow-pop: 0 14px 34px rgba(0, 0, 0, 0.58), 0 2px 8px rgba(0, 0, 0, 0.36);
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "PingFang SC", monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    min-height: 100%;
+    background: var(--bg-canvas);
+    color: var(--txt-1);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    color-scheme: dark;
+    min-width: 1440px;
+  }
+
+  * { scrollbar-width: thin; scrollbar-color: #323b48 transparent; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-thumb { background: #323b48; border-radius: 3px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .good { color: var(--good); }
+  .bad { color: var(--bad); }
+  .amber { color: var(--amber-hi); }
+  .cyan { color: var(--cyan); }
+  .muted { color: var(--txt-3); }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    background: var(--bg-sunken);
+    color: var(--txt-2);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* ================= APP SHELL: 58PX ICON+2-CHAR DOCK + MAIN ================= */
+  .shell {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    min-height: 100vh;
+    max-width: 1520px;
+    margin: 0 auto;
+    border-left: 1px solid var(--line-subtle);
+    border-right: 1px solid var(--line-subtle);
+    position: relative;
+  }
+
+  /* 58px Ultra-Slim Icon + 2-Char Dock (Carbon-B Geometry + Neon-B Amber Palette) */
+  .dock {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    background: var(--bg-dock);
+    border-right: 1px solid var(--line-base);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 7px 5px 10px;
+    gap: 4px;
+    z-index: 90;
+    user-select: none;
+  }
+
+  .dock__logo {
+    width: 38px;
+    height: 28px;
+    margin-bottom: 6px;
+    border-radius: var(--r-md);
+    background: var(--amber);
+    color: #0b0d10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .dock__btn {
+    position: relative;
+    width: 46px;
+    padding: 6px 2px 5px;
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--txt-3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    font: inherit;
+    transition: background-color 90ms ease, color 90ms ease;
+  }
+
+  .dock__btn:hover { background: var(--bg-hover); color: var(--txt-1); }
+  .dock__btn.is-active {
+    background: var(--amber-soft);
+    border-color: var(--amber-border);
+    color: var(--amber-hi);
+  }
+  .dock__btn.is-active::before {
+    content: "";
+    position: absolute;
+    left: -6px;
+    top: 9px;
+    bottom: 9px;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: var(--amber);
+  }
+  .dock__btn--ai { color: var(--cyan); }
+  .dock__btn--ai:hover { background: var(--cyan-soft); color: var(--cyan); }
+  .dock__lbl { font-size: 10.5px; font-weight: 600; line-height: 1.1; }
+
+  .dock__foot {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .led-live {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--good);
+    box-shadow: 0 0 0 3px var(--good-soft);
+  }
+
+  /* Floating 33-Entry Command Palette */
+  .cmd-palette {
+    display: none;
+    position: fixed;
+    top: 44px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 820px;
+    background: var(--bg-overlay);
+    border: 1px solid var(--amber-border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-pop);
+    z-index: 300;
+    overflow: hidden;
+  }
+  .cmd-palette.is-open { display: block; }
+  .cmd-palette__bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: var(--bg-sunken);
+    border-bottom: 1px solid var(--line-base);
+  }
+  .cmd-palette__input {
+    flex: 1;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--txt-1);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .cmd-palette__grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 12px 14px;
+  }
+  .cmd-grp h4 {
+    font-size: 10.5px;
+    color: var(--amber-hi);
+    letter-spacing: 0.04em;
+    margin-bottom: 5px;
+  }
+  .cmd-grp a {
+    display: block;
+    padding: 3px 6px;
+    border-radius: var(--r-sm);
+    color: var(--txt-2);
+    text-decoration: none;
+    font-size: 11.5px;
+  }
+  .cmd-grp a:hover { background: var(--bg-hover); color: var(--txt-1); }
+  .cmd-grp a.is-cur { background: var(--amber-soft); color: var(--amber-hi); font-weight: 700; }
+
+  /* ================= RIGHT WORKSPACE COLUMN ================= */
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* Top Command Bar (38px): Screen Tabs + Ctrl+K + Telemetry + User */
+  .topbar {
+    height: 38px;
+    background: var(--bg-dock);
+    border-bottom: 1px solid var(--line-base);
+    padding: 0 12px 0 8px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .screen-tabs {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+  }
+
+  .stab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--line-subtle);
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+    background: #13171d;
+    color: var(--txt-3);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 90ms ease;
+  }
+
+  .stab:hover { color: var(--txt-1); background: var(--bg-panel); }
+  .stab.is-on {
+    background: var(--bg-panel);
+    border-color: var(--line-base);
+    color: var(--txt-1);
+    box-shadow: inset 0 2px 0 var(--amber);
+  }
+  .stab__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--amber);
+  }
+  .stab__badge {
+    padding: 0 5px;
+    border-radius: 2px;
+    background: var(--cyan-soft);
+    color: var(--cyan);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
+  .cmd-trigger {
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 25px;
+    min-width: 218px;
+    padding: 0 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg-panel);
+    color: var(--txt-3);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .cmd-trigger:hover { border-color: var(--amber); color: var(--txt-1); }
+
+  .topbar__right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--txt-2);
+  }
+
+  .sync-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--good-border);
+    border-radius: var(--r-sm);
+    background: var(--good-soft);
+    color: var(--good);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .user-pill {
+    padding-left: 10px;
+    border-left: 1px solid var(--line-base);
+    color: var(--txt-1);
+    font-weight: 600;
+  }
+
+  /* ================= PINNED ANOMALY STRIP (SIGNATURE FEATURE) ================= */
+  .anomaly-strip {
+    min-height: 30px;
+    padding: 4px 12px;
+    background: #1a1517;
+    border-bottom: 1px solid var(--bad-border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11.5px;
+    flex-wrap: wrap;
+  }
+
+  .anom-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 7px;
+    border-radius: var(--r-sm);
+    background: var(--bad-soft);
+    border: 1px solid var(--bad-border);
+    color: var(--bad);
+    font-weight: 700;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .anom-items {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .anom-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--txt-2);
+    white-space: nowrap;
+  }
+  .anom-item strong { color: var(--txt-1); }
+
+  .anom-link {
+    padding: 1px 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg-head);
+    color: var(--amber-hi);
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .anom-link:hover { border-color: var(--amber); background: var(--amber-soft); }
+
+  .anom-meta {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--txt-3);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  /* ================= SHARED COMPONENTS ================= */
+  .screen { display: none; }
+  .screen.is-active { display: block; }
+
+  .page-wrap {
+    padding: 10px 12px 34px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--line-base);
+    border-radius: var(--r-md);
+    box-shadow: var(--bevel);
+    overflow: hidden;
+  }
+
+  .p-bar {
+    min-height: 34px;
+    padding: 5px 12px;
+    background: var(--bg-head);
+    border-bottom: 1px solid var(--line-base);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .p-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--txt-1);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .p-title::before {
+    content: "";
+    width: 3px;
+    height: 12px;
+    border-radius: 1px;
+    background: var(--amber);
+  }
+
+  /* Filter Deck */
+  .filter-deck {
+    padding: 6px 12px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--line-base);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .f-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    gap: 1px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-base);
+    border-radius: var(--r-sm);
+  }
+  .seg button {
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--txt-3);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .seg button:hover { color: var(--txt-1); }
+  .seg button.is-on {
+    background: var(--amber);
+    color: #0b0d10;
+    font-weight: 700;
+  }
+
+  .capsule {
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--line-base);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    color: var(--txt-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .capsule strong { color: var(--txt-1); }
+  .capsule--active { border-color: var(--amber-border); color: var(--txt-1); }
+
+  .btn {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg-head);
+    color: var(--txt-2);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { border-color: var(--amber); color: var(--amber-hi); }
+  .btn--primary {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #0b0d10;
+    font-weight: 700;
+  }
+  .btn--primary:hover { background: var(--amber-hi); color: #0b0d10; }
+  .btn--danger {
+    background: var(--bad-soft);
+    border-color: var(--bad-border);
+    color: var(--bad);
+  }
+
+  /* Skeleton Shimmer (Zero Stale Data, CLS=0) */
+  @keyframes skelWave {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+  .skel {
+    border-radius: 2px;
+    background: linear-gradient(90deg, #1e242d 25%, #2b3340 50%, #1e242d 75%);
+    background-size: 200% 100%;
+    animation: skelWave 1.3s ease-in-out infinite;
+  }
+  .is-loading-demo .real-val { display: none; }
+  .is-loading-demo .skel-val { display: block !important; }
+  .skel-val { display: none; }
+
+  /* ================= SCREEN 1: 运营总览 (8:4 BENTO + HEAT MATRIX) ================= */
+  .kpi-ribbon {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 0.85fr 0.9fr 1fr 0.95fr;
+  }
+
+  .kcell {
+    padding: 10px 12px 9px;
+    border-right: 1px solid var(--line-base);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .kcell:last-child { border-right: 0; }
+  .kcell--hero { background: linear-gradient(180deg, rgba(245, 158, 11, 0.09) 0%, transparent 100%); }
+  .kcell__top { display: flex; justify-content: space-between; font-size: 11px; color: var(--txt-3); font-weight: 600; }
+  .kcell__val { font-size: 20px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+  .kcell__sub { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--txt-3); }
+
+  .pill {
+    padding: 1px 5px;
+    border-radius: var(--r-sm);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .pill--good { background: var(--good-soft); color: var(--good); }
+  .pill--amber { background: var(--amber-soft); color: var(--amber-hi); }
+  .pill--cyan { background: var(--cyan-soft); color: var(--cyan); }
+  .pill--bad { background: var(--bad-soft); color: var(--bad); }
+
+  /* 8 : 4 Split */
+  .bento-8-4 {
+    display: grid;
+    grid-template-columns: minmax(0, 2.08fr) minmax(380px, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .bento-left, .bento-right { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+  /* Profit Heat Matrix (From Carbon-B, Tuned to Amber/Cyan/Coral) */
+  .hud-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px 12px;
+    background: #1d1618;
+    border-bottom: 1px solid var(--bad-border);
+    font-size: 11.5px;
+  }
+  .hud-bar.is-ok { background: #141e1c; border-bottom-color: var(--good-border); }
+
+  .hm-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .hm-table th {
+    padding: 6px 7px;
+    background: var(--bg-sunken);
+    border-bottom: 1px solid var(--line-base);
+    border-right: 1px solid var(--line-subtle);
+    color: var(--txt-3);
+    font-size: 11px;
+    font-weight: 700;
+    text-align: right;
+  }
+  .hm-table th:first-child { text-align: left; width: 116px; }
+  .hm-table th:last-child, .hm-table td:last-child { border-right: 0; }
+  .hm-table td {
+    padding: 6px 7px;
+    border-bottom: 1px solid var(--line-subtle);
+    border-right: 1px solid var(--line-subtle);
+    text-align: right;
+    cursor: pointer;
+    transition: background-color 80ms ease;
+  }
+  .hm-table tbody td:first-child { text-align: left; cursor: default; background: var(--bg-panel) !important; }
+  .hm-table tbody tr:hover td { filter: brightness(1.15); }
+
+  .hm-hi { background: rgba(52, 211, 153, 0.09); }
+  .hm-mid { background: rgba(56, 189, 248, 0.04); }
+  .hm-low { background: rgba(245, 158, 11, 0.08); }
+  .hm-neg { background: rgba(251, 113, 133, 0.15); }
+
+  .hm-table tbody tr.is-sel-row td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .hm-table tbody tr.is-sel-row.is-ok-row td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+  .hm-table tbody td.is-sel-cell {
+    outline: 2px solid var(--bad);
+    outline-offset: -2px;
+    background: rgba(251, 113, 133, 0.24) !important;
+  }
+  .hm-table tbody td.is-sel-cell.is-ok-cell {
+    outline-color: var(--amber);
+    background: rgba(245, 158, 11, 0.22) !important;
+  }
+  .hm-table tbody td.is-hov-demo {
+    outline: 1px dashed var(--cyan);
+    outline-offset: -1px;
+    background: rgba(56, 189, 248, 0.12) !important;
+  }
+
+  .hm-amt { display: block; font-size: 12px; font-weight: 700; color: var(--txt-1); }
+  .hm-sub { display: block; font-size: 10.5px; color: var(--txt-3); margin-top: 1px; }
+  .hm-table tfoot td {
+    padding: 7px;
+    background: var(--bg-head);
+    border-top: 1px solid var(--line-strong);
+    border-right: 1px solid var(--line-subtle);
+    text-align: right;
+    font-weight: 700;
+  }
+  .hm-table tfoot td:first-child { text-align: left; }
+
+  .code-b {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 17px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    color: var(--txt-1);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    margin-right: 5px;
+  }
+
+  /* Right 4-Col Monthly LED + Operators + Skeleton */
+  .led-wrap { padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .led-box {
+    padding: 8px 10px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--r-md);
+  }
+  .led-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; margin-bottom: 5px; }
+  .led-cells {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(20, 1fr);
+    gap: 2px;
+    height: 8px;
+  }
+  .led-cells i { display: block; background: #222832; border-radius: 1px; }
+  .led-cells i.on-amber { background: var(--amber); }
+  .led-cells i.on-good { background: var(--good); }
+  .pace-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--txt-1); }
+
+  .op-row {
+    display: grid;
+    grid-template-columns: 102px 1fr 72px;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--r-md);
+  }
+  .op-row--warn { border-color: var(--amber-border); }
+  .op-row--skel { border-style: dashed; border-color: var(--line-strong); }
+  .op-who strong { display: block; font-size: 12px; color: var(--txt-1); }
+  .op-who span { display: block; font-size: 10px; color: var(--txt-3); }
+  .op-bar { height: 4px; background: #222832; border-radius: 1px; overflow: hidden; margin-top: 3px; }
+  .op-bar > i { display: block; height: 100%; background: var(--amber); }
+
+  /* ================= SCREEN 2: 广告活动列表 (20-ROW DENSE TABLE) ================= */
+  .ads-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .ads-kpi {
+    padding: 8px 12px;
+    border-right: 1px solid var(--line-base);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ads-kpi:last-child { border-right: 0; }
+  .ads-kpi span { font-size: 11px; color: var(--txt-3); }
+  .ads-kpi strong { font-size: 17px; color: var(--txt-1); }
+
+  .table-scroll {
+    max-height: 515px;
+    overflow-y: auto;
+    position: relative;
+  }
+
+  .ads-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+  }
+
+  .ads-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    background: var(--bg-head);
+    color: var(--txt-3);
+    font-size: 11px;
+    font-weight: 700;
+    text-align: left;
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--line-strong);
+    border-right: 1px solid var(--line-subtle);
+    white-space: nowrap;
+  }
+  .ads-table thead th.r, .ads-table tbody td.r { text-align: right; }
+  .ads-table thead th.is-sorted { color: var(--amber-hi); background: #242119; }
+  .ads-table thead th:last-child, .ads-table tbody td:last-child { border-right: 0; }
+
+  .ads-table tbody td {
+    padding: 5px 9px;
+    border-bottom: 1px solid var(--line-subtle);
+    border-right: 1px solid var(--line-subtle);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .ads-table tbody tr { cursor: pointer; transition: background-color 70ms ease; }
+  .ads-table tbody tr:hover { background: var(--bg-hover); }
+  .ads-table tbody tr.is-selected { background: var(--amber-soft); }
+  .ads-table tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+  .ads-table tbody tr.is-hover-demo { background: var(--bg-hover); }
+
+  .camp-type {
+    display: inline-block;
+    padding: 0 4px;
+    margin-right: 5px;
+    border-radius: 2px;
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-strong);
+    color: var(--cyan);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+
+  .st-dot { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; }
+  .st-dot i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .st-on { color: var(--good); }
+  .st-on i { background: var(--good); }
+  .st-over { color: var(--bad); }
+  .st-over i { background: var(--bad); }
+  .st-tight { color: var(--amber-hi); }
+  .st-tight i { background: var(--amber); }
+  .st-off { color: var(--txt-4); }
+  .st-off i { background: var(--txt-4); }
+
+  .h-good { background: rgba(52, 211, 153, 0.08); color: var(--good); font-weight: 700; }
+  .h-warn { background: rgba(245, 158, 11, 0.11); color: var(--amber-hi); font-weight: 700; }
+  .h-bad { background: rgba(251, 113, 133, 0.14); color: var(--bad); font-weight: 700; }
+
+  .pager {
+    padding: 7px 12px;
+    background: var(--bg-head);
+    border-top: 1px solid var(--line-base);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--txt-3);
+  }
+  .pager-btns { display: inline-flex; align-items: center; gap: 4px; }
+  .pg-b {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--line-base);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    color: var(--txt-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .pg-b:hover { border-color: var(--amber); color: var(--amber-hi); }
+  .pg-b.is-on { background: var(--amber); border-color: var(--amber); color: #0b0d10; font-weight: 700; }
+
+  /* ================= SCREEN 3: DARK ELEMENT PLUS OVERLAYS STAGE ================= */
+  .overlay-stage {
+    position: relative;
+    min-height: 690px;
+    border: 1px solid var(--line-base);
+    border-radius: var(--r-md);
+    background: var(--bg-panel);
+    overflow: hidden;
+  }
+
+  .stage-bg-dim {
+    opacity: 0.42;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Element Plus Dark Select Dropdown */
+  .el-dark-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 176px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--amber);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    color: var(--txt-1);
+    font-size: 11.5px;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.16);
+  }
+
+  .el-pop {
+    position: absolute;
+    background: var(--bg-overlay);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-pop);
+    z-index: 40;
+  }
+
+  .el-select-pop {
+    top: 46px;
+    left: 14px;
+    width: 204px;
+    padding: 4px;
+  }
+  .el-pop-cap {
+    padding: 4px 8px 6px;
+    font-size: 10.5px;
+    color: var(--cyan);
+    border-bottom: 1px solid var(--line-base);
+    margin-bottom: 4px;
+    font-weight: 700;
+  }
+  .el-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--r-sm);
+    color: var(--txt-2);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .el-opt.is-hover { background: var(--bg-hover); color: var(--txt-1); }
+  .el-opt.is-selected { background: var(--amber-soft); color: var(--amber-hi); font-weight: 700; }
+
+  /* Element Plus Dark Date-Range Picker */
+  .el-date-pop {
+    top: 46px;
+    left: 238px;
+    width: 598px;
+    overflow: hidden;
+  }
+  .dp-body {
+    display: grid;
+    grid-template-columns: 108px 1fr 1fr;
+  }
+  .dp-side {
+    background: var(--bg-sunken);
+    border-right: 1px solid var(--line-base);
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .dp-shortcut {
+    text-align: left;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--txt-2);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .dp-shortcut:hover { background: var(--bg-hover); color: var(--txt-1); }
+  .dp-shortcut.is-on { background: var(--amber-soft); color: var(--amber-hi); font-weight: 700; }
+
+  .dp-cal { padding: 10px 12px; border-right: 1px solid var(--line-subtle); }
+  .dp-cal:last-child { border-right: 0; }
+  .dp-cal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-weight: 700;
+    color: var(--txt-1);
+    font-size: 12px;
+  }
+  .dp-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px 0;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .dp-dow { color: var(--txt-4); font-family: var(--font-sans); padding-bottom: 4px; font-size: 10.5px; }
+  .dp-d {
+    height: 25px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--txt-2);
+    border-radius: 2px;
+  }
+  .dp-d.is-dim { color: var(--txt-4); }
+  .dp-d.is-range { background: var(--amber-soft); color: var(--txt-1); border-radius: 0; }
+  .dp-d.is-edge { background: var(--amber); color: #0b0d10; font-weight: 800; border-radius: 2px; }
+  .dp-d.is-today { outline: 1px solid var(--cyan); color: var(--cyan); font-weight: 700; }
+  .dp-d.is-hov { background: var(--bg-hover); color: var(--txt-1); }
+  .dp-foot {
+    padding: 8px 12px;
+    background: var(--bg-head);
+    border-top: 1px solid var(--line-base);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+  }
+
+  /* Element Plus Dark Confirm Dialog */
+  .el-dialog-pop {
+    top: 344px;
+    right: 26px;
+    width: 470px;
+    border-color: var(--amber-border);
+  }
+  .dlg-head {
+    padding: 10px 14px;
+    background: var(--bg-head);
+    border-bottom: 1px solid var(--line-base);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .dlg-title { font-size: 13px; font-weight: 700; color: var(--txt-1); display: inline-flex; align-items: center; gap: 7px; }
+  .dlg-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .dlg-alert {
+    padding: 8px 10px;
+    border: 1px solid var(--amber-border);
+    border-left: 3px solid var(--amber);
+    border-radius: var(--r-sm);
+    background: var(--amber-soft);
+    color: var(--txt-1);
+    font-size: 11.5px;
+  }
+  .dlg-list {
+    background: var(--bg-sunken);
+    border: 1px solid var(--line-base);
+    border-radius: var(--r-sm);
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11.5px;
+  }
+  .dlg-list div { display: flex; justify-content: space-between; gap: 8px; }
+  .dlg-input-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--txt-2);
+  }
+  .dark-input {
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg-sunken);
+    color: var(--txt-1);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    width: 116px;
+  }
+  .dlg-foot {
+    padding: 9px 14px;
+    background: var(--bg-head);
+    border-top: 1px solid var(--line-base);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Bottom Keyboard Hint Footer Bar */
+  .kbd-bar {
+    position: fixed;
+    left: 58px;
+    right: 0;
+    bottom: 0;
+    height: 26px;
+    background: var(--bg-dock);
+    border-top: 1px solid var(--line-base);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--txt-3);
+    z-index: 80;
+  }
+  .kbd-hints { display: flex; align-items: center; gap: 14px; }
+  .kbd-hints span { display: inline-flex; align-items: center; gap: 4px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- ================= 58PX ICON + 2-CHAR DOMAIN DOCK ================= -->
+  <aside class="dock" aria-label="一级业务域极窄导航坞">
+    <div class="dock__logo" title="YFN 工业碳灰终端">YFN</div>
+    <button type="button" class="dock__btn is-active" onclick="switchScreen('overview')" title="总览与目标 (5)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      <span class="dock__lbl">总览</span>
+    </button>
+    <button type="button" class="dock__btn" onclick="switchScreen('campaigns')" title="广告与销售 (4)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+      <span class="dock__lbl">销广</span>
+    </button>
+    <button type="button" class="dock__btn" onclick="toggleCmd()" title="诊断与复盘 (4)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M8 11h6"/></svg>
+      <span class="dock__lbl">诊断</span>
+    </button>
+    <button type="button" class="dock__btn" onclick="toggleCmd()" title="库存与评价 (5)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 7L12 12l8.7-5"/><path d="M12 12v9"/></svg>
+      <span class="dock__lbl">库存</span>
+    </button>
+    <button type="button" class="dock__btn" onclick="toggleCmd()" title="运营与监控 (5)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+      <span class="dock__lbl">运营</span>
+    </button>
+    <button type="button" class="dock__btn" onclick="toggleCmd()" title="基础与平台 (8)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg>
+      <span class="dock__lbl">平台</span>
+    </button>
+    <button type="button" class="dock__btn dock__btn--ai" onclick="toggleCmd()" title="Agent 智能体 (2)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9 12 2"/></svg>
+      <span class="dock__lbl">AI</span>
+    </button>
+    <div class="dock__foot" title="实时直连 · 无缓存陈旧展示">
+      <span class="led-live"></span>
+      <kbd>?</kbd>
+    </div>
+  </aside>
+
+  <!-- Floating 33-Entry Command Palette -->
+  <div id="cmdPalette" class="cmd-palette" role="dialog" aria-label="全站 33 板块命令面板">
+    <div class="cmd-palette__bar">
+      <span class="amber">⌘</span>
+      <input type="text" class="cmd-palette__input" placeholder="输入板块名、拼音首字母或 ASIN 直达全部 33 个页面…" />
+      <kbd>ESC</kbd>
+    </div>
+    <div class="cmd-palette__grid">
+      <div class="cmd-grp">
+        <h4>总览与目标 (5)</h4>
+        <a href="#" class="is-cur" onclick="switchScreen('overview');toggleCmd();return false;">运营总览 /overview</a>
+        <a href="#" onclick="return false;">产品总览</a>
+        <a href="#" onclick="return false;">业绩目标管理</a>
+        <a href="#" onclick="return false;">异动中心 (3)</a>
+        <a href="#" onclick="return false;">经营诊断驾驶舱</a>
+      </div>
+      <div class="cmd-grp">
+        <h4>广告与销售 (4) · 诊断 (4)</h4>
+        <a href="#" onclick="switchScreen('campaigns');toggleCmd();return false;">广告活动列表 /campaigns</a>
+        <a href="#" onclick="return false;">活动词库与搜索词</a>
+        <a href="#" onclick="return false;">销售明细 / 人员归因</a>
+        <a href="#" onclick="return false;">ASIN 深度诊断</a>
+        <a href="#" onclick="return false;">每日经营复盘</a>
+      </div>
+      <div class="cmd-grp">
+        <h4>库存评价 (5) · 运营 (5)</h4>
+        <a href="#" onclick="return false;">FBA 库存 / 库龄分析</a>
+        <a href="#" onclick="return false;">FBA 在途 / 国内仓备货</a>
+        <a href="#" onclick="return false;">商品评论监控</a>
+        <a href="#" onclick="return false;">运营项目看板 / 促销日历</a>
+        <a href="#" onclick="return false;">亚马逊竞品浏览器监控</a>
+      </div>
+      <div class="cmd-grp">
+        <h4>基础平台 (8) · Agent (2)</h4>
+        <a href="#" onclick="return false;">Listing 管理 / 店铺配置</a>
+        <a href="#" onclick="return false;">数据浏览器 / 采集中心</a>
+        <a href="#" onclick="return false;">MCP 服务台 / 凭据 / 日志</a>
+        <a href="#" onclick="return false;">模型配置 / 重复词工具</a>
+        <a href="#" onclick="return false;">Agent 工作台 / 任务流 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN RIGHT WORKSPACE ================= -->
+  <div class="workspace">
+    <!-- Top Command Bar with 3-Screen Switcher -->
+    <header class="topbar">
+      <div class="screen-tabs" role="tablist" aria-label="三屏交互演示切换">
+        <button type="button" class="stab is-on" data-screen="overview" onclick="switchScreen('overview')">
+          <i class="stab__dot"></i>
+          <span>① 运营总览</span>
+          <kbd>1</kbd>
+        </button>
+        <button type="button" class="stab" data-screen="campaigns" onclick="switchScreen('campaigns')">
+          <span>② 广告活动列表</span>
+          <span class="stab__badge">20行</span>
+          <kbd>2</kbd>
+        </button>
+        <button type="button" class="stab" data-screen="overlays" onclick="switchScreen('overlays')">
+          <span>③ 弹层状态（暗色 Element Plus）</span>
+          <span class="stab__badge">3组件</span>
+          <kbd>3</kbd>
+        </button>
+      </div>
+
+      <button type="button" class="cmd-trigger" onclick="toggleCmd()">
+        <span>全站 33 板块 / ASIN 速跳…</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <div class="topbar__right">
+        <span class="sync-tag">● 18:20 实时校验 · 切屏走骨架态</span>
+        <span class="num muted">EUR 7.68 · USD 7.24</span>
+        <span class="user-pill">林致远</span>
+      </div>
+    </header>
+
+    <!-- Pinned Always-On Anomaly Strip -->
+    <div class="anomaly-strip" role="region" aria-label="常驻异常监控条">
+      <span class="anom-head">⚠ 异常 3</span>
+      <div class="anom-items">
+        <span class="anom-item">
+          <strong>ES 往复锯</strong> 净利 <span class="num bad">-2.4%</span> / TACOS <span class="num amber">26.8%</span>
+          <button type="button" class="anom-link" onclick="switchScreen('overview')">定位热力格</button>
+        </span>
+        <span class="muted">|</span>
+        <span class="anom-item">
+          <strong>DE 吹叶机-大词精确</strong> 预算耗尽 <span class="num bad">96%</span> · ACOS <span class="num amber">31.4%</span>
+          <button type="button" class="anom-link" onclick="switchScreen('campaigns')">调价/看表</button>
+        </span>
+        <span class="muted">|</span>
+        <span class="anom-item">
+          <strong>IT 高压清洗机</strong> FBA 可售仅剩 <span class="num bad">9 天</span>
+          <button type="button" class="anom-link" onclick="switchScreen('overlays')">弹层审批</button>
+        </span>
+      </div>
+      <span class="anom-meta"><span>常驻置顶 · 跨页可见</span><kbd>Alt+A</kbd></span>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- SCREEN 1: 运营总览                                                      -->
+    <!-- ====================================================================== -->
+    <section id="screen-overview" class="screen is-active" aria-label="运营总览">
+      <div class="filter-deck">
+        <div class="f-group">
+          <div class="seg" role="group" aria-label="周期预设">
+            <button type="button" onclick="simulateSkeletonReload()">今日</button>
+            <button type="button" onclick="simulateSkeletonReload()">昨日</button>
+            <button type="button" onclick="simulateSkeletonReload()">近7天</button>
+            <button type="button" class="is-on" onclick="simulateSkeletonReload()">本月</button>
+            <button type="button" onclick="simulateSkeletonReload()">上月</button>
+            <button type="button" onclick="switchScreen('overlays')">自定义</button>
+          </div>
+          <span class="capsule num">区间 <strong>2026-12-01 ~ 12-09 (9天)</strong></span>
+          <span class="pill pill--cyan">✓ 已保留筛选参数</span>
+        </div>
+        <div class="f-group">
+          <div class="seg">
+            <button type="button" class="is-on" onclick="simulateSkeletonReload()">全锂电</button>
+            <button type="button" onclick="simulateSkeletonReload()">电动工具</button>
+            <button type="button" onclick="simulateSkeletonReload()">园艺水具</button>
+          </div>
+          <div class="seg">
+            <button type="button" class="is-on" onclick="simulateSkeletonReload()">全店铺</button>
+            <button type="button" onclick="simulateSkeletonReload()">01店</button>
+            <button type="button" onclick="simulateSkeletonReload()">12店</button>
+          </div>
+          <span class="capsule num"><strong>CNY ¥</strong></span>
+          <button type="button" class="btn btn--primary" onclick="simulateSkeletonReload()" title="体验切筛选即刻进入骨架屏，绝不展示旧数据">
+            <span>⟳ 刷新(演示骨架)</span><kbd style="background:#0b0d10;color:#fbbf24;border-color:#0b0d10;">R</kbd>
+          </button>
+        </div>
+      </div>
+
+      <main class="page-wrap" id="overviewBody">
+        <!-- 6-Cell Telemetry KPI Ribbon -->
+        <section class="panel kpi-ribbon" aria-label="核心周期指标">
+          <article class="kcell kcell--hero">
+            <div class="kcell__top"><span>周期销售额</span><span class="num">CNY</span></div>
+            <div class="kcell__val num amber"><span class="real-val">¥1,846,920</span><div class="skel skel-val" style="height:22px;width:128px;"></div></div>
+            <div class="kcell__sub"><span class="pill pill--good num">+14.2%</span><span>12月达成 <strong class="num" style="color:var(--txt-1)">31.8%</strong></span></div>
+          </article>
+          <article class="kcell">
+            <div class="kcell__top"><span>周期净利润</span><span class="num">CNY</span></div>
+            <div class="kcell__val num good"><span class="real-val">¥273,344</span><div class="skel skel-val" style="height:22px;width:108px;"></div></div>
+            <div class="kcell__sub"><span class="pill pill--good num">+19.4%</span><span>目标 <strong class="num good">33.3%</strong></span></div>
+          </article>
+          <article class="kcell">
+            <div class="kcell__top"><span>综合净利率</span><span class="num">MARGIN</span></div>
+            <div class="kcell__val num"><span class="real-val">14.8%</span><div class="skel skel-val" style="height:22px;width:72px;"></div></div>
+            <div class="kcell__sub"><span class="pill pill--good num">+1.1pp</span><span>基准 12.0%</span></div>
+          </article>
+          <article class="kcell">
+            <div class="kcell__top"><span>总销量</span><span class="num">PCS</span></div>
+            <div class="kcell__val num"><span class="real-val">3,912</span><div class="skel skel-val" style="height:22px;width:76px;"></div></div>
+            <div class="kcell__sub"><span class="pill pill--cyan num">均价 ¥472</span><span>日均 435</span></div>
+          </article>
+          <article class="kcell">
+            <div class="kcell__top"><span>广告花费</span><span class="num">SPEND</span></div>
+            <div class="kcell__val num"><span class="real-val">¥243,793</span><div class="skel skel-val" style="height:22px;width:104px;"></div></div>
+            <div class="kcell__sub"><span>ACOS <strong class="num" style="color:var(--txt-1)">22.4%</strong></span><span class="cyan num">占销 13.2%</span></div>
+          </article>
+          <article class="kcell">
+            <div class="kcell__top"><span>综合 TACOS</span><span class="num">RATIO</span></div>
+            <div class="kcell__val num"><span class="real-val">13.2%</span><div class="skel skel-val" style="height:22px;width:72px;"></div></div>
+            <div class="kcell__sub"><span class="pill pill--good num">-0.8pp 优</span><span class="pill pill--bad num">ES 26.8%</span></div>
+          </article>
+        </section>
+
+        <!-- 8:4 Fusion Bento Split -->
+        <div class="bento-8-4">
+          <div class="bento-left">
+            <!-- Promoted Profit Heat Matrix (6 Sites x 5 Categories) -->
+            <section class="panel" aria-label="站点乘品类利润热力矩阵">
+              <div class="p-bar">
+                <h2 class="p-title">站点 × 品类 实时利润热力矩阵（6 站点 × 5 核心品类）</h2>
+                <span class="muted" style="font-size:11px;">翠绿 ≥17% · 青灰 13-17% · 琥珀 10-12% · 珊瑚红 &lt;0%（虚线青框=悬停态）</span>
+                <div class="seg">
+                  <button type="button" class="is-on">销售+净利率</button>
+                  <button type="button">TACOS热力</button>
+                </div>
+              </div>
+
+              <div id="hmHud" class="hud-bar">
+                <div>
+                  <span id="hmBadge" class="pill pill--bad">⚠ 选中异常格 (Selected)</span>
+                  <strong id="hmName" style="margin:0 8px;">ES 西班牙 × 锂电往复锯</strong>
+                  <span id="hmStats" class="num" style="color:var(--txt-2);">销售额 <strong>¥12,860</strong> · 净利率 <strong class="bad">-2.4% (亏损)</strong> · TACOS <strong class="amber">26.8%</strong></span>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="anom-link" onclick="switchScreen('campaigns')">查看关联广告 ↗</button>
+                  <button type="button" class="anom-link" onclick="switchScreen('overlays')">批量调价弹层 ↗</button>
+                </div>
+              </div>
+
+              <table class="hm-table" id="hmTable">
+                <thead>
+                  <tr>
+                    <th>站点 / 占比</th>
+                    <th>无刷吹叶机</th>
+                    <th>无刷电锤</th>
+                    <th>锂电角磨机</th>
+                    <th>便携暴风机</th>
+                    <th>锂电往复锯</th>
+                    <th>站点汇总</th>
+                    <th>净利 / TACOS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-site="DE 德国">
+                    <td><span class="code-b">DE</span><strong>德国</strong> <span class="num muted" style="font-size:10px;">37%</span></td>
+                    <td class="hm-hi is-hov-demo" data-cat="无刷吹叶机" data-amt="¥248,600" data-rate="18.9%" data-tacos="9.4%" data-ok="1"><span class="hm-amt num">¥248,600</span><span class="hm-sub num good">18.9% · 悬停</span></td>
+                    <td class="hm-hi" data-cat="无刷电锤" data-amt="¥166,200" data-rate="17.8%" data-tacos="10.2%" data-ok="1"><span class="hm-amt num">¥166,200</span><span class="hm-sub num good">净利 17.8%</span></td>
+                    <td class="hm-mid" data-cat="锂电角磨机" data-amt="¥114,500" data-rate="15.9%" data-tacos="11.4%" data-ok="1"><span class="hm-amt num">¥114,500</span><span class="hm-sub num">净利 15.9%</span></td>
+                    <td class="hm-hi" data-cat="便携暴风机" data-amt="¥102,400" data-rate="18.3%" data-tacos="10.1%" data-ok="1"><span class="hm-amt num">¥102,400</span><span class="hm-sub num good">净利 18.3%</span></td>
+                    <td class="hm-mid" data-cat="锂电往复锯" data-amt="¥54,940" data-rate="13.4%" data-tacos="12.6%" data-ok="1"><span class="hm-amt num">¥54,940</span><span class="hm-sub num">净利 13.4%</span></td>
+                    <td><span class="hm-amt num">¥686,640</span><span class="hm-sub num">1,442 件</span></td>
+                    <td><span class="hm-amt num good">¥122,378</span><span class="hm-sub num">17.8% · T 11.3%</span></td>
+                  </tr>
+                  <tr data-site="US 美国">
+                    <td><span class="code-b">US</span><strong>美国</strong> <span class="num muted" style="font-size:10px;">21%</span></td>
+                    <td class="hm-mid" data-cat="无刷吹叶机" data-amt="¥112,400" data-rate="15.8%" data-tacos="12.1%" data-ok="1"><span class="hm-amt num">¥112,400</span><span class="hm-sub num">净利 15.8%</span></td>
+                    <td class="hm-mid" data-cat="无刷电锤" data-amt="¥108,850" data-rate="15.4%" data-tacos="12.8%" data-ok="1"><span class="hm-amt num">¥108,850</span><span class="hm-sub num">净利 15.4%</span></td>
+                    <td class="hm-mid" data-cat="锂电角磨机" data-amt="¥68,200" data-rate="14.1%" data-tacos="13.2%" data-ok="1"><span class="hm-amt num">¥68,200</span><span class="hm-sub num">净利 14.1%</span></td>
+                    <td class="hm-mid" data-cat="便携暴风机" data-amt="¥58,400" data-rate="16.2%" data-tacos="11.9%" data-ok="1"><span class="hm-amt num">¥58,400</span><span class="hm-sub num">净利 16.2%</span></td>
+                    <td class="hm-low" data-cat="锂电往复锯" data-amt="¥34,800" data-rate="11.2%" data-tacos="14.8%" data-ok="0"><span class="hm-amt num">¥34,800</span><span class="hm-sub num amber">净利 11.2%</span></td>
+                    <td><span class="hm-amt num">¥382,650</span><span class="hm-sub num">685 件</span></td>
+                    <td><span class="hm-amt num good">¥58,928</span><span class="hm-sub num">15.4% · T 12.8%</span></td>
+                  </tr>
+                  <tr data-site="UK 英国">
+                    <td><span class="code-b">UK</span><strong>英国</strong> <span class="num muted" style="font-size:10px;">16%</span></td>
+                    <td class="hm-hi" data-cat="无刷吹叶机" data-amt="¥94,200" data-rate="17.2%" data-tacos="11.6%" data-ok="1"><span class="hm-amt num">¥94,200</span><span class="hm-sub num good">净利 17.2%</span></td>
+                    <td class="hm-mid" data-cat="无刷电锤" data-amt="¥72,600" data-rate="15.6%" data-tacos="12.5%" data-ok="1"><span class="hm-amt num">¥72,600</span><span class="hm-sub num">净利 15.6%</span></td>
+                    <td class="hm-mid" data-cat="锂电角磨机" data-amt="¥62,480" data-rate="14.9%" data-tacos="13.2%" data-ok="1"><span class="hm-amt num">¥62,480</span><span class="hm-sub num">净利 14.9%</span></td>
+                    <td class="hm-mid" data-cat="便携暴风机" data-amt="¥41,300" data-rate="15.1%" data-tacos="12.9%" data-ok="1"><span class="hm-amt num">¥41,300</span><span class="hm-sub num">净利 15.1%</span></td>
+                    <td class="hm-low" data-cat="锂电往复锯" data-amt="¥23,600" data-rate="10.8%" data-tacos="15.1%" data-ok="0"><span class="hm-amt num">¥23,600</span><span class="hm-sub num amber">净利 10.8%</span></td>
+                    <td><span class="hm-amt num">¥294,180</span><span class="hm-sub num">642 件</span></td>
+                    <td><span class="hm-amt num good">¥43,833</span><span class="hm-sub num">14.9% · T 13.2%</span></td>
+                  </tr>
+                  <tr data-site="FR 法国">
+                    <td><span class="code-b">FR</span><strong>法国</strong> <span class="num muted" style="font-size:10px;">11%</span></td>
+                    <td class="hm-mid" data-cat="无刷吹叶机" data-amt="¥66,400" data-rate="14.6%" data-tacos="13.8%" data-ok="1"><span class="hm-amt num">¥66,400</span><span class="hm-sub num">净利 14.6%</span></td>
+                    <td class="hm-mid" data-cat="无刷电锤" data-amt="¥48,920" data-rate="13.9%" data-tacos="14.2%" data-ok="1"><span class="hm-amt num">¥48,920</span><span class="hm-sub num">净利 13.9%</span></td>
+                    <td class="hm-mid" data-cat="锂电角磨机" data-amt="¥38,200" data-rate="13.2%" data-tacos="14.6%" data-ok="1"><span class="hm-amt num">¥38,200</span><span class="hm-sub num">净利 13.2%</span></td>
+                    <td class="hm-mid" data-cat="便携暴风机" data-amt="¥24,800" data-rate="14.0%" data-tacos="13.9%" data-ok="1"><span class="hm-amt num">¥24,800</span><span class="hm-sub num">净利 14.0%</span></td>
+                    <td class="hm-low" data-cat="锂电往复锯" data-amt="¥18,200" data-rate="10.4%" data-tacos="15.8%" data-ok="0"><span class="hm-amt num">¥18,200</span><span class="hm-sub num amber">净利 10.4%</span></td>
+                    <td><span class="hm-amt num">¥196,520</span><span class="hm-sub num">436 件</span></td>
+                    <td><span class="hm-amt num">¥25,941</span><span class="hm-sub num">13.2% · T 14.6%</span></td>
+                  </tr>
+                  <tr data-site="IT 意大利">
+                    <td><span class="code-b">IT</span><strong>意大利</strong> <span class="num muted" style="font-size:10px;">8.6%</span></td>
+                    <td class="hm-mid" data-cat="无刷吹叶机" data-amt="¥52,800" data-rate="13.1%" data-tacos="14.9%" data-ok="1"><span class="hm-amt num">¥52,800</span><span class="hm-sub num">净利 13.1%</span></td>
+                    <td class="hm-low" data-cat="无刷电锤" data-amt="¥41,210" data-rate="11.5%" data-tacos="15.6%" data-ok="0"><span class="hm-amt num">¥41,210</span><span class="hm-sub num amber">净利 11.5%</span></td>
+                    <td class="hm-low" data-cat="锂电角磨机" data-amt="¥31,400" data-rate="10.9%" data-tacos="16.2%" data-ok="0"><span class="hm-amt num">¥31,400</span><span class="hm-sub num amber">净利 10.9%</span></td>
+                    <td class="hm-low" data-cat="便携暴风机" data-amt="¥19,600" data-rate="11.2%" data-tacos="15.8%" data-ok="0"><span class="hm-amt num">¥19,600</span><span class="hm-sub num amber">净利 11.2%</span></td>
+                    <td class="hm-low" data-cat="锂电往复锯" data-amt="¥13,300" data-rate="8.6%" data-tacos="17.4%" data-ok="0"><span class="hm-amt num">¥13,300</span><span class="hm-sub num amber">净利 8.6%</span></td>
+                    <td><span class="hm-amt num">¥158,310</span><span class="hm-sub num">388 件</span></td>
+                    <td><span class="hm-amt num amber">¥17,731</span><span class="hm-sub num amber">11.2% · T 15.8%</span></td>
+                  </tr>
+                  <tr class="is-sel-row" data-site="ES 西班牙">
+                    <td><span class="code-b">ES</span><strong>西班牙</strong> <span class="num muted" style="font-size:10px;">7.0%</span></td>
+                    <td class="hm-low" data-cat="无刷吹叶机" data-amt="¥41,200" data-rate="10.2%" data-tacos="16.4%" data-ok="0"><span class="hm-amt num">¥41,200</span><span class="hm-sub num amber">净利 10.2%</span></td>
+                    <td class="hm-low" data-cat="无刷电锤" data-amt="¥32,460" data-rate="8.8%" data-tacos="17.1%" data-ok="0"><span class="hm-amt num">¥32,460</span><span class="hm-sub num amber">净利 8.8%</span></td>
+                    <td class="hm-low" data-cat="锂电角磨机" data-amt="¥24,800" data-rate="6.4%" data-tacos="18.2%" data-ok="0"><span class="hm-amt num">¥24,800</span><span class="hm-sub num amber">净利 6.4%</span></td>
+                    <td class="hm-low" data-cat="便携暴风机" data-amt="¥17,300" data-rate="5.9%" data-tacos="18.9%" data-ok="0"><span class="hm-amt num">¥17,300</span><span class="hm-sub num amber">净利 5.9%</span></td>
+                    <td class="hm-neg is-sel-cell" data-cat="锂电往复锯" data-amt="¥12,860" data-rate="-2.4%" data-tacos="26.8%" data-ok="0"><span class="hm-amt num">¥12,860</span><span class="hm-sub num bad">-2.4% 亏损</span></td>
+                    <td><span class="hm-amt num">¥128,620</span><span class="hm-sub num">319 件</span></td>
+                    <td><span class="hm-amt num bad">¥4,533</span><span class="hm-sub num bad">3.5% · T 18.8%</span></td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>全盘合计</td>
+                    <td class="num">¥615,600</td>
+                    <td class="num">¥470,240</td>
+                    <td class="num">¥339,580</td>
+                    <td class="num">¥263,800</td>
+                    <td class="num">¥157,700</td>
+                    <td class="num amber">¥1,846,920</td>
+                    <td class="num good">¥273,344 (14.8%)</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </section>
+
+            <!-- Daily Inline SVG Telemetry Chart (Amber Bars + Emerald Profit + Cyan Margin) -->
+            <section class="panel" aria-label="每日趋势遥测图">
+              <div class="p-bar">
+                <h2 class="p-title">每日销售额、净利润与净利率趋势 (12/01 ~ 12/09)</h2>
+                <div style="display:flex;gap:12px;font-size:11px;color:var(--txt-3);">
+                  <span><i style="display:inline-block;width:9px;height:7px;background:rgba(245,158,11,0.38);border-top:2px solid var(--amber);margin-right:4px;"></i>销售额</span>
+                  <span><i style="display:inline-block;width:10px;height:2px;background:var(--good);vertical-align:middle;margin-right:4px;"></i>净利润</span>
+                  <span><i style="display:inline-block;width:10px;height:0;border-top:2px dashed var(--cyan);vertical-align:middle;margin-right:4px;"></i>净利率%</span>
+                </div>
+              </div>
+              <div style="padding:10px 12px 6px;">
+                <svg viewBox="0 0 840 184" width="100%" height="184" role="img" aria-label="每日经营趋势暗色仪表图">
+                  <g stroke="#212731" stroke-width="1">
+                    <line x1="44" y1="20" x2="794" y2="20"/>
+                    <line x1="44" y1="58" x2="794" y2="58"/>
+                    <line x1="44" y1="96" x2="794" y2="96"/>
+                    <line x1="44" y1="134" x2="794" y2="134"/>
+                    <line x1="44" y1="160" x2="794" y2="160" stroke="#3b4453"/>
+                  </g>
+                  <g fill="#7d8796" font-size="10" font-family="ui-monospace, Consolas, monospace" text-anchor="end">
+                    <text x="38" y="24">30万</text><text x="38" y="62">20万</text><text x="38" y="100">10万</text><text x="38" y="163">0</text>
+                  </g>
+                  <g fill="#38bdf8" font-size="10" font-family="ui-monospace, Consolas, monospace">
+                    <text x="802" y="24">20%</text><text x="802" y="62">16%</text><text x="802" y="100">12%</text><text x="802" y="163">4%</text>
+                  </g>
+                  <!-- 12/06 Peak Crosshair -->
+                  <line x1="502" y1="16" x2="502" y2="160" stroke="#f59e0b" stroke-dasharray="3 2" opacity="0.7"/>
+                  <!-- 9-day Amber Bars -->
+                  <g>
+                    <rect x="74" y="78" width="28" height="82" fill="rgba(245,158,11,0.22)"/><rect x="74" y="78" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="157" y="71" width="28" height="89" fill="rgba(245,158,11,0.22)"/><rect x="157" y="71" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="240" y="74" width="28" height="86" fill="rgba(245,158,11,0.22)"/><rect x="240" y="74" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="323" y="60" width="28" height="100" fill="rgba(245,158,11,0.25)"/><rect x="323" y="60" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="406" y="53" width="28" height="107" fill="rgba(245,158,11,0.28)"/><rect x="406" y="53" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="488" y="44" width="28" height="116" fill="rgba(245,158,11,0.52)" stroke="#f59e0b"/>
+                    <rect x="571" y="58" width="28" height="102" fill="rgba(245,158,11,0.24)"/><rect x="571" y="58" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="654" y="69" width="28" height="91" fill="rgba(245,158,11,0.22)"/><rect x="654" y="69" width="28" height="2" fill="#f59e0b"/>
+                    <rect x="737" y="73" width="28" height="87" fill="rgba(245,158,11,0.14)" stroke="#f59e0b" stroke-dasharray="2 2"/>
+                  </g>
+                  <!-- Signal Cyan Margin Curve -->
+                  <polyline fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4 3"
+                    points="88,78 171,69 254,72 337,65 420,60 502,57 585,71 668,74 751,75"/>
+                  <circle cx="502" cy="57" r="4" fill="#38bdf8"/>
+                  <!-- Emerald Profit Line -->
+                  <polyline fill="none" stroke="#34d399" stroke-width="2.2"
+                    points="88,136 171,131 254,133 337,126 420,122 502,117 585,127 668,132 751,134"/>
+                  <circle cx="502" cy="117" r="4" fill="#34d399" stroke="#111418" stroke-width="1.5"/>
+                  <!-- HUD Pill -->
+                  <rect x="330" y="10" width="256" height="22" rx="3" fill="#101317" stroke="#f59e0b"/>
+                  <text x="458" y="25" text-anchor="middle" fill="#f2f5f8" font-size="10.5" font-family="ui-monospace, Consolas, monospace">12/06 PEAK · 销售 ¥24.6万 · 净利 ¥3.94万 (16.0%)</text>
+                  <g fill="#808b9b" font-size="10.5" font-family="ui-monospace, Consolas, monospace" text-anchor="middle">
+                    <text x="88" y="176">12/01</text><text x="171" y="176">12/02</text><text x="254" y="176">12/03</text>
+                    <text x="337" y="176">12/04</text><text x="420" y="176">12/05</text>
+                    <text x="502" y="176" fill="#fbbf24" font-weight="700">12/06 ▲</text>
+                    <text x="585" y="176">12/07</text><text x="668" y="176">12/08</text><text x="751" y="176">12/09*</text>
+                  </g>
+                </svg>
+              </div>
+            </section>
+          </div>
+
+          <!-- RIGHT 4 COLS: 20-Segment LED Monthly Target + Operator Leaderboard + Skeleton -->
+          <aside class="bento-right">
+            <section class="panel" aria-label="12月目标推进舱">
+              <div class="p-bar">
+                <h2 class="p-title">12月目标推进舱 (万元)</h2>
+                <span class="num muted" style="font-size:10.5px;">白线=时间 29.0%</span>
+              </div>
+              <div class="led-wrap">
+                <div class="led-box">
+                  <div class="led-top"><strong>全盘销售额进度</strong><span class="num amber"><strong>184.7 / 580万 (31.8%)</strong></span></div>
+                  <div class="led-cells">
+                    <i class="on-amber"></i><i class="on-amber"></i><i class="on-amber"></i><i class="on-amber"></i><i class="on-amber"></i><i class="on-amber"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                    <span class="pace-tick" style="left:29%;"></span>
+                  </div>
+                </div>
+                <div class="led-box">
+                  <div class="led-top"><strong>全盘净利润进度</strong><span class="num good"><strong>27.3 / 82万 (33.3%)</strong></span></div>
+                  <div class="led-cells">
+                    <i class="on-good"></i><i class="on-good"></i><i class="on-good"></i><i class="on-good"></i><i class="on-good"></i><i class="on-good"></i><i class="on-good"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                    <span class="pace-tick" style="left:29%;"></span>
+                  </div>
+                </div>
+
+                <!-- Compact Operator Leaderboard -->
+                <div class="op-row">
+                  <div class="op-who"><strong>陈明哲</strong><span>DE/UK 吹叶机·角磨</span></div>
+                  <div>
+                    <div style="display:flex;justify-content:space-between;font-size:10.5px;"><span class="num">68.4 / 190万</span><strong class="num amber">36.0%</strong></div>
+                    <div class="op-bar"><i style="width:36%;"></i></div>
+                  </div>
+                  <div style="text-align:right;"><strong class="num good">11.2万</strong><div class="num muted" style="font-size:10px;">T 11.8%</div></div>
+                </div>
+
+                <div class="op-row">
+                  <div class="op-who"><strong>周雅琳</strong><span>US/FR 电锤·锂电锯</span></div>
+                  <div>
+                    <div style="display:flex;justify-content:space-between;font-size:10.5px;"><span class="num">57.9 / 175万</span><strong class="num amber">33.1%</strong></div>
+                    <div class="op-bar"><i style="width:33.1%;"></i></div>
+                  </div>
+                  <div style="text-align:right;"><strong class="num good">8.5万</strong><div class="num muted" style="font-size:10px;">T 13.4%</div></div>
+                </div>
+
+                <div class="op-row op-row--warn">
+                  <div class="op-who"><strong>赵凯文</strong><span>DE/IT 暴风机·清洗</span></div>
+                  <div>
+                    <div style="display:flex;justify-content:space-between;font-size:10.5px;"><span class="num">37.7 / 125万</span><strong class="num">30.2%</strong></div>
+                    <div class="op-bar"><i style="width:30.2%;background:var(--cyan);"></i></div>
+                  </div>
+                  <div style="text-align:right;"><strong class="num">5.8万</strong><div class="num amber" style="font-size:10px;">T 15.1%</div></div>
+                </div>
+
+                <!-- Explicit Skeleton Loading Block (Never Shows Stale Previous Data) -->
+                <div class="op-row op-row--skel" aria-busy="true" aria-label="个人归因明细加载中">
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    <div class="skel" style="height:12px;width:54px;"></div>
+                    <div class="skel" style="height:9px;width:86px;"></div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:5px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span class="cyan" style="font-size:10px;font-weight:700;">⟳ 骨架占位 · 拉取归因中</span>
+                      <div class="skel" style="height:10px;width:30px;"></div>
+                    </div>
+                    <div class="skel" style="height:4px;width:100%;"></div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+                    <div class="skel" style="height:12px;width:44px;"></div>
+                    <div class="skel" style="height:9px;width:52px;"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- SCREEN 2: 广告活动列表 (20-ROW DENSE TABLE + SPARKLINES + PAGER)        -->
+    <!-- ====================================================================== -->
+    <section id="screen-campaigns" class="screen" aria-label="广告活动列表">
+      <div class="filter-deck">
+        <div class="f-group">
+          <span class="capsule capsule--active">站点: <strong>全部 (6)</strong> ▾</span>
+          <span class="capsule">状态: <strong>全部活动</strong> ▾</span>
+          <span class="capsule num">周期: <strong>2026-12-01 ~ 12-09</strong></span>
+          <span class="capsule" style="min-width:190px;justify-content:space-between;color:var(--txt-3);">
+            <span>搜活动名 / ASIN…</span><kbd>F</kbd>
+          </span>
+        </div>
+        <div class="f-group">
+          <button type="button" class="btn" onclick="switchScreen('overlays')">查看暗色弹层态 ↗</button>
+          <button type="button" class="btn btn--danger" onclick="switchScreen('overlays')">批量下调出价 (3)</button>
+          <button type="button" class="btn btn--primary">⟳ 刷新 <kbd style="background:#0b0d10;color:#fbbf24;border-color:#0b0d10;">R</kbd></button>
+        </div>
+      </div>
+
+      <main class="page-wrap">
+        <!-- Compact Ads KPI Bar -->
+        <section class="panel ads-kpi-strip" aria-label="广告汇总指标">
+          <div class="ads-kpi"><span>广告总花费 (CNY)</span><strong class="num amber">¥243,793</strong></div>
+          <div class="ads-kpi"><span>广告销售额 (CNY)</span><strong class="num">¥1,088,360</strong></div>
+          <div class="ads-kpi"><span>综合 ACOS</span><strong class="num">22.4%</strong></div>
+          <div class="ads-kpi"><span>综合 TACOS</span><strong class="num good">13.2%</strong></div>
+          <div class="ads-kpi"><span>广告总订单</span><strong class="num">2,314</strong></div>
+          <div class="ads-kpi"><span>平均 CPC</span><strong class="num">¥6.48</strong></div>
+        </section>
+
+        <!-- 20-Row Dense Campaigns Table with Sticky Header & Inline Sparklines -->
+        <section class="panel" aria-label="广告活动高密数据表">
+          <div class="p-bar">
+            <h2 class="p-title">广告活动列表（共 148 条 · 当前显示 20 条）</h2>
+            <span class="muted" style="font-size:11px;">支持 <kbd>J</kbd>/<kbd>K</kbd> 移动选中行 · <kbd>Enter</kbd> 进入词库明细 · 列头「花费 ↓」已降序排序</span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="ads-table" id="adsTable">
+              <thead>
+                <tr>
+                  <th style="width: 300px;">活动名</th>
+                  <th style="width: 66px;">站点</th>
+                  <th style="width: 92px;">状态</th>
+                  <th class="r is-sorted" style="width: 102px;">花费 (¥) ↓</th>
+                  <th class="r" style="width: 108px;">销售额 (¥)</th>
+                  <th class="r" style="width: 80px;">ACOS</th>
+                  <th class="r" style="width: 80px;">TACOS</th>
+                  <th class="r" style="width: 72px;">订单</th>
+                  <th class="r" style="width: 72px;">CPC (¥)</th>
+                  <th class="r" style="width: 112px;">7日趋势</th>
+                </tr>
+              </thead>
+              <tbody id="adsTbody"></tbody>
+            </table>
+          </div>
+
+          <div class="pager">
+            <div class="num">已选 <strong class="amber">1</strong> 行 · 显示第 <strong>1–20</strong> 条，共 <strong>148</strong> 条（每页 20 条）</div>
+            <div class="pager-btns">
+              <button type="button" class="pg-b">‹ 上一页</button>
+              <button type="button" class="pg-b is-on">1</button>
+              <button type="button" class="pg-b">2</button>
+              <button type="button" class="pg-b">3</button>
+              <span class="muted" style="padding:0 4px;">…</span>
+              <button type="button" class="pg-b">8</button>
+              <button type="button" class="pg-b">下一页 ›</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- SCREEN 3: 弹层状态 (DARK ELEMENT PLUS OVERLAYS ON CAMPAIGNS PAGE)       -->
+    <!-- ====================================================================== -->
+    <section id="screen-overlays" class="screen" aria-label="暗色 Element Plus 弹层状态演示">
+      <div class="filter-deck">
+        <div class="f-group">
+          <div class="el-dark-select-trigger">
+            <span>站点: <strong class="amber">DE 德国</strong></span>
+            <span class="amber">▴</span>
+          </div>
+          <span class="capsule capsule--active num">周期: <strong class="amber">2026-12-01 ~ 12-09</strong> ▴</span>
+          <span class="pill pill--cyan">同屏验证 3 类暗色 Element Plus 浮层：Select 下拉 / DateRange 日历 / Confirm 弹窗</span>
+        </div>
+        <div class="f-group">
+          <button type="button" class="btn" onclick="switchScreen('campaigns')">← 返回广告列表</button>
+        </div>
+      </div>
+
+      <main class="page-wrap">
+        <div class="overlay-stage">
+          <!-- Dimmed Background Table Context -->
+          <div class="stage-bg-dim">
+            <div class="p-bar">
+              <h2 class="p-title">广告活动列表（背景底层对照 · 验证暗色浮层边界与层级对比度）</h2>
+            </div>
+            <table class="ads-table">
+              <thead>
+                <tr>
+                  <th style="width: 300px;">活动名</th><th>站点</th><th>状态</th><th class="r">花费 (¥) ↓</th>
+                  <th class="r">销售额 (¥)</th><th class="r">ACOS</th><th class="r">TACOS</th><th class="r">订单</th><th class="r">CPC</th>
+                </tr>
+              </thead>
+              <tbody id="overlayBgRows"></tbody>
+            </table>
+          </div>
+
+          <!-- 1. Open Element Plus Dark Select Dropdown -->
+          <div class="el-pop el-select-pop" role="listbox" aria-label="暗色站点下拉选择框">
+            <div class="el-pop-cap">el-select-dropdown（暗色）</div>
+            <div class="el-opt"><span>全部站点 (6)</span><span class="num muted">148</span></div>
+            <div class="el-opt is-selected"><span>DE 德国站</span><span class="num">✓ 42</span></div>
+            <div class="el-opt is-hover"><span>US 美国站（悬停态）</span><span class="num">34</span></div>
+            <div class="el-opt"><span>UK 英国站</span><span class="num muted">26</span></div>
+            <div class="el-opt"><span>FR 法国站</span><span class="num muted">19</span></div>
+            <div class="el-opt"><span>IT 意大利站</span><span class="num muted">15</span></div>
+            <div class="el-opt"><span>ES 西班牙站</span><span class="num bad">12 ⚠</span></div>
+          </div>
+
+          <!-- 2. Open Element Plus Dark Date-Range Picker -->
+          <div class="el-pop el-date-pop" role="dialog" aria-label="暗色日期范围选择器">
+            <div class="el-pop-cap" style="display:flex;justify-content:space-between;padding:6px 12px;margin:0;">
+              <span>el-date-range-picker（暗色双月日历 + 快捷预设）</span>
+              <span class="num amber">2026-12-01 → 2026-12-09</span>
+            </div>
+            <div class="dp-body">
+              <div class="dp-side">
+                <button type="button" class="dp-shortcut">今天</button>
+                <button type="button" class="dp-shortcut">昨天</button>
+                <button type="button" class="dp-shortcut">近 7 天</button>
+                <button type="button" class="dp-shortcut is-on">本月 (已选)</button>
+                <button type="button" class="dp-shortcut">上月</button>
+                <button type="button" class="dp-shortcut">近 30 天</button>
+              </div>
+              <div class="dp-cal">
+                <div class="dp-cal-head"><span class="muted">« ‹</span><span>2026 年 11 月</span><span></span></div>
+                <div class="dp-grid">
+                  <span class="dp-dow">日</span><span class="dp-dow">一</span><span class="dp-dow">二</span><span class="dp-dow">三</span><span class="dp-dow">四</span><span class="dp-dow">五</span><span class="dp-dow">六</span>
+                  <span class="dp-d">1</span><span class="dp-d">2</span><span class="dp-d">3</span><span class="dp-d">4</span><span class="dp-d">5</span><span class="dp-d">6</span><span class="dp-d">7</span>
+                  <span class="dp-d">8</span><span class="dp-d">9</span><span class="dp-d">10</span><span class="dp-d">11</span><span class="dp-d">12</span><span class="dp-d">13</span><span class="dp-d">14</span>
+                  <span class="dp-d">15</span><span class="dp-d">16</span><span class="dp-d">17</span><span class="dp-d">18</span><span class="dp-d">19</span><span class="dp-d">20</span><span class="dp-d">21</span>
+                  <span class="dp-d">22</span><span class="dp-d">23</span><span class="dp-d">24</span><span class="dp-d">25</span><span class="dp-d">26</span><span class="dp-d">27</span><span class="dp-d">28</span>
+                  <span class="dp-d">29</span><span class="dp-d">30</span><span class="dp-d is-dim">1</span><span class="dp-d is-dim">2</span><span class="dp-d is-dim">3</span><span class="dp-d is-dim">4</span><span class="dp-d is-dim">5</span>
+                </div>
+              </div>
+              <div class="dp-cal">
+                <div class="dp-cal-head"><span></span><span>2026 年 12 月</span><span class="muted">› »</span></div>
+                <div class="dp-grid">
+                  <span class="dp-dow">日</span><span class="dp-dow">一</span><span class="dp-dow">二</span><span class="dp-dow">三</span><span class="dp-dow">四</span><span class="dp-dow">五</span><span class="dp-dow">六</span>
+                  <span class="dp-d is-dim">29</span><span class="dp-d is-dim">30</span><span class="dp-d is-edge">1</span><span class="dp-d is-range">2</span><span class="dp-d is-range">3</span><span class="dp-d is-range">4</span><span class="dp-d is-range">5</span>
+                  <span class="dp-d is-range">6</span><span class="dp-d is-range">7</span><span class="dp-d is-range">8</span><span class="dp-d is-edge is-today" title="今天">9</span><span class="dp-d is-hov">10</span><span class="dp-d">11</span><span class="dp-d">12</span>
+                  <span class="dp-d">13</span><span class="dp-d">14</span><span class="dp-d">15</span><span class="dp-d">16</span><span class="dp-d">17</span><span class="dp-d">18</span><span class="dp-d">19</span>
+                  <span class="dp-d">20</span><span class="dp-d">21</span><span class="dp-d">22</span><span class="dp-d">23</span><span class="dp-d">24</span><span class="dp-d">25</span><span class="dp-d">26</span>
+                  <span class="dp-d">27</span><span class="dp-d">28</span><span class="dp-d">29</span><span class="dp-d">30</span><span class="dp-d">31</span><span class="dp-d is-dim">1</span><span class="dp-d is-dim">2</span>
+                </div>
+              </div>
+            </div>
+            <div class="dp-foot">
+              <span class="muted">选择后清空旧表并显示骨架屏加载新区间</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn">清除</button>
+                <button type="button" class="btn btn--primary">确定区间</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Open Element Plus Dark Confirm Dialog -->
+          <div class="el-pop el-dialog-pop" role="alertdialog" aria-label="暗色批量调价确认弹窗">
+            <div class="dlg-head">
+              <span class="dlg-title"><span class="amber">⚠</span> 批量下调异常广告活动出价（el-dialog 暗色）</span>
+              <span class="muted" style="cursor:pointer;">✕</span>
+            </div>
+            <div class="dlg-body">
+              <div class="dlg-alert">
+                即将对以下 <strong>3 个高 ACOS 活动</strong> 统一执行出价下调，生效后预计日花费减少 <strong class="num good">¥4,280</strong>。
+              </div>
+              <div class="dlg-list num">
+                <div><span>DE-01-SP-吹叶机-大词精确</span><span class="amber">ACOS 31.4% · CPC ¥7.85 → ¥6.67</span></div>
+                <div><span>IT-12-SP-高压清洗机-广泛</span><span class="amber">ACOS 38.9% · CPC ¥6.90 → ¥5.87</span></div>
+                <div><span>ES-01-SP-往复锯-新品冲量</span><span class="bad">ACOS 46.2% · CPC ¥8.12 → ¥6.90</span></div>
+              </div>
+              <div class="dlg-input-row">
+                <label>统一调价幅度（默认 -15%）：</label>
+                <input type="text" class="dark-input" value="-15%" aria-label="调价幅度"/>
+              </div>
+            </div>
+            <div class="dlg-foot">
+              <label style="display:inline-flex;align-items:center;gap:6px;color:var(--txt-2);font-size:11.5px;">
+                <input type="checkbox" checked style="accent-color:#f59e0b;"/> 写入每日复盘操作日志
+              </label>
+              <div style="display:flex;gap:7px;">
+                <button type="button" class="btn">取消 <kbd>Esc</kbd></button>
+                <button type="button" class="btn btn--primary">确认下调 <kbd style="background:#0b0d10;color:#fbbf24;border-color:#0b0d10;">↵</kbd></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+  </div>
+</div>
+
+<!-- Persistent Keyboard Hints Status Bar -->
+<footer class="kbd-bar">
+  <div class="kbd-hints">
+    <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换演示屏</span>
+    <span><kbd>Ctrl+K</kbd> 全站 33 板块</span>
+    <span><kbd>J</kbd>/<kbd>K</kbd> 移动表格选中行</span>
+    <span><kbd>R</kbd> 骨架态重载</span>
+    <span><kbd>F</kbd> 筛选聚焦</span>
+  </div>
+  <span class="num muted">方案 C · 碳灰琥珀融合终端 · 0 缓存陈旧展示 · 纯系统字体无外部依赖</span>
+</footer>
+
+<script>
+  // 1. Top-level 3-Screen Switcher
+  function switchScreen(name) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('is-active'));
+    document.getElementById('screen-' + name).classList.add('is-active');
+    document.querySelectorAll('.stab').forEach(b => b.classList.toggle('is-on', b.dataset.screen === name));
+    document.querySelectorAll('.dock__btn').forEach((b, i) => {
+      b.classList.toggle('is-active', (name === 'overview' && i === 0) || (name !== 'overview' && i === 1));
+    });
+  }
+
+  function toggleCmd() {
+    document.getElementById('cmdPalette').classList.toggle('is-open');
+  }
+
+  // Skeleton-first reload demo (never shows stale previous values during fetch)
+  function simulateSkeletonReload() {
+    const body = document.getElementById('overviewBody');
+    body.classList.add('is-loading-demo');
+    clearTimeout(window._skTimer);
+    window._skTimer = setTimeout(() => body.classList.remove('is-loading-demo'), 750);
+  }
+
+  // 2. Profit Heat Matrix Cell Selection HUD
+  document.querySelectorAll('#hmTable tbody td[data-cat]').forEach(cell => {
+    cell.addEventListener('click', () => {
+      document.querySelectorAll('#hmTable .is-sel-cell').forEach(c => c.classList.remove('is-sel-cell', 'is-ok-cell'));
+      document.querySelectorAll('#hmTable .is-sel-row').forEach(r => r.classList.remove('is-sel-row', 'is-ok-row'));
+      const ok = cell.dataset.ok === '1';
+      cell.classList.add('is-sel-cell');
+      if (ok) cell.classList.add('is-ok-cell');
+      const tr = cell.parentElement;
+      tr.classList.add('is-sel-row');
+      if (ok) tr.classList.add('is-ok-row');
+      const hud = document.getElementById('hmHud');
+      hud.classList.toggle('is-ok', ok);
+      const badge = document.getElementById('hmBadge');
+      badge.className = 'pill ' + (ok ? 'pill--good' : 'pill--bad');
+      badge.textContent = ok ? '✓ 健康格已选中 (Selected)' : '⚠ 异常格已选中 (Selected)';
+      document.getElementById('hmName').textContent = tr.dataset.site + ' × ' + cell.dataset.cat;
+      document.getElementById('hmStats').innerHTML =
+        `销售额 <strong>${cell.dataset.amt}</strong> · 净利率 <strong class="${ok ? 'good' : 'bad'}">${cell.dataset.rate}</strong> · TACOS <strong class="amber">${cell.dataset.tacos}</strong>`;
+    });
+  });
+
+  // 3. Populate 20 Realistic Lithium-Tool Campaigns with Inline SVG Sparklines
+  const campaigns = [
+    ['SP', 'DE-01-SP-无刷吹叶机-核心大词精确', 'DE', 'over', '超预算', '28,420', '90,510', '31.4%', '12.6%', 196, '7.85', [14,16,15,19,22,25,24], '#fbbf24'],
+    ['SP', 'US-01-SP-20V无刷电锤-大词广泛', 'US', 'on', '投放中', '24,680', '118,650', '20.8%', '11.4%', 214, '6.92', [18,19,21,20,23,26,25], '#34d399'],
+    ['SP', 'DE-01-SP-锂电角磨机-竞品ASIN定位', 'DE', 'on', '投放中', '19,840', '106,100', '18.7%', '10.2%', 228, '5.44', [12,15,14,17,18,21,20], '#34d399'],
+    ['SB', 'UK-01-SB-20V电动工具套装-品牌头条', 'UK', 'on', '投放中', '17,920', '84,530', '21.2%', '11.8%', 165, '6.35', [15,14,16,18,17,19,18], '#38bdf8'],
+    ['SP', 'DE-12-SP-便携暴风机-高转化词精确', 'DE', 'on', '投放中', '16,450', '104,780', '15.7%', '9.1%', 246, '4.82', [10,13,16,18,21,25,24], '#34d399'],
+    ['SP', 'ES-01-SP-锂电往复锯-新品冲量', 'ES', 'over', '超预算', '15,820', '34,240', '46.2%', '26.8%', 79, '8.12', [22,20,18,15,12,10,9], '#fb7185'],
+    ['SP', 'IT-12-SP-高压清洗机-广泛匹配', 'IT', 'tight', '预算紧张', '14,290', '36,735', '38.9%', '17.4%', 94, '6.90', [17,16,15,14,13,12,11], '#fb7185'],
+    ['SP', 'FR-01-SP-无刷锂电锯-核心大词', 'FR', 'on', '投放中', '13,640', '61,440', '22.2%', '13.5%', 138, '6.18', [14,15,15,17,16,18,17], '#38bdf8'],
+    ['SP', 'US-01-SP-大扭矩冲击扳手-精确', 'US', 'on', '投放中', '12,910', '66,546', '19.4%', '10.9%', 132, '7.10', [13,14,16,18,19,21,20], '#34d399'],
+    ['SD', 'DE-01-SD-吹叶机-商品页再营销', 'DE', 'on', '投放中', '11,480', '63,780', '18.0%', '9.6%', 141, '4.65', [11,12,14,15,17,19,18], '#34d399'],
+    ['SP', 'UK-01-SP-无刷电锤-自动紧密匹配', 'UK', 'tight', '预算紧张', '10,750', '34,455', '31.2%', '14.9%', 82, '6.74', [16,15,17,14,15,13,14], '#fbbf24'],
+    ['SP', 'FR-01-SP-无刷吹叶机-长尾词组', 'FR', 'on', '投放中', '9,820', '45,674', '21.5%', '12.4%', 104, '5.85', [12,13,14,15,16,17,16], '#34d399'],
+    ['SP', 'US-01-SP-锂电角磨机-类目定向', 'US', 'on', '投放中', '9,140', '39,227', '23.3%', '13.1%', 86, '6.58', [14,13,15,16,15,17,16], '#38bdf8'],
+    ['SB', 'DE-12-SB-暴风机视频-移动优先', 'DE', 'on', '投放中', '8,690', '53,642', '16.2%', '8.8%', 129, '4.12', [10,12,15,17,19,22,23], '#34d399'],
+    ['SP', 'IT-12-SP-便携暴风机-自动捡漏', 'IT', 'on', '投放中', '7,420', '31,176', '23.8%', '13.9%', 76, '5.20', [12,12,13,14,13,15,14], '#38bdf8'],
+    ['SP', 'ES-01-SP-无刷吹叶机-大词词组', 'ES', 'tight', '预算紧张', '6,840', '20,665', '33.1%', '16.4%', 52, '6.40', [15,14,13,14,12,11,12], '#fbbf24'],
+    ['SP', 'UK-01-SP-锂电角磨机-品牌防御', 'UK', 'on', '投放中', '5,960', '42,571', '14.0%', '7.8%', 98, '3.88', [14,15,16,17,18,19,20], '#34d399'],
+    ['SD', 'US-01-SD-电锤配件-受众定向', 'US', 'off', '已暂停', '4,120', '9,928', '41.5%', '19.2%', 24, '7.45', [18,15,12,10,8,6,4], '#fb7185'],
+    ['SP', 'FR-01-SP-便携暴风机-低价自动', 'FR', 'on', '投放中', '3,280', '16,820', '19.5%', '10.6%', 41, '3.95', [10,11,12,13,13,14,15], '#34d399'],
+    ['SP', 'DE-01-SP-锂电往复锯-备选词测试', 'DE', 'off', '已暂停', '2,323', '11,161', '20.8%', '11.9%', 29, '4.52', [11,11,10,12,11,10,9], '#808b9b']
+  ];
+
+  function sparkSvg(vals, color) {
+    const pts = vals.map((v, i) => `${(i * 15) + 3},${24 - Math.round((v / 28) * 20)}`).join(' ');
+    return `<svg width="96" height="24" viewBox="0 0 96 24" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="1.6" points="${pts}"/><circle cx="93" cy="${24 - Math.round((vals[6] / 28) * 20)}" r="2.2" fill="${color}"/></svg>`;
+  }
+
+  function heatClass(str, hiBad, warnAt) {
+    const n = parseFloat(str);
+    if (n >= hiBad) return 'h-bad';
+    if (n >= warnAt) return 'h-warn';
+    if (n <= 18) return 'h-good';
+    return '';
+  }
+
+  const tbody = document.getElementById('adsTbody');
+  const bgRows = document.getElementById('overlayBgRows');
+  campaigns.forEach((c, idx) => {
+    const cls = idx === 0 ? 'is-selected' : (idx === 2 ? 'is-hover-demo' : '');
+    const hint = idx === 0 ? ' <span class="pill pill--amber" style="margin-left:5px;">已选中</span>'
+               : (idx === 2 ? ' <span class="pill pill--cyan" style="margin-left:5px;">悬停态</span>' : '');
+    const html = `<tr class="${cls}" data-idx="${idx}">
+      <td><span class="camp-type">${c[0]}</span><strong>${c[1]}</strong>${hint}</td>
+      <td><span class="code-b">${c[2]}</span></td>
+      <td><span class="st-dot st-${c[3]}"><i></i>${c[4]}</span></td>
+      <td class="r num" style="font-weight:700;color:var(--txt-1);">¥${c[5]}</td>
+      <td class="r num">¥${c[6]}</td>
+      <td class="r num ${heatClass(c[7], 36, 30)}">${c[7]}</td>
+      <td class="r num ${heatClass(c[8], 18, 14.5)}">${c[8]}</td>
+      <td class="r num">${c[9]}</td>
+      <td class="r num">¥${c[10]}</td>
+      <td class="r">${sparkSvg(c[11], c[12])}</td>
+    </tr>`;
+    tbody.insertAdjacentHTML('beforeend', html);
+    if (idx < 14) bgRows.insertAdjacentHTML('beforeend', html);
+  });
+
+  // Row selection + J/K keyboard nav
+  let selIdx = 0;
+  function selectAdRow(idx) {
+    const rows = document.querySelectorAll('#adsTbody tr');
+    selIdx = Math.max(0, Math.min(rows.length - 1, idx));
+    rows.forEach((r, i) => r.classList.toggle('is-selected', i === selIdx));
+    rows[selIdx].scrollIntoView({ block: 'nearest' });
+  }
+  document.querySelectorAll('#adsTbody tr').forEach((r, i) => r.addEventListener('click', () => selectAdRow(i)));
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') {
+      if (e.key === 'Escape') document.getElementById('cmdPalette').classList.remove('is-open');
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); toggleCmd(); }
+    else if (e.key === 'Escape') document.getElementById('cmdPalette').classList.remove('is-open');
+    else if (e.key === '1') switchScreen('overview');
+    else if (e.key === '2') switchScreen('campaigns');
+    else if (e.key === '3') switchScreen('overlays');
+    else if (e.key.toLowerCase() === 'r') simulateSkeletonReload();
+    else if (e.key.toLowerCase() === 'j') selectAdRow(selIdx + 1);
+    else if (e.key.toLowerCase() === 'k') selectAdRow(selIdx - 1);
+  });
+</script>
+</body>
+</html>

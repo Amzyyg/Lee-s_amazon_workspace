@@ -14,7 +14,7 @@ import { t } from '../../i18n'
 import type { ReviewsProductKey, ReviewsProductRow, ReviewsProductsResponse, ReviewSource } from '../../types/reviews'
 import { REVIEW_SOURCES } from '../../types/reviews'
 import { formatCount, formatDecimal } from '../../utils/format'
-import { SOURCE_LABEL, productKeyId, productKeyLabel } from './reviewsCodec'
+import { SOURCE_LABEL, productKeyId } from './reviewsCodec'
 
 const props = defineProps<{
   data: ReviewsProductsResponse | null
@@ -86,7 +86,9 @@ function skuText(row: ReviewsProductRow): string | null {
 /** The accessible name of a ledger row: the exact key, every SKU, the three counts and the return quantity. */
 function rowLabel(row: ReviewsProductRow): string {
   const key = keyOf(row)
-  const parts: string[] = [key === null ? row.asin : productKeyLabel(key)]
+  const parts: string[] = [
+    key === null ? row.asin : `${key.asin} · ${key.marketId === null ? t('reviews.product.noMarket') : key.marketId}`,
+  ]
   if (row.skus.length > 0) parts.push(`${t('reviews.col.sku')} ${row.skus.join(', ')}`)
   for (const source of REVIEW_SOURCES) parts.push(countsTitle(row, source))
   const quantity = quantityText(row)
@@ -131,7 +133,6 @@ function keyId(row: ReviewsProductRow): string {
     </header>
 
     <div class="rv-rail__body">
-      <p class="rv-rail__note">{{ t('reviews.overview.railNote') }}</p>
 
       <DataState
         :phase="phase"
@@ -160,9 +161,8 @@ function keyId(row: ReviewsProductRow): string {
                   <span class="rv-rail__id yfn-mono">{{ row.asin }}</span>
                   <span class="rv-rail__market">{{ row.marketId ?? t('value.missing') }}</span>
                 </span>
-                <span class="rv-rail__meta">
-                  <span class="rv-rail__account" :title="row.sourceAccount ?? undefined">{{ row.sourceAccount ?? t('value.missing') }}</span>
-                  <span v-if="skuText(row) !== null" class="rv-rail__sku" :title="row.skus.join(', ')">{{ skuText(row) }}</span>
+                <span v-if="skuText(row) !== null" class="rv-rail__meta">
+                  <span class="rv-rail__sku" :title="row.skus.join(', ')">{{ skuText(row) }}</span>
                 </span>
               </span>
               <span class="rv-rail__stats">

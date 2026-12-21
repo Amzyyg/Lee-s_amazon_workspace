@@ -1,0 +1,63 @@
+# 本地执行 node tmp/工作台细节发布-20261217/phase.cjs 08-revert-app
+# 仅另行授权后执行，切回 stock-stages-20261216-r1 并重启 API，核对旧版首页和服务。
+sudo -n python3 - <<'PY' || printf '%s\n' '{"ok":false,"error":"python"}'
+from pathlib import Path
+import subprocess as sp,os,json,shutil,hashlib,time,traceback,socket
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/stock-stages-20261216-r1'
+new=root/'releases/details-20261217-r1'
+upload=Path('/var/tmp/details-20261217-r1')
+api='backend/Yfn.Workbench.Api.dll'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def services():return {k:run('systemctl','is-active','yfn-workbench-'+k)=='active' for k in ('api','web','business')}
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target
+    assert sha(old/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    assert sha(old/api)=='50257f92619c1bad8f6223115f7b552050c62f3571ae3a1f34730c7fa272a330'
+    r['services']=services()
+    assert all(r['services'].values())
+r={'ok':False}
+try:
+    assert current.is_symlink() and current.resolve(strict=True)==new
+    assert sha(old/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    files=json.loads((old/'release-manifest.json').read_text())['files']
+    assert all(sha(old/k)==m['sha256'] for k,m in files.items())
+    import urllib.request as ur, urllib.error as ue,urllib.parse as up
+    http=ur.build_opener(ur.ProxyHandler({}))
+    base='http://127.0.0.1:'
+    def req(port,path,headers=None,timeout=12):
+        h={'Accept':'application/json','Host':'42.194.143.38:18080'} if port==18080 else {'Accept':'application/json'}
+        h.update(headers or {})
+        q=ur.Request(base+str(port)+path,headers=h)
+        try:
+            with http.open(q,timeout=timeout) as response:return response.status,response.read(8*1024*1024)
+        except ue.HTTPError as e:return e.code,e.read(8192)
+    def wait(port):
+        for i in range(75):
+            try:
+                code,b=req(port,'/api/health',timeout=2)
+                if code==200 and json.loads(b)['status']=='ok':return
+            except Exception:pass
+            time.sleep(.25)
+        raise RuntimeError('health')
+    def home(path):
+        code,b=req(18080,'/');return code==200 and hashlib.sha256(b).hexdigest()==sha(path/'frontend/index.html')
+    def switch(src,dest):
+        assert current.is_symlink() and current.resolve(strict=True)==src
+        link=root/('.details-current-'+str(os.getpid()));link.symlink_to(dest);os.replace(link,current)
+    def restartApi(target):
+        run('systemctl','restart','yfn-workbench-api',timeout=50);wait(5080)
+        pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api')
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==target/'backend'
+    switch(new,old);restartApi(old)
+    basecheck(old)
+    assert home(old)
+    r.update(ok=True,active=old.name)
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY
+exit 0

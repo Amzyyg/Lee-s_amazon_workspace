@@ -1,0 +1,131 @@
+# 本地执行 node tmp/库存发布-20261216/phase.cjs 11-revert-app
+# 回退预案，仅供新版故障时切回旧网站、API 和经营服务。保留兼容视图，不写业务表。
+set -eu
+sudo -n python3 - <<'PY'
+from pathlib import Path
+import subprocess as sp,os,sys,json,shutil,hashlib,time,traceback,socket,re,stat
+root=Path('/opt/yfn-workbench')
+current=root/'current'
+old=root/'releases/biz-stock-20261215-r1'
+new=root/'releases/stock-stages-20261216-r1'
+web=root/'nginx.conf'
+upload=Path('/var/tmp/stock-stages-20261216-r1')
+node='/opt/yfn-node/current/bin/node'
+dotnet=str(root/'runtime/dotnet')
+api='backend/Yfn.Workbench.Api.dll'
+svc='yfn-workbench-business'
+unit=Path('/etc/systemd/system/'+svc+'.service')
+agent=root/'shared/private/agent'
+priv=root/'shared/private/api/backend.local.json'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def run(*args,**kw):return sp.check_output(args,stderr=sp.DEVNULL,timeout=kw.pop('timeout',15),text=True,**kw).strip()
+def active(service):return run('systemctl','is-active',service)=='active'
+def services():return [active('yfn-workbench-'+k) for k in ('api','web','agent')]
+def psql(sql,timeout=20):return run('docker','exec','-i','yfn-postgres','psql','-XAtq','-v','ON_ERROR_STOP=1','-U','yfn_admin','-d','yfn_data',input=sql,timeout=timeout)
+def redis():return run('docker','inspect','--format','{{.State.Health.Status}}','yfn-redis')=='healthy'
+ql=Path('/opt/yfn-qinglong/data/scripts/yfn_new')
+ops=new/'ops'
+views=['mart.inventory_purchase_lines','core.fba_inventory_current','mart.fba_inventory_current']
+def vs():return json.loads(psql("BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; SELECT json_object_agg(v,md5(pg_get_viewdef(v::regclass))) FROM unnest(ARRAY['"+"','".join(views)+"']) v; COMMIT;"))
+def basecheck(target):
+    assert current.is_symlink() and current.resolve(strict=True)==target and sha(old/api)=='5304b59a99e404a5c3992eccb28202ab18ab50e42d8d77462785fd5609004e11'
+    assert sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e' and not web.is_symlink()
+    assert all(services()) and active(svc) and redis()
+    assert sha(old/'release-manifest.json')=='a0da7b9e9a60c15c825d042e804636eba08165cb70299f21f155e18fd56de1ea'
+
+r={'ok':False}
+try:
+    assert current.resolve(strict=True) in (new,old)
+    assert sha(new/'release-manifest.json')=='786cc6e027208f18a4bd021c638f56a8811a04ead7d9a79e7c015d41cd1b076d'
+    files=json.loads((new/'release-manifest.json').read_text())['files'];assert len(files)==256
+    for name,meta in files.items():assert sha(new/name)==meta['sha256']
+    assert sha(ops/'before.service')=='b59bd07d5dcd0df21539d2bb6375de16575df5bcef91e8c2caaaf542947914ad' and sha(ops/'business.service')=='158a56d1b2e053fa13b508e9a72481639a6c689c6e9b346930b2ec1250dee1d1' and sha(ops/'channel-config.py')=='dce61d1f929fab3c8dcd6707f21bee5af33e3407d0ae8106524df29fd66f01bb'
+    assert vs()=={"mart.inventory_purchase_lines":"392b9ec57e78e50702a2a4af0aee0cc9","core.fba_inventory_current":"a02c677da56950098c4e6467bd072111","mart.fba_inventory_current":"b854d0fc5655982b020fa02360ba172b"} and sha(ops/'before-views.json')=='12a128e5768a33ae6fb412ca55dc8be41f077a2448737e0cd86747326d806afe'
+    import urllib.request as ur, urllib.error as ue,urllib.parse as up
+    http=ur.build_opener(ur.ProxyHandler({}))
+    base='http://127.0.0.1:'
+    origin='http://42.194.143.38:18080'
+    def req(port,path,headers=None,data=None,timeout=12):
+        h={'Accept':'application/json','Host':'42.194.143.38:18080'} if port==18080 else {'Accept':'application/json'}
+        h.update(headers or {})
+        if data!=None:h['Content-Type']='application/json'
+        q=ur.Request(base+str(port)+path,headers=h,data=json.dumps(data).encode() if data!=None else None)
+        try:
+            with http.open(q,timeout=timeout) as response:return response.status,response.read(8*1024*1024)
+        except ue.HTTPError as e:return e.code,e.read(8192)
+    def wait(port,path='/api/health',status=200):
+        for i in range(75):
+            try:
+                code,b=req(port,path,timeout=2)
+                if code==status and (status!=200 or json.loads(b)['status']=='ok'):return
+            except Exception:pass
+            time.sleep(.25)
+        raise RuntimeError('health')
+    def home(path):
+        code,b=req(18080,'/');return code==200 and hashlib.sha256(b).hexdigest()==sha(path/'frontend/index.html')
+    def switch(src,dest):
+        assert current.is_symlink() and current.resolve(strict=True)==src
+        link=root/('.biz-current-'+str(os.getpid()));link.symlink_to(dest);os.replace(link,current)
+    def restartApi(target):
+        run('systemctl','restart','yfn-workbench-api',timeout=50);wait(5080)
+        pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api')
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==target/'backend'
+    opt=json.loads(priv.read_text('utf-8-sig'))
+    assert str(opt['Cache']['Redis']['Enabled']).lower()=='true'
+    local={'X-Yfn-Local-Key':opt['LocalPreview']['Key']}
+    internal=dict(local,**{'X-Yfn-Internal-Service':'agent'})
+    def chatcheck():
+        wait(5092,'/api/agent/v2/models',401)
+        assert active(svc) and sha(unit)==sha(ops/'business.service')
+        assert json.loads(req(5092,'/api/agent/v2/models')[1])['code']=='loginRequired'
+        pid=run('systemctl','show','-p','MainPID','--value',svc)
+        assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==new/'business'
+        conf=Path('/run/yfn-workbench-business/private/service.json')
+        assert stat.S_IMODE(conf.stat().st_mode)==0o600 and stat.S_IMODE(conf.parent.stat().st_mode)==0o700 and conf.stat().st_uid==priv.stat().st_uid
+        snippet="""import fs from 'node:fs'; import {listModels} from './pi.mjs';import {tools} from './data.mjs';
+        const cfg=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));
+        const m=listModels(cfg.channels);
+        if(!m.length || !m.every(x=>x.ready) || cfg.port!==5092 || cfg.origin!=='http://42.194.143.38:18080')process.exit(2);
+        console.log(JSON.stringify({channels:cfg.channels.length,models:m.length,tools:tools.length}));"""
+        r['business']=json.loads(run(node,'--input-type=module','-e',snippet,str(conf),cwd=new/'business',user='yfn-workbench',group='yfn-workbench',extra_groups=[],timeout=24))
+        assert r['business']['tools']==11 and r['business']['models']>=1
+    def checklive():
+        assert current.resolve(strict=True)==new and sha(web)=='11ec0282c17e3dd1ad21e3ea44882c6e1ecf841cc0505ef7dc9320e35c96f66e'
+        assert all(services()) and active(svc) and redis()
+        r['phase']='gateway'
+        for _ in range(22):
+            code,b=req(18080,'/api/auth/session')
+            if code==200 and json.loads(b).get('configured') and home(new):break
+            time.sleep(.4)
+        else:raise RuntimeError('gateway')
+        assert not json.loads(b)['authenticated']
+        checks=r['gates']={}
+        for label,path in [('devices','auth/devices'),('orders','inventory/evidence'),('stock','inventory/domestic/options'),('reconciliation','inventory/reconciliation?kind=domestic'),('chat','agent/v2/models'),('previous','agent/settings')]:
+            checks[label]=req(18080,'/api/'+path)[0];assert checks[label]==401
+        r['phase']='frontend'
+        routes=r['routes']=[]
+        for path in ['/','/agent/business','/inventory/domestic/warehouse','/inventory/fba/current','/agent','/overview?cur=original','/inventory/domestic/sku']:
+            code,b=req(18080,path);assert code==200 and hashlib.sha256(b).hexdigest()==sha(new/'frontend/index.html');routes.append(path)
+        r['phase']='api-process'
+        pid=run('systemctl','show','-p','MainPID','--value','yfn-workbench-api');assert pid.isdigit() and Path('/proc',pid,'cwd').resolve(strict=True)==new/'backend'
+        r.update(active=new.name,enabled=run('systemctl','is-enabled',svc)=='enabled',redis=redis(),configured=True)
+        assert r['enabled'] and r['redis']
+    def putService(src):
+        assert not unit.is_symlink() and sha(unit) in ('b59bd07d5dcd0df21539d2bb6375de16575df5bcef91e8c2caaaf542947914ad','158a56d1b2e053fa13b508e9a72481639a6c689c6e9b346930b2ec1250dee1d1')
+        tmp=unit.with_name('.'+svc+'-'+str(os.getpid()));assert not os.path.lexists(tmp)
+        shutil.copyfile(src,tmp);tmp.chmod(0o644);os.replace(tmp,unit)
+        run('systemctl','daemon-reload',timeout=35)
+        run('systemctl','restart',svc,timeout=45)
+        wait(5092,'/api/agent/v2/models',401)
+    def restore():
+        if current.resolve(strict=True)==new:
+            switch(new,old);restartApi(old)
+        assert current.resolve(strict=True)==old
+        if sha(unit)==sha(ops/'business.service'):putService(ops/'before.service')
+        basecheck(old);wait(5080);assert home(old) and sha(unit)==sha(ops/'before.service')
+        r['restored']=True
+    restore();r['ok']=True
+except Exception as exc:
+    r.update(error=type(exc).__name__,lines=[x.lineno for x in traceback.extract_tb(exc.__traceback__) if x.filename=="<stdin>"])
+print(json.dumps(r))
+PY

@@ -1,0 +1,7 @@
+STEP 03 执行 0041 一次（服务器，写库）
+前提：02 回执 ok=true、absent、30 分钟内、哈希未变；脚本发送前再查一次对象不存在。
+命令（只跑一次）：
+  cd "D:\AI项目\YFN数据工作台\YFN数据工作台-新项目"
+  node .\deploy\local\performance-roster\03-db-apply.cjs
+通过：state=applied，看到 MIGRATION_0041_COMMITTED，quarter_roster 0 行，种子人数 = 02 预估，修改记录行数不变。
+失败：rolled-back / unknown-commit-present / applied-postcheck-failed 一律停止，不重试、不 DROP，先跑 04 看对象再定。
