@@ -69,9 +69,9 @@ public static class OperationsCatalog
             "每个计费请求消耗 ceil(关键词数 × 查询周数 / 20) 积分（官方 MCP 计费规则）。",
             "schemaUnconfirmed",
             "西柚 get_keyword_aba_trends 的 MCP 输入/输出结构尚未取得，无法构造合规请求；目录中相关的 REST 字段不是 MCP 契约。"),
-        new("sellersprite", "卖家精灵", "sellersprite:aba_research_trend", "https://mcp.sellersprite.com/mcp",
+        new("sellersprite", "卖家精灵", "sellersprite:keyword_aba_trend", "https://mcp.sellersprite.com/v2/mcp",
             "request", "次请求",
-            "每个 HTTP 请求消耗 1 次配额（包含空结果），与返回行数无关。",
+            "每次非空成功请求消耗 1 次配额，参数错误被拒绝或空结果扣 0 次；与返回行数无关。",
             "documented", null),
         new("sorftime-legacy", "Sorftime", "sorftime-legacy:keyword_trend",
             "https://mcp.sorftime.com?key=<API_KEY>", "callConsumption", "调用消耗",
@@ -92,10 +92,11 @@ public static class OperationsCatalog
 
     public static readonly CompetitorProvider[] CompetitorProviders =
     [
-        // Primary source: detail plus coupon trend in one call, so one snapshot never needs a second paid request.
+        // Primary source: V2 asin_detail returns the current product detail and current coupon text in one call,
+        // with no coupon history lookup, so one snapshot never needs a second paid request.
         // `price` of this tool is the listing price, which the collector records as priceBasis 'listed'.
-        new("sellersprite", "sellersprite:asin_detail_with_coupon_trend", "request", "次请求",
-            "每个 HTTP 请求消耗 1 次配额（官方计次规则），与返回行数无关。"),
+        new("sellersprite", "sellersprite:asin_detail", "request", "次请求",
+            "每次成功调用消耗 1 次配额（一次查询 1–20 个 ASIN 均为 1 次）；参数错误被拒绝或空结果不扣次。"),
         // Secondary source, used only after a failed primary attempt: one product detail, 1 callConsumption. Its
         // `price` is already after coupon, so the collector records priceBasis 'afterCoupon'.
         new("sorftime-legacy", "sorftime-legacy:product_detail", "callConsumption", "调用消耗",
@@ -170,14 +171,15 @@ public static class OperationsCatalog
 
     public static readonly Top100Provider[] Top100Providers =
     [
-        // SellerSprite first (the user's stated preference). NOT a "bestseller tool": its documented MCP tool is
-        // product_research (选产品) with an explicit sub-category BSR rank window. The list it returns is therefore the
-        // category's BSR Top-N as filtered by `filterSub=Y` + `minSubBsrRank`/`maxSubBsrRank`, ranked by the returned
-        // target-category BSR rank, never by monthly sales. Documented in the official api-source section 2
-        // (nodeIdPaths, nodeIdPathEqual, filterSub, minSubBsrRank=1, maxSubBsrRank=100, page, size max 100, 2000 rows
-        // per query). The official MCP wrapper is exactly {"request": {...}}.
-        new("sellersprite", "卖家精灵", "sellersprite:product_research", "request", "次请求",
-            "每个 HTTP 请求消耗 1 次配额（官方计费页规则），与返回行数无关。",
+        // SellerSprite first (the user's stated preference). NOT a "bestseller tool": its documented V2 MCP tool is
+        // asin_list (商品列表) with the exact categoryId, filterSub=true and a subBsr 1–100 rank window, one cursor
+        // page of up to 100 rows per call. The list it returns is therefore the target category's BSR Top-N filtered
+        // to that exact category, ranked by the matching returned subcategory BSR rank, never by monthly sales.
+        // Documented in the official V2 tool reference (marketplace, categoryId, filterSub, subBsr.min=1,
+        // subBsr.max=100, page {cursor,size} of 100, size max 100, cursor ceiling 2000); params are flat, with no V1
+        // request wrapper.
+        new("sellersprite", "卖家精灵", "sellersprite:asin_list", "request", "次请求",
+            "每次成功调用消耗 1 次配额，翻页时每页单独计 1 次；参数错误被拒绝或空结果不扣次。",
             "documented",
             null),
         new("sorftime-legacy", "Sorftime", "sorftime-legacy:category_products", "callConsumption", "调用消耗",
@@ -185,14 +187,14 @@ public static class OperationsCatalog
             "documented", null),
     ];
 
-    // Rank kind each catalogued interface actually produces. SellerSprite's product_research is a filtered category
+    // Rank kind each catalogued interface actually produces. SellerSprite's asin_list is a filtered category
     // search whose rows carry the official sub-category BSR rank; it is reported as such instead of being called a
     // BestSeller list. Sorftime's category_products documents a category BestSeller Top100 in one call.
     public static string Top100RankKind(string providerId) => providerId is
         "sellersprite" ? "subCategoryBsrRank" : "bestSellers";
 
     public static string Top100RankKindLabel(string providerId) => providerId is "sellersprite"
-        ? "类目 BSR 排名（官方 product_research 的 filterSub + minSubBsrRank/maxSubBsrRank 过滤，按返回的子类目 BSR 排名排序）"
+        ? "类目 BSR 排名（官方 asin_list 按精确 categoryId + filterSub 过滤和 subBsr 1–100 窗口筛选，按匹配返回的子类目 BSR 排名排序）"
         : "类目 BestSeller Top100（官方 category_products 一次返回全部 Top100）";
 
     public static Top100Provider? FindTop100Provider(string? providerId) =>
