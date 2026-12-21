@@ -24,6 +24,8 @@ from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import sellersprite_v2 as sv
+
 TIMEZONE = 'Asia/Shanghai'
 CAPABILITY = 'marketTraffic'
 EVENT = 'marketTraffic.complete'
@@ -44,7 +46,7 @@ INTERFACES = {
         'reason': 'XYDC_MCP_SCHEMA_UNCONFIRMED',
     },
     'sellersprite': {
-        'interface_id': 'sellersprite:aba_research_trend',
+        'interface_id': 'sellersprite:keyword_aba_trend',
         'unit': 'request',
         'state': 'documented',
         'reason': None,
@@ -257,7 +259,8 @@ def build_request(provider_id, keyword, site_code, secret):
 
     if provider_id == 'sellersprite':
         site = PROVIDER_SITE[provider_id][site_code]
-        arguments = {'marketplace': site, 'keyword': keyword, 'timeGranularity': 'W'}
+        arguments = {'marketplace': site, 'keyword': keyword, 'granularity': 'WEEK',
+                     'metrics': ['abaRank', 'abaSearchVolume']}
         return arguments, {'secret-key': secret}, None
     if provider_id == 'sorftime-legacy':
         site = PROVIDER_SITE[provider_id][site_code]
@@ -310,60 +313,45 @@ def extract_payload(body):
 
 
 def sellersprite_week_start(row):
-    """ABA W labels identify Saturday week ends; the live date is epoch milliseconds at China midnight."""
-    value = row.get('date')
-    end = parse_iso_date(value)
-    if isinstance(value, int) and not isinstance(value, bool):
-        try:
-            end = datetime.fromtimestamp(value / 1000, ZoneInfo(TIMEZONE)).date()
-        except (ValueError, OverflowError, OSError):
-            raise PlanError(ERROR_UNEXPECTED) from None
-    label = row.get('label')
-    if label is not None:
-        try:
-            labelled_end = datetime.strptime(str(label), '%Y%m%d').date()
-        except (ValueError, TypeError):
-            raise PlanError(ERROR_UNEXPECTED) from None
-        if end is not None and end != labelled_end:
-            raise PlanError(ERROR_UNEXPECTED)
-        end = labelled_end
+    """A V2 WEEK point date is the provisional Saturday week end (yyyy-MM-dd)."""
+    end = parse_iso_date(row.get('date'))
     if end is None or end.weekday() != 5:
         raise PlanError(ERROR_UNEXPECTED)
     return end - timedelta(days=WEEK_LENGTH_DAYS)
 
 
 def parse_sellersprite_rows(payload):
-    """Documented response fields only: date, rank, searches, label.
+    """Documented V2 series.abaRank and series.abaSearchVolume joined on ISO point dates."""
+    if not isinstance(payload, dict):
+        raise PlanError(ERROR_UNEXPECTED)
+    series = payload.get('series')
+    if not isinstance(series, dict):
+        raise PlanError(ERROR_UNEXPECTED)
+    ranks = series.get('abaRank', [])
+    volumes = series.get('abaSearchVolume', [])
+    if not isinstance(ranks, list) or not isinstance(volumes, list):
+        raise PlanError(ERROR_UNEXPECTED)
 
-    Rows may sit directly in the payload or in a `data`/`items`/`list` array of the documented field table.
-    """
-    if isinstance(payload, dict) and 'code' in payload and payload['code'] != 'OK':
-        # The official client treats an error envelope as an error, never as an empty trend result.
-        raise PlanError(ERROR_UNEXPECTED)
-    rows = payload
-    if isinstance(payload, dict):
-        for key in ('data', 'items', 'list', 'trends'):
-            candidate = payload.get(key)
-            if isinstance(candidate, list):
-                rows = candidate
-                break
-        else:
-            rows = [payload]
-    if not isinstance(rows, list):
-        raise PlanError(ERROR_UNEXPECTED)
+    values = {}
+    for rows, key in ((ranks, 'aba_rank'), (volumes, 'search_volume')):
+        series_values = {}
+        for point in rows:
+            if not isinstance(point, dict):
+                raise PlanError(ERROR_UNEXPECTED)
+            start = sellersprite_week_start(point)
+            if start in series_values:
+                raise PlanError(ERROR_UNEXPECTED)
+            series_values[start] = point.get('value')
+        values[key] = series_values
 
     points = []
-    for row in rows:
-        if not isinstance(row, dict):
-            raise PlanError(ERROR_UNEXPECTED)
-        start = sellersprite_week_start(row)
+    for start in sorted(set(values['aba_rank']) | set(values['search_volume'])):
         points.append({
             'period_from': start,
-            'search_volume': numeric_or_none(row.get('searches')),
-            'aba_rank': integer_or_none(row.get('rank')),
+            'search_volume': numeric_or_none(values['search_volume'].get(start)),
+            'aba_rank': integer_or_none(values['aba_rank'].get(start)),
         })
     return points
-
 
 def parse_sorftime_flat(flat):
     """A flat [period, value, ...] array of weekly week-start dates (yyyyMMdd), strictly pairwise."""
@@ -685,18 +673,26 @@ def collect_keyword(conn, runtime, request, plan, keyword, business_date, attemp
         key_id, secret = keys[index]
         url_credential = None
         sent = False
+        response = None
         try:
             arguments, headers, url_credential = build_request(provider_id, keyword, request['site_code'], secret)
             body = build_mcp_body(provider_id, arguments)
             started_at = datetime.now(ZoneInfo(TIMEZONE))
             sent = True
-            status, payload, error = send(provider_id, body, headers, url_credential)
+            response = send(provider_id, body, headers, url_credential)
             received_at = datetime.now(ZoneInfo(TIMEZONE))
+            if isinstance(response, sv.CallResult):
+                status = response.status
+                error = response.error_code
+                payload = response.envelope if response.envelope is not None else (
+                    {'responseText': response.text} if response.text is not None else None)
+            else:
+                status, payload, error = response
             response_id = record_raw(conn, request, attempt_no, provider_id, plan['interface_id'], keyword,
                                      request['requested_weeks'], status, started_at, received_at, payload, error)
             if error is not None:
-                record_ledger(conn, request, attempt_no, business_date, 'failed', error, *charge(provider_id, plan,
-                              request, 'failed'), key_id, notes)
+                record_ledger(conn, request, attempt_no, business_date, 'failed', error,
+                              *charge(provider_id, plan, request, 'failed', response), key_id, notes)
                 errors.append({'keyword': keyword, 'error': error})
                 next_index = advance_key(index, len(keys), error)
                 if next_index is None:
@@ -712,14 +708,14 @@ def collect_keyword(conn, runtime, request, plan, keyword, business_date, attemp
             points = parse_response(provider_id, extract_payload(payload))
             kept, missing, expected = select_window(points, business_date, request['requested_weeks'])
             if not kept:
-                record_ledger(conn, request, attempt_no, business_date, 'empty', None, *charge(provider_id, plan,
-                              request, 'empty'), key_id, notes)
+                record_ledger(conn, request, attempt_no, business_date, 'empty', None,
+                              *charge(provider_id, plan, request, 'empty', response), key_id, notes)
                 conn.commit()
                 return {'persisted': 0, 'missing': missing, 'expected': expected, 'empty': True,
                         'window_from': None, 'window_to': None}
             persist_weeks(conn, request, provider_id, keyword, kept, response_id)
-            record_ledger(conn, request, attempt_no, business_date, 'succeeded', None, *charge(provider_id, plan,
-                          request, 'succeeded'), key_id, notes)
+            record_ledger(conn, request, attempt_no, business_date, 'succeeded', None,
+                          *charge(provider_id, plan, request, 'succeeded', response), key_id, notes)
             conn.commit()
             kept_starts = [point['period_from'] for point in kept]
             return {'persisted': len(kept), 'missing': missing, 'expected': expected, 'empty': False,
@@ -728,8 +724,8 @@ def collect_keyword(conn, runtime, request, plan, keyword, business_date, attemp
         except PlanError as exc:
             code = sanitized_code(exc)
             outcome = 'failed' if sent else 'notSent'
-            record_ledger(conn, request, attempt_no, business_date, outcome, code, *charge(provider_id, plan,
-                          request, outcome), key_id, notes)
+            record_ledger(conn, request, attempt_no, business_date, outcome, code,
+                          *charge(provider_id, plan, request, outcome, response), key_id, notes)
             errors.append({'keyword': keyword, 'error': code})
             conn.commit()
             return None
@@ -738,7 +734,7 @@ def collect_keyword(conn, runtime, request, plan, keyword, business_date, attemp
             # on it raises InFailedSqlTransaction, which hides both the real cause and the honest attempt record.
             conn.rollback()
             record_ledger(conn, request, attempt_no, business_date, 'failed', ERROR_UNEXPECTED,
-                          *charge(provider_id, plan, request, 'failed'), key_id, notes)
+                          *charge(provider_id, plan, request, 'failed', response), key_id, notes)
             errors.append({'keyword': keyword, 'error': sanitized_code(exc)})
             conn.commit()
             return None
@@ -755,7 +751,10 @@ def mark_credential_invalid(conn, credential_id, error_code, secret):
     return True
 
 
-def charge(provider_id, plan, request, outcome):
+def charge(provider_id, plan, request, outcome, result=None):
+    """One charge row per attempt; SellerSprite follows card 01's upstream-result charge when a result exists."""
+    if isinstance(result, sv.CallResult):
+        return sv.charge(result, plan['interface_id'].split(':', 1)[1])
     unit, quantity, state = attempt_charge(provider_id, len(plan['keywords']), request['requested_weeks'], outcome)
     return unit, quantity, state
 
@@ -785,14 +784,16 @@ def decode_mcp_response(text, request_id):
 
 
 def send(provider_id, body, headers, url_credential):
-    """One HTTPS POST to the catalogued endpoint. Returns (http status, parsed body or None, error code or None)."""
+    """One provider call. SellerSprite uses the shared V2 client at 45s; Sorftime keeps its HTTPS POST."""
     import urllib.error
     import urllib.request
 
-    endpoint = {
-        'sellersprite': 'https://mcp.sellersprite.com/mcp',
-        'sorftime-legacy': 'https://mcp.sorftime.com',
-    }.get(provider_id)
+    if provider_id == 'sellersprite':
+        params = body.get('params') or {}
+        client = sv.SellerSpriteV2(headers.get('secret-key'))
+        return client.call(params.get('name'), params.get('arguments'), 45)
+
+    endpoint = {'sorftime-legacy': 'https://mcp.sorftime.com'}.get(provider_id)
     if endpoint is None:
         return None, None, ERROR_CONTRACT
     if url_credential is not None:
@@ -836,7 +837,6 @@ def send(provider_id, body, headers, url_credential):
             return status, payload, ERROR_UNEXPECTED
     return status, payload, None
 
-
 def record_raw(conn, request, attempt_no, provider_id, interface_id, keyword, weeks, status, started_at, received_at,
                payload, error):
     """Save the complete response before any transformation and return its id.
@@ -851,7 +851,7 @@ def record_raw(conn, request, attempt_no, provider_id, interface_id, keyword, we
         "site_code, requested_keywords, requested_weeks, http_status, request_started_at, received_at, payload, "
         "transport_meta, error_code) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (request['request_id'], attempt_no, provider_id, interface_id, request['project_id'], request['site_code'],
-         [keyword], weeks, status, started_at, received_at, json.dumps(payload) if payload is not None else None,
+         [keyword], weeks, status, started_at, received_at, sv._json_dumps(payload) if payload is not None else None,
          json.dumps({'interfaceId': interface_id, 'method': 'tools/call'}), error))
     row = conn.execute(
         "SELECT currval(pg_get_serial_sequence('raw.market_traffic_response', 'response_id'))").fetchone()

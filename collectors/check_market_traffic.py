@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import market_traffic as mt  # noqa: E402
+import sellersprite_v2 as sv  # noqa: E402
 
 BUSINESS_DATE = date(2026, 10, 14)  # a Wednesday in Asia/Shanghai
 
@@ -34,7 +35,7 @@ def check_isolation():
 
     plans = [mt.plan_scope(keywords, [('key_1', 'secret-value-1')], 'sellersprite') for _ in requests]
     assert all(plan['keywords'] == keywords for plan in plans)
-    receipts = [mt.build_receipt(item, 'sellersprite', 'sellersprite:aba_research_trend', 5, 5, False, [], [],
+    receipts = [mt.build_receipt(item, 'sellersprite', 'sellersprite:keyword_aba_trend', 5, 5, False, [], [],
                                  '2026-09-08', '2026-10-12', 'instance-1', 1, 1) for item in requests]
     assert [receipt['projectId'] for receipt in receipts] == ['A', 'A', 'B']
     assert [receipt['siteCode'] for receipt in receipts] == ['DE', 'FR', 'DE']
@@ -98,39 +99,89 @@ def check_null_vs_zero():
     assert mt.integer_or_none('0') == 0
     assert mt.integer_or_none('  ') is None
 
-    payload = {'data': [{'date': '2026-10-10', 'searches': '0', 'rank': '0'},
-                        {'date': '2026-10-03', 'searches': '', 'rank': None}]}
+    payload = {'series': {
+        'abaRank': [{'date': '2026-10-10', 'value': 0}, {'date': '2026-10-03', 'value': None}],
+        'abaSearchVolume': [{'date': '2026-10-10', 'value': '0'}, {'date': '2026-10-03', 'value': ''}]}}
     points = mt.parse_sellersprite_rows(payload)
-    assert points[0]['search_volume'] == Decimal(0)
-    assert points[1]['search_volume'] is None
+    assert points[0]['search_volume'] is None and points[0]['aba_rank'] is None
+    assert points[1]['search_volume'] == Decimal(0) and points[1]['aba_rank'] == 0
 
 
 def check_billing():
-    """(f) native units are preserved per provider and an unsent attempt is notCharged."""
+    """(f) native units are preserved per provider; SellerSprite charges come from the upstream result."""
     assert mt.billable_quantity('xydc', 10, 5) == ('credits', Decimal(3))
     assert mt.billable_quantity('xydc', 21, 5) == ('credits', Decimal(6))
     assert mt.format_quantity(mt.billable_quantity('xydc', 10, 5)[1]) == '3'
     assert mt.format_quantity(mt.billable_quantity('xydc', 1, 1)[1]) == '1'
-    assert mt.billable_quantity('sellersprite', 3, 5) == ('request', Decimal(3))
     assert mt.billable_quantity('sorftime-legacy', 2, 5) == ('callConsumption', Decimal(20))
-
-    assert mt.attempt_charge('sellersprite', 2, 5, 'succeeded') == ('request', '2', 'estimated')
-    assert mt.attempt_charge('sellersprite', 2, 5, 'empty') == ('request', '2', 'estimated')
-    assert mt.attempt_charge('sellersprite', 2, 5, 'failed') == ('request', None, 'unknown')
     assert mt.attempt_charge('sorftime-legacy', 1, 5, 'notSent') == ('callConsumption', '0', 'notCharged')
+    assert mt.attempt_charge('sorftime-legacy', 1, 5, 'succeeded') == ('callConsumption', '10', 'estimated')
     assert mt.attempt_charge('xydc', 20, 5, 'succeeded')[2] == 'estimated'
+
+    item = request('A', 'DE', 'mtr_a_de')
+    plan = {'provider_id': 'sellersprite', 'interface_id': 'sellersprite:keyword_aba_trend',
+            'keywords': ['phone stand'], 'keys': [('sc_1', 'secret-value')]}
+    series_data = {'series': {'abaRank': [{'date': '2026-10-10', 'value': 1}]}}
+    charged = sv.CallResult(200, series_data, {'jsonrpc': '2.0', 'id': 2, 'result': {
+        'structuredContent': series_data}}, None,
+        {'chargedUnits': 1, 'remainingUnits': 9, 'requestId': 'req-1'}, True, None)
+    assert mt.charge('sellersprite', plan, item, 'failed', charged) == ('request', '1', 'confirmed')
+    zero = sv.CallResult(200, {'series': {}}, {'jsonrpc': '2.0', 'id': 2, 'result': {}}, None,
+                         {'chargedUnits': 0, 'requestId': 'req-zero'}, True, None)
+    assert mt.charge('sellersprite', plan, item, 'succeeded', zero) == ('request', '0', 'confirmed')
+    explicit_empty = sv.CallResult(200, {'series': {}}, {'jsonrpc': '2.0', 'id': 2, 'result': {}}, None,
+                                   {}, True, None)
+    assert mt.charge('sellersprite', plan, item, 'succeeded', explicit_empty) == ('request', '0', 'estimated')
+    invalid = sv.CallResult(200, None, {}, None, {}, True, sv.ERROR_UNEXPECTED, 'INVALID_ARGUMENT')
+    assert mt.charge('sellersprite', plan, item, 'failed', invalid) == ('request', '0', 'estimated')
+    timed_out = sv.CallResult(None, None, None, None, {}, True, sv.ERROR_TIMEOUT)
+    assert mt.charge('sellersprite', plan, item, 'failed', timed_out) == ('request', None, 'unknown')
+
+    class Connection:
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+    # An upstream charged response with no locally complete week keeps its confirmed upstream charge.
+    incomplete_data = {'series': {'abaRank': [{'date': '2026-10-17', 'value': 1}]}}
+    incomplete = sv.CallResult(
+        200, incomplete_data, {'jsonrpc': '2.0', 'id': 2, 'result': {'structuredContent': incomplete_data}},
+        None, {'chargedUnits': 1, 'remainingUnits': 9, 'requestId': 'req-1'}, True, None)
+    errors = []
+    with mock.patch.object(mt, 'send', return_value=incomplete), \
+            mock.patch.object(mt, 'record_raw', return_value=1), \
+            mock.patch.object(mt, 'record_ledger') as ledger, \
+            mock.patch.object(mt, 'persist_weeks') as persist:
+        outcome = mt.collect_keyword(Connection(), {}, item, plan, 'phone stand', BUSINESS_DATE, 1, errors, [])
+    assert outcome['persisted'] == 0 and outcome['empty'] is True and errors == []
+    assert ledger.call_count == 1 and ledger.call_args.args[4:6] == ('empty', None)
+    assert ledger.call_args.args[6:9] == ('request', '1', 'confirmed')
+    assert persist.call_count == 0
+
+    # A later write error after the upstream result still posts the upstream charge.
+    with mock.patch.object(mt, 'send', return_value=charged), \
+            mock.patch.object(mt, 'record_raw', side_effect=RuntimeError('write failed')), \
+            mock.patch.object(mt, 'record_ledger') as ledger:
+        errors = []
+        outcome = mt.collect_keyword(Connection(), {}, item, plan, 'phone stand', BUSINESS_DATE, 1, errors, [])
+    assert outcome is None and errors and errors[0]['error'] == 'RuntimeError'
+    assert ledger.call_count == 1 and ledger.call_args.args[6:9] == ('request', '1', 'confirmed')
 
 
 def check_adapters():
     """Only documented shapes are built; an unconfirmed contract fails before any billable call."""
     arguments, headers, url_credential = mt.build_request('sellersprite', 'phone  stand', 'DE', 'secret-value')
-    assert arguments == {'marketplace': 'DE', 'keyword': 'phone  stand', 'timeGranularity': 'W'}
+    assert arguments == {'marketplace': 'DE', 'keyword': 'phone  stand', 'granularity': 'WEEK',
+                         'metrics': ['abaRank', 'abaSearchVolume']}
+    assert 'dateRange' not in arguments
     assert headers == {'secret-key': 'secret-value'}
     assert url_credential is None
+    assert mt.interface_for('sellersprite')['interface_id'] == 'sellersprite:keyword_aba_trend'
     body = mt.build_mcp_body('sellersprite', arguments)
     assert body['method'] == 'tools/call'
-    assert body['params']['name'] == 'aba_research_trend'
-
+    assert body['params']['name'] == 'keyword_aba_trend'
     arguments, headers, url_credential = mt.build_request('sorftime-legacy', 'phone stand', 'UK', 'secret-value')
     assert arguments['keyword_support_site'] == 'GB'
     assert arguments['type'] == 1
@@ -150,10 +201,25 @@ def check_adapters():
 
 def check_parsers():
     """Documented response fields only; a non-documented envelope fails instead of being guessed."""
-    mcp = {'jsonrpc': '2.0', 'result': {'content': [
-        {'type': 'text', 'text': json.dumps({'data': [{'date': '2026-10-10', 'searches': '12', 'rank': '3'}]})}]}}
+    mcp = {'jsonrpc': '2.0', 'result': {'structuredContent': {'series': {
+        'abaRank': [{'date': '2026-10-10', 'value': 3}, {'date': '2026-09-26', 'value': 0}],
+        'abaSearchVolume': [{'date': '2026-10-03', 'value': '0'}, {'date': '2026-10-10', 'value': '12'}]}}}}
     points = mt.parse_response('sellersprite', mt.extract_payload(mcp))
-    assert points == [{'period_from': date(2026, 10, 4), 'search_volume': Decimal(12), 'aba_rank': 3}]
+    assert points == [
+        {'period_from': date(2026, 9, 20), 'search_volume': None, 'aba_rank': 0},
+        {'period_from': date(2026, 9, 27), 'search_volume': Decimal(0), 'aba_rank': None},
+        {'period_from': date(2026, 10, 4), 'search_volume': Decimal(12), 'aba_rank': 3},
+    ]
+    for broken in ({'series': []}, {'series': {'abaRank': 'x'}},
+                   {'series': {'abaRank': [{'date': '2026-10-05', 'value': 1}]}},
+                   {'series': {'abaRank': [{'date': '2026-10-10', 'value': 1},
+                                           {'date': '2026-10-10', 'value': 2}]}}):
+        try:
+            mt.parse_response('sellersprite', broken)
+        except mt.PlanError as exc:
+            assert str(exc) == mt.ERROR_UNEXPECTED
+        else:
+            raise AssertionError('malformed SellerSprite series was treated as empty data')
 
     sorftime = {'keyword': 'phone stand', 'search_volume_trend': ['20261005', '1500', '20260928', '0'],
                 'rank_trend': ['20261005', '12', '20260928', '40'], 'cpc_trend': None}
@@ -184,7 +250,7 @@ def check_receipt():
     """The receipt states the resolved window, missing weeks and the truth of an empty upstream week."""
     item = request('A', 'DE', 'mtr_a_de')
     missing = [date(2026, 9, 28)]
-    receipt = mt.build_receipt(item, 'sellersprite', 'sellersprite:aba_research_trend', 5, 4, False, [], missing,
+    receipt = mt.build_receipt(item, 'sellersprite', 'sellersprite:keyword_aba_trend', 5, 4, False, [], missing,
                                '2026-09-14', '2026-10-11', 'instance-7', 1, 1,
                                notes=['missingSourceWeeks'])
     assert receipt['event'] == 'marketTraffic.complete'
@@ -202,7 +268,7 @@ def check_receipt():
     assert receipt['resolvedWindowTo'] == '2026-10-11'
     assert receipt['notes'] == ['missingSourceWeeks']
     assert receipt['requestId'] == 'mtr_a_de' and receipt['projectId'] == 'A' and receipt['siteCode'] == 'DE'
-    empty = mt.build_receipt(item, 'sellersprite', 'sellersprite:aba_research_trend', 5, 0, True, [], [],
+    empty = mt.build_receipt(item, 'sellersprite', 'sellersprite:keyword_aba_trend', 5, 0, True, [], [],
                              None, None, 'instance-7', 1, 1, notes=['noUpstreamWeekPublished'])
     assert empty['emptyResult'] is True
     assert empty['resolvedWindowFrom'] is None
@@ -241,13 +307,13 @@ def check_global_ring_reuse():
 
     plans = [mt.plan_scope([keyword], ring, 'sellersprite') for _ in scopes]
     assert all(plan['keys'] == ring for plan in plans), 'the ring must be identical for every scope'
-    assert all(plan['interface_id'] == 'sellersprite:aba_research_trend' for plan in plans)
+    assert all(plan['interface_id'] == 'sellersprite:keyword_aba_trend' for plan in plans)
 
     receipts = []
     for index, (project_id, site_code) in enumerate(scopes):
         receipts.append(mt.build_receipt(
             {'request_id': 'req_' + str(index), 'project_id': project_id, 'site_code': site_code},
-            'sellersprite', 'sellersprite:aba_research_trend', 5, 5, False, [], [],
+            'sellersprite', 'sellersprite:keyword_aba_trend', 5, 5, False, [], [],
             '2026-09-07', '2026-10-11', 'instance-1', 1, 1))
 
     assert len({receipt['requestId'] for receipt in receipts}) == 3, 'one request per scope'
@@ -257,10 +323,11 @@ def check_global_ring_reuse():
 
     # The shared credential does not merge business output: each scope resolves its own window from its own response.
     business_date = date(2026, 10, 21)
-    payload_a_de = {'data': [{'date': '2026-10-10', 'searches': '1500', 'rank': '11'},
-                             {'date': '2026-10-03', 'searches': '1400', 'rank': '12'}]}
-    payload_a_fr = {'data': [{'date': '2026-10-10', 'searches': '77', 'rank': '90'}]}
-    payload_b_de = {'data': []}
+    payload_a_de = {'series': {
+        'abaRank': [{'date': '2026-10-10', 'value': 11}, {'date': '2026-10-03', 'value': 12}],
+        'abaSearchVolume': [{'date': '2026-10-10', 'value': '1500'}, {'date': '2026-10-03', 'value': '1400'}]}}
+    payload_a_fr = {'series': {'abaSearchVolume': [{'date': '2026-10-10', 'value': '77'}]}}
+    payload_b_de = {'series': {}}
     windows = []
     for payload in (payload_a_de, payload_a_fr, payload_b_de):
         points = mt.parse_response('sellersprite', payload)
@@ -359,7 +426,7 @@ def check_record_raw_without_select():
 
     # 1. the response id comes from the session sequence state, never from a RETURNING clause
     conn = FakeConnection(4242)
-    response_id = mt.record_raw(conn, request, 1, 'sellersprite', 'sellersprite:aba_research_trend', 'SYN-KEYWORD',
+    response_id = mt.record_raw(conn, request, 1, 'sellersprite', 'sellersprite:keyword_aba_trend', 'SYN-KEYWORD',
                                 5, 200, None, None, {'ok': True}, None)
     assert response_id == 4242, 'record_raw must return the id read from currval'
     assert 'RETURNING' not in conn.statements[0].upper(), 'record_raw must not use RETURNING'
@@ -381,7 +448,7 @@ def check_record_raw_without_select():
 
     mt.send = failing_send
     try:
-        plan = {'provider_id': 'sellersprite', 'interface_id': 'sellersprite:aba_research_trend',
+        plan = {'provider_id': 'sellersprite', 'interface_id': 'sellersprite:keyword_aba_trend',
                 'keywords': ['SYN-KEYWORD'], 'keys': [('sc_SYN_KEY', 'SYN-FAKE-SECRET-0001')]}
         errors = []
         failure_conn = FakeConnection(1)

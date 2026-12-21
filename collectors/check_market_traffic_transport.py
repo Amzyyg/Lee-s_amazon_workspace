@@ -10,36 +10,75 @@ import market_traffic as mt
 import competitor_monitoring as cm
 
 
+class Response(io.BytesIO):
+    def __init__(self, text, status=200, headers=None):
+        super().__init__(text.encode('utf8'))
+        self.status = status
+        self.headers = headers or {}
+
+
+def handshake():
+    init = Response(json.dumps({'jsonrpc': '2.0', 'id': 1, 'result': {
+        'protocolVersion': '2025-06-18', 'capabilities': {}}}), 200, {'Mcp-Session-Id': 'SYN-SESSION'})
+    return [init, Response('', 202)]
+
+
+def scripted(replies):
+    queue = list(replies)
+    requests = []
+
+    def urlopen(request, timeout=None):
+        requests.append((request, timeout))
+        reply = queue.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    return urlopen, requests
+
+
+def headers_of(request):
+    return {key.lower(): value for key, value in request.headers.items()}
+
+
 def main():
     secret = 'SYN-FAKE-KEY-DO-NOT-USE'
     arguments, headers, credential = mt.build_request('sellersprite', 'SYN-KEYWORD', 'DE', secret)
+    assert arguments == {'marketplace': 'DE', 'keyword': 'SYN-KEYWORD', 'granularity': 'WEEK',
+                         'metrics': ['abaRank', 'abaSearchVolume']}
     body = mt.build_mcp_body('sellersprite', arguments)
     start = date(2026, 9, 20)
-    rows = [{'date': (start + timedelta(weeks=i, days=6)).isoformat(), 'searches': str(i), 'rank': i + 1}
-            for i in range(5)]
-    rows[1]['searches'] = None
-    reply = {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [
-        {'type': 'text', 'text': json.dumps({'code': 'OK', 'data': rows})}]}}
-
-    class Response(io.BytesIO):
-        status = 200
-
-    def call_with_reply(text):
-        with patch('urllib.request.urlopen', return_value=Response(text.encode('utf8'))) as transport:
-            result = mt.send('sellersprite', body, headers, credential)
-            request = transport.call_args.args[0]
-            assert request.get_header('Accept') == 'application/json, text/event-stream'
-            assert json.loads(request.data) == body
-            assert transport.call_count == 1
-        return result
-
+    ends = [start + timedelta(weeks=i, days=6) for i in range(5)]
+    series = {'abaRank': [{'date': ends[i].isoformat(), 'value': i + 1} for i in range(5)],
+              'abaSearchVolume': [{'date': ends[i].isoformat(), 'value': None if i == 1 else str(i)}
+                                  for i in range(5)]}
+    data = {'keyword': 'SYN-KEYWORD', 'marketplace': 'DE', 'granularity': 'WEEK', 'series': series,
+            'billing': {'chargedUnits': 1, 'remainingUnits': 99, 'requestId': 'SYN-REQ-1'}}
+    reply = {'jsonrpc': '2.0', 'id': 2, 'result': {'structuredContent': data}}
     sse = (': keepalive\r\n\r\nevent: message\r\ndata: '
            '{"jsonrpc":"2.0","method":"notifications/progress"}\r\n\r\n'
            'event: message\r\ndata: ' + json.dumps(reply) + '\r\n\r\n')
+
     for text in (json.dumps(reply), sse):
-        status, payload, error = call_with_reply(text)
-        assert (status, error, payload) == (200, None, reply)
-        points = mt.parse_response('sellersprite', mt.extract_payload(payload))
+        urlopen, requests = scripted(handshake() + [Response(text)])
+        with patch('urllib.request.urlopen', side_effect=urlopen):
+            result = mt.send('sellersprite', body, headers, credential)
+        assert len(requests) == 3
+        init_request, init_timeout = requests[0]
+        assert init_request.full_url == 'https://mcp.sellersprite.com/v2/mcp' and init_timeout == 45
+        assert headers_of(init_request)['secret-key'] == secret
+        assert json.loads(init_request.data)['method'] == 'initialize'
+        notice_request, notice_timeout = requests[1]
+        assert notice_timeout == 45 and headers_of(notice_request)['mcp-session-id'] == 'SYN-SESSION'
+        call_request, call_timeout = requests[2]
+        assert call_request.full_url == 'https://mcp.sellersprite.com/v2/mcp' and call_timeout == 45
+        call_headers = headers_of(call_request)
+        assert call_headers['secret-key'] == secret and call_headers['mcp-session-id'] == 'SYN-SESSION'
+        assert call_headers['accept'] == 'application/json, text/event-stream'
+        assert call_headers['content-type'] == 'application/json'
+        assert json.loads(call_request.data)['params'] == {'name': 'keyword_aba_trend', 'arguments': arguments}
+        assert result.error_code is None and result.sent is True and result.billing['requestId'] == 'SYN-REQ-1'
+        points = mt.parse_response('sellersprite', mt.extract_payload(result.envelope))
         kept, missing, expected = mt.select_window(points, date(2026, 10, 28), 5)
         assert len(kept) == len(expected) == 5 and missing == []
         assert {p['period_from'] for p in kept} == {start + timedelta(weeks=i) for i in range(5)}
@@ -48,18 +87,85 @@ def main():
         assert by_week[start + timedelta(weeks=1)]['search_volume'] is None
         assert by_week[start + timedelta(weeks=4)]['search_volume'] == Decimal(4)
 
-    # The competitor fallback uses this same transport; Sorftime requires both response media types.
+    rejection = {'jsonrpc': '2.0', 'id': 2, 'error': {'code': -32600, 'message': 'SYN-REJECTED ' + secret}}
+    for code in (400, 401):
+        urlopen, requests = scripted(handshake() + [Response(json.dumps(rejection), code)])
+        with patch('urllib.request.urlopen', side_effect=urlopen):
+            result = mt.send('sellersprite', body, headers, credential)
+        assert len(requests) == 3 and result.status == code and result.sent is True
+        assert result.envelope['error']['code'] == -32600 and secret not in json.dumps(result.envelope)
+        assert '[REDACTED]' in result.envelope['error']['message']
+        assert result.error_code == (mt.ERROR_HTTP if code == 400 else mt.ERROR_CREDENTIAL_REJECTED)
+        assert mt.advance_key(0, 2, result.error_code) == (None if code == 400 else 1)
+
+    for rpc in (rejection, {'jsonrpc': '2.0', 'id': 2, 'result': {'isError': True, 'content': []}}):
+        urlopen, requests = scripted(handshake() + [Response(json.dumps(rpc))])
+        with patch('urllib.request.urlopen', side_effect=urlopen):
+            result = mt.send('sellersprite', body, headers, credential)
+        assert len(requests) == 3 and result.status == 200 and result.error_code == mt.ERROR_UNEXPECTED
+        assert secret not in json.dumps(result.envelope)
+
+    urlopen, requests = scripted(handshake() + [Response('SYN-NON-JSON ' + secret)])
+    with patch('urllib.request.urlopen', side_effect=urlopen):
+        result = mt.send('sellersprite', body, headers, credential)
+    assert len(requests) == 3 and result.envelope is None and result.error_code == mt.ERROR_AMBIGUOUS
+    assert result.text == 'SYN-NON-JSON [REDACTED]'
+
+    urlopen, requests = scripted(handshake() + [URLError(TimeoutError())])
+    with patch('urllib.request.urlopen', side_effect=urlopen):
+        result = mt.send('sellersprite', body, headers, credential)
+    assert (result.status, result.error_code, result.sent) == (None, mt.ERROR_TIMEOUT, True)
+    assert result.envelope is None and len(requests) == 3 and mt.advance_key(0, 2, result.error_code) is None
+
+    urlopen, requests = scripted(handshake() + [Response('', 404)])
+    with patch('urllib.request.urlopen', side_effect=urlopen):
+        expired = mt.send('sellersprite', body, headers, credential)
+    assert expired.error_code == mt.ERROR_HTTP and expired.error_code != mt.ERROR_CREDENTIAL_REJECTED
+    assert len(requests) == 3  # no resend or re-initialize on session expiry
+
+    class Connection:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, sql, params=None):
+            self.calls.append((' '.join(sql.split()), params))
+            return type('Cursor', (), {'fetchone': lambda self: (1,)})()
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+    request = {'request_id': 'SYN-REQUEST', 'project_id': 'SYN-A', 'site_code': 'DE', 'requested_weeks': 5}
+    plan = {'provider_id': 'sellersprite', 'interface_id': 'sellersprite:keyword_aba_trend',
+            'keywords': ['SYN-KEYWORD'], 'keys': [('SYN-ID', secret)]}
+    conn = Connection()
+    urlopen, requests = scripted(handshake() + [Response(json.dumps(reply))])
+    errors, notes = [], []
+    with patch('urllib.request.urlopen', side_effect=urlopen):
+        outcome = mt.collect_keyword(conn, {}, request, plan, 'SYN-KEYWORD', date(2026, 10, 28), 1, errors, notes)
+    assert outcome['persisted'] == 5 and errors == [] and len(requests) == 3
+    raw_params = next(params for sql, params in conn.calls if 'INSERT INTO raw.market_traffic_response' in sql)
+    stored = raw_params[11]
+    assert secret not in stored
+    billing = json.loads(stored)['result']['structuredContent']['billing']
+    assert Decimal(str(billing['chargedUnits'])) == Decimal(1) and billing['requestId'] == 'SYN-REQ-1'
+    ledger_params = next(params for sql, params in conn.calls if 'INSERT INTO ops.usage_ledger' in sql)
+    assert ledger_params[7:9] == ('succeeded', None) and ledger_params[9:12] == ('request', '1', 'confirmed')
+
     sorftime_arguments = {'asin': 'B012345678', 'amz_site': 'DE'}
     sorftime_reply = {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [
         {'type': 'text', 'text': json.dumps({'asin': 'B012345678'})}]}}
     for text in (json.dumps(sorftime_reply), 'event: message\ndata: ' + json.dumps(sorftime_reply) + '\n\n'):
-        with patch('urllib.request.urlopen', return_value=Response(text.encode('utf8'))) as transport:
+        with patch('urllib.request.urlopen', return_value=Response(text)) as transport:
             status, payload, error, sent = cm.Client('sorftime-legacy', secret).call(sorftime_arguments)
-            request = transport.call_args.args[0]
-            assert request.get_header('Accept') == 'application/json, text/event-stream'
-            assert request.get_header('Content-type') == 'application/json'
-            assert json.loads(request.data)['params']['arguments'] == sorftime_arguments
-            assert request.full_url == 'https://mcp.sorftime.com?key=' + secret
+            sent_request = transport.call_args.args[0]
+            sent_headers = headers_of(sent_request)
+            assert sent_headers['accept'] == 'application/json, text/event-stream'
+            assert sent_headers['content-type'] == 'application/json'
+            assert json.loads(sent_request.data)['params']['arguments'] == sorftime_arguments
+            assert sent_request.full_url == 'https://mcp.sorftime.com?key=' + secret
             assert transport.call_count == 1
         assert (status, payload, error, sent) == (200, sorftime_reply, None, True)
     not_acceptable = {'jsonrpc': '2.0', 'id': 1, 'error': {'code': -32000,
@@ -69,55 +175,7 @@ def main():
     with patch('urllib.request.urlopen', side_effect=failure) as transport:
         assert cm.Client('sorftime-legacy', secret).call(sorftime_arguments) == (406, not_acceptable, mt.ERROR_HTTP, True)
         assert transport.call_count == 1
-
-    rejection = {'jsonrpc': '2.0', 'id': 1,
-                 'error': {'code': -32600, 'message': 'SYN-REJECTED ' + secret}}
-    for code in (400, 401):
-        failure = HTTPError('https://example.invalid/mcp', code, 'synthetic', {},
-                            io.BytesIO(json.dumps(rejection).encode('utf8')))
-        with patch('urllib.request.urlopen', side_effect=failure) as transport:
-            status, payload, error = mt.send('sellersprite', body, headers, credential)
-            assert transport.call_count == 1
-        assert status == code and payload['error']['code'] == -32600
-        assert secret not in json.dumps(payload) and '[REDACTED]' in payload['error']['message']
-        assert error == (mt.ERROR_HTTP if code == 400 else mt.ERROR_CREDENTIAL_REJECTED)
-        assert mt.advance_key(0, 2, error) == (None if code == 400 else 1)
-
-    for rpc in (rejection, {'jsonrpc': '2.0', 'id': 1, 'result': {'isError': True, 'content': []}}):
-        status, payload, error = call_with_reply(json.dumps(rpc))
-        assert status == 200 and error == mt.ERROR_UNEXPECTED
-        assert secret not in json.dumps(payload)
-    _, payload, error = call_with_reply('SYN-NON-JSON ' + secret)
-    assert payload == {'responseText': 'SYN-NON-JSON [REDACTED]'} and error == mt.ERROR_AMBIGUOUS
-    assert mt.decode_mcp_response('data: ' + json.dumps(dict(reply, id=2)), 1)[1] == mt.ERROR_AMBIGUOUS
-    with patch('urllib.request.urlopen', side_effect=URLError(TimeoutError())) as transport:
-        assert mt.send('sellersprite', body, headers, credential) == (None, None, mt.ERROR_TIMEOUT)
-        assert transport.call_count == 1
-
-    # A business rejection after sending is failed/unknown, not successful empty data or free/notSent.
-    rejected_business = {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [
-        {'type': 'text', 'text': json.dumps({'code': 'SYN_REJECTED', 'message': 'synthetic'})}]}}
-    request = {'request_id': 'SYN-REQUEST', 'project_id': 'SYN-A', 'site_code': 'DE', 'requested_weeks': 5}
-    plan = {'provider_id': 'sellersprite', 'interface_id': 'sellersprite:aba_research_trend',
-            'keywords': ['SYN-KEYWORD'], 'keys': [('SYN-ID', secret)]}
-
-    class Connection:
-        def commit(self):
-            pass
-
-    errors = []
-    with (patch.object(mt, 'send', return_value=(200, rejected_business, None)),
-          patch.object(mt, 'record_raw', return_value=1) as raw,
-          patch.object(mt, 'record_ledger') as ledger,
-          patch.object(mt, 'persist_weeks') as persist):
-        assert mt.collect_keyword(Connection(), {}, request, plan, 'SYN-KEYWORD', date(2026, 10, 28),
-                                  1, errors, []) is None
-        assert raw.call_count == ledger.call_count == 1 and persist.call_count == 0
-        args = ledger.call_args.args
-        assert args[4] == 'failed' and args[5] == mt.ERROR_UNEXPECTED
-        assert args[6:9] == ('request', None, 'unknown')
-        assert errors[0]['error'] == mt.ERROR_UNEXPECTED
-    print('PASS: SellerSprite/Sorftime Accept and JSON/SSE, competitor fallback transport, retained HTTP errors, no blind retry, honest failed usage')
+    print('PASS: SellerSprite V2 JSON/SSE transport, endpoint, errors, redaction, no replay, ledger, unchanged Sorftime')
 
 
 if __name__ == '__main__':
