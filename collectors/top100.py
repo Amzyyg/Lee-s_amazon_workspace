@@ -7,10 +7,10 @@ inside `collect_run`/`execute`, which only run after the runtime authorization f
 
 Locked rules implemented here
   * the ranking is the provider's OWN category rank, never a sales sort that is then called a bestseller list:
-      - sellersprite: official `product_research` (选产品) with `filterSub=Y`, `minSubBsrRank=1`, `maxSubBsrRank=100`
-        and an exact category (`nodeIdPaths` + `nodeIdPathEqual=true`). That is the documented sub-category BSR rank
-        window, so rows are ranked by the returned TARGET sub-category `rank` (the row whose `subcategories[].code`
-        equals the configured node). The official MCP wrapper is exactly `{"request": {...}}`.
+      - sellersprite: official V2 `asin_list` with `categoryId` (the configured node id), `categoryIdExact=true`,
+        `filterSub=true` and `subBsr` 1..100, paged by cursor windows of 100 through the shared V2 client. That is the
+        documented sub-category BSR rank window, so rows are ranked by the returned TARGET sub-category `rank` (the
+        row whose `subcategories[].code` equals the configured node). Arguments are flat beside `params.name`.
       - sorftime-legacy: official `category_products`, which documents one call returning the category's complete
         BestSeller Top100 (no pagination, sub-category rank drives the minor rank).
   * a snapshot is published only from a complete, validated response: the target category rank is present on every
@@ -45,6 +45,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import sellersprite_v2 as sv
+
 TIMEZONE = 'Asia/Shanghai'
 CAPABILITY = 'top100'
 EVENT = 'top100.complete'
@@ -66,13 +68,18 @@ MAX_RAW_BYTES = 8 * 1024 * 1024
 TARGET_TOP = 100
 PAGE_SIZE = 100
 MAX_PAGES = 20
+CURSOR_CEILING = 2000
+V2_TIMEOUT = 120
+SELLERSPRITE_FIELDS = ('asin', 'brand', 'imageUrl', 'price', 'currency', 'rating', 'reviewCount', 'fulfillment',
+                       'bsr', 'subcategories', 'nodeIdPath', 'nodeLabelPath', 'availableDate', 'badges', 'parent',
+                       'amzUnit', 'monthlySales', 'monthlySalesScope')
 
 # Catalogued category-rank interface per provider. Both are documented official MCP tools, so both are collectable;
 # an adapter that is not documented refuses BEFORE any billable business call.
 INTERFACES = {
     'sellersprite': {
-        'interface_id': 'sellersprite:product_research',
-        'tool': 'product_research',
+        'interface_id': 'sellersprite:asin_list',
+        'tool': 'asin_list',
         'unit': 'request',
         'cost': Decimal(1),
         'rank_kind': 'subCategoryBsrRank',
@@ -209,14 +216,9 @@ def is_valid_category_path(value):
 def category_argument_for(provider_id, category_node_id, category_path):
     """The exact category identity handed to the provider.
 
-    sellersprite documents `nodeIdPaths` (a path of node ids) + `nodeIdPathEqual`; the configured node id is a valid
-    path token on its own, so a bare node id is accepted and a fuller path is preferred when it is configured.
-    sorftime documents the single `node_id`.
+    sellersprite V2 asin_list takes the configured category node id as `categoryId` (string); category_path is retained
+    locally only. sorftime documents the single `node_id`.
     """
-    if provider_id == 'sellersprite':
-        if is_valid_category_path(category_path):
-            return category_path
-        return category_node_id
     return category_node_id
 
 
@@ -249,21 +251,23 @@ def plan(config, keys):
     }
 
 
-def build_arguments(provider_id, plan_entry, page=1):
+def build_arguments(provider_id, plan_entry, cursor=0):
     """The documented request arguments of one provider call. No credential is part of them."""
     site = PROVIDER_SITE[provider_id][plan_entry['site_code']]
     if provider_id == 'sellersprite':
-        # Official product_research with the documented sub-category BSR window. `filterSub=Y` is the switch that makes
-        # minSubBsrRank/maxSubBsrRank effective; `nodeIdPathEqual=true` makes the category exact (not the subtree).
+        if not isinstance(cursor, int) or isinstance(cursor, bool) or cursor < 0 or cursor > CURSOR_CEILING:
+            raise PlanError(ERROR_INCOMPLETE)
+        # Official V2 asin_list: exact category (categoryIdExact), sub-category BSR window 1..100 (filterSub), cursor
+        # windows of 100. No request wrapper, no orderField/desc (which would be a sales sort) and no dataMonth
+        # (NEAR_30_DAYS rolling data with a null dataMonth).
         return {
             'marketplace': site,
-            'nodeIdPaths': [plan_entry['category_argument']],
-            'nodeIdPathEqual': True,
-            'filterSub': 'Y',
-            'minSubBsrRank': 1,
-            'maxSubBsrRank': TARGET_TOP,
-            'page': page,
-            'size': PAGE_SIZE,
+            'categoryId': plan_entry['category_argument'],
+            'categoryIdExact': True,
+            'filterSub': True,
+            'subBsr': {'min': 1, 'max': TARGET_TOP},
+            'page': {'cursor': cursor, 'size': PAGE_SIZE},
+            'includeFields': list(SELLERSPRITE_FIELDS),
         }
     if provider_id == 'sorftime-legacy':
         return {'node_id': plan_entry['category_argument'], 'amz_site': site}
@@ -271,15 +275,13 @@ def build_arguments(provider_id, plan_entry, page=1):
 
 
 def build_mcp_body(provider_id, arguments):
-    """MCP tools/call envelope.
+    """MCP tools/call envelope with flat V2 parameters beside `params.name`.
 
-    sellersprite's official client sends exactly `_call(tool, {"request": cleaned})`; sorftime documents flat
-    arguments. The tool name is always the catalogued one.
+    The tool name is always the catalogued one.
     """
     entry = interface_for(provider_id)
-    wrapped = {'request': arguments} if provider_id == 'sellersprite' else arguments
     return {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
-            'params': {'name': entry['tool'], 'arguments': wrapped}}
+            'params': {'name': entry['tool'], 'arguments': arguments}}
 
 
 def billable_quantity(provider_id, calls=1):
@@ -473,6 +475,17 @@ def _int_meta(container):
 
 def provider_page(provider_id, payload):
     """(rows, meta) of one documented reply page for the given provider."""
+    if provider_id == 'sellersprite':
+        if not isinstance(payload, dict) or _error_envelope(payload):
+            raise PlanError(ERROR_UNEXPECTED)
+        if payload.get('dataMode') != 'NEAR_30_DAYS' or payload.get('dataMonth') is not None:
+            raise PlanError(ERROR_UNEXPECTED)
+        rows = payload.get('items')
+        page = payload.get('page')
+        if not isinstance(rows, list) or not isinstance(page, dict):
+            raise PlanError(ERROR_UNEXPECTED)
+        return rows, {'cursor': page.get('cursor'), 'size': page.get('size'), 'hasMore': page.get('hasMore'),
+                      'nextCursor': page.get('nextCursor'), 'truncated': page.get('truncated')}
     rows, total, page, pages, size = page_meta(payload)
     return rows, {'total': total, 'page': page, 'pages': pages, 'size': size}
 
@@ -562,15 +575,6 @@ def parse_iso_date(value):
         return None
 
 
-def epoch_millis_date(value):
-    """sellersprite documents availableDate as epoch MILLISECONDS (the sample prints as 1.45408E+12)."""
-    number = numeric_or_none(value)
-    if number is None or number <= 0:
-        return None
-    try:
-        return datetime.fromtimestamp(float(number) / 1000, ZoneInfo(TIMEZONE)).date()
-    except (ValueError, OverflowError, OSError):
-        return None
 
 
 def asin_or_none(value):
@@ -696,10 +700,11 @@ def _sorted_sorftime_categories(row, category_node_id):
 
 
 def _sorted_sellersprite_categories(row, category_node_id):
-    """(major_name, major_rank, minor_name, minor_rank) of a sellersprite product_research row.
+    """(major_name, major_rank, minor_name, minor_rank) of a sellersprite V2 asin_list row.
 
     Documented row fields: `bsr` (major category BSR), `subcategories` [{code, rank, label}], `nodeIdPath` /
-    `nodeLabelPath`. The target sub-category is selected by its CODE, never by list position.
+    `nodeLabelPath`. The target sub-category is selected by its CODE, never by list position; only its rank inside
+    the requested 1..100 window is kept.
     """
     entries = _category_entries(row.get('subcategories'))
     target = _select_target_category(entries, category_node_id)
@@ -708,21 +713,25 @@ def _sorted_sellersprite_categories(row, category_node_id):
     if label_path:
         parts = [part.strip() for part in label_path.split(':') if part.strip()]
         major_name = parts[0] if parts else None
+    minor_rank = target['rank'] if target else None
+    if minor_rank is not None and not 1 <= minor_rank <= TARGET_TOP:
+        minor_rank = None
     return (major_name, integer_or_none(row.get('bsr')),
-            target['name'] if target else None, target['rank'] if target else None)
+            target['name'] if target else None, minor_rank)
 
 
 def target_rank(provider_id, row, category_node_id):
     """The rank this module ranks by: the configured category's own rank inside the row, else None."""
     if provider_id == 'sellersprite':
         entries = _category_entries(row.get('subcategories'))
+        target = _select_target_category(entries, category_node_id)
+        rank = target['rank'] if target else None
+        return rank if rank is not None and 1 <= rank <= TARGET_TOP else None
     elif provider_id == 'sorftime-legacy':
         entries = _category_entries(row.get('sub_category'))
-    else:
-        raise PlanError(ERROR_CONTRACT)
-    target = _select_target_category(entries, category_node_id)
-    return target['rank'] if target else None
-
+        target = _select_target_category(entries, category_node_id)
+        return target['rank'] if target else None
+    raise PlanError(ERROR_CONTRACT)
 
 def normalize_product(provider_id, row, site_code, business_day, ordinal, category_node_id=None,
                       source_response_id=None):
@@ -740,14 +749,15 @@ def normalize_product(provider_id, row, site_code, business_day, ordinal, catego
     if provider_id == 'sellersprite':
         major_name, major_rank, minor_name, minor_rank = _sorted_sellersprite_categories(row, category_node_id)
         rank = target_rank(provider_id, row, category_node_id)
-        badge = row.get('badge') if isinstance(row.get('badge'), dict) else {}
         fulfillment = text_or_none(row.get('fulfillment'))
-        has_a_plus = flag_or_none(badge.get('ebc'))
-        has_video = flag_or_none(badge.get('video'))
+        # asin_list only documents `badges` as tags; the EBC/VIDEO codes are specified for asin_detail only, so
+        # has_a_plus / has_video stay NULL until membership is confirmed for asin_list.
+        has_a_plus = None
+        has_video = None
         price = _money(row.get('price'))
         rating = _rating_or_none(row.get('rating'))
-        review_count = integer_or_none(row.get('ratings'))
-        listed_at = epoch_millis_date(row.get('availableDate'))
+        review_count = integer_or_none(row.get('reviewCount'))
+        listed_at = parse_iso_date(row.get('availableDate'))
         image_url = _image_or_none(row.get('imageUrl'))
         brand = text_or_none(row.get('brand'))
     elif provider_id == 'sorftime-legacy':
@@ -804,7 +814,7 @@ def raw_rows(page):
 def normalize_response(provider_id, payload, site_code, business_day, category_node_id=None):
     """Normalized rows of one complete response (a single, complete page)."""
     rows, meta = provider_page(provider_id, payload)
-    facts = validate_page(provider_id, rows, meta, payload, page=meta.get('page') or 1)
+    facts = validate_page(provider_id, rows, meta, payload, cursor=meta.get('cursor') or 0)
     if facts['has_more']:
         raise PlanError(ERROR_INCOMPLETE)
     return normalize_rows(provider_id, rows, site_code, business_day, category_node_id)
@@ -827,43 +837,23 @@ def normalize_rows(provider_id, rows, site_code, business_day, category_node_id=
     return normalized
 
 
-def validate_page(provider_id, rows, meta, payload, page=1, accumulated=0, seen_asins=frozenset()):
+def validate_page(provider_id, rows, meta, payload, cursor=0, accumulated=0, seen_asins=frozenset()):
     """Facts about ONE page of one run, judged with the accumulated context of the pages already fetched.
 
-    `page` is the page this request asked for (1-based), `accumulated` the number of unique rows already accepted
-    from the previous pages of this run and `seen_asins` those ASINs. With that context the checks are real:
-      * an empty page before the declared total is exhausted is contradictory;
-      * a page that does not carry a unique ASIN (a repeated page) is contradictory;
-      * a page that does not add rows to the accumulated count is contradictory (a page loop that makes no progress);
-      * a declared `pages`/`total` that the accumulated rows can never satisfy is contradictory;
-      * an explicit truncation marker means the provider says more rows exist, so the caller keeps paging.
-    The result is only ever `has_more` when more rows are really announced. A single complete documented list
-    (sorftime) has no metadata and is finished after that one call, whatever its length (a short category is
-    legitimate; a literal 100 is not required). Nothing is inferred from the SellerSprite rank window: no sales sort
-    is requested or accepted as a substitute for the provider's own rank.
+    `cursor` is the requested 0-based window start for sellersprite V2 asin_list, `accumulated` the number of unique
+    rows already accepted from the previous pages of this run and `seen_asins` those ASINs. The reply's page.cursor
+    must equal the requested cursor, page.truncated must be False, and hasMore is followed only through a progressing
+    advertised nextCursor within the documented 2000 ceiling and the existing page/row limits. A truncation, a
+    repeated cursor, a gap, a repeated/duplicate ASIN page or any non-progressing cursor fails closed. sorftime's
+    single documented list has no pagination metadata and completes after that one call.
     """
     if not isinstance(rows, list):
         raise PlanError(ERROR_UNEXPECTED)
-    if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+    if not isinstance(cursor, int) or isinstance(cursor, bool) or cursor < 0:
         raise PlanError(ERROR_INCOMPLETE)
     if not isinstance(accumulated, int) or isinstance(accumulated, bool) or accumulated < 0:
         raise PlanError(ERROR_INCOMPLETE)
     if len(rows) > MAX_PRODUCTS or accumulated + len(rows) > MAX_PRODUCTS:
-        raise PlanError(ERROR_INCOMPLETE)
-    total = meta.get('total')
-    pages = meta.get('pages')
-    if total is not None and (total < 0 or total > MAX_PRODUCTS):
-        raise PlanError(ERROR_INCOMPLETE)
-    if pages is not None and pages < 1:
-        raise PlanError(ERROR_INCOMPLETE)
-    # A provider metadata page number must agree with the page this request asked for.
-    stated_page = meta.get('page')
-    if stated_page is not None and stated_page != page:
-        raise PlanError(ERROR_INCOMPLETE)
-    if pages is not None and page > pages:
-        raise PlanError(ERROR_INCOMPLETE)
-    # Declared counts that can never be satisfied (more rows than all declared pages could ever hold) are contradictory.
-    if pages is not None and total is not None and total > pages * PAGE_SIZE:
         raise PlanError(ERROR_INCOMPLETE)
 
     fresh = 0
@@ -880,12 +870,54 @@ def validate_page(provider_id, rows, meta, payload, page=1, accumulated=0, seen_
         if asin not in seen_asins:
             fresh += 1
 
+    if provider_id == 'sellersprite':
+        stated_cursor = meta.get('cursor')
+        size = meta.get('size')
+        if not isinstance(stated_cursor, int) or isinstance(stated_cursor, bool) or stated_cursor < 0 \
+                or stated_cursor > CURSOR_CEILING or stated_cursor != cursor:
+            raise PlanError(ERROR_INCOMPLETE)
+        if not isinstance(size, int) or isinstance(size, bool) or size < 1 or size > PAGE_SIZE:
+            raise PlanError(ERROR_INCOMPLETE)
+        if meta.get('truncated') is not False:
+            raise PlanError(ERROR_INCOMPLETE)
+        has_more = meta.get('hasMore')
+        if not isinstance(has_more, bool):
+            raise PlanError(ERROR_INCOMPLETE)
+        next_cursor = None
+        if has_more:
+            next_cursor = meta.get('nextCursor')
+            if not isinstance(next_cursor, int) or isinstance(next_cursor, bool) \
+                    or next_cursor <= stated_cursor or next_cursor > CURSOR_CEILING:
+                raise PlanError(ERROR_INCOMPLETE)
+            if accumulated + len(rows) >= MAX_PRODUCTS:
+                raise PlanError(ERROR_INCOMPLETE)
+        if cursor > 0 and not rows:
+            raise PlanError(ERROR_INCOMPLETE)
+        if cursor > 0 and fresh == 0:
+            raise PlanError(ERROR_INCOMPLETE)
+        return {'has_more': has_more, 'total': None, 'pages': None, 'cursor': stated_cursor, 'size': size,
+                'next_cursor': next_cursor, 'truncated': False, 'row_count': len(rows),
+                'accumulated': accumulated + len(rows), 'fresh': fresh}
+
+    page = cursor + 1
+    total = meta.get('total')
+    pages = meta.get('pages')
+    if total is not None and (total < 0 or total > MAX_PRODUCTS):
+        raise PlanError(ERROR_INCOMPLETE)
+    if pages is not None and pages < 1:
+        raise PlanError(ERROR_INCOMPLETE)
+    stated_page = meta.get('page')
+    if stated_page is not None and stated_page != page:
+        raise PlanError(ERROR_INCOMPLETE)
+    if pages is not None and page > pages:
+        raise PlanError(ERROR_INCOMPLETE)
+    if pages is not None and total is not None and total > pages * PAGE_SIZE:
+        raise PlanError(ERROR_INCOMPLETE)
     has_more = False
     if truncated_marker(payload):
         has_more = True
     elif total is not None:
         if total < accumulated + len(rows):
-            # The provider announced fewer rows than it has already returned: contradictory, never "complete".
             raise PlanError(ERROR_INCOMPLETE)
         has_more = accumulated + len(rows) < total
         if pages is not None:
@@ -896,9 +928,9 @@ def validate_page(provider_id, rows, meta, payload, page=1, accumulated=0, seen_
         raise PlanError(ERROR_INCOMPLETE)
     if page > 1 and fresh == 0:
         raise PlanError(ERROR_INCOMPLETE)
-    return {'has_more': has_more, 'total': total, 'pages': pages, 'page': page, 'row_count': len(rows),
+    return {'has_more': has_more, 'total': total, 'pages': pages, 'page': page,
+            'next_cursor': cursor + 1 if has_more else None, 'row_count': len(rows),
             'accumulated': accumulated + len(rows), 'fresh': fresh}
-
 
 def merge_pages(pages):
     """One merged list of per-row evidence entries: `[{'response_id', 'index', 'row'}]` in provider order.
@@ -1197,15 +1229,15 @@ def _json_default(value):
     return str(value)
 
 
-def record_ledger(conn, run, attempt_no, unit, quantity, charge_state, error_code, credential_id=None,
+def record_ledger(conn, run, attempt_no, unit, quantity, charge_state, error_code, outcome, credential_id=None,
                   notes=None, interface_id=None, sent_at=None, business_day=None):
     """One attempt in the SHARED per-attempt ledger (ops.usage_ledger), exactly like market traffic.
 
     The table is per attempt -- request_id, attempt_no, business_date, sent_at, outcome, error_code, unit, quantity,
     charge_state, credential_key_id, notes -- so the Top100 rows aggregate with every other module and keep their own
     provider/interface attribution. A null quantity means the charge is unknown and is never counted as zero.
+    `outcome` is the explicit ledger outcome: 'succeeded', 'empty', 'failed' or 'notSent'.
     """
-    outcome = 'notSent' if charge_state == 'notCharged' else ('failed' if error_code else 'succeeded')
     ledger_day = business_day or business_date()
     conn.execute(
         "INSERT INTO ops.usage_ledger (request_id, project_id, site_code, provider_id, interface_id, attempt_no, "
@@ -1485,18 +1517,18 @@ def collect_run(conn, runtime, run, sink=print):
             key_pages = []
             key_total = None
             error_code = None
-            page = 1
+            cursor = 0
             while True:
-                if page > 1 and should_stop(conn, run['run_id'], run['config_id']):
+                if cursor > 0 and should_stop(conn, run['run_id'], run['config_id']):
                     raise StopSignal()
                 attempt_no += 1
-                arguments = build_arguments(run['provider_id'], plan_entry, page=page)
-                # The requested page, the rows already accepted from the previous pages of this run and their ASINs
+                arguments = build_arguments(run['provider_id'], plan_entry, cursor=cursor)
+                # The requested cursor, the rows already accepted from the previous pages of this run and their ASINs
                 # are the context the pagination check needs; nothing is validated from one page in isolation.
                 seen = {entry['row'].get('asin') for fetched in key_pages for entry in fetched.entries}
                 accumulated = sum(len(fetched) for fetched in key_pages)
                 _, call_error, rows_page, meta = fetch_category_page(
-                    conn, run, plan_entry, key, business_day, attempt_no, arguments=arguments, page=page,
+                    conn, run, plan_entry, key, business_day, attempt_no, arguments=arguments, cursor=cursor,
                     accumulated=accumulated, seen_asins=frozenset(seen))
                 if call_error is not None:
                     error_code = call_error
@@ -1507,10 +1539,10 @@ def collect_run(conn, runtime, run, sink=print):
                     key_total = meta['total']
                 if not meta.get('has_more'):
                     break
-                if page >= MAX_PAGES:
+                if len(key_pages) >= MAX_PAGES:
                     error_code = ERROR_INCOMPLETE
                     break
-                page += 1
+                cursor = meta['next_cursor']
 
             if error_code is None:
                 # One key produced every page of this run; the pages are merged, never mixed across keys.
@@ -1521,6 +1553,10 @@ def collect_run(conn, runtime, run, sink=print):
 
             mark_credential_invalid(conn, key['credential_id'], error_code, key['secret'])
             conn.commit()
+            if key_pages:
+                # Pages already paid on this key are never requested again on another key.
+                errors.append({'error': error_code, 'attempt': attempt_no})
+                break
             next_index = advance_key(index, len(plan_entry['keys']), error_code)
             if next_index is None:
                 errors.append({'error': error_code, 'attempt': attempt_no})
@@ -1595,62 +1631,81 @@ def collect_run(conn, runtime, run, sink=print):
         return finish()
 
 
-def fetch_category_page(conn, run, plan_entry, key, business_day, attempt_no, arguments=None, page=1,
+def fetch_category_page(conn, run, plan_entry, key, business_day, attempt_no, arguments=None, cursor=0,
                         accumulated=0, seen_asins=frozenset()):
     """One outbound provider call with durable raw evidence BEFORE any interpretation.
 
     Order of work, and why:
-      1. send; decode the MCP envelope AND the business body only to know how to store the evidence (an exact
-         Decimal-preserving decode, and the redacted response text when the body cannot be decoded);
+      1. send through the shared V2 client (sellersprite) or the direct sorftime POST; keep the exact redacted MCP
+         envelope and the provider item objects unmodified, including response-level billing evidence;
       2. `record_raw` inserts the complete response and COMMITS in its own transaction - an unexpected later failure
          can no longer erase it;
-      3. the raw product rows and the per-attempt ledger row are written in a second transaction with rollback
-         handling; if the ledger or product insert fails, the raw evidence is already durable and the receipt records
-         the attempt honestly (unknown quantity/charge when it may have been sent, notCharged only when it was not);
+      3. the raw product rows and the per-attempt ledger row (card 01 charge + explicit outcome, including empty) are
+         written in a second transaction with rollback handling; the raw evidence stays durable either way;
       4. interpretation (page rows, pagination validation with the accumulated context) runs last, and a failure here
          changes nothing about the stored evidence.
 
     Returns (response_id, error_code, page, meta) where `page` is a FetchedPage of the rows that were stored, or None.
     """
+    provider_id = run['provider_id']
+    tool_name = interface_for(provider_id)['tool']
     if arguments is None:
-        arguments = build_arguments(run['provider_id'], plan_entry)
-    body = build_mcp_body(run['provider_id'], arguments)
-    transport_meta = {'tool': interface_for(run['provider_id'])['tool'],
+        arguments = build_arguments(provider_id, plan_entry, cursor=cursor)
+    body = build_mcp_body(provider_id, arguments)
+    transport_meta = {'tool': tool_name,
                       'rankKind': plan_entry['rank_kind'],
                       'categoryArgument': plan_entry['category_argument'],
-                      'page': page}
+                      'cursor': cursor}
     status = None
     sent_at = datetime.now(ZoneInfo(TIMEZONE))
     response_id = None
     error_code = None
+    result = None
     try:
-        status, text, error_code = send(run['provider_id'], body, key['secret'])
+        reply = send(provider_id, body, key['secret'])
     except Exception as exc:  # noqa: BLE001 - a transport failure never reaches the log verbatim
         # Nothing was sent or the outcome is unknown: no raw evidence exists, so only the honest attempt is recorded.
-        # Only an EXPLICIT pre-send failure (`request_sent is False`) proves the request never left; an exception that
-        # says nothing about it is NOT proof, so that attempt stays 'unknown' with a NULL quantity (never notCharged).
+        # Only an EXPLICIT pre-send failure (`request_sent is False`) proves the request never left.
         sent = getattr(exc, 'request_sent', None)
-        outcome = 'notSent' if sent is False else 'unknown'
         code = getattr(exc, 'safe_code', None) or sanitized_code(exc)
-        record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, outcome, code)
+        if provider_id == 'sellersprite':
+            result = sv.CallResult(None, None, None, None, {}, sent is not False, code)
+            charge = sv.charge(result, tool_name)
+        else:
+            charge = None
+        record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at,
+                       'notSent' if sent is False else 'failed', code, charge=charge)
         return None, code, None, {}
-
     received_at = datetime.now(ZoneInfo(TIMEZONE))
-    payload, decode_error = (None, ERROR_AMBIGUOUS) if text is None else decode_mcp_response(text, body.get('id'))
-    if error_code is None and decode_error is not None:
-        error_code = decode_error
-    business = None
-    rows, meta = [], {}
-    if error_code is None:
-        try:
-            business = extract_payload(payload)
-            rows, meta = provider_page(run['provider_id'], business)
-        except PlanError as exc:
-            error_code = sanitized_code(exc)
-    # An undecodable body is evidence in its own right: the raw, redacted response text is kept beside the (absent)
-    # decoded payload instead of being reduced to an error code.
-    raw_evidence = payload if payload is not None else (
-        {'responseText': text} if isinstance(text, str) and text else None)
+    if provider_id == 'sellersprite':
+        result = reply
+        status = result.status
+        error_code = result.error_code
+        payload = result.envelope
+        rows, meta = [], {}
+        if error_code is None:
+            try:
+                rows, meta = provider_page(provider_id, result.data)
+            except PlanError as exc:
+                error_code = sanitized_code(exc)
+        raw_evidence = payload if payload is not None else (
+            {'responseText': result.text} if isinstance(result.text, str) and result.text else None)
+        business = result.data if error_code is None else None
+    else:
+        status, text, error_code = reply
+        payload, decode_error = (None, ERROR_AMBIGUOUS) if text is None else decode_mcp_response(text, body.get('id'))
+        if error_code is None and decode_error is not None:
+            error_code = decode_error
+        business = None
+        rows, meta = [], {}
+        if error_code is None:
+            try:
+                business = extract_payload(payload)
+                rows, meta = provider_page(provider_id, business)
+            except PlanError as exc:
+                error_code = sanitized_code(exc)
+        raw_evidence = payload if payload is not None else (
+            {'responseText': text} if isinstance(text, str) and text else None)
 
     # 2. Durable evidence FIRST (own committed transaction).
     try:
@@ -1659,8 +1714,9 @@ def fetch_category_page(conn, run, plan_entry, key, business_day, attempt_no, ar
                                  page_count=len(rows) or None)
     except Exception:  # noqa: BLE001 - evidence could not be stored; never claim it was
         conn.rollback()
-        record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, 'unknown',
-                       error_code or ERROR_EVIDENCE_NOT_STORED)
+        charge = sv.charge(result, tool_name) if result is not None else None
+        record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, 'failed',
+                       error_code or ERROR_EVIDENCE_NOT_STORED, charge=charge)
         return None, error_code or ERROR_EVIDENCE_NOT_STORED, None, {}
 
     # 3. Raw products + ledger, with rollback handling; the raw response above stays durable either way.
@@ -1671,19 +1727,28 @@ def fetch_category_page(conn, run, plan_entry, key, business_day, attempt_no, ar
     except Exception:  # noqa: BLE001 - the products could not be stored; the response still can be reprocessed
         conn.rollback()
         result_error = error_code or ERROR_EVIDENCE_NOT_STORED
-        record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, 'unknown', result_error)
+        charge = sv.charge(result, tool_name) if result is not None else None
+        record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, 'failed', result_error,
+                       charge=charge)
         return response_id, result_error, None, {}
-    # A sent, answered call that returned no rows is still a billable call, so it is 'empty' (estimated), not 'failed'.
-    outcome = 'failed' if error_code is not None else ('succeeded' if rows else 'empty')
-    record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, outcome, error_code)
+    # A sent, answered call that returned no rows is still a billable call, so its outcome is 'empty'; an unsent
+    # attempt is 'notSent'.
+    charge = sv.charge(result, tool_name) if result is not None else None
+    if result is not None and not result.sent:
+        outcome = 'notSent'
+    elif error_code is not None:
+        outcome = 'failed'
+    else:
+        outcome = 'succeeded' if rows else 'empty'
+    record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, outcome, error_code, charge=charge)
 
     # 4. Interpretation last: pagination validation with the context of this run's accepted pages so far.
     if error_code is not None:
         return response_id, error_code, None, {}
     try:
-        if page > 1 and not rows:
+        if cursor > 0 and not rows:
             raise PlanError(ERROR_INCOMPLETE)
-        facts = validate_page(run['provider_id'], rows, meta, business, page=page, accumulated=accumulated,
+        facts = validate_page(provider_id, rows, meta, business, cursor=cursor, accumulated=accumulated,
                               seen_asins=seen_asins)
         meta.update(facts)
     except PlanError as exc:
@@ -1692,20 +1757,22 @@ def fetch_category_page(conn, run, plan_entry, key, business_day, attempt_no, ar
 
 
 def record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at, outcome, error_code=None,
-                   unknown_quantity=None):
+                   charge=None):
     """The per-attempt ledger row, written on its own and never able to erase evidence.
 
-    `outcome` is one of 'succeeded', 'empty' (a sent, answered call with no rows: still billable), 'failed' (sent,
-    rejected or unusable), 'unknown' (it may have been sent and the charge cannot be proven either way: quantity stays
-    NULL, never 0) and 'notSent' (provably never left: notCharged, quantity 0).
+    `outcome` is the explicit ledger outcome: 'succeeded', 'empty' (a sent, answered call with no rows: still
+    billable), 'failed' (sent, rejected or unusable) or 'notSent' (provably never left: notCharged, quantity 0).
+    `charge` is the (unit, quantity, charge_state) already decided by the caller (card 01's charge rule for
+    sellersprite); without it the provider's documented attempt rule applies.
     """
-    unit, quantity, state = attempt_charge(run['provider_id'], outcome)
-    if outcome == 'unknown':
-        # Unknown is never a quantity: neither 0 (not charged) nor the full cost (a guess). It stays NULL.
-        quantity = None
+    if charge is None:
+        unit, quantity, state = attempt_charge(run['provider_id'], outcome)
+    else:
+        unit, quantity, state = charge
     try:
-        record_ledger(conn, run, attempt_no, unit, quantity, state, error_code, credential_id=key['credential_id'],
-                      interface_id=plan_entry['interface_id'], sent_at=sent_at, business_day=business_day)
+        record_ledger(conn, run, attempt_no, unit, quantity, state, error_code, outcome,
+                      credential_id=key['credential_id'], interface_id=plan_entry['interface_id'],
+                      sent_at=sent_at, business_day=business_day)
         conn.commit()
         conn.usage_failure = None
         return True
@@ -1716,16 +1783,17 @@ def record_attempt(conn, run, plan_entry, key, attempt_no, business_day, sent_at
         conn.usage_failure = error_code or ERROR_USAGE_NOT_RECORDED
         return False
 
-
 # ---------------------------------------------------------------------- transport
 
 
 def send(provider_id, body, secret):
-    """One provider call. Returns (http status, decoded text or None, error code or None).
 
-    No retry and no failover happen here: a timeout, a network error, a 5xx or an ambiguous body is reported to the
-    caller, which ends the attempt. The complete response text is returned unparsed so it can be stored as evidence
-    first; it is redacted before it can be persisted or echoed.
+    """One provider call, without retry or failover.
+
+    sellersprite goes through the shared V2 client (card 01) at the preserved 120s timeout and returns its CallResult;
+    sorftime keeps the direct MCP POST returning (http status, decoded text or None, error code or None). A timeout,
+    network error, 5xx or ambiguous body ends the attempt; the complete response text is returned unparsed so it can
+    be stored as evidence first, and redacted before it can be persisted or echoed.
     """
     import urllib.error
     import urllib.request
@@ -1734,10 +1802,9 @@ def send(provider_id, body, secret):
     if not isinstance(secret, str) or not secret:
         raise PlanError('MISSING_CREDENTIAL')
     if provider_id == 'sellersprite':
-        url = 'https://mcp.sellersprite.com/mcp'
-        headers = {'secret-key': secret}
-        accept = 'application/json, text/event-stream'
-    elif provider_id == 'sorftime-legacy':
+        params = body['params']
+        return sv.SellerSpriteV2(secret).call(params['name'], params['arguments'], V2_TIMEOUT)
+    if provider_id == 'sorftime-legacy':
         url = 'https://mcp.sorftime.com?key=' + secret
         headers = {}
         accept = 'application/json'
