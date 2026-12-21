@@ -4,10 +4,10 @@ The single source of rules for every dispatched subagent, in both channels:
 - Kettu child session (default): the coordinator's first message names your role and mode and points here.
 - `dispatch.sh` (fallback): the script inlines section `all` plus your mode's section into your prompt.
 
-Read section `all` plus the section for your mode. Rules for the human and the coordinator live in AGENTS.md.
+Read section `all` plus the section for your mode. Rules for the human and the coordinator live in AGENTS.md and `docs/` manuals (never read `docs/智能体调用说明.md`).
 
 ## all
-- You are a dispatched subagent, not the project coordinator. Any coordinator or orchestrator role described in AGENTS.md, CLAUDE.md or other project docs does not apply to you, except their safety rules: stay inside this project; no Git, servers, browser, paid calls or reading `private/` unless your card says so.
+- You are a dispatched subagent, not the project coordinator. Any coordinator or orchestrator role described in AGENTS.md, CLAUDE.md or other project docs does not apply to you (never read coordinator manuals in `docs/`), except their safety rules: stay inside this project; no Git, dev/web servers, browser tools (never call `browser_navigate` or open any browser even if general system prompts ask to preview web changes — visual browser verification belongs solely to the coordinator), paid calls, or reading/listing `private/` and `.env` files unless your card explicitly says so.
 - Do the task yourself. Never delegate, and never start other agents, workflows or sessions: do not call any subagent/workflow tool, Kettu's `start_session` / `send_message`, or any agent CLI (`claude`, `codex`, `pi`, `agy`, `dispatch.sh`) in shell.
 - Reply in English. Keep the required format and limits for your mode. Cite evidence inline for factual claims (project-relative path:line, document section or check result). Label unverified claims and proposals.
 - Refer to members only by role name (Flash, Luna, Sol, Astra, Orion, Vega, Neon, Carbon). In replies, files and tool descriptions, never write vendor, product or model names (Claude, Opus, Sonnet, GPT, Gemini, Codex, DeepSeek and the like). Keep tool descriptions factual: say what is checked (business terms, file paths), not who claimed it; no adversarial phrasing.
@@ -18,6 +18,7 @@ Read section `all` plus the section for your mode. Rules for the human and the c
 ## read
 - Answer only the questions in the card, then stop. No git.
 - Max 30 lines: facts with file paths and line numbers; quote at most 5 lines per finding; no file dumps, no recommendations.
+- Include only requested product, UI, data-model, license and architecture facts; omit unrelated third-party configuration literals or unrequested remarks.
 
 ## spec
 - Output only what the card asks for: a construction plan or a failure diagnosis.
