@@ -1,67 +1,91 @@
-"""Narrow offline check of the competitor snapshot adapter: field/price mapping, source date, failure-only fallback.
+"""Narrow offline check of the competitor snapshot adapter: V2 field/price mapping, source date, failure-only fallback.
 
-No network, no database and no credential: the transport is replaced by a fake client and the two write helpers are
+No network, no database and no credential: the shared V2 transport is mocked at post_jsonrpc and the write helpers are
 patched out, so the assertions only exercise the documented request shape and the parsing/fallback rules.
 """
 import json
-from datetime import date, datetime
+from datetime import date
+from decimal import Decimal
 from unittest.mock import patch
 
 import competitor_monitoring as cm
+import sellersprite_v2 as sv
 
 DAY = date(2026, 10, 29)
 ASIN = 'B012345678'
-# 2026-10-29 12:00 Asia/Shanghai, as the epoch milliseconds the seller detail reports.
-UPDATED = int(datetime(2026, 10, 29, 12, 0, tzinfo=cm.CHINA).timestamp() * 1000)
+UPDATED = '2026-10-28 12:00:00'
+INCLUDE_FIELDS = ['asin', 'marketplace', 'title', 'imageUrl', 'zoomImageUrl', 'price', 'currency', 'coupon',
+                  'subcategories', 'recordUpdatedAt']
 
 # --- request shape and currency of the two documented tools --------------------------------------
-assert cm.arguments('sellersprite', 'DE', ASIN) == {'asin': ASIN, 'marketplace': 'DE'}
+assert cm.arguments('sellersprite', 'DE', ASIN) == {
+    'marketplace': 'DE', 'asins': [ASIN], 'includeFields': INCLUDE_FIELDS}
 assert cm.arguments('sorftime-legacy', 'UK', ASIN) == {'asin': ASIN, 'amz_site': 'GB'}
 assert cm.arguments('sorftime-legacy', 'IT', ASIN) == {'asin': ASIN, 'amz_site': 'IT'}
-assert cm.interface_of('sellersprite') == 'sellersprite:asin_detail_with_coupon_trend'
+assert cm.interface_of('sellersprite') == 'sellersprite:asin_detail'
 assert cm.interface_of('sorftime-legacy') == 'sorftime-legacy:product_detail'
 assert cm.SITE_CURRENCY['UK'] == 'GBP' and cm.SITE_CURRENCY['ES'] == 'EUR'
 
-# --- primary: listing price, coupon kept as text, empty image falls through to the zoom image ------------
+# --- primary: listing price, current coupon kept as text, empty image falls through to the zoom image ------------
 detail = {
-    'code': 'OK',
-    'data': {
-        'asin': {
-            'asin': ASIN, 'marketplace': 'DE', 'title': 'Anker Nano Power Bank',
-            'price': 54.99, 'coupon': '[save $20]', 'imageUrl': '',
-            'zoomImageUrl': 'https://images.example/600.jpg', 'updatedTime': UPDATED,
-            'subcategories': {'rank': 8, 'code': '7073960011', 'label': 'Portable Power Banks'},
-        },
-        'couponTrends': [{'date': '2026-10-20', 'type': 'M', 'asinPrice': 59.99,
-                          'couponPrice': 5.0, 'finalPrice': 54.99}],
-    },
+    'asin': ASIN, 'marketplace': 'DE', 'resultStatus': 'success', 'title': 'Anker Nano Power Bank',
+    'price': Decimal('54.99'), 'currency': 'EUR', 'coupon': '[save $20]', 'imageUrl': '',
+    'zoomImageUrl': 'https://images.example/600.jpg', 'recordUpdatedAt': UPDATED,
+    'subcategories': [{'rank': 8, 'code': '7073960011', 'label': 'Portable Power Banks'}],
 }
-primary = cm.parse_business('sellersprite', {'result': {'structuredContent': detail}}, ASIN, 'DE', DAY)
+wire_detail = {**detail, 'price': 54.99}
+wire_business = {'items': [wire_detail]}
+business = {'items': [detail]}
+primary = cm.parse_business('sellersprite', business, ASIN, 'DE', DAY)
 assert primary['price'] == '54.99' and primary['price_basis'] == 'listed'
-assert primary['coupon'] == '[save $20]'  # kept as reported; never subtracted from the listing price
+assert primary['coupon'] == '[save $20]'  # current coupon as reported; never subtracted from the listing price
 assert primary['image_url'] == 'https://images.example/600.jpg'
 assert primary['title'] == 'Anker Nano Power Bank'
 assert primary['subcategory_ranks'] == [
     {'name': 'Portable Power Banks', 'code': '7073960011', 'rank': 8}]
-assert primary['data_date'] == DAY and primary['source_updated_at'] == datetime(2026, 10, 29, 12, 0, tzinfo=cm.CHINA)
+assert primary['data_date'] == date(2026, 10, 28) and primary['source_updated_at'] is None
 
-def seller(detail_fields):
-    """The documented business envelope {code, data:{asin, couponTrends}} around one ASIN detail."""
-    return {'code': 'OK', 'data': {'asin': detail_fields, 'couponTrends': []}}
+def seller(item_fields):
+    """The documented V2 {items:[...]} envelope around one ASIN detail row."""
+    return {'items': [item_fields]}
 
 
 # A coupon the provider did not report is unknown (None), an empty coupon is reported-but-empty ('').
-assert cm.parse_sellersprite(seller({**detail['data']['asin'], 'coupon': None}), ASIN, 'DE', DAY)['coupon'] is None
-assert cm.parse_sellersprite(seller({**detail['data']['asin'], 'coupon': ''}), ASIN, 'DE', DAY)['coupon'] == ''
+assert cm.parse_sellersprite(seller({**detail, 'coupon': None}), ASIN, 'DE', DAY)['coupon'] is None
+assert cm.parse_sellersprite(seller({**detail, 'coupon': ''}), ASIN, 'DE', DAY)['coupon'] == ''
 # A missing price stays unknown instead of becoming 0, and an unparseable sub-category rank stays None.
-unknown = cm.parse_sellersprite(seller({**detail['data']['asin'], 'price': None,
+unknown = cm.parse_sellersprite(seller({**detail, 'price': None,
                                         'subcategories': [{'label': 'X', 'code': '1'}]}), ASIN, 'DE', DAY)
 assert unknown['price'] is None and unknown['subcategory_ranks'] == [{'name': 'X', 'code': '1', 'rank': None}]
-# The source date is the provider's own update date, never the collection day of a stale detail.
-stale = cm.parse_sellersprite(seller({
-    **detail['data']['asin'],
-    'updatedTime': int(datetime(2026, 10, 24, 9, 0, tzinfo=cm.CHINA).timestamp() * 1000)}), ASIN, 'DE', DAY)
-assert stale['data_date'] == date(2026, 10, 24)
+# The source date is the provider's own yyyy-MM-dd calendar date; no unzoned instant is stored.
+stale = cm.parse_sellersprite(seller({**detail, 'recordUpdatedAt': '2026-10-24 09:00:00'}), ASIN, 'DE', DAY)
+assert stale['data_date'] == date(2026, 10, 24) and stale['source_updated_at'] is None
+# An absent or unparseable update time falls back to the collection day.
+absent = cm.parse_sellersprite(seller({k: v for k, v in detail.items() if k != 'recordUpdatedAt'}),
+                               ASIN, 'DE', DAY)
+assert absent['data_date'] == DAY and absent['source_updated_at'] is None
+assert cm.parse_sellersprite(seller({**detail, 'recordUpdatedAt': 'not-a-time'}), ASIN, 'DE', DAY)[
+    'data_date'] == DAY
+# Selection: the matching ASIN and site row wins over another ASIN or another site.
+selected = cm.parse_sellersprite({'items': [
+    {**detail, 'asin': 'B0OTHER000', 'price': Decimal('1')},
+    {**detail, 'marketplace': 'FR', 'price': Decimal('2')},
+    {**detail, 'price': Decimal('54.99')},
+]}, ASIN, 'DE', DAY)
+assert selected['price'] == '54.99'
+# A wrong ASIN or site is a scope failure, never a snapshot or an empty answer.
+for mismatch_payload, mismatch_site, expected_code in (
+        (seller({**detail, 'asin': 'B0OTHER000'}), 'DE', 'SCOPE_MISMATCH'),
+        (seller({**detail, 'marketplace': 'FR'}), 'DE', 'MARKETPLACE_MISMATCH')):
+    try:
+        cm.parse_sellersprite(mismatch_payload, ASIN, mismatch_site, DAY)
+    except cm.ProviderFailure as exc:
+        assert str(exc) == expected_code, str(exc)
+    else:
+        raise AssertionError('mismatch accepted: ' + expected_code)
+# resultStatus no_data and genuinely empty items[] are successful empties, not failures.
+assert cm.parse_business('sellersprite', seller({**detail, 'resultStatus': 'no_data'}), ASIN, 'DE', DAY) is None
+assert cm.parse_business('sellersprite', {'items': []}, ASIN, 'DE', DAY) is None
 
 # --- secondary: price already after coupon, positional and object sub-category forms ----------------------
 sorf = {'asin': ASIN, 'title': 'Anker Nano Power Bank', 'price': 54.99, 'list_price': 59.99, 'coupon': 5.0,
@@ -89,27 +113,47 @@ assert cm.parse_sorftime({**sorf, 'coupon': None}, ASIN, 'DE', DAY)['coupon'] is
 assert cm.parse_sorftime({**sorf, 'coupon': -20}, ASIN, 'DE', DAY)['price'] == '54.99'
 
 # --- marketplace scope: a reported marketplace must be the requested one, an absent echo is not invented ---------
-assert cm.parse_sellersprite(seller({**detail['data']['asin'], 'marketplace': 'de'}), ASIN, 'DE', DAY)['price']
-assert cm.parse_sellersprite(seller({k: v for k, v in detail['data']['asin'].items() if k != 'marketplace'}),
+assert cm.parse_sellersprite(seller({**detail, 'marketplace': 'de'}), ASIN, 'DE', DAY)['price']
+assert cm.parse_sellersprite(seller({k: v for k, v in detail.items() if k != 'marketplace'}),
                              ASIN, 'DE', DAY)['price'] == '54.99'
-for bad_provider, bad_payload, bad_site in (('sellersprite', seller({**detail['data']['asin'], 'marketplace': 'FR'}),
-                                             'DE'),
-                                            ('sorftime-legacy', {**sorf, 'marketplace': 'GB'}, 'DE')):
-    try:
-        cm.parse_business(bad_provider, {'result': {'structuredContent': bad_payload}}, ASIN, bad_site, DAY)
-    except cm.ProviderFailure as exc:
-        assert str(exc) == 'MARKETPLACE_MISMATCH', str(exc)
-    else:
-        raise AssertionError('marketplace mismatch accepted for ' + bad_provider)
+try:
+    cm.parse_sellersprite(seller({**detail, 'marketplace': 'FR'}), ASIN, 'DE', DAY)
+except cm.ProviderFailure as exc:
+    assert str(exc) == 'MARKETPLACE_MISMATCH', str(exc)
+else:
+    raise AssertionError('sellersprite marketplace mismatch accepted')
+try:
+    cm.parse_business('sorftime-legacy', {'result': {'structuredContent': {**sorf, 'marketplace': 'GB'}}},
+                      ASIN, 'DE', DAY)
+except cm.ProviderFailure as exc:
+    assert str(exc) == 'MARKETPLACE_MISMATCH', str(exc)
+else:
+    raise AssertionError('sorftime marketplace mismatch accepted')
 
 # --- a successful empty answer is empty, never a failure, and never spends the fallback -------------------------
-for empty_business in ({'code': 'OK', 'data': None}, {'code': 'OK', 'data': {'asin': None}},
-                       {'code': 'OK', 'data': {'asin': {}}}, {'code': 'OK'}):
-    assert cm.parse_business('sellersprite', {'result': {'structuredContent': empty_business}}, ASIN, 'DE',
-                             DAY) is None, empty_business
+for empty_business in ({'items': []},
+                       {'items': [{'asin': ASIN, 'marketplace': 'DE', 'resultStatus': 'no_data'}]}):
+    assert cm.parse_business('sellersprite', empty_business, ASIN, 'DE', DAY) is None, empty_business
 # An empty detail object from the secondary is equally empty.
 assert cm.parse_business('sorftime-legacy', {'result': {'content': [{'type': 'text', 'text': '{}'}]}},
                          ASIN, 'DE', DAY) is None
+# persist_snapshot keeps the site currency and no unzoned source instant.
+persisted = []
+
+
+class SnapshotConnection:
+    def execute(self, sql, params=()):
+        persisted.append(params)
+        return self
+
+    def commit(self):
+        pass
+
+
+cm.persist_snapshot(SnapshotConnection(), 1, {'project': 'synthetic-project', 'site': 'UK'}, ASIN, DAY, primary)
+cm.persist_snapshot(SnapshotConnection(), 2, {'project': 'synthetic-project', 'site': 'DE'}, ASIN, DAY, primary)
+assert persisted[0][9] == 'GBP' and persisted[1][9] == 'EUR'
+assert persisted[0][14] is None and persisted[0][5] == date(2026, 10, 28)
 
 # --- fallback: one primary attempt, the secondary only after a provider failure ----------------------------
 class Connection:
@@ -134,24 +178,30 @@ class FakeClient:
 
 
 scope = {'project': 'synthetic-project', 'site': 'DE'}
-primary_ok = (200, {'result': {'structuredContent': detail}}, None, True)
-secondary_ok = (200, {'result': {'content': [{'type': 'text', 'text': json.dumps(sorf)}]}}, None, True)
+primary_data = {'items': [detail]}
+primary_ok = (200, {'result': {'structuredContent': primary_data}}, None, True,
+              sv.CallResult(200, primary_data, None, None, {}, True, None))
+no_data = {'items': [{'asin': ASIN, 'marketplace': 'DE', 'resultStatus': 'no_data'}]}
+secondary_ok = (200, {'result': {'content': [{'type': 'text', 'text': json.dumps(sorf)}]}}, None, True, None)
 scenarios = [
     # successful primary: one row, no second paid call
     (primary_ok, ['sellersprite'], None, ['sellersprite']),
-    # successful but empty primary detail: still no fallback, and no core row
-    ((200, {'result': {'structuredContent': {'code': 'OK', 'data': {'asin': {}}}}}, None, True),
+    # successful but no_data primary: still no fallback, and no core row
+    ((200, {'result': {'structuredContent': no_data}}, None, True,
+      sv.CallResult(200, no_data, None, None, {}, True, None)),
      ['sellersprite'], None, []),
     # provider business failure: one secondary attempt, which stores the snapshot
-    ((200, {'result': {'structuredContent': {'code': 'ERROR', 'data': {}}}}, None, True),
+    ((200, {'result': {'isError': True, 'structuredContent': {'error': {'code': 'INVALID_ARGUMENT'}}}},
+      'RESPONSE_CONTRACT_UNEXPECTED', True, None),
      ['sellersprite', 'sorftime-legacy'], None, ['sorftime-legacy']),
     # confirmed credential rejection of the primary: one secondary attempt
-    ((401, None, 'CREDENTIAL_REJECTED', True), ['sellersprite', 'sorftime-legacy'], None, ['sorftime-legacy']),
-    # network failure of the primary: one secondary attempt
-    ((None, None, 'NETWORK_ERROR', True), ['sellersprite', 'sorftime-legacy'], None, ['sorftime-legacy']),
-    # MCP tool error envelope: one secondary attempt
-    ((200, {'result': {'isError': True}}, None, True), ['sellersprite', 'sorftime-legacy'], None,
+    ((401, None, 'CREDENTIAL_REJECTED', True, None), ['sellersprite', 'sorftime-legacy'], None,
      ['sorftime-legacy']),
+    # network timeout of the primary: one secondary attempt
+    ((None, None, 'TIMEOUT', True, None), ['sellersprite', 'sorftime-legacy'], None, ['sorftime-legacy']),
+    # MCP tool error envelope: one secondary attempt
+    ((200, {'result': {'isError': True}}, 'RESPONSE_CONTRACT_UNEXPECTED', True, None),
+     ['sellersprite', 'sorftime-legacy'], None, ['sorftime-legacy']),
 ]
 for primary_result, expected, expected_error, expected_writes in scenarios:
     calls = []
@@ -190,11 +240,13 @@ assert calls == [] and skipped is True and number == 0, (calls, skipped, number)
 # --- a collector bug is not a provider failure: it fails the job instead of spending a fallback call -------------
 calls = []
 ledger = []
+bug_clients = {('sellersprite', 'synthetic-secret'): FakeClient(primary_ok),
+               ('sorftime-legacy', 'synthetic-secret'): FakeClient(secondary_ok)}
 with patch.object(cm, 'record_raw', side_effect=lambda *a: calls.append(a[3]) or len(calls)), \
         patch.object(cm, 'record_usage', side_effect=lambda *a: ledger.append(a[8])), \
         patch.object(cm, 'parse_business', side_effect=RuntimeError('collector-bug')):
     try:
-        cm.collect_asin(Connection(), clients, 'request', scope, ASIN, primary_ok, 0)
+        cm.collect_asin(Connection(), bug_clients, 'request', scope, ASIN, DAY, 0)
     except RuntimeError:
         pass
     else:
@@ -202,21 +254,145 @@ with patch.object(cm, 'record_raw', side_effect=lambda *a: calls.append(a[3]) or
 assert calls == ['sellersprite'], calls
 assert ledger == ['COLLECTOR_ERROR'], ledger
 
-# --- credential routing: SellerSprite in the secret-key header, Sorftime URL-encoded, no SellerSprite URL key ---
+# --- credential routing: shared V2 transport for SellerSprite, URL-encoded key for Sorftime ---------------
+v2_calls = []
+
+
+def fake_v2_transport(url, body, headers, timeout):
+    v2_calls.append((url, body.get('method'), headers, timeout))
+    if body.get('method') == 'initialize':
+        reply = {'jsonrpc': '2.0', 'id': body.get('id'),
+                 'result': {'protocolVersion': '2025-06-18', 'capabilities': {}}}
+        return 200, {'mcp-session-id': 'SYN-SESSION-0001'}, json.dumps(reply), None
+    if body.get('method') == 'notifications/initialized':
+        return 202, {}, '', None
+    reply = {'jsonrpc': '2.0', 'id': body.get('id'),
+             'result': {'structuredContent': wire_business,
+                        'billing': {'chargedUnits': 1, 'remainingUnits': 99, 'requestId': 'req-v2'}}}
+    return 200, {}, json.dumps(reply), None
+
+
+args = cm.arguments('sellersprite', 'DE', ASIN)
+with patch.object(sv, 'post_jsonrpc', side_effect=fake_v2_transport):
+    status, payload, failure, sent_flag, result = cm.Client('sellersprite', 'plain-secret').call(args)
+assert status == 200 and failure is None and sent_flag is True and result.error_code is None
+assert [entry[0] for entry in v2_calls] == [sv.ENDPOINT] * 3
+assert [entry[1] for entry in v2_calls] == ['initialize', 'notifications/initialized', 'tools/call']
+assert all(entry[3] == 45 for entry in v2_calls)
+assert v2_calls[0][2] == {'secret-key': 'plain-secret'}
+assert v2_calls[1][2] == {'secret-key': 'plain-secret', 'MCP-Protocol-Version': '2025-06-18',
+                          'Mcp-Session-Id': 'SYN-SESSION-0001'}
+assert v2_calls[2][2] == v2_calls[1][2]
+assert payload['result']['structuredContent']['items'][0]['price'] == Decimal('54.99')
+assert 'plain-secret' not in repr(payload) and 'SYN-SESSION-0001' not in repr(payload)
+
+
+class RawConnection:
+    def __init__(self):
+        self.calls = []
+
+    def execute(self, sql, params=()):
+        self.calls.append((sql, params))
+        return self
+
+    def fetchone(self):
+        return (7,)
+
+    def commit(self):
+        pass
+
+
+raw_conn = RawConnection()
+cm.record_raw(raw_conn, 'cm_req_raw', 1, 'sellersprite', scope, ASIN, args, DAY, 200, None, payload, None)
+raw_payload = raw_conn.calls[0][1][11]
+assert '"price": "54.99"' in raw_payload, raw_payload
+assert 'plain-secret' not in raw_payload and 'SYN-SESSION-0001' not in raw_payload, raw_payload
 sent = []
 
 
 def fake_send(provider, body, headers, url_credential):
     sent.append((provider, headers, url_credential))
-    return 200, primary_ok[1], None
+    return 200, secondary_ok[1], None
 
 
 with patch.object(cm, 'send', side_effect=fake_send):
-    cm.Client('sellersprite', 'plain-secret').call({'asin': ASIN, 'marketplace': 'DE'})
-    cm.Client('sorftime-legacy', 'a+b@c/d').call({'asin': ASIN, 'amz_site': 'DE'})
-assert sent[0] == ('sellersprite', {'secret-key': 'plain-secret'}, None), sent[0]
-assert sent[1] == ('sorftime-legacy', {}, 'a%2Bb%40c%2Fd'), sent[1]
-print('PASS: per-attempt watchlist recheck, skipped targets, collector errors, credential routing')
+    status, payload, failure, sent_flag, result = cm.Client('sorftime-legacy', 'a+b@c/d').call(
+        {'asin': ASIN, 'amz_site': 'DE'})
+assert sent == [('sorftime-legacy', {}, 'a%2Bb%40c%2Fd')], sent
+assert failure is None and result is None
+
+# --- card 01 billing in the usage ledger: billed success, zero, empty and ambiguous charge -----------------------
+class UsageConnection:
+    def __init__(self):
+        self.rows = []
+
+    def execute(self, sql, params=()):
+        self.rows.append(params)
+        return self
+
+    def commit(self):
+        pass
+
+
+def v2_call_captured(data, billing=None):
+    def transport(url, body, headers, timeout):
+        if body.get('method') == 'initialize':
+            reply = {'jsonrpc': '2.0', 'id': body.get('id'),
+                     'result': {'protocolVersion': '2025-06-18', 'capabilities': {}}}
+            return 200, {'mcp-session-id': 'SYN-SESSION-0002'}, json.dumps(reply), None
+        if body.get('method') == 'notifications/initialized':
+            return 202, {}, '', None
+        result_body = {'structuredContent': data}
+        if billing is not None:
+            result_body['billing'] = billing
+        reply = {'jsonrpc': '2.0', 'id': body.get('id'), 'result': result_body}
+        return 200, {}, json.dumps(reply, default=lambda value: format(value, 'f') if isinstance(value, Decimal)
+                                   else str(value)), None
+
+    with patch.object(sv, 'post_jsonrpc', side_effect=transport):
+        _, _, _, _, call_result = cm.Client('sellersprite', 'billing-secret').call(args)
+    return call_result
+
+
+billed = v2_call_captured(wire_business, {'chargedUnits': 1, 'remainingUnits': 98, 'requestId': 'req-billed'})
+conn = UsageConnection()
+cm.record_usage(conn, 'cm_req_1', scope, 1, 'sellersprite', DAY, 'key-id', billed.sent, billed.error_code, False,
+                billed)
+row = conn.rows[0]
+assert row[7] == 'succeeded' and row[8] is None and row[9] == 'request' and row[10] == '1' \
+    and row[11] == 'confirmed', row
+
+zero = v2_call_captured(wire_business, {'chargedUnits': 0, 'remainingUnits': 98, 'requestId': 'req-zero'})
+conn = UsageConnection()
+cm.record_usage(conn, 'cm_req_2', scope, 2, 'sellersprite', DAY, 'key-id', zero.sent, zero.error_code, False, zero)
+row = conn.rows[0]
+assert row[7] == 'succeeded' and row[10] == '0' and row[11] == 'confirmed', row
+
+empty = v2_call_captured({'items': []})
+conn = UsageConnection()
+cm.record_usage(conn, 'cm_req_3', scope, 3, 'sellersprite', DAY, 'key-id', empty.sent, empty.error_code, True, empty)
+row = conn.rows[0]
+assert row[7] == 'empty' and row[10] == '0' and row[11] == 'estimated', row
+
+
+def ambiguous_transport(url, body, headers, timeout):
+    if body.get('method') == 'initialize':
+        reply = {'jsonrpc': '2.0', 'id': body.get('id'), 'result': {'protocolVersion': '2025-06-18'}}
+        return 200, {}, json.dumps(reply), None
+    if body.get('method') == 'notifications/initialized':
+        return 202, {}, '', None
+    return 200, {}, '<html>oops</html>', None
+
+
+with patch.object(sv, 'post_jsonrpc', side_effect=ambiguous_transport):
+    _, _, _, _, ambiguous = cm.Client('sellersprite', 'billing-secret').call(args)
+assert ambiguous.error_code == sv.ERROR_AMBIGUOUS and ambiguous.sent is True
+conn = UsageConnection()
+cm.record_usage(conn, 'cm_req_4', scope, 4, 'sellersprite', DAY, 'key-id', ambiguous.sent,
+                ambiguous.error_code, False, ambiguous)
+row = conn.rows[0]
+assert row[7] == 'failed' and row[8] == sv.ERROR_AMBIGUOUS and row[10] is None and row[11] == 'unknown', row
+print('PASS: per-attempt watchlist recheck, skipped targets, collector errors, credential routing, billing')
 
 # --- manual entry vs daily entry: one flag, one collector, two disjoint queues --------------------------------
 # The manual entry consumes ONLY pending channel=manual requests; the daily entry never reads that queue and creates
