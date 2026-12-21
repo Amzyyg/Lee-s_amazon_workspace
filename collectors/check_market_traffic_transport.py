@@ -1,7 +1,7 @@
 """Focused offline MCP transport regression. Synthetic responses; no database or network."""
 import io
 import json
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -42,6 +42,7 @@ def headers_of(request):
     return {key.lower(): value for key, value in request.headers.items()}
 
 
+@patch.object(mt, 'ZoneInfo', new=lambda name: timezone(timedelta(hours=8)))
 def main():
     secret = 'SYN-FAKE-KEY-DO-NOT-USE'
     arguments, headers, credential = mt.build_request('sellersprite', 'SYN-KEYWORD', 'DE', secret)

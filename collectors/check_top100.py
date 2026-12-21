@@ -16,9 +16,10 @@ import json
 import re
 import sys
 import types
-from datetime import date
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 import sellersprite_v2 as sv
 
 import top100 as t
@@ -1432,6 +1433,7 @@ def check_interface_ids():
           'the real documented V2 tool name is catalogued and the retired V1 tool is gone')
 
 
+@patch.object(t, 'ZoneInfo', new=lambda name: timezone(timedelta(hours=8)))
 def main():
     check_normalization()
     check_sellersprite_normalization()
