@@ -9,7 +9,7 @@ import type { ProviderId } from '../../types/operations'
 import { useWriteAction } from '../operations/useWriteAction'
 
 const props = defineProps<{ providerId: ProviderId; providerName: string; disabled: boolean }>()
-const emit = defineEmits<{ saved: [maskedHint: string]; unavailable: [reason: string] }>()
+const emit = defineEmits<{ saved: [maskedHint: string]; unavailable: [reason: string]; cancel: [] }>()
 
 const secret = ref('')
 const priority = ref('')
@@ -56,9 +56,14 @@ async function save(): Promise<void> {
         :placeholder="`${t('mcpsvc.form.priority')}：${t('mcpsvc.form.priorityAuto')}`"
         :disabled="disabled || writer.busy.value"
       />
-      <el-button class="mcf__save" size="small" type="primary" native-type="submit" :loading="writer.busy.value" :disabled="disabled || secret === ''">
-        {{ t('mcpsvc.form.save') }}
-      </el-button>
+      <div class="mcf__btns">
+        <el-button class="mcf__save" size="small" type="primary" native-type="submit" :loading="writer.busy.value" :disabled="disabled || secret === ''">
+          {{ t('mcpsvc.form.save') }}
+        </el-button>
+        <el-button size="small" :disabled="writer.busy.value" @click="emit('cancel')">
+          {{ t('common.cancel') }}
+        </el-button>
+      </div>
     </div>
     <p v-if="priorityError" class="mcf__error" role="alert">{{ t('mcpsvc.form.priorityInvalid') }}</p>
     <p v-if="writer.error.value" class="mcf__error" role="alert">{{ writer.error.value }}</p>
@@ -71,11 +76,7 @@ async function save(): Promise<void> {
 .mcf {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  border: 1px solid var(--yfn-border-subtle);
-  border-radius: var(--yfn-radius-md);
-  background: var(--yfn-surface-subtle);
+  gap: 8px;
 }
 
 .mcf__row {
@@ -93,6 +94,13 @@ async function save(): Promise<void> {
   flex: 0 0 156px;
 }
 
+.mcf__btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .mcf__error {
   margin: 0;
   color: var(--yfn-danger-600);
@@ -103,8 +111,12 @@ async function save(): Promise<void> {
 @media (max-width: 639px) {
   .mcf__secret,
   .mcf__priority,
-  .mcf__save {
+  .mcf__btns {
     flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .mcf__btns :deep(.el-button) {
+    flex: 1 1 0;
   }
 }
 </style>

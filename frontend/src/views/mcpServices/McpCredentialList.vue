@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Global provider ring; secrets are replaced write-only and deleted without removing historical identities.
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
+import { loadMessageBox } from '../../plugins/elementPlus'
 import { computed, ref } from 'vue'
 import { deleteServiceCredential, disableServiceCredential, updateServiceCredential } from '../../api/sharedServices'
 import TagBadge from '../../components/value/TagBadge.vue'
@@ -44,7 +44,8 @@ async function saveEdit(): Promise<void> {
 
 async function remove(credential: ServiceCredential): Promise<void> {
   try {
-    await ElMessageBox.confirm(t('mcpsvc.key.deleteConfirm', { hint: credential.maskedHint }), t('mcpsvc.key.delete'), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('mcpsvc.key.deleteConfirm', { hint: credential.maskedHint }), t('mcpsvc.key.delete'), {
       confirmButtonText: t('mcpsvc.key.delete'),
       cancelButtonText: t('ops.cancel'),
       type: 'warning',
@@ -63,7 +64,8 @@ function tone(state: ServiceCredential['state']): 'success' | 'danger' | 'neutra
 
 async function disable(credential: ServiceCredential): Promise<void> {
   try {
-    await ElMessageBox.confirm(t('mcpsvc.key.disableConfirm', { hint: credential.maskedHint }), t('mcpsvc.key.disable'), {
+    const messageBox = await loadMessageBox()
+    await messageBox.confirm(t('mcpsvc.key.disableConfirm', { hint: credential.maskedHint }), t('mcpsvc.key.disable'), {
       confirmButtonText: t('ops.confirm'),
       cancelButtonText: t('ops.cancel'),
       type: 'warning',
@@ -78,7 +80,7 @@ async function disable(credential: ServiceCredential): Promise<void> {
 
 <template>
   <div class="mcl">
-    <p v-if="writer.error.value" class="mcl__error" role="alert">{{ writer.error.value }}</p>
+    <p v-if="writer.error.value && !editing" class="mcl__error" role="alert">{{ writer.error.value }}</p>
     <ol v-if="ring.length > 0" class="mcl__ring">
       <li v-for="credential in ring" :key="credential.credentialId" class="mcl__row">
         <span class="mcl__main">
@@ -115,16 +117,28 @@ async function disable(credential: ServiceCredential): Promise<void> {
         </li>
       </ul>
     </details>
-    <form v-if="editing" class="mcl__edit" autocomplete="off" @submit.prevent="saveEdit">
-      <p class="od-note">{{ t('mcpsvc.key.editNote', { hint: editing.maskedHint }) }}</p>
-      <div class="mcl__edit-row">
-        <el-input v-model="secret" class="mcl__edit-input" type="password" show-password autocomplete="new-password" size="small" :aria-label="t('mcpsvc.key.newSecret')" :placeholder="t('mcpsvc.key.newSecret')" :disabled="disabled || writer.busy.value" />
-        <div class="mcl__edit-btns">
-          <el-button size="small" type="primary" native-type="submit" :loading="writer.busy.value" :disabled="disabled || !secret">{{ t('mcpsvc.form.save') }}</el-button>
-          <el-button size="small" :disabled="writer.busy.value" @click="cancelEdit">{{ t('ops.cancel') }}</el-button>
+    <el-dialog
+      :model-value="editing !== null"
+      :title="editing ? `${t('mcpsvc.key.edit')} · ${editing.maskedHint}` : ''"
+      width="min(480px, calc(100vw - 24px))"
+      :close-on-click-modal="!writer.busy.value"
+      :close-on-press-escape="!writer.busy.value"
+      :show-close="!writer.busy.value"
+      destroy-on-close
+      @update:model-value="(open: boolean) => { if (!open && !writer.busy.value) cancelEdit() }"
+    >
+      <form v-if="editing" class="mcl__edit" autocomplete="off" @submit.prevent="saveEdit">
+        <p class="od-note">{{ t('mcpsvc.key.editNote', { hint: editing.maskedHint }) }}</p>
+        <p v-if="writer.error.value" class="mcl__error" role="alert">{{ writer.error.value }}</p>
+        <div class="mcl__edit-row">
+          <el-input v-model="secret" class="mcl__edit-input" type="password" show-password autocomplete="new-password" size="small" :aria-label="t('mcpsvc.key.newSecret')" :placeholder="t('mcpsvc.key.newSecret')" :disabled="disabled || writer.busy.value" />
+          <div class="mcl__edit-btns">
+            <el-button size="small" type="primary" native-type="submit" :loading="writer.busy.value" :disabled="disabled || !secret">{{ t('mcpsvc.form.save') }}</el-button>
+            <el-button size="small" :disabled="writer.busy.value" @click="cancelEdit">{{ t('ops.cancel') }}</el-button>
+          </div>
         </div>
-      </div>
-    </form>
+      </form>
+    </el-dialog>
   </div>
 </template>
 
@@ -223,11 +237,7 @@ async function disable(credential: ServiceCredential): Promise<void> {
 .mcl__edit {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--yfn-brand-200);
-  border-radius: var(--yfn-radius-md);
-  background: var(--yfn-brand-50);
+  gap: 8px;
 }
 
 .mcl__edit-row {

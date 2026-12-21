@@ -48,4 +48,18 @@ describe('design tokens', () => {
     }
     assert.deepEqual(offenders, [])
   })
+
+  it('defines identical --yfn-* and --el-* token names across light and dark theme blocks', () => {
+    const tokensCss = styles.find((entry) => entry.path.endsWith('styles/tokens.css'))?.css ?? ''
+    const lightBlock = /:root,\s*:root\[data-theme='light'\]\s*\{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? ''
+    const darkBlock = /:root\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/.exec(tokensCss)?.[1] ?? ''
+    assert.match(lightBlock, /color-scheme:\s*light;/, 'light block sets color-scheme: light')
+    assert.match(darkBlock, /color-scheme:\s*dark;/, 'dark block sets color-scheme: dark')
+    const tokenNames = (block: string): string[] =>
+      [...block.matchAll(/(--(?:yfn|el)-[a-z0-9-]+)\s*:/g)].map((m) => m[1]!).sort()
+    const lightTokens = tokenNames(lightBlock)
+    const darkTokens = tokenNames(darkBlock)
+    assert.ok(lightTokens.length >= 180, 'full theme token palette is present')
+    assert.deepEqual(lightTokens, darkTokens)
+  })
 })
