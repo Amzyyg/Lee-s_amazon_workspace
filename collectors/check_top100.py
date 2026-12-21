@@ -1354,6 +1354,51 @@ def check_identity_guard():
           'the collected evidence of the drifted run is kept')
 
 
+TOP100_V2_BASE_COLUMNS = (
+    'snapshot_id', 'ordinal', 'position', 'rank', 'major_category_rank', 'minor_category_rank',
+    'minor_category_name', 'image_url', 'asin', 'brand', 'price', 'currency', 'rating', 'review_count',
+    'listed_at', 'listing_days', 'fulfillment', 'has_a_plus', 'has_video', 'source_response_id',
+    'raw_product_index')
+TOP100_V2_DERIVED_SQL = (
+    "CASE WHEN jsonb_typeof(r.product -> 'parent') = 'string' "
+    "AND (r.product ->> 'parent') ~ '^[A-Z0-9]{10}$' THEN r.product ->> 'parent' END AS parent_asin",
+    "CASE WHEN s.interface_id = 'sellersprite:product_research' "
+    "THEN CASE WHEN jsonb_typeof(r.product -> 'units') = 'number' "
+    "THEN CASE WHEN (r.product ->> 'units')::numeric >= 0 "
+    "AND (r.product ->> 'units')::numeric = trunc((r.product ->> 'units')::numeric) "
+    "THEN trunc((r.product ->> 'units')::numeric)::text END END END AS parent_monthly_sales",
+    "CASE WHEN jsonb_typeof(r.product -> 'amzUnit') = 'number' "
+    "THEN CASE WHEN (r.product ->> 'amzUnit')::numeric >= 0 "
+    "AND (r.product ->> 'amzUnit')::numeric = trunc((r.product ->> 'amzUnit')::numeric) "
+    "THEN trunc((r.product ->> 'amzUnit')::numeric)::text END END AS child_sales_30d")
+TOP100_V2_JOIN_SQL = (
+    "LEFT JOIN core.top100_snapshot s ON s.snapshot_id = p.snapshot_id "
+    "LEFT JOIN raw.top100_category_product r ON r.response_id = p.source_response_id "
+    "AND r.ordinal = p.raw_product_index AND r.asin = p.asin "
+    "AND s.provider_id = 'sellersprite' "
+    "AND s.interface_id IN ('sellersprite:product_research', 'sellersprite:asin_list');")
+
+
+def top100_v2_view_problems(migration_text):
+    """Return every way the 0053 view text diverges from its exact projection, types and join predicates."""
+    sql_only = '\n'.join(line.split('--', 1)[0] for line in migration_text.splitlines())
+    marker = 'CREATE OR REPLACE VIEW mart.top100_product AS'
+    if marker not in sql_only:
+        return ['missing view definition']
+    view_body = sql_only.split(marker, 1)[1].split('COMMENT ON VIEW', 1)[0]
+    if 'FROM core.top100_product' not in view_body:
+        return ['missing FROM core.top100_product']
+    projection, joins = view_body.split('FROM core.top100_product', 1)
+    problems = []
+    expected_projection = 'SELECT ' + ', '.join(
+        ['p.' + column for column in TOP100_V2_BASE_COLUMNS] + list(TOP100_V2_DERIVED_SQL))
+    if ' '.join(projection.split()) != expected_projection:
+        problems.append('projection expressions, NULL/zero behaviour or types differ from 0053')
+    if ' '.join(joins.split()) != 'p ' + TOP100_V2_JOIN_SQL:
+        problems.append('complete LEFT JOIN predicates differ from 0053')
+    return problems
+
+
 def check_sql_schema_invariants():
     """The exact SQL the collector emits against the ACTUAL shared schema (0016) and migration 0020."""
     conn = FakeConnection(base_config(), ('secret-one',))
@@ -1443,6 +1488,27 @@ def check_sql_schema_invariants():
     check("s.interface_id = 'sellersprite:product_research'" in parent_expr and "'units'" in parent_expr and
           'monthlySales' not in parent_expr,
           '0053 publishes historical units only under product_research and leaves V2 parent sales NULL')
+    check(top100_v2_view_problems(view_migration) == [],
+          '0053 projection expressions, NULL/zero behaviour, types and join predicates are exact')
+    weakened_views = [
+        ('V2 parent sales zero fallback', view_migration.replace(
+            '       END AS parent_monthly_sales,',
+            "       ELSE '0' END AS parent_monthly_sales,")),
+        ('suppressed child zero', view_migration.replace(
+            "THEN trunc((r.product ->> 'amzUnit')::numeric)::text",
+            "THEN NULLIF(trunc((r.product ->> 'amzUnit')::numeric)::text, '0')")),
+        ('always NULL family ASIN', re.sub(
+            r"CASE WHEN jsonb_typeof\(r\.product -> 'parent'\)[\s\S]*?END AS parent_asin",
+            'NULL AS parent_asin', view_migration, count=1)),
+        ('changed child sales type', view_migration.replace(
+            "THEN trunc((r.product ->> 'amzUnit')::numeric)::text",
+            "THEN trunc((r.product ->> 'amzUnit')::numeric)::integer")),
+        ('OR TRUE join bypass', view_migration.replace(
+            'AND r.asin = p.asin', 'AND (r.asin = p.asin OR TRUE)')),
+    ]
+    for name, weakened in weakened_views:
+        check(weakened != view_migration, 'negative case changes the view SQL: ' + name)
+        check(top100_v2_view_problems(weakened) != [], '0053 view check rejects ' + name)
     for forbidden in ('monthlySales', 'monthlySalesScope', 'monthlyRevenue', 'amzSales', "-> 'revenue'"):
         check(forbidden not in view_body, '0053 never projects ' + forbidden + ' instead of unit sales')
     check(not re.search(r'(?i)\b(DROP|ALTER)\s+VIEW\b', sql_only) and
