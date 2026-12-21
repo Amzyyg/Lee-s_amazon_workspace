@@ -8,6 +8,7 @@ from urllib.error import HTTPError, URLError
 
 import market_traffic as mt
 import competitor_monitoring as cm
+import check_sellersprite_week_dates as week_check
 
 
 class Response(io.BytesIO):
@@ -159,7 +160,7 @@ def main():
         {'type': 'text', 'text': json.dumps({'asin': 'B012345678'})}]}}
     for text in (json.dumps(sorftime_reply), 'event: message\ndata: ' + json.dumps(sorftime_reply) + '\n\n'):
         with patch('urllib.request.urlopen', return_value=Response(text)) as transport:
-            status, payload, error, sent = cm.Client('sorftime-legacy', secret).call(sorftime_arguments)
+            status, payload, error, sent, _ = cm.Client('sorftime-legacy', secret).call(sorftime_arguments)
             sent_request = transport.call_args.args[0]
             sent_headers = headers_of(sent_request)
             assert sent_headers['accept'] == 'application/json, text/event-stream'
@@ -173,9 +174,21 @@ def main():
     failure = HTTPError('https://example.invalid/mcp', 406, 'synthetic', {},
                         io.BytesIO(json.dumps(not_acceptable).encode('utf8')))
     with patch('urllib.request.urlopen', side_effect=failure) as transport:
-        assert cm.Client('sorftime-legacy', secret).call(sorftime_arguments) == (406, not_acceptable, mt.ERROR_HTTP, True)
+        assert cm.Client('sorftime-legacy', secret).call(sorftime_arguments) == (406, not_acceptable, mt.ERROR_HTTP, True, None)
         assert transport.call_count == 1
-    print('PASS: SellerSprite V2 JSON/SSE transport, endpoint, errors, redaction, no replay, ledger, unchanged Sorftime')
+    partial_end = ends[-1] + timedelta(weeks=1)
+    week_payload = {'keyword': 'SYN-KEYWORD', 'marketplace': 'DE', 'granularity': 'WEEK', 'series': {
+        'abaRank': [{'date': partial_end.isoformat(), 'value': 99},
+                    {'date': ends[4].isoformat(), 'value': 5},
+                    {'date': ends[3].isoformat(), 'value': 4},
+                    {'date': ends[2].isoformat(), 'value': 3},
+                    {'date': ends[0].isoformat(), 'value': 1}],
+        'abaSearchVolume': [{'date': ends[4].isoformat(), 'value': '40'},
+                            {'date': ends[3].isoformat(), 'value': None},
+                            {'date': ends[1].isoformat(), 'value': '0'}]}}
+    assert len(week_check.check(week_payload)) == 5
+    print('PASS: SellerSprite V2 JSON/SSE transport, endpoint, errors, redaction, no replay, ledger, '
+          'unchanged Sorftime, week dates')
 
 
 if __name__ == '__main__':
