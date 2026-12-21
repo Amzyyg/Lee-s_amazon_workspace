@@ -29,7 +29,7 @@ const run = (scope: ScopeRef, overrides: Record<string, unknown> = {}) => ({
   projectActive: true,
   siteActive: true,
   channel: 'manual',
-  interfaceId: 'sellersprite:aba_research_trend',
+  interfaceId: 'sellersprite:keyword_aba_trend',
   providerId: 'sellersprite',
   state: 'pending',
   requestedAt: '2026-10-27T09:00:00+08:00',
@@ -74,10 +74,10 @@ const scopeBody = (scope: ScopeRef, overrides: Record<string, unknown> = {}) => 
 })
 
 const week = (from: string, to: string) => ({ periodFrom: from, periodTo: to })
-const W1 = week('2026-09-21', '2026-09-27')
-const W2 = week('2026-09-28', '2026-10-04')
-const W3 = week('2026-10-05', '2026-10-11')
-const W4 = week('2026-10-12', '2026-10-18')
+const W1 = week('2026-09-20', '2026-09-26')
+const W2 = week('2026-09-27', '2026-10-03')
+const W3 = week('2026-10-04', '2026-10-10')
+const W4 = week('2026-10-11', '2026-10-17')
 
 const trafficQuery: MarketTrafficQuery = { projectId: A_DE.projectId, siteCode: A_DE.siteCode, keywordIds: [keywordIdOf(A_DE)], weeks: 5 }
 
@@ -86,7 +86,7 @@ const trafficBody = (overrides: Record<string, unknown> = {}) => ({
   source: 'mart.market_traffic_week',
   grain: 'project+site+provider+keyword+sourceWeek',
   providerId: 'sellersprite',
-  interfaceId: 'sellersprite:aba_research_trend',
+  interfaceId: 'sellersprite:keyword_aba_trend',
   metric: { family: 'abaWeeklySearchVolume', state: 'available', unit: 'searchesPerWeek', axisRole: 'demand', unavailableReason: null },
   metricFamilies: [
     { family: 'abaWeeklySearchVolume', state: 'available', unit: 'searchesPerWeek', axisRole: 'demand', unavailableReason: null },
@@ -210,6 +210,10 @@ describe('operations market traffic binding: exact source weeks, null vs zero, o
     const result = parseMarketTraffic(trafficBody(), trafficQuery)
     const axis = periodAxis(result.weeks, result.series, result.missingWeeks)
     assert.deepEqual(axis, [W1, W2, W3, W4])
+    assert.ok(
+      result.weeks.every((item) => new Date(`${item.periodFrom}T00:00:00Z`).getUTCDay() === 0 && new Date(`${item.periodTo}T00:00:00Z`).getUTCDay() === 6),
+      'published weeks run Sunday to Saturday',
+    )
     const points = result.series[0].points
     assert.deepEqual(valuesOnPeriods(axis, points), [12345, 0, null, null])
     assert.deepEqual(

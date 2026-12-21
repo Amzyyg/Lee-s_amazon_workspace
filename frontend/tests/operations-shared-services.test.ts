@@ -32,7 +32,19 @@ const credential = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-const provider = (providerId: string, interfaceId: string, unit: string, credentials: unknown[] = []) => ({
+const sellerspriteConsumers = [
+  { moduleKey: 'marketTraffic', label: 'SYN 市场流量', interfaceId: 'sellersprite:keyword_aba_trend' },
+  { moduleKey: 'top100', label: 'SYN Top100', interfaceId: 'sellersprite:asin_list' },
+  { moduleKey: 'competitorMonitoring', label: 'SYN 竞品监控', interfaceId: 'sellersprite:asin_detail' },
+]
+
+const provider = (
+  providerId: string,
+  interfaceId: string,
+  unit: string,
+  credentials: unknown[] = [],
+  consumers: unknown[] = [{ moduleKey: 'marketTraffic', label: 'SYN 市场流量', interfaceId }],
+) => ({
   providerId,
   name: `SYN ${providerId}`,
   interfaceId,
@@ -43,19 +55,25 @@ const provider = (providerId: string, interfaceId: string, unit: string, credent
   unavailableReason: providerId === 'xydc' ? 'SYN unconfirmed' : null,
   credentials,
   ring: { providerId, active: credentials.length, invalid: 0, disabled: 0, total: credentials.length },
-  consumers: [{ moduleKey: 'marketTraffic', label: 'SYN 市场流量', interfaceId }],
+  consumers,
 })
 
 const optionsBody = () => ({
   providers: [
     provider('xydc', 'xydc:get_keyword_aba_trends', 'credits'),
-    provider('sellersprite', 'sellersprite:aba_research_trend', 'request', [credential()]),
+    provider('sellersprite', 'sellersprite:keyword_aba_trend', 'request', [credential()], sellerspriteConsumers),
     provider('sorftime-legacy', 'sorftime-legacy:keyword_trend', 'callConsumption'),
   ],
-  modules: [{ moduleKey: 'marketTraffic', label: 'SYN 市场流量', state: 'implemented', unavailableReason: null }],
+  modules: [
+    { moduleKey: 'marketTraffic', label: 'SYN 市场流量', state: 'implemented', unavailableReason: null },
+    { moduleKey: 'top100', label: 'SYN Top100', state: 'implemented', unavailableReason: null },
+    { moduleKey: 'competitorMonitoring', label: 'SYN 竞品监控', state: 'implemented', unavailableReason: null },
+  ],
   consumers: [
     { moduleKey: 'marketTraffic', label: 'SYN 市场流量', providerId: 'xydc', interfaceId: 'xydc:get_keyword_aba_trends' },
-    { moduleKey: 'marketTraffic', label: 'SYN 市场流量', providerId: 'sellersprite', interfaceId: 'sellersprite:aba_research_trend' },
+    { moduleKey: 'marketTraffic', label: 'SYN 市场流量', providerId: 'sellersprite', interfaceId: 'sellersprite:keyword_aba_trend' },
+    { moduleKey: 'top100', label: 'SYN Top100', providerId: 'sellersprite', interfaceId: 'sellersprite:asin_list' },
+    { moduleKey: 'competitorMonitoring', label: 'SYN 竞品监控', providerId: 'sellersprite', interfaceId: 'sellersprite:asin_detail' },
   ],
   projects: [
     { projectId: 'SYN-PA', name: 'SYN A', active: true, sites: [{ siteCode: 'DE', label: 'SYN DE', active: true }, { siteCode: 'FR', label: 'SYN FR', active: false }] },
@@ -80,7 +98,7 @@ const run = (projectId: string, siteCode: string, overrides: Record<string, unkn
   siteActive: projectId !== 'SYN-PB',
   channel: 'manual',
   providerId: 'sellersprite',
-  interfaceId: 'sellersprite:aba_research_trend',
+  interfaceId: 'sellersprite:keyword_aba_trend',
   state: 'completed',
   requestedAt: '2026-10-27T09:00:00+08:00',
   startedAt: null,
@@ -106,7 +124,7 @@ const usageRow = (overrides: Partial<SharedUsageRow> & Record<string, unknown> =
   siteActive: true,
   moduleKey: 'marketTraffic',
   providerId: 'sellersprite',
-  interfaceId: 'sellersprite:aba_research_trend',
+  interfaceId: 'sellersprite:keyword_aba_trend',
   unit: 'request',
   unitLabel: 'SYN unit',
   chargeState: 'estimated',
@@ -180,7 +198,13 @@ describe('shared credentials: global ring, write-only, no project or site', () =
     assert.deepEqual(options.providers.map((item) => item.ring.active), [0, 1, 0])
     assert.equal(options.projects[1].active, false)
     assert.equal(options.projects[0].sites[1].active, false)
-    assert.deepEqual([...new Set(options.consumers.map((item) => item.moduleKey))], ['marketTraffic'])
+    assert.deepEqual([...new Set(options.consumers.map((item) => item.moduleKey))], ['marketTraffic', 'top100', 'competitorMonitoring'])
+    assert.deepEqual(knownInterfaces(options, 'sellersprite'), [
+      'sellersprite:keyword_aba_trend',
+      'sellersprite:asin_list',
+      'sellersprite:asin_detail',
+    ])
+    assert.equal(options.providers[1].unit, 'request')
     const leaked = optionsBody()
     ;(leaked.providers[1].credentials[0] as Record<string, unknown>).secret = 'SYN-LEAK'
     assert.throws(() => parseSharedOptions(leaked))
@@ -261,6 +285,34 @@ describe('central usage: native units, charge states and unknown quantities', ()
     assert.equal(addDecimal('12345678901234567', '1'), '12345678901234568')
   })
 
+  it('keeps zero confirmed, unknown and unsent usage as separate charge states', () => {
+    const rows = [
+      usageRow({ chargeState: 'confirmed', quantity: '0', attempts: 1, sentRequests: 1 }),
+      usageRow({ chargeState: 'unknown', quantity: null, attempts: 1, sentRequests: 1, failedSends: 1 }),
+      usageRow({ chargeState: 'notCharged', quantity: '0', attempts: 2, sentRequests: 0, notSentAttempts: 2 }),
+    ] as SharedUsageRow[]
+    const groups = groupUsage(rows, ['xydc', 'sellersprite', 'sorftime-legacy'])
+    assert.equal(groups.length, 1)
+    assert.equal(groups[0].interfaceId, 'sellersprite:keyword_aba_trend')
+    assert.equal(groups[0].unit, 'request')
+    assert.deepEqual(
+      groups[0].chips.map((chip) => [chip.chargeState, chip.knownQuantity, chip.knownRows, chip.unknownRows]),
+      [
+        ['confirmed', '0', 1, 0],
+        ['unknown', null, 0, 1],
+        ['notCharged', '0', 1, 0],
+      ],
+    )
+    assert.deepEqual(
+      groups[0].rows.map((row) => [row.chargeState, row.sentRequests, row.notSentAttempts]),
+      [
+        ['confirmed', 1, 0],
+        ['unknown', 1, 0],
+        ['notCharged', 0, 2],
+      ],
+    )
+  })
+
   it('reads the default Asia/Shanghai range and rejects rows of another site', async () => {
     const options = parseSharedOptions(optionsBody())
     const { filters } = parseActivityQuery({ siteCode: 'DE' }, options)
@@ -280,18 +332,23 @@ describe('central runs and usage: stopped Top100 beside marketTraffic', () => {
       runId: 'SYN-R-T100',
       moduleKey: 'top100',
       providerId: 'sellersprite',
-      interfaceId: 'sellersprite:product_research',
+      interfaceId: 'sellersprite:asin_list',
       state: 'stopped',
       errorCode: 'STOPPED_BY_USER',
       ...overrides,
     })
 
-  it('parses one stopped Top100 run together with marketTraffic runs; the page is not rejected', async () => {
+  it('parses one stopped Top100 run beside current and historical marketTraffic runs; the page is not rejected', async () => {
     const options = parseSharedOptions(optionsBody())
     const query = runsQuery(parseActivityQuery({}, options).filters, 50)
     restore = stubFetch(() =>
       jsonResponse({
-        runs: [run('SYN-PA', 'DE'), top100Run(), run('SYN-PA', 'FR', { state: 'failed', errorCode: 'TIMEOUT' })],
+        runs: [
+          run('SYN-PA', 'DE'),
+          top100Run(),
+          run('SYN-PA', 'FR', { state: 'failed', errorCode: 'TIMEOUT' }),
+          run('SYN-PA', 'DE', { runId: 'SYN-R-HIST', interfaceId: 'sellersprite:aba_research_trend' }),
+        ],
         limit: 50,
         offset: 0,
         hasMore: false,
@@ -303,9 +360,11 @@ describe('central runs and usage: stopped Top100 beside marketTraffic', () => {
       ['marketTraffic', 'completed'],
       ['top100', 'stopped'],
       ['marketTraffic', 'failed'],
+      ['marketTraffic', 'completed'],
     ])
-    assert.equal(page.runs[1].interfaceId, 'sellersprite:product_research')
-    assert.equal(page.runs[0].interfaceId, 'sellersprite:aba_research_trend', 'marketTraffic keeps its own interface')
+    assert.equal(page.runs[1].interfaceId, 'sellersprite:asin_list')
+    assert.equal(page.runs[0].interfaceId, 'sellersprite:keyword_aba_trend', 'marketTraffic keeps its own interface')
+    assert.equal(page.runs[3].interfaceId, 'sellersprite:aba_research_trend', 'historical record stays distinct from current activity')
   })
 
   it('still rejects a state outside the contract, so the whitelist did not become a wildcard', async () => {
@@ -357,41 +416,52 @@ describe('central runs and usage: stopped Top100 beside marketTraffic', () => {
     assert.equal(isOpenRun({ state: 'processing' } as never), true)
   })
 
-  it('treats sellersprite:product_research as an ordinary dynamic interface in options, runs and usage', async () => {
-    const body = optionsBody()
-    body.providers[1] = {
-      ...body.providers[1],
-      consumers: [
-        { moduleKey: 'marketTraffic', label: 'SYN 市场流量', interfaceId: 'sellersprite:aba_research_trend' },
-        { moduleKey: 'top100', label: 'SYN Top100', interfaceId: 'sellersprite:product_research' },
+  it('attributes the three V2 interfaces to their modules, filters runs exactly and groups usage lexically with history separate', async () => {
+    const options = parseSharedOptions(optionsBody())
+    assert.deepEqual(
+      options.consumers
+        .filter((item) => item.providerId === 'sellersprite')
+        .map((item) => [item.moduleKey, item.interfaceId]),
+      [
+        ['marketTraffic', 'sellersprite:keyword_aba_trend'],
+        ['top100', 'sellersprite:asin_list'],
+        ['competitorMonitoring', 'sellersprite:asin_detail'],
       ],
-    }
-    body.consumers = [...body.consumers, { moduleKey: 'top100', label: 'SYN Top100', providerId: 'sellersprite', interfaceId: 'sellersprite:product_research' }]
-    body.modules = [...body.modules, { moduleKey: 'top100', label: 'SYN Top100', state: 'implemented', unavailableReason: null }]
-    const options = parseSharedOptions(body)
-    assert.ok(knownInterfaces(options, 'sellersprite').includes('sellersprite:product_research'))
-    assert.ok(knownInterfaces(options, 'sellersprite').includes('sellersprite:aba_research_trend'))
+    )
+    assert.deepEqual(knownInterfaces(options, 'sellersprite'), [
+      'sellersprite:keyword_aba_trend',
+      'sellersprite:asin_list',
+      'sellersprite:asin_detail',
+    ])
 
-    const { filters, invalid } = parseActivityQuery({ providerId: 'sellersprite', interfaceId: 'sellersprite:product_research', moduleKey: 'top100', state: 'stopped' }, options)
+    const { filters, invalid } = parseActivityQuery(
+      { providerId: 'sellersprite', interfaceId: 'sellersprite:asin_list', moduleKey: 'top100', state: 'stopped' },
+      options,
+    )
     assert.deepEqual(invalid, [])
-    assert.equal(filters.interfaceId, 'sellersprite:product_research')
+    assert.equal(filters.interfaceId, 'sellersprite:asin_list')
     const query = runsQuery(filters, 50)
     restore = stubFetch(() => jsonResponse({ runs: [top100Run()], limit: 50, offset: 0, hasMore: false, businessDate: '2026-10-27' })).restore
     assert.equal((await fetchCentralRuns(query, new AbortController().signal)).runs[0].state, 'stopped')
     restore()
-    // A marketTraffic row answering a product_research filter is still refused (exact attribution unchanged).
+    // A marketTraffic row or a historical V1 row answering an asin_list filter is still refused (exact attribution unchanged).
     restore = stubFetch(() => jsonResponse({ runs: [run('SYN-PA', 'DE', { state: 'stopped' })], limit: 50, offset: 0, hasMore: false, businessDate: '2026-10-27' })).restore
     await assert.rejects(() => fetchCentralRuns(query, new AbortController().signal), (error: unknown) => error instanceof ApiError && error.kind === 'invalid')
     restore()
+    restore = stubFetch(() => jsonResponse({ runs: [top100Run({ interfaceId: 'sellersprite:product_research' })], limit: 50, offset: 0, hasMore: false, businessDate: '2026-10-27' })).restore
+    await assert.rejects(() => fetchCentralRuns(query, new AbortController().signal), (error: unknown) => error instanceof ApiError && error.kind === 'invalid')
+    restore()
 
-    // Usage: Top100 and marketTraffic rows of the same provider stay separate interface groups.
+    // Usage: current V2 interfaces stay separate groups in lexical order; a historical V1 row stays its own record.
     const usageQ = usageQuery(parseActivityQuery({}, options).filters, options.businessDate)
     restore = stubFetch(() =>
       jsonResponse({
         granularity: 'daily',
         rows: [
           usageRow(),
-          usageRow({ moduleKey: 'top100', interfaceId: 'sellersprite:product_research', quantity: '1', chargeState: 'confirmed' }),
+          usageRow({ moduleKey: 'top100', interfaceId: 'sellersprite:asin_list', quantity: '1', chargeState: 'confirmed' }),
+          usageRow({ moduleKey: 'competitorMonitoring', interfaceId: 'sellersprite:asin_detail', quantity: '3', chargeState: 'confirmed' }),
+          usageRow({ moduleKey: 'marketTraffic', interfaceId: 'sellersprite:aba_research_trend', quantity: '5', chargeState: 'confirmed' }),
         ],
         appliedFrom: usageQ.from,
         appliedTo: usageQ.to,
@@ -400,7 +470,20 @@ describe('central runs and usage: stopped Top100 beside marketTraffic', () => {
     ).restore
     const usage = await fetchCentralUsage(usageQ, new AbortController().signal)
     const groups = groupUsage(usage.rows, ['xydc', 'sellersprite', 'sorftime-legacy'])
-    assert.deepEqual(groups.map((group) => group.interfaceId), ['sellersprite:aba_research_trend', 'sellersprite:product_research'])
-    assert.deepEqual(groups.map((group) => group.chips.map((chip) => [chip.chargeState, chip.knownQuantity])), [[['estimated', '2']], [['confirmed', '1']]])
+    assert.deepEqual(groups.map((group) => group.interfaceId), [
+      'sellersprite:aba_research_trend',
+      'sellersprite:asin_detail',
+      'sellersprite:asin_list',
+      'sellersprite:keyword_aba_trend',
+    ])
+    assert.deepEqual(
+      groups.map((group) => group.chips.map((chip) => [chip.chargeState, chip.knownQuantity])),
+      [
+        [['confirmed', '5']],
+        [['confirmed', '3']],
+        [['confirmed', '1']],
+        [['estimated', '2']],
+      ],
+    )
   })
 })
