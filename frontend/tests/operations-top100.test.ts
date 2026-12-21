@@ -123,7 +123,7 @@ const configBody = (overrides: Record<string, unknown> = {}) => ({
     label: 'SYN label',
     providerId: 'sellersprite',
     providerName: '卖家精灵',
-    interfaceId: 'sellersprite:bsr_category_best_seller',
+    interfaceId: 'sellersprite:asin_list',
     categoryNodeId: 'SYN-NODE',
     categoryPath: null,
     categoryIdentity: 'SYN-NODE',
