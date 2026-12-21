@@ -1354,6 +1354,51 @@ def check_identity_guard():
           'the collected evidence of the drifted run is kept')
 
 
+TOP100_V2_BASE_COLUMNS = (
+    'snapshot_id', 'ordinal', 'position', 'rank', 'major_category_rank', 'minor_category_rank',
+    'minor_category_name', 'image_url', 'asin', 'brand', 'price', 'currency', 'rating', 'review_count',
+    'listed_at', 'listing_days', 'fulfillment', 'has_a_plus', 'has_video', 'source_response_id',
+    'raw_product_index')
+TOP100_V2_DERIVED_SQL = (
+    "CASE WHEN jsonb_typeof(r.product -> 'parent') = 'string' "
+    "AND (r.product ->> 'parent') ~ '^[A-Z0-9]{10}$' THEN r.product ->> 'parent' END AS parent_asin",
+    "CASE WHEN s.interface_id = 'sellersprite:product_research' "
+    "THEN CASE WHEN jsonb_typeof(r.product -> 'units') = 'number' "
+    "THEN CASE WHEN (r.product ->> 'units')::numeric >= 0 "
+    "AND (r.product ->> 'units')::numeric = trunc((r.product ->> 'units')::numeric) "
+    "THEN trunc((r.product ->> 'units')::numeric)::text END END END AS parent_monthly_sales",
+    "CASE WHEN jsonb_typeof(r.product -> 'amzUnit') = 'number' "
+    "THEN CASE WHEN (r.product ->> 'amzUnit')::numeric >= 0 "
+    "AND (r.product ->> 'amzUnit')::numeric = trunc((r.product ->> 'amzUnit')::numeric) "
+    "THEN trunc((r.product ->> 'amzUnit')::numeric)::text END END AS child_sales_30d")
+TOP100_V2_JOIN_SQL = (
+    "LEFT JOIN core.top100_snapshot s ON s.snapshot_id = p.snapshot_id "
+    "LEFT JOIN raw.top100_category_product r ON r.response_id = p.source_response_id "
+    "AND r.ordinal = p.raw_product_index AND r.asin = p.asin "
+    "AND s.provider_id = 'sellersprite' "
+    "AND s.interface_id IN ('sellersprite:product_research', 'sellersprite:asin_list');")
+
+
+def top100_v2_view_problems(migration_text):
+    """Return every way the 0053 view text diverges from its exact projection, types and join predicates."""
+    sql_only = '\n'.join(line.split('--', 1)[0] for line in migration_text.splitlines())
+    marker = 'CREATE OR REPLACE VIEW mart.top100_product AS'
+    if marker not in sql_only:
+        return ['missing view definition']
+    view_body = sql_only.split(marker, 1)[1].split('COMMENT ON VIEW', 1)[0]
+    if 'FROM core.top100_product' not in view_body:
+        return ['missing FROM core.top100_product']
+    projection, joins = view_body.split('FROM core.top100_product', 1)
+    problems = []
+    expected_projection = 'SELECT ' + ', '.join(
+        ['p.' + column for column in TOP100_V2_BASE_COLUMNS] + list(TOP100_V2_DERIVED_SQL))
+    if ' '.join(projection.split()) != expected_projection:
+        problems.append('projection expressions, NULL/zero behaviour or types differ from 0053')
+    if ' '.join(joins.split()) != 'p ' + TOP100_V2_JOIN_SQL:
+        problems.append('complete LEFT JOIN predicates differ from 0053')
+    return problems
+
+
 def check_sql_schema_invariants():
     """The exact SQL the collector emits against the ACTUAL shared schema (0016) and migration 0020."""
     conn = FakeConnection(base_config(), ('secret-one',))
@@ -1408,6 +1453,70 @@ def check_sql_schema_invariants():
           'one snapshot per RUN; no unique (project, site, day) rule hides same-day snapshots')
     check('source_response_id       bigint NOT NULL REFERENCES raw.top100_category_response' in migration,
           'every published row links to its own stored response')
+
+    view_migration = (COLLECTORS.parent / 'database' / 'migrations' /
+                      '0053_top100_sellersprite_v2.sql').read_text(encoding='utf-8')
+    sql_only = '\n'.join(line.split('--', 1)[0] for line in view_migration.splitlines())
+    view_body = sql_only.split('CREATE OR REPLACE VIEW mart.top100_product AS', 1)[1].split('COMMENT ON VIEW', 1)[0]
+    expected_columns = ['snapshot_id', 'ordinal', 'position', 'rank', 'major_category_rank', 'minor_category_rank',
+                        'minor_category_name', 'image_url', 'asin', 'brand', 'price', 'currency', 'rating',
+                        'review_count', 'listed_at', 'listing_days', 'fulfillment', 'has_a_plus', 'has_video',
+                        'source_response_id', 'raw_product_index', 'parent_asin', 'parent_monthly_sales',
+                        'child_sales_30d']
+    projection = view_body.split('SELECT', 1)[1].split('FROM core.top100_product', 1)[0]
+    view_columns = []
+    for part in projection.split(','):
+        part = ' '.join(part.split())
+        view_columns.append(part.rsplit(' AS ', 1)[1] if ' AS ' in part else part.rsplit('.', 1)[1])
+    check(view_columns == expected_columns, '0053 keeps the exact 24 output columns in order')
+    check('expected the 24-column 0021 shape' in view_migration and
+          '0053 refuses to replay' in view_migration and
+          "pg_get_viewdef('mart.top100_product'::regclass)" in view_migration,
+          '0053 fails closed on a different installed view shape or a replay')
+    check("s.interface_id IN ('sellersprite:product_research', 'sellersprite:asin_list')" in view_body and
+          "s.provider_id = 'sellersprite'" in view_body,
+          '0053 admits both SellerSprite interfaces under the one verified provider')
+    for key in ('r.response_id = p.source_response_id', 'r.ordinal = p.raw_product_index', 'r.asin = p.asin'):
+        check(key in view_body, '0053 keeps the exact join key ' + key)
+    check('LEFT JOIN core.top100_snapshot s' in view_body and 'LEFT JOIN raw.top100_category_product r' in view_body,
+          '0053 keeps both evidence joins left joins')
+    for field in ('units', 'amzUnit'):
+        check(("(r.product ->> '%s')::numeric >= 0" % field) in view_body and
+              ("(r.product ->> '%s')::numeric = trunc((r.product ->> '%s')::numeric)" % (field, field)) in view_body,
+              '0053 keeps the integral non-negative numeric check for ' + field)
+    parent_expr = view_body.split('AS parent_monthly_sales')[0].rsplit('AS parent_asin', 1)[-1]
+    check("s.interface_id = 'sellersprite:product_research'" in parent_expr and "'units'" in parent_expr and
+          'monthlySales' not in parent_expr,
+          '0053 publishes historical units only under product_research and leaves V2 parent sales NULL')
+    check(top100_v2_view_problems(view_migration) == [],
+          '0053 projection expressions, NULL/zero behaviour, types and join predicates are exact')
+    weakened_views = [
+        ('V2 parent sales zero fallback', view_migration.replace(
+            '       END AS parent_monthly_sales,',
+            "       ELSE '0' END AS parent_monthly_sales,")),
+        ('suppressed child zero', view_migration.replace(
+            "THEN trunc((r.product ->> 'amzUnit')::numeric)::text",
+            "THEN NULLIF(trunc((r.product ->> 'amzUnit')::numeric)::text, '0')")),
+        ('always NULL family ASIN', re.sub(
+            r"CASE WHEN jsonb_typeof\(r\.product -> 'parent'\)[\s\S]*?END AS parent_asin",
+            'NULL AS parent_asin', view_migration, count=1)),
+        ('changed child sales type', view_migration.replace(
+            "THEN trunc((r.product ->> 'amzUnit')::numeric)::text",
+            "THEN trunc((r.product ->> 'amzUnit')::numeric)::integer")),
+        ('OR TRUE join bypass', view_migration.replace(
+            'AND r.asin = p.asin', 'AND (r.asin = p.asin OR TRUE)')),
+    ]
+    for name, weakened in weakened_views:
+        check(weakened != view_migration, 'negative case changes the view SQL: ' + name)
+        check(top100_v2_view_problems(weakened) != [], '0053 view check rejects ' + name)
+    for forbidden in ('monthlySales', 'monthlySalesScope', 'monthlyRevenue', 'amzSales', "-> 'revenue'"):
+        check(forbidden not in view_body, '0053 never projects ' + forbidden + ' instead of unit sales')
+    check(not re.search(r'(?i)\b(DROP|ALTER)\s+VIEW\b', sql_only) and
+          not re.search(r'(?i)\b(GRANT|REVOKE)\b', sql_only),
+          '0053 replaces the view in place without dropping it or changing grants')
+    check("has_table_privilege('yfn_reader', 'mart.top100_product', 'SELECT')" in view_migration and
+          "has_table_privilege('yfn_reader', 'raw.top100_category_product', 'SELECT')" in view_migration,
+          '0053 verifies the unchanged reader grants without exposing raw evidence')
 
 
 def check_receipt_shape():
