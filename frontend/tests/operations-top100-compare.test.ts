@@ -62,7 +62,7 @@ const meta = (overrides: Partial<Top100Snapshot> = {}): Top100Snapshot => ({
   categoryPath: null,
   providerId: 'sellersprite',
   providerName: 'SYN provider',
-  interfaceId: 'sellersprite:product_research',
+  interfaceId: 'sellersprite:asin_list',
   rankKind: 'subCategoryBsrRank',
   expectedCount: 2,
   productCount: 2,
@@ -128,6 +128,13 @@ describe('top100 movement: 变化 column', () => {
     const same = rankMovementOf(row('B0SYNSAME01', 20), priorOf([row('B0SYNSAME01', 20)]))
     assert.deepEqual(same, { kind: 'same', prior: 20, current: 20 })
     assert.equal(rankMovementCell(same, null, true).text, '-')
+
+    // Parent monthly sales are absent in V2 snapshots; movement still comes from the subcategory BSR rank.
+    const noParentSales = rankMovementOf(
+      row('B0SYNNOP001', 40, { parentMonthlySales: null, childSales30d: null }),
+      priorOf([row('B0SYNNOP001', 80, { parentMonthlySales: null, childSales30d: null })]),
+    )
+    assert.deepEqual(noParentSales, { kind: 'up', delta: 40, prior: 80, current: 40 })
   })
 
   it('marks an ASIN absent from yesterday as 新增 (the arithmetic 101 is never displayed as a rank)', () => {
@@ -264,9 +271,10 @@ describe('top100 baseline: previous business day contract', () => {
     const otherNode = meta({ snapshotId: 'SYN-S-NODE', categoryNodeId: 'SYN-NODE2' })
     const otherProvider = meta({ snapshotId: 'SYN-S-PROV', providerId: 'sorftime-legacy' })
     const otherInterface = meta({ snapshotId: 'SYN-S-IFACE', interfaceId: 'sorftime-legacy:category_products' })
+    const historicalInterface = meta({ snapshotId: 'SYN-S-HIST', interfaceId: 'sellersprite:product_research' })
     const otherRankKind = meta({ snapshotId: 'SYN-S-RANK', rankKind: 'bestSellers' })
     const good = meta({ snapshotId: 'SYN-S-GOOD' })
-    const ordered = baselineCandidates([earlierDay, partial, otherNode, otherProvider, otherInterface, otherRankKind, good], current, '2026-10-27')
+    const ordered = baselineCandidates([earlierDay, partial, otherNode, otherProvider, otherInterface, historicalInterface, otherRankKind, good], current, '2026-10-27')
     assert.deepEqual(ordered.map((item) => item.snapshotId), ['SYN-S-GOOD'])
   })
 
