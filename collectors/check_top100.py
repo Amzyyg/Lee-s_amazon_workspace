@@ -19,6 +19,7 @@ import types
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+import sellersprite_v2 as sv
 
 import top100 as t
 
@@ -68,20 +69,22 @@ SELLERSPRITE_ROW = {
     "asin": "B078J8VPVW",
     "brand": "Pampers",
     "imageUrl": "https://images-na.ssl-images-amazon.com/images/I/51axlzme6aL.jpg",
-    "title": "Diapers Size 2",
-    "nodeId": 3741281,
-    "nodeIdPath": "2619525011:3741271:3741281",
-    "nodeLabelPath": "Baby Products:Diapering:Disposable Diapers",
-    "bsr": 1,
-    "units": 26289,
     "price": 64.42,
-    "ratings": 32004,
+    "currency": "EUR",
     "rating": 4.8,
-    "availableDate": 1454083200000,
-    "fulfillment": "AMZ",
-    "badge": {"bestSeller": "Y", "amazonChoice": "N", "newRelease": "N", "ebc": "Y", "video": "N"},
+    "reviewCount": 32004,
+    "fulfillment": "FBA",
+    "bsr": 1,
     "subcategories": [{"code": "3741281", "rank": 3, "label": "Disposable Diapers"},
                       {"code": "1063242", "rank": 12, "label": "Bath Rugs"}],
+    "nodeIdPath": "2619525011:3741271:3741281",
+    "nodeLabelPath": "Baby Products:Diapering:Disposable Diapers",
+    "availableDate": "2016-01-30",
+    "badges": ["BEST_SELLER", "EBC", "VIDEO"],
+    "parent": "B078J8VPVW",
+    "amzUnit": 100,
+    "monthlySales": 26289,
+    "monthlySalesScope": "representative_variant",
 }
 
 SITE = 'DE'
@@ -108,15 +111,26 @@ def sorftime_top100(n=100):
     return rows
 
 
-def sellersprite_payload(rows, total=None, page=1, pages=None):
-    data = {'items': rows}
-    if total is not None:
-        data['total'] = total
-    if pages is not None:
-        data['pages'] = pages
-        data['page'] = page
-        data['size'] = 100
-    return {'code': 'OK', 'message': 'success', 'data': data}
+def sellersprite_payload(rows, cursor=0, size=100, has_more=False, next_cursor=None, truncated=False,
+                         data_mode='NEAR_30_DAYS', data_month=None):
+    page = {'cursor': cursor, 'size': size, 'hasMore': has_more, 'truncated': truncated}
+    if has_more and next_cursor is not None:
+        page['nextCursor'] = next_cursor
+    return {'dataMode': data_mode, 'dataMonth': data_month, 'items': rows, 'page': page}
+
+
+def sellersprite_reply(payload, billing=None, status=200, error_code=None, sent=True, reason=None, envelope=True,
+                       text=None):
+    if envelope and payload is not None:
+        result = {'structuredContent': payload, 'isError': False,
+                  'serverInfo': {'name': 'synthetic', 'version': '2'}}
+        if billing is not None:
+            result['billing'] = billing
+        env = {'jsonrpc': '2.0', 'id': 2, 'result': result}
+    else:
+        env = None
+    return sv.CallResult(status, payload if error_code is None else None, env, text, billing or {}, sent,
+                         error_code, reason)
 
 
 def mcp_text(payload):
@@ -351,23 +365,61 @@ def check_sellersprite_normalization():
     check(row['major_category_rank'] == 1, 'documented major BSR is mapped')
     check(row['major_category_name'] == 'Baby Products', 'major name from nodeLabelPath')
     check(row['price'] == Decimal('64.42'), 'price parsed')
-    check(row['rating'] == Decimal('4.8') and row['review_count'] == 32004, 'rating and ratings count mapped')
-    check(row['listed_at'] == date(2016, 1, 30), 'epoch MILLISECONDS availableDate decoded')
-    check(row['has_a_plus'] is True and row['has_video'] is False, 'badge.ebc/video Y/N mapped to booleans')
+    check(row['rating'] == Decimal('4.8') and row['review_count'] == 32004, 'rating and reviewCount (ratings) mapped')
+    check(row['listed_at'] == date(2016, 1, 30) and row['listing_days'] == (DAY - date(2016, 1, 30)).days,
+          'ISO availableDate becomes listed_at and listing_days')
+    check(row['has_a_plus'] is None and row['has_video'] is None,
+          'asin_list badges never set unconfirmed A+/video flags')
     check(row['image_url'].startswith('https://') and row['asin_url'] == 'https://www.amazon.de/dp/B078J8VPVW',
           'image URL and derived site link')
-    check(row['fulfillment'] == 'AMZ', 'fulfillment mapped')
+    check(row['fulfillment'] == 'FBA', 'fulfillment mapped')
 
     no_badge = t.normalize_response('sellersprite', sellersprite_payload([
-        sellersprite_row(badge={}, price=0)]), SITE, DAY, '3741281')[0]
-    check(no_badge['has_a_plus'] is None and no_badge['has_video'] is None, 'unstated badge stays unknown')
+        sellersprite_row(badges=None, price=0)]), SITE, DAY, '3741281')[0]
+    check(no_badge['has_a_plus'] is None and no_badge['has_video'] is None, 'absent badges stay null')
     check(no_badge['price'] == Decimal('0'), 'sellersprite price 0 preserved')
 
     wrong_target = t.normalize_response('sellersprite', sellersprite_payload([
         sellersprite_row(subcategories=[{'code': '1063242', 'rank': 12, 'label': 'Bath Rugs'}])]),
         SITE, DAY, '3741281')[0]
-    check(wrong_target['rank'] is None, 'a row without the configured category carries no rank')
+    check(wrong_target['rank'] is None and wrong_target['minor_category_rank'] is None and
+          wrong_target['minor_category_name'] is None, 'a row without the configured category carries no rank')
 
+    out_of_window = t.normalize_response('sellersprite', sellersprite_payload([
+        sellersprite_row(subcategories=[{'code': '3741281', 'rank': 150, 'label': 'Disposable Diapers'}])]),
+        SITE, DAY, '3741281')[0]
+    check(out_of_window['rank'] is None and out_of_window['minor_category_rank'] is None,
+          'only a target BSR inside the requested 1..100 window is used')
+
+    second_entry = t.normalize_response('sellersprite', sellersprite_payload([
+        sellersprite_row(subcategories=[{'code': '1063242', 'rank': 12, 'label': 'Bath Rugs'},
+                                        {'code': '3741281', 'rank': 7, 'label': 'Disposable Diapers'}])]),
+        SITE, DAY, '3741281')[0]
+    check(second_entry['rank'] == 7 and second_entry['minor_category_rank'] == 7,
+          'the matching subcategory code wins over list position')
+
+    for bad_payload in (sellersprite_payload([SELLERSPRITE_ROW], data_mode='MONTHLY'),
+                        sellersprite_payload([SELLERSPRITE_ROW], data_month='202601')):
+        try:
+            t.normalize_response('sellersprite', bad_payload, SITE, DAY, '3741281')
+            raise AssertionError('a wrong data mode must not pass as NEAR_30_DAYS')
+        except t.PlanError as exc:
+            check(str(exc) == t.ERROR_UNEXPECTED, 'a wrong sales timing contract fails closed')
+
+    ties = [sellersprite_row(asin='B0TIE00001', subcategories=[{'code': '3741281', 'rank': 5, 'label': 'Diapers'}]),
+            sellersprite_row(asin='B0TIE00002', subcategories=[{'code': '3741281', 'rank': 5, 'label': 'Diapers'}])]
+    tied_rows = t.normalize_rows('sellersprite', evidence(ties), SITE, DAY, '3741281')
+    check([item['rank'] for item in tied_rows] == [5, 5] and tied_rows[0]['asin'] == 'B0TIE00001' and
+          tied_rows[1]['asin'] == 'B0TIE00002', 'tied target ranks keep the provider order')
+    check(t.validate_snapshot(tied_rows)['product_count'] == 2, 'tied target ranks are a valid ranked listing')
+
+    duplicate_rows = t.normalize_rows('sellersprite', evidence([
+        sellersprite_row(asin='B0DUP00001'), sellersprite_row(asin='B0DUP00001')]), SITE, DAY, '3741281')
+    try:
+        t.validate_snapshot(duplicate_rows)
+        raise AssertionError('duplicate ASINs must not publish')
+    except t.PlanError as exc:
+        check(str(exc) == t.ERROR_INCOMPLETE, 'duplicate ASINs fail the publication gate')
 
 # ---------------------------------------------------------------------- provider requests
 
@@ -377,21 +429,57 @@ def check_request_contracts():
                              category_path='2619525011:3741271:3741281')
     entry = t.plan(documented, [{'credential_id': 1, 'secret': 'k'}])
     arguments = t.build_arguments('sellersprite', entry)
-    check(arguments['nodeIdPaths'] == ['2619525011:3741271:3741281'], 'documented nodeIdPaths list')
-    check(arguments['nodeIdPathEqual'] is True, 'exact category query')
-    check(arguments['filterSub'] == 'Y', 'filterSub=Y makes the sub rank window effective')
-    check(arguments['minSubBsrRank'] == 1 and arguments['maxSubBsrRank'] == 100, 'documented 1..100 sub rank window')
-    check(arguments['page'] == 1 and arguments['size'] == 100, 'page starts at 1, size is the documented maximum')
+    check(t.interface_of('sellersprite') == 'sellersprite:asin_list' and entry['interface_id'] == 'sellersprite:asin_list',
+          'sellersprite uses the catalogued V2 asin_list interface')
+    check(arguments['categoryId'] == '3741281', 'categoryId is the configured node id string, not the path')
+    check(arguments['categoryIdExact'] is True, 'categoryIdExact keeps the category exact')
+    check(arguments['filterSub'] is True, 'filterSub true enables the sub-category rank window')
+    check(arguments['subBsr'] == {'min': 1, 'max': 100}, 'documented 1..100 sub BSR window')
+    check(arguments['page'] == {'cursor': 0, 'size': 100}, 'cursor starts at 0, size is the documented maximum')
     check(arguments['marketplace'] == 'DE', 'provider site token')
+    check(arguments['includeFields'] == ['asin', 'brand', 'imageUrl', 'price', 'currency', 'rating', 'reviewCount',
+                                         'fulfillment', 'bsr', 'subcategories', 'nodeIdPath', 'nodeLabelPath',
+                                         'availableDate', 'badges', 'parent', 'amzUnit', 'monthlySales',
+                                         'monthlySalesScope'], 'exact V2 field selection')
+    check(not any(key in arguments for key in ('request', 'orderField', 'desc', 'dataMonth', 'nodeIdPaths',
+                                              'nodeIdPathEqual', 'minSubBsrRank', 'maxSubBsrRank')),
+          'no V1 wrapper, sales sort, timing or V1 filter fields are sent')
     body = t.build_mcp_body('sellersprite', arguments)
-    check(body['params']['name'] == 'product_research', 'the real documented tool, no invented tool name')
-    check(body['params']['arguments'] == {'request': arguments}, 'official wrapper is exactly {"request": {...}}')
-    check('order' not in arguments, 'no sales sort is requested; the rank window is the filter')
+    check(body['params']['name'] == 'asin_list', 'the real documented V2 tool name is sent')
+    check(body['params']['arguments'] == arguments and 'request' not in body['params']['arguments'],
+          'flat V2 arguments beside params.name')
+    check(t.build_arguments('sellersprite', entry, cursor=100)['page'] == {'cursor': 100, 'size': 100},
+          'the advertised cursor is sent as the next page window')
+    try:
+        t.build_arguments('sellersprite', entry, cursor=2001)
+        raise AssertionError('a cursor beyond the documented ceiling must be refused')
+    except t.PlanError as exc:
+        check(str(exc) == t.ERROR_INCOMPLETE, 'a cursor beyond the documented ceiling is refused')
+
+    captured = {}
+
+    class FakeV2:
+        def __init__(self, secret):
+            captured['secret'] = secret
+
+        def call(self, tool, arguments, timeout):
+            captured.update(tool=tool, arguments=arguments, timeout=timeout)
+            return sellersprite_reply(sellersprite_payload([], cursor=0))
+
+    original_client = sv.SellerSpriteV2
+    sv.SellerSpriteV2 = FakeV2
+    try:
+        sent = t.send('sellersprite', body, 'k')
+    finally:
+        sv.SellerSpriteV2 = original_client
+    check(captured == {'secret': 'k', 'tool': 'asin_list', 'arguments': arguments, 'timeout': 120},
+          'sellersprite send uses the shared V2 client with flat arguments at 120s')
+    check(isinstance(sent, sv.CallResult), 'sellersprite send returns the shared client CallResult')
 
     node_only = t.plan(base_config(provider_id='sellersprite', category_node_id='3741281', category_path=None),
                        [{'credential_id': 1, 'secret': 'k'}])
-    check(t.build_arguments('sellersprite', node_only)['nodeIdPaths'] == ['3741281'],
-          'a bare node id is a valid path token')
+    check(t.build_arguments('sellersprite', node_only)['categoryId'] == '3741281',
+          'a bare configured node id is a valid categoryId')
 
     sorftime = t.plan(base_config(), [{'credential_id': 1, 'secret': 'k'}])
     check(t.build_arguments('sorftime-legacy', sorftime) == {'node_id': '7073960011', 'amz_site': 'DE'},
@@ -494,21 +582,20 @@ def check_gates():
     except t.PlanError as exc:
         check(str(exc) == t.ERROR_INCOMPLETE, 'a row without its stored response is refused')
 
-    # ---- pagination validation with REQUESTED page + ACCUMULATED context (not one page on its own).
+    # ---- pagination validation with REQUESTED cursor + ACCUMULATED context (not one page on its own).
     first = [sellersprite_row(asin='B0PAGE1%03d' % index) for index in range(100)]
-    facts = t.validate_page('sellersprite', first, {'total': 150, 'page': 1, 'pages': 2, 'size': 100},
-                            sellersprite_payload(first, total=150, page=1, pages=2), page=1, accumulated=0)
-    check(facts['has_more'] is True and facts['total'] == 150 and facts['accumulated'] == 100,
-          'page 1 of 2 with total 150 announces more rows')
+    facts = t.validate_page('sellersprite', first,
+                            {'cursor': 0, 'size': 100, 'hasMore': True, 'nextCursor': 100, 'truncated': False},
+                            sellersprite_payload(first, has_more=True, next_cursor=100), cursor=0, accumulated=0)
+    check(facts['has_more'] is True and facts['next_cursor'] == 100 and facts['accumulated'] == 100,
+          'cursor 0 with hasMore and a progressing nextCursor announces the next page')
     second = [sellersprite_row(asin='B0PAGE2%03d' % index) for index in range(50)]
-    facts = t.validate_page('sellersprite', second, {'total': 150, 'page': 2, 'pages': 2, 'size': 100},
-                            sellersprite_payload(second, total=150, page=2, pages=2), page=2, accumulated=100,
+    facts = t.validate_page('sellersprite', second,
+                            {'cursor': 100, 'size': 100, 'hasMore': False, 'truncated': False},
+                            sellersprite_payload(second, cursor=100), cursor=100, accumulated=100,
                             seen_asins=frozenset(row['asin'] for row in first))
-    check(facts['has_more'] is False and facts['accumulated'] == 150, 'the total is exhausted after page 2')
-    truncated = t.validate_page('sellersprite', [SELLERSPRITE_ROW],
-                                {'total': None, 'page': None, 'pages': None, 'size': None},
-                                {'data': {'items': [SELLERSPRITE_ROW], 'hasNext': True}})
-    check(truncated['has_more'] is True, 'an explicit truncation marker is honoured')
+    check(facts['has_more'] is False and facts['next_cursor'] is None and facts['accumulated'] == 150,
+          'an untruncated final page completes the listing')
     single = t.validate_page('sorftime-legacy', sorftime_top100(), {'total': None, 'page': None, 'pages': None,
                                                                     'size': None}, sorftime_top100())
     check(single['has_more'] is False, 'one documented sorftime call is the complete list')
@@ -525,39 +612,57 @@ def check_gates():
         except t.PlanError as exc:
             check(str(exc) == t.ERROR_INCOMPLETE, 'pagination rejects ' + name)
 
-    # The requested page and the provider metadata page disagree.
-    rejects('a provider page number that is not the requested page',
-            rows=second, meta={'total': 150, 'page': 1, 'pages': 2}, payload=sellersprite_payload(second, total=150),
-            page=2, accumulated=100)
-    # The provider repeats the previous page instead of returning a new one.
+    rejects('a provider cursor that is not the requested cursor',
+            rows=second, meta={'cursor': 0, 'size': 100, 'hasMore': False, 'truncated': False},
+            payload=sellersprite_payload(second), cursor=100, accumulated=100)
     rejects('a repeated page (no fresh ASIN)',
-            rows=first, meta={'total': 150, 'page': 2, 'pages': 2}, payload=sellersprite_payload(first, total=150),
-            page=2, accumulated=100, seen_asins=frozenset(row['asin'] for row in first))
-    # The declared total is smaller than the rows already accumulated plus this page.
-    rejects('a total smaller than what was already returned',
-            rows=second, meta={'total': 120, 'page': 2, 'pages': 2}, payload=sellersprite_payload(second, total=120),
-            page=2, accumulated=100)
-    # Declared counts can never be satisfied: 3 pages of 100 cannot hold the declared 500.
-    rejects('an unsatisfiable declared total',
-            rows=first, meta={'total': 500, 'page': 1, 'pages': 3}, payload=sellersprite_payload(first, total=500),
-            page=1, accumulated=0)
-    # An empty page before the declared total is exhausted.
-    rejects('an empty page before the total is exhausted',
-            rows=[], meta={'total': 150, 'page': 2, 'pages': 2}, payload=sellersprite_payload([], total=150),
-            page=2, accumulated=100)
-    # Past the last declared page.
-    rejects('a page beyond the declared page count',
-            rows=second, meta={'total': 150, 'page': 3, 'pages': 2}, payload=sellersprite_payload(second, total=150),
-            page=3, accumulated=150)
-    # A page larger than the bounded window.
-    rejects('a page beyond the bounded product window',
-            rows=[sellersprite_row(asin='B0BIG%04d' % index) for index in range(101)],
-            meta={'total': 101, 'page': 1, 'pages': 2}, payload={}, page=1, accumulated=0)
-    # A total beyond the documented window is never a Top100.
-    rejects('a total beyond the documented window',
-            rows=[SELLERSPRITE_ROW], meta={'total': 2400, 'page': 1, 'pages': 24},
-            payload=sellersprite_payload([SELLERSPRITE_ROW], total=2400, page=1, pages=24), page=1, accumulated=0)
-
+            rows=first, meta={'cursor': 100, 'size': 100, 'hasMore': False, 'truncated': False},
+            payload=sellersprite_payload(first, cursor=100), cursor=100, accumulated=100,
+            seen_asins=frozenset(row['asin'] for row in first))
+    rejects('a duplicate ASIN inside one page',
+            rows=[SELLERSPRITE_ROW, sellersprite_row()],
+            meta={'cursor': 0, 'size': 100, 'hasMore': False, 'truncated': False},
+            payload=sellersprite_payload([SELLERSPRITE_ROW]), cursor=0, accumulated=0)
+    rejects('a truncated page',
+            rows=[SELLERSPRITE_ROW],
+            meta={'cursor': 0, 'size': 100, 'hasMore': False, 'truncated': True},
+            payload=sellersprite_payload([SELLERSPRITE_ROW], truncated=True), cursor=0, accumulated=0)
+    rejects('a missing truncation flag',
+            rows=[SELLERSPRITE_ROW], meta={'cursor': 0, 'size': 100, 'hasMore': False, 'truncated': None},
+            payload=sellersprite_payload([SELLERSPRITE_ROW]), cursor=0, accumulated=0)
+    rejects('hasMore with a repeated cursor',
+            rows=[SELLERSPRITE_ROW],
+            meta={'cursor': 0, 'size': 100, 'hasMore': True, 'nextCursor': 0, 'truncated': False},
+            payload=sellersprite_payload([SELLERSPRITE_ROW], has_more=True, next_cursor=0), cursor=0, accumulated=0)
+    rejects('hasMore without an advertised nextCursor',
+            rows=[SELLERSPRITE_ROW], meta={'cursor': 0, 'size': 100, 'hasMore': True, 'truncated': False},
+            payload=sellersprite_payload([SELLERSPRITE_ROW], has_more=True), cursor=0, accumulated=0)
+    rejects('a next cursor beyond the documented ceiling',
+            rows=[SELLERSPRITE_ROW],
+            meta={'cursor': 0, 'size': 100, 'hasMore': True, 'nextCursor': 2001, 'truncated': False},
+            payload=sellersprite_payload([SELLERSPRITE_ROW], has_more=True, next_cursor=2001), cursor=0,
+            accumulated=0)
+    rejects('a hasMore flag that is not stated',
+            rows=[SELLERSPRITE_ROW], meta={'cursor': 0, 'size': 100, 'hasMore': None, 'truncated': False},
+            payload=sellersprite_payload([SELLERSPRITE_ROW]), cursor=0, accumulated=0)
+    rejects('an empty page after rows were already accepted',
+            rows=[], meta={'cursor': 100, 'size': 100, 'hasMore': False, 'truncated': False},
+            payload=sellersprite_payload([], cursor=100), cursor=100, accumulated=100)
+    rejects('more rows than the bounded product window',
+            rows=[sellersprite_row(asin='B0BIG%04d' % index) for index in range(60)],
+            meta={'cursor': 450, 'size': 100, 'hasMore': False, 'truncated': False},
+            payload=sellersprite_payload([]), cursor=450, accumulated=450)
+    rejects('hasMore at the bounded row limit',
+            rows=[SELLERSPRITE_ROW],
+            meta={'cursor': 499, 'size': 100, 'hasMore': True, 'nextCursor': 500, 'truncated': False},
+            payload=sellersprite_payload([SELLERSPRITE_ROW], cursor=499, has_more=True, next_cursor=500),
+            cursor=499, accumulated=499)
+    try:
+        t.normalize_response('sellersprite', sellersprite_payload([SELLERSPRITE_ROW], truncated=True),
+                             SITE, DAY, '3741281')
+        raise AssertionError('a truncated provider page must not normalize as complete')
+    except t.PlanError as exc:
+        check(str(exc) == t.ERROR_INCOMPLETE, 'a truncated provider page never normalizes as complete')
 
 def evidence(rows, response_id=7):
     """Rows paired with the stored response that returned them, as a fetched page does."""
@@ -615,33 +720,29 @@ def check_publication_append_only():
 
 
 def check_two_page_evidence_after_sorting():
-    """Two pages with REVERSED ranks: every published row keeps the response and index of the page that returned it."""
+    """Two pages with tied/reversed ranks: every row keeps its response/index, order and billing evidence."""
     page_one = [sellersprite_row(asin='B0T1%06d' % index,
-                                 subcategories=[{'code': '3741281', 'rank': 100 - index, 'label': 'Diapers'}])
+                                 subcategories=[{'code': '3741281', 'rank': 100 - index, 'label': 'Diapers'}],
+                                 price=Decimal('0.1') if index == 0 else Decimal('64.42'))
                 for index in range(100)]
     page_two = [sellersprite_row(asin='B0T2%06d' % index,
-                                 subcategories=[{'code': '3741281', 'rank': 120 - index, 'label': 'Diapers'}])
+                                 subcategories=[{'code': '3741281', 'rank': 100 - index, 'label': 'Diapers'}])
                 for index in range(20)]
     config = base_config(provider_id='sellersprite', category_node_id='3741281', category_path=None)
-    replies = [(200, mcp_text(sellersprite_payload(page_one, total=120, page=1, pages=2)), None),
-               (200, mcp_text(sellersprite_payload(page_two, total=120, page=2, pages=2)), None)]
-    run = base_run(config)
-    conn = FakeConnection(config, ('secret-one',), sequence=FakeSequence(100))
-    calls = []
+    billing_one = {'chargedUnits': Decimal('1'), 'remainingUnits': Decimal('99'), 'requestId': 'req-page-1'}
+    billing_two = {'chargedUnits': Decimal('1'), 'remainingUnits': Decimal('98'), 'requestId': 'req-page-2'}
+    replies = [sellersprite_reply(sellersprite_payload(page_one, cursor=0, size=100, has_more=True, next_cursor=100,
+                                                       truncated=False), billing=billing_one),
+               sellersprite_reply(sellersprite_payload(page_two, cursor=100, size=100, has_more=False,
+                                                       truncated=False), billing=billing_two)]
+    receipt, conn, calls = run_collection(replies, config=config, run=base_run(config), keys=('secret-one',))
 
-    def fake_send(provider_id, body, secret):
-        calls.append(body)
-        return replies[len(calls) - 1]
-
-    original = t.send
-    t.send = fake_send
-    try:
-        receipt = t.collect_run(conn, {'target_instance': 'instance-a'}, run, sink=lambda line: None)
-    finally:
-        t.send = original
-
-    check(len(calls) == 2 and calls[0]['params']['arguments']['request']['page'] == 1 and
-          calls[1]['params']['arguments']['request']['page'] == 2, 'two pages were requested in order')
+    check(len(calls) == 2 and calls[0][1]['params']['name'] == 'asin_list' and
+          calls[1][1]['params']['name'] == 'asin_list', 'two asin_list pages were requested')
+    check(calls[0][1]['params']['arguments']['page'] == {'cursor': 0, 'size': 100} and
+          calls[1][1]['params']['arguments']['page'] == {'cursor': 100, 'size': 100},
+          'cursor 0 then the advertised nextCursor 100, size 100')
+    check(all('request' not in call[1]['params']['arguments'] for call in calls), 'flat V2 arguments')
     check(receipt['status'] == 'succeeded' and receipt['productCount'] == 120, 'both pages publish one snapshot')
     rows = params_of(conn, 'INSERT INTO CORE.TOP100_PRODUCT')
     check(len(rows) == 120, 'every merged row is published once')
@@ -654,8 +755,6 @@ def check_two_page_evidence_after_sorting():
     page_two_ids = next(iter(second_ids))
     check(min(page_one_ids, page_two_ids) == page_one_ids,
           'the first requested page got the earlier stored response id')
-    # The ranks are reversed inside page 1 (100..1) and page 2 (120..101); the published order is the provider order
-    # and every row keeps the pair (its own stored response, its page-local index).
     pairs = [(row[8], row[1], row[19], row[20]) for row in rows]
     check(all(ordinal == position for position, (_, ordinal, _, _) in enumerate(pairs)),
           'the snapshot ordinals are the merge positions 0..N-1')
@@ -673,7 +772,33 @@ def check_two_page_evidence_after_sorting():
     check([row[1] for row in rows][:2] == [0, 1], 'the snapshot ordinals start at 0')
     ranks = [row[3] for row in rows if row[8].startswith('B0T1')][:3]
     check(ranks == [100, 99, 98], 'rows are never re-sorted by rank: the provider order is kept')
+    check(rows[0][3] == 100 and rows[100][3] == 100, 'tied target ranks across pages are both published')
+    check(all(row[17] is None and row[18] is None for row in rows),
+          'asin_list badges leave has_a_plus / has_video null')
 
+    raws = params_of(conn, 'INSERT INTO RAW.TOP100_CATEGORY_RESPONSE')
+    check(len(raws) == 2, 'one raw response per page')
+    check('"structuredContent"' in raws[0][15] and '"serverInfo"' in raws[0][15] and
+          'req-page-1' in raws[0][15] and '"billing"' in raws[0][15] and 'req-page-2' in raws[1][15],
+          'each stored envelope keeps its exact structure and response-level billing evidence')
+    check('"price": 0.1' in raws[0][15], 'decimals keep their exact source digits in the raw evidence')
+    check(raws[0][18] == 100 and raws[1][18] == 20, 'the raw response records its page item count')
+    products = params_of(conn, 'INSERT INTO RAW.TOP100_CATEGORY_PRODUCT')
+    first_product = json.loads(products[0][3])
+    check(set(first_product) == set(page_one[0]) and 'amzUnit' in first_product and
+          'monthlySales' in first_product and 'monthlySalesScope' in first_product and
+          'source_response_id' not in first_product and 'raw_product_index' not in first_product,
+          'raw items are stored unmodified without bookkeeping fields')
+
+    ledgers = params_of(conn, 'INSERT INTO OPS.USAGE_LEDGER')
+    ledger_statement = sql_of(conn, 'INSERT INTO OPS.USAGE_LEDGER')[0][0]
+    columns = [column.strip() for column in re.findall(r'\(([^()]*)\) VALUES', ledger_statement)[0].split(',')]
+    ledger_rows = [dict(zip(columns, params)) for params in ledgers]
+    check(len(ledger_rows) == 2 and all(row['outcome'] == 'succeeded' and row['charge_state'] == 'confirmed' and
+                                        row['unit'] == 'request' and row['quantity'] == '1' for row in ledger_rows),
+          'each page logs the shared V2 billing as a confirmed one-request charge')
+    check(all(row['interface_id'] == 'sellersprite:asin_list' for row in ledger_rows),
+          'the ledger keeps the catalogued V2 interface attribution')
 
 def check_raw_before_parse_and_grants():
     replies = [(200, mcp_text(sorftime_top100()), None)]
@@ -839,7 +964,7 @@ def check_evidence_fidelity():
           'unknown, nested and envelope fields are preserved')
     check(secret not in payload_text, 'a credential is never stored in the raw evidence')
     transport = params_of(conn, 'INSERT INTO RAW.TOP100_CATEGORY_RESPONSE')[0][16]
-    check('"page": 1' in transport, 'the transport envelope records the requested page')
+    check('"cursor": 0' in transport, 'the transport envelope records the requested cursor')
 
 
 def check_ledger_is_per_attempt():
@@ -940,6 +1065,44 @@ def check_credential_failover():
     check(ledgers[0][11] is None and ledgers[0][12] == 'unknown',
           'a rejected call is unknown-charged, never reported as zero')
     check(ledgers[1][11] == '10' and ledgers[1][12] == 'estimated', 'the successful attempt is charged in its unit')
+
+    config = base_config(provider_id='sellersprite', category_node_id='3741281', category_path=None)
+    page_one = [sellersprite_row(asin='B0R1%06d' % index) for index in range(100)]
+    ok = sellersprite_reply(sellersprite_payload(page_one, cursor=0, size=100, has_more=True, next_cursor=100))
+    denied = sv.CallResult(401, None, {'jsonrpc': '2.0', 'id': 3, 'error': {'code': -32000, 'message': 'denied'}},
+                           None, {}, True, sv.ERROR_CREDENTIAL_REJECTED)
+    receipt, conn, calls = run_collection([ok, denied], config=config, run=base_run(config),
+                                          keys=('secret-one', 'secret-two'))
+    check(len(calls) == 2 and all(call[2] == 'secret-one' for call in calls),
+          'a paid page is never restarted on another key after a mid-run rejection')
+    check(receipt['status'] == 'failed' and not receipt['snapshotId'],
+          'a mid-run rejection after a paid page publishes nothing')
+    check(len(sql_of(conn, 'INSERT INTO RAW.TOP100_CATEGORY_RESPONSE')) == 2,
+          'both paid attempts of the stopped run keep their raw evidence')
+
+    denied_first = sv.CallResult(401, None, {'jsonrpc': '2.0', 'id': 2, 'error': {'code': -32000, 'message': 'denied'}},
+                                 None, {}, False, sv.ERROR_CREDENTIAL_REJECTED)
+    second_ok = sellersprite_reply(sellersprite_payload([sellersprite_row(asin='B0OK000001')], cursor=0,
+                                                        has_more=False, truncated=False))
+    receipt, conn, calls = run_collection([denied_first, second_ok], config=config, run=base_run(config),
+                                          keys=('secret-one', 'secret-two'))
+    check(len(calls) == 2 and calls[1][2] == 'secret-two',
+          'a rejected first page still fails over to the next key')
+    check(receipt['status'] == 'succeeded' and receipt['productCount'] == 1,
+          'the second key completes a one-row V2 listing')
+    ledgers = params_of(conn, 'INSERT INTO OPS.USAGE_LEDGER')
+    check(ledgers[0][8] == 'notSent' and ledgers[0][11] == '0' and ledgers[0][12] == 'notCharged',
+          'an unsent rejected attempt is logged as notSent / notCharged with quantity 0')
+
+    empty_reply = sellersprite_reply(sellersprite_payload([], cursor=0, has_more=False, truncated=False))
+    receipt, conn, calls = run_collection([empty_reply], config=config, run=base_run(config))
+    check(receipt['status'] == 'failed' and not receipt['snapshotId'], 'an empty V2 page publishes nothing')
+    empty_ledger = sql_of(conn, 'INSERT INTO OPS.USAGE_LEDGER')[0]
+    empty_columns = [column.strip() for column in re.findall(r'\(([^()]*)\) VALUES', empty_ledger[0])[0].split(',')]
+    empty_row = dict(zip(empty_columns, empty_ledger[1]))
+    check(empty_row['outcome'] == 'empty' and empty_row['charge_state'] == 'estimated' and
+          empty_row['quantity'] == '0' and empty_row['unit'] == 'request',
+          'an empty V2 page logs outcome empty with the estimated zero charge')
 
 
 def check_stop_and_pause():
@@ -1258,13 +1421,15 @@ def check_receipt_shape():
 
 
 def check_interface_ids():
+    check(t.interface_of('sellersprite') == 'sellersprite:asin_list', 'sellersprite interface is V2 asin_list')
     for provider_id in ('sellersprite', 'sorftime-legacy'):
         interface_id = t.interface_of(provider_id)
         check(interface_id is not None and ':' in interface_id, 'interface id catalogued for ' + provider_id)
     catalogue = json.dumps(t.INTERFACES, default=str)
     check('bsr_category_best_seller' not in catalogue,
           'no invented bestseller tool name survives anywhere in the collector')
-    check('product_research' in catalogue, 'the real documented tool name is catalogued')
+    check('asin_list' in catalogue and 'product_research' not in catalogue,
+          'the real documented V2 tool name is catalogued and the retired V1 tool is gone')
 
 
 def main():
