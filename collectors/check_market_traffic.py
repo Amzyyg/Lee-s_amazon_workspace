@@ -588,6 +588,7 @@ def check_scheduled_request_ids():
         assert conn.commits == 1
 
 
+@mock.patch.object(mt, 'ZoneInfo', new=lambda name: timezone(timedelta(hours=8)))
 def main():
     checks = [check_isolation, check_week_window, check_failover, check_null_vs_zero, check_billing,
               check_adapters, check_parsers, check_receipt, check_runtime_authorization, check_week_payload,
