@@ -1409,6 +1409,49 @@ def check_sql_schema_invariants():
     check('source_response_id       bigint NOT NULL REFERENCES raw.top100_category_response' in migration,
           'every published row links to its own stored response')
 
+    view_migration = (COLLECTORS.parent / 'database' / 'migrations' /
+                      '0053_top100_sellersprite_v2.sql').read_text(encoding='utf-8')
+    sql_only = '\n'.join(line.split('--', 1)[0] for line in view_migration.splitlines())
+    view_body = sql_only.split('CREATE OR REPLACE VIEW mart.top100_product AS', 1)[1].split('COMMENT ON VIEW', 1)[0]
+    expected_columns = ['snapshot_id', 'ordinal', 'position', 'rank', 'major_category_rank', 'minor_category_rank',
+                        'minor_category_name', 'image_url', 'asin', 'brand', 'price', 'currency', 'rating',
+                        'review_count', 'listed_at', 'listing_days', 'fulfillment', 'has_a_plus', 'has_video',
+                        'source_response_id', 'raw_product_index', 'parent_asin', 'parent_monthly_sales',
+                        'child_sales_30d']
+    projection = view_body.split('SELECT', 1)[1].split('FROM core.top100_product', 1)[0]
+    view_columns = []
+    for part in projection.split(','):
+        part = ' '.join(part.split())
+        view_columns.append(part.rsplit(' AS ', 1)[1] if ' AS ' in part else part.rsplit('.', 1)[1])
+    check(view_columns == expected_columns, '0053 keeps the exact 24 output columns in order')
+    check('expected the 24-column 0021 shape' in view_migration and
+          '0053 refuses to replay' in view_migration and
+          "pg_get_viewdef('mart.top100_product'::regclass)" in view_migration,
+          '0053 fails closed on a different installed view shape or a replay')
+    check("s.interface_id IN ('sellersprite:product_research', 'sellersprite:asin_list')" in view_body and
+          "s.provider_id = 'sellersprite'" in view_body,
+          '0053 admits both SellerSprite interfaces under the one verified provider')
+    for key in ('r.response_id = p.source_response_id', 'r.ordinal = p.raw_product_index', 'r.asin = p.asin'):
+        check(key in view_body, '0053 keeps the exact join key ' + key)
+    check('LEFT JOIN core.top100_snapshot s' in view_body and 'LEFT JOIN raw.top100_category_product r' in view_body,
+          '0053 keeps both evidence joins left joins')
+    for field in ('units', 'amzUnit'):
+        check(("(r.product ->> '%s')::numeric >= 0" % field) in view_body and
+              ("(r.product ->> '%s')::numeric = trunc((r.product ->> '%s')::numeric)" % (field, field)) in view_body,
+              '0053 keeps the integral non-negative numeric check for ' + field)
+    parent_expr = view_body.split('AS parent_monthly_sales')[0].rsplit('AS parent_asin', 1)[-1]
+    check("s.interface_id = 'sellersprite:product_research'" in parent_expr and "'units'" in parent_expr and
+          'monthlySales' not in parent_expr,
+          '0053 publishes historical units only under product_research and leaves V2 parent sales NULL')
+    for forbidden in ('monthlySales', 'monthlySalesScope', 'monthlyRevenue', 'amzSales', "-> 'revenue'"):
+        check(forbidden not in view_body, '0053 never projects ' + forbidden + ' instead of unit sales')
+    check(not re.search(r'(?i)\b(DROP|ALTER)\s+VIEW\b', sql_only) and
+          not re.search(r'(?i)\b(GRANT|REVOKE)\b', sql_only),
+          '0053 replaces the view in place without dropping it or changing grants')
+    check("has_table_privilege('yfn_reader', 'mart.top100_product', 'SELECT')" in view_migration and
+          "has_table_privilege('yfn_reader', 'raw.top100_category_product', 'SELECT')" in view_migration,
+          '0053 verifies the unchanged reader grants without exposing raw evidence')
+
 
 def check_receipt_shape():
     receipt, _, _ = run_collection([(200, mcp_text(sorftime_top100()), None)])
