@@ -1,0 +1,2714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VOC 分析报告</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+      --font-mono: "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei UI", monospace;
+
+      --bg-app: #edf2f8;
+      --bg-panel: #fafbfd;
+      --bg-pure: #ffffff;
+      --bg-head: #f0f5fb;
+      --bg-subtle: #f3f7fc;
+      --bg-hover: #e8f0fa;
+      --bg-sunken: #e6eef7;
+
+      --border: #cbd7e6;
+      --border-subtle: #dfe7f2;
+      --border-control: #b5c5d9;
+      --border-strong: #aabbd2;
+
+      --text-primary: #0f1d33;
+      --text-body: #23354f;
+      --text-secondary: #465b78;
+      --text-muted: #586c87;
+      --text-inverse: #ffffff;
+
+      --accent: #2059cf;
+      --accent-strong: #1c4fc0;
+      --accent-bg: rgba(32, 89, 207, 0.09);
+      --accent-border: rgba(32, 89, 207, 0.34);
+
+      --danger: #c53030;
+      --danger-bg: rgba(197, 48, 48, 0.10);
+      --danger-border: rgba(197, 48, 48, 0.36);
+
+      --warning: #b45309;
+      --warning-bg: rgba(180, 83, 9, 0.10);
+      --warning-border: rgba(180, 83, 9, 0.34);
+
+      --praise: #15803d;
+      --praise-bg: rgba(21, 128, 61, 0.10);
+      --praise-border: rgba(21, 128, 61, 0.34);
+
+      --neutral-bar: #8395ad;
+      --chart-grid: #dce5f1;
+      --focus: #2059cf;
+      --shadow-panel: 0 1px 2px rgba(15, 29, 51, 0.04);
+
+      --radius-sm: 4px;
+      --radius-md: 5px;
+      --radius-panel: 6px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg-app: #0d1522;
+        --bg-panel: #131e30;
+        --bg-pure: #162338;
+        --bg-head: #19263c;
+        --bg-subtle: #101a2a;
+        --bg-hover: #1d2c46;
+        --bg-sunken: #0f1827;
+
+        --border: #2a3d5c;
+        --border-subtle: #1f2f48;
+        --border-control: #354c70;
+        --border-strong: #3b537a;
+
+        --text-primary: #e8f0fc;
+        --text-body: #c5d4e9;
+        --text-secondary: #93a8c7;
+        --text-muted: #7f95b5;
+        --text-inverse: #ffffff;
+
+        --accent: #538df8;
+        --accent-strong: #74a9ff;
+        --accent-bg: rgba(59, 122, 245, 0.16);
+        --accent-border: rgba(116, 169, 255, 0.38);
+
+        --danger: #f87171;
+        --danger-bg: rgba(239, 68, 68, 0.16);
+        --danger-border: rgba(248, 113, 113, 0.42);
+
+        --warning: #fbbf24;
+        --warning-bg: rgba(245, 158, 11, 0.15);
+        --warning-border: rgba(251, 191, 36, 0.38);
+
+        --praise: #4ade80;
+        --praise-bg: rgba(74, 222, 128, 0.14);
+        --praise-border: rgba(74, 222, 128, 0.36);
+
+        --neutral-bar: #5c7292;
+        --chart-grid: #22324c;
+        --focus: #74a9ff;
+        --shadow-panel: 0 1px 3px rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--text-body);
+      background: var(--bg-app);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 1px;
+      border-radius: var(--radius-sm);
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 1248px;
+      margin: 0 auto;
+      padding: 10px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Flat workbench section surface (no nested cards inside) */
+    .sec {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--shadow-panel);
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      flex-wrap: wrap;
+      padding: 7px 12px;
+      background: var(--bg-head);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sec-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .sec-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .sec-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .sec-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons & Badges */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 25px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-control);
+      background: var(--bg-pure);
+      color: var(--text-body);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-hover);
+      border-color: var(--accent);
+      color: var(--accent-strong);
+    }
+
+    .btn-link {
+      height: 22px;
+      padding: 0 6px;
+      border-color: transparent;
+      background: transparent;
+      color: var(--accent-strong);
+    }
+
+    .btn-link:hover {
+      background: var(--accent-bg);
+      border-color: transparent;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: nowrap;
+    }
+
+    .badge-accent {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent-strong);
+    }
+
+    .badge-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .badge-warning {
+      background: var(--warning-bg);
+      border-color: var(--warning-border);
+      color: var(--warning);
+    }
+
+    .badge-praise {
+      background: var(--praise-bg);
+      border-color: var(--praise-border);
+      color: var(--praise);
+    }
+
+    /* Section 1: Compact Header + Verdict */
+    .report-header {
+      border-top: 2px solid var(--accent);
+    }
+
+    .rh-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px 16px;
+      padding: 9px 12px 7px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .rh-id {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .rh-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .rh-title {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+
+    .rh-meta {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .rh-meta-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .rh-meta-k {
+      color: var(--text-muted);
+    }
+
+    .rh-nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 2px 4px;
+      flex: 0 1 auto;
+    }
+
+    .rh-nav a {
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .rh-nav a:hover {
+      background: var(--bg-hover);
+      color: var(--accent-strong);
+    }
+
+    .rh-verdict {
+      padding: 7px 12px;
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .rh-verdict-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-strong);
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      padding: 0 6px;
+      border-radius: var(--radius-sm);
+      flex: none;
+    }
+
+    .rh-verdict-text {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+
+    .verdict-bad {
+      color: var(--danger);
+      font-weight: 700;
+    }
+
+    .verdict-good {
+      color: var(--praise);
+      font-weight: 700;
+    }
+
+    /* Section 2: Can I trust it */
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--border-subtle);
+      gap: 1px;
+    }
+
+    .trust-cell {
+      background: var(--bg-panel);
+      padding: 8px 12px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tc-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .tc-main {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tc-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .tc-val.is-warn {
+      color: var(--warning);
+    }
+
+    .tc-val.is-danger {
+      color: var(--danger);
+    }
+
+    .tc-detail {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .star-strip {
+      display: flex;
+      height: 7px;
+      border-radius: 3px;
+      overflow: hidden;
+      background: var(--bg-sunken);
+      margin: 2px 0;
+    }
+
+    .star-seg-good { background: var(--praise); }
+    .star-seg-mid { background: var(--neutral-bar); }
+    .star-seg-bad { background: var(--danger); }
+
+    .star-nums {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .trust-note {
+      padding: 7px 12px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .trust-note-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--warning);
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      padding: 0 5px;
+      border-radius: var(--radius-sm);
+      flex: none;
+    }
+
+    /* Section 3: Fix First (Centre of Page) */
+    .prob-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .prob-row {
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .prob-row:last-child {
+      border-bottom: none;
+    }
+
+    .prob-row.sev-3 {
+      box-shadow: inset 3px 0 0 var(--danger);
+    }
+
+    .prob-row.sev-2 {
+      box-shadow: inset 3px 0 0 var(--warning);
+    }
+
+    .prob-row.sev-1 {
+      box-shadow: inset 3px 0 0 var(--border-strong);
+    }
+
+    .prob-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      flex-wrap: wrap;
+    }
+
+    .prob-head-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .prob-rank {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-head);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .prob-name {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .prob-counts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .count-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-pure);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .count-box.has-val {
+      border-color: var(--danger-border);
+      background: var(--danger-bg);
+      color: var(--text-primary);
+    }
+
+    .count-box.has-val-warn {
+      border-color: var(--warning-border);
+      background: var(--warning-bg);
+      color: var(--text-primary);
+    }
+
+    .count-box strong {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--danger);
+    }
+
+    .count-box.has-val-warn strong {
+      color: var(--warning);
+    }
+
+    .count-box.is-zero {
+      color: var(--text-muted);
+    }
+
+    .count-box.is-zero strong {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .prob-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 12px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+    }
+
+    .prob-chips {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .prob-meta-label {
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .mkt-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0 6px;
+      height: 19px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .mkt-chip.is-chosen {
+      border-color: var(--accent-border);
+      background: var(--accent-bg);
+      color: var(--accent-strong);
+      font-weight: 700;
+    }
+
+    .prob-plan {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+      gap: 6px 14px;
+      align-items: center;
+      padding: 6px 10px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .plan-col {
+      min-width: 0;
+      font-size: 12px;
+      color: var(--text-body);
+    }
+
+    .plan-k {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-right: 6px;
+    }
+
+    .prob-plan-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .prob-quotes {
+      border-top: 1px dashed var(--border);
+      padding-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .prob-quotes[hidden] {
+      display: none;
+    }
+
+    .quote-row {
+      padding: 5px 8px;
+      background: var(--bg-pure);
+      border-left: 2px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .quote-row-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .quote-zh {
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .quote-orig {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    mark.hl-neg {
+      background: var(--danger-bg);
+      color: var(--text-primary);
+      border-bottom: 1.5px solid var(--danger);
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    mark.hl-pos {
+      background: var(--praise-bg);
+      color: var(--text-primary);
+      border-bottom: 1.5px solid var(--praise);
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    /* Section 4: Parts Matrix (Diverging Bars) */
+    .pm-wrap {
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pm-axis-head {
+      display: grid;
+      grid-template-columns: 78px 32px minmax(0, 1fr) 1px minmax(0, 1fr) 32px;
+      gap: 6px;
+      align-items: center;
+      padding: 0 4px 5px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .pm-axis-neg {
+      text-align: right;
+      color: var(--danger);
+    }
+
+    .pm-axis-pos {
+      text-align: left;
+      color: var(--praise);
+    }
+
+    .pm-row {
+      display: grid;
+      grid-template-columns: 78px 32px minmax(0, 1fr) 1px minmax(0, 1fr) 32px;
+      gap: 6px;
+      align-items: center;
+      width: 100%;
+      padding: 4px;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      border-radius: var(--radius-sm);
+      transition: background-color 100ms ease;
+    }
+
+    .pm-row:last-child {
+      border-bottom: none;
+    }
+
+    .pm-row:hover {
+      background: var(--bg-hover);
+    }
+
+    .pm-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pm-cnt {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .pm-cnt.is-neg { color: var(--danger); }
+    .pm-cnt.is-pos { color: var(--praise); text-align: left; }
+    .pm-cnt.is-zero { color: var(--text-muted); font-weight: 400; }
+
+    .pm-track {
+      height: 12px;
+      background: var(--bg-sunken);
+      border-radius: 2px;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .pm-track.is-left {
+      justify-content: flex-end;
+    }
+
+    .pm-bar-neg {
+      height: 100%;
+      background: var(--danger);
+      border-radius: 2px 0 0 2px;
+    }
+
+    .pm-bar-pos {
+      height: 100%;
+      background: var(--praise);
+      border-radius: 0 2px 2px 0;
+    }
+
+    .pm-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-strong);
+    }
+
+    /* Section 5: Returns */
+    .split-returns {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .sub-pane {
+      background: var(--bg-panel);
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .sub-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .sub-title {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .sub-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .hbar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .hbar-row {
+      display: grid;
+      grid-template-columns: 96px minmax(60px, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .hbar-label {
+      color: var(--text-body);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hbar-track {
+      height: 10px;
+      background: var(--bg-sunken);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .hbar-fill-accent { height: 100%; background: var(--accent); border-radius: 2px; }
+    .hbar-fill-danger { height: 100%; background: var(--danger); border-radius: 2px; }
+    .hbar-fill-warn { height: 100%; background: var(--warning); border-radius: 2px; }
+
+    .hbar-val {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    .mismatch-block {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+
+    .mismatch-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .mm-row {
+      display: grid;
+      grid-template-columns: 185px minmax(0, 1fr);
+      gap: 8px 14px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      align-items: start;
+    }
+
+    .mm-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .mm-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mm-code {
+      font-weight: 700;
+      color: var(--text-primary);
+      font-size: 12.5px;
+    }
+
+    .mm-right {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .mm-actual {
+      font-weight: 700;
+      color: var(--warning);
+      font-size: 12.5px;
+    }
+
+    /* Section 6: Timing & Months */
+    .split-two {
+      display: grid;
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .split-praise {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.85fr);
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .svg-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 340px;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Section 7: Praise & Scenes */
+    .praise-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .praise-row {
+      display: grid;
+      grid-template-columns: 150px minmax(0, 1fr);
+      gap: 6px 12px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      align-items: baseline;
+    }
+
+    .praise-row:last-child {
+      border-bottom: none;
+    }
+
+    .praise-tag {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .praise-name {
+      font-weight: 700;
+      color: var(--text-primary);
+      font-size: 12px;
+    }
+
+    .scene-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .scene-row {
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .scene-row:last-child {
+      border-bottom: none;
+    }
+
+    .scene-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .scene-title {
+      font-weight: 700;
+      color: var(--text-primary);
+      font-size: 12.5px;
+    }
+
+    /* Tables (Section 5, Section 8, Section 9) */
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.data-table th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      text-align: left;
+      padding: 6px 8px;
+      background: var(--bg-head);
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    table.data-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+      color: var(--text-body);
+    }
+
+    table.data-table tbody tr:hover > td {
+      background: var(--bg-hover);
+    }
+
+    table.data-table tr.is-chosen-row > td {
+      background: var(--accent-bg);
+    }
+
+    table.data-table th.num-col,
+    table.data-table td.num-col {
+      text-align: right;
+    }
+
+    /* Section 9: Filter Toolbar & Expandable Item Table */
+    .filter-bar {
+      padding: 8px 12px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      gap: 8px 10px;
+      flex-wrap: wrap;
+    }
+
+    .f-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .f-field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .f-field select,
+    .f-field input {
+      height: 27px;
+      padding: 0 7px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-control);
+      background: var(--bg-pure);
+      color: var(--text-primary);
+      font-size: 12px;
+      min-width: 96px;
+    }
+
+    .f-field.f-search {
+      flex: 1 1 170px;
+    }
+
+    .f-field.f-search input {
+      width: 100%;
+    }
+
+    .f-status {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      height: 27px;
+    }
+
+    .item-main-row {
+      cursor: pointer;
+    }
+
+    .item-main-row.is-expanded > td {
+      background: var(--bg-subtle);
+      border-bottom-color: transparent;
+    }
+
+    .item-main-row.is-flash > td {
+      background: var(--accent-bg);
+    }
+
+    .exp-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-control);
+      background: var(--bg-pure);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .exp-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent-strong);
+    }
+
+    .item-detail-row > td {
+      padding: 0 12px 10px 38px !important;
+      background: var(--bg-subtle) !important;
+      border-bottom: 1px solid var(--border) !important;
+    }
+
+    .item-detail-box {
+      border-left: 2px solid var(--accent);
+      padding: 6px 10px;
+      background: var(--bg-pure);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .item-detail-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .item-orig-text {
+      font-size: 12px;
+      color: var(--text-body);
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .empty-row td {
+      text-align: center;
+      padding: 20px 12px !important;
+      color: var(--text-muted);
+    }
+
+    /* Section 10: Label Library Preview */
+    .lib-intro {
+      padding: 7px 12px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .lib-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .lib-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .lib-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 7px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-pure);
+      font-size: 11.5px;
+      color: var(--text-body);
+      cursor: pointer;
+      transition: background-color 100ms ease, border-color 100ms ease;
+    }
+
+    .lib-chip:hover {
+      background: var(--bg-hover);
+      border-color: var(--accent);
+    }
+
+    .lib-chip.is-neg .lib-cnt {
+      color: var(--danger);
+      font-weight: 700;
+    }
+
+    .lib-chip.is-pos {
+      border-color: var(--praise-border);
+      background: var(--praise-bg);
+    }
+
+    .lib-chip.is-pos .lib-cnt {
+      color: var(--praise);
+      font-weight: 700;
+    }
+
+    /* Section 11: Footer */
+    .report-footer {
+      padding: 10px 12px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px 14px;
+    }
+
+    .rf-item strong {
+      display: block;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-bottom: 2px;
+    }
+
+    .data-error {
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    /* Responsive: Side Panel (~760px) */
+    @media (max-width: 960px) {
+      .rh-top {
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .rh-nav {
+        justify-content: flex-start;
+      }
+
+      .trust-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .prob-plan {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+
+      .prob-plan-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+      }
+
+      .split-returns,
+      .split-two,
+      .split-praise,
+      .lib-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .report-footer {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* Responsive: Narrow / Mobile (~390px) */
+    @media (max-width: 560px) {
+      .page {
+        padding: 8px 8px 20px;
+        gap: 8px;
+      }
+
+      .trust-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .prob-plan {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .pm-axis-head,
+      .pm-row {
+        grid-template-columns: 64px 24px minmax(0, 1fr) 1px minmax(0, 1fr) 24px;
+        gap: 4px;
+      }
+
+      .hbar-row {
+        grid-template-columns: 78px minmax(48px, 1fr) auto;
+        gap: 6px;
+      }
+
+      .mm-row,
+      .praise-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .f-field {
+        flex: 1 1 calc(50% - 6px);
+      }
+
+      .f-field select {
+        width: 100%;
+      }
+
+      .f-status {
+        margin-left: 0;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .item-detail-row > td {
+        padding: 0 8px 8px 12px !important;
+      }
+
+      .report-footer {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition-duration: 0ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" id="app">
+    <section class="sec report-header" id="sec-header" aria-label="产品概览与结论"></section>
+    <section class="sec" id="sec-trust" aria-label="数据可信度与样本范围"></section>
+    <section class="sec" id="sec-problems" aria-label="先修什么"></section>
+    <section class="sec" id="sec-parts" aria-label="部位口碑分布"></section>
+    <section class="sec" id="sec-returns" aria-label="退货分析与原因核对"></section>
+    <section class="sec" id="sec-timing" aria-label="故障发生时机与月度趋势"></section>
+    <section class="sec" id="sec-praise" aria-label="买家认可与使用场景"></section>
+    <section class="sec" id="sec-hidden" aria-label="好评里藏着的问题"></section>
+    <section class="sec" id="sec-items" aria-label="逐条明细"></section>
+    <section class="sec" id="sec-labels" aria-label="标签库预览"></section>
+    <footer class="sec" id="sec-footer" aria-label="方法说明与数据边界"></footer>
+  </main>
+
+  <script type="application/json" id="voc-data">{"product": {"name": "Yofidra 4 合 1 高枝电锯 + 修枝剪套装（蓝色）", "sku": "4G6426Y_2-EU", "asin": "B0FJRL952J", "parentAsin": "B0H3KY1KC3", "market": "DE", "siblings": 6}, "dates": {"reviewsFrom": "2025-11-25", "reviewsTo": "2026-11-22", "commentsFrom": "2025-11-14", "commentsTo": "2026-12-02", "queried": "2026-12-23"}, "totals": {"texts": 50, "reviews": 35, "comments": 15, "lowStar": 11, "stars": {"1": 5, "2": 6, "4": 3, "5": 21}, "returned": 70, "ordered": 938, "reasons": {"有缺陷": 26, "质量不行": 17, "没写原因": 7, "无法投递": 4, "仓库损坏": 2, "缺件": 2, "不想要了": 2, "不兼容": 2, "与描述不符": 2, "收到的不是这件": 1, "没收到": 1, "运输损坏": 1, "买错了": 1, "不是意大利语版": 1, "不是西班牙语版": 1}}, "returnRate": {"matureDays": 60, "DE": {"returned": 15, "ordered": 173, "rate": 0.08670520231213873}, "all": {"returned": 47, "ordered": 765, "rate": 0.06143790849673202}}, "deDetail": {"dispositions": {"买家损坏": 14, "有缺陷": 11}, "orderMatch": {"return_units": 25, "matched_return_units": 25, "match_rate": 1}, "amazonHealth": {"health": "GOOD", "ncx_rate": 10, "ncx_count": 1, "order_count": 10, "last_update": "2026-11-19", "most_common_return_reason_bucket": "defective item"}}, "markets": [{"market": "DE", "reviews": 7, "stars": {"2": 1, "4": 1, "5": 5}, "returned": 25, "comments": 8, "reasons": {"有缺陷": 9, "没写原因": 6, "质量不行": 5, "仓库损坏": 2, "缺件": 1, "不想要了": 1, "不兼容": 1}, "ordered": 252}, {"market": "BE", "reviews": 0, "stars": {}, "returned": 0, "comments": 0, "reasons": {}, "ordered": 6}, {"market": "ES", "reviews": 7, "stars": {"1": 2, "4": 1, "5": 4}, "returned": 10, "comments": 1, "reasons": {"有缺陷": 5, "质量不行": 2, "与描述不符": 1, "不是西班牙语版": 1, "无法投递": 1}, "ordered": 148}, {"market": "FR", "reviews": 8, "stars": {"1": 1, "2": 2, "4": 1, "5": 4}, "returned": 14, "comments": 3, "reasons": {"有缺陷": 5, "质量不行": 4, "没收到": 1, "不想要了": 1, "没写原因": 1, "与描述不符": 1, "无法投递": 1}, "ordered": 216}, {"market": "IT", "reviews": 8, "stars": {"1": 1, "2": 2, "5": 5}, "returned": 17, "comments": 3, "reasons": {"有缺陷": 5, "质量不行": 5, "收到的不是这件": 1, "缺件": 1, "不兼容": 1, "运输损坏": 1, "买错了": 1, "不是意大利语版": 1, "无法投递": 1}, "ordered": 226}, {"market": "NL", "reviews": 1, "stars": {"5": 1}, "returned": 1, "comments": 0, "reasons": {"无法投递": 1}, "ordered": 19}, {"market": "SE", "reviews": 4, "stars": {"1": 1, "2": 1, "5": 2}, "returned": 3, "comments": 0, "reasons": {"有缺陷": 2, "质量不行": 1}, "ordered": 71}], "problems": [{"name": "断裂破损", "reviews": 2, "comments": 6, "markets": {"DE": 3, "ES": 1, "FR": 1, "IT": 1, "SE": 2}, "maxSeverity": 3, "labels": [{"part": "手柄", "label": "断裂", "count": 3}, {"part": "整机", "label": "断裂", "count": 3}, {"part": "电锯", "label": "断裂", "count": 1}, {"part": "电池支架", "label": "断裂", "count": 1}], "ids": ["T03", "T04", "T05", "T09", "T12", "T14", "R32", "R33"], "owner": "工厂 / 品质", "action": "抽检库存的手柄与电池支架受力，要求工厂加强壁厚或加筋；确认批次", "check": "手柄类退货留言是否归零"}, {"name": "接伸缩杆后不工作", "reviews": 1, "comments": 3, "markets": {"DE": 3, "IT": 1}, "maxSeverity": 3, "labels": [{"part": "伸缩杆", "label": "连接后不工作", "count": 4}], "ids": ["T02", "T05", "T07", "R29"], "owner": "工厂 / 品质", "action": "检查杆身触点；出厂逐台装杆通电", "check": "接杆不工作的退货件数"}, {"name": "链条脱落、松动", "reviews": 3, "comments": 2, "markets": {"DE": 2, "ES": 1, "FR": 1, "IT": 1}, "maxSeverity": 3, "labels": [{"part": "链条", "label": "脱落", "count": 4}, {"part": "张紧螺丝", "label": "难调节", "count": 1}, {"part": "张紧螺丝", "label": "松动", "count": 1}, {"part": "链条", "label": "松动", "count": 1}], "ids": ["R01", "T01", "R12", "R18", "T15"], "owner": "工厂 / 说明书", "action": "检查导板与张紧螺丝防松；出厂张紧检验；说明书加一张张紧步骤图", "check": "链条类差评和留言条数"}, {"name": "电锯切不动", "reviews": 2, "comments": 2, "markets": {"DE": 1, "ES": 1, "IT": 2}, "maxSeverity": 3, "labels": [{"part": "电锯", "label": "切割无力", "count": 3}, {"part": "整机", "label": "切割无力", "count": 1}], "ids": ["T01", "R09", "R24", "T13"], "owner": "工厂", "action": "核对链条开刃和电机输出；页面写明建议切割直径", "check": "切割类差评条数"}, {"name": "说明书看不懂或不符", "reviews": 2, "comments": 1, "markets": {"FR": 2, "IT": 1}, "maxSeverity": 2, "labels": [{"part": "说明书", "label": "缺少说明", "count": 1}, {"part": "说明书", "label": "与实物不符", "count": 1}, {"part": "说明书", "label": "看不懂", "count": 1}], "ids": ["R20", "T11", "R28"], "owner": "说明书", "action": "核对图示与实物；补加油、启动、张紧三步；补语种", "check": "说明书类反馈条数"}, {"name": "修枝剪卡住或不工作", "reviews": 0, "comments": 3, "markets": {"DE": 1, "FR": 1, "IT": 1}, "maxSeverity": 3, "labels": [{"part": "修枝剪", "label": "卡住或不工作", "count": 3}], "ids": ["T08", "T11", "T15"], "owner": "工厂 / 说明书", "action": "复现三条留言的故障；说明书写清双重启动步骤", "check": "修枝剪类退货留言条数"}, {"name": "充电器问题", "reviews": 3, "comments": 0, "markets": {"ES": 1, "IT": 2}, "maxSeverity": 3, "labels": [{"part": "充电器", "label": "发热、充电慢", "count": 1}, {"part": "充电器", "label": "来货损坏", "count": 1}, {"part": "充电器", "label": "无法使用", "count": 1}], "ids": ["R10", "R29", "R30"], "owner": "品质", "action": "抽检充电器通电与温升", "check": "充电器类反馈条数"}, {"name": "随箱扳手尺寸不对", "reviews": 2, "comments": 0, "markets": {"ES": 1, "IT": 1}, "maxSeverity": 2, "labels": [{"part": "随箱扳手", "label": "尺寸不符", "count": 2}], "ids": ["R12", "R24"], "owner": "包装 / 采购", "action": "核对扳手规格并更换", "check": "扳手类反馈条数"}], "negativeLabels": [{"part": "链条", "label": "脱落", "count": 4, "ids": ["R01", "R12", "T01", "T15"]}, {"part": "伸缩杆", "label": "连接后不工作", "count": 4, "ids": ["R29", "T02", "T05", "T07"]}, {"part": "电锯", "label": "切割无力", "count": 3, "ids": ["R24", "T01", "T13"]}, {"part": "手柄", "label": "断裂", "count": 3, "ids": ["T03", "T04", "T14"]}, {"part": "修枝剪", "label": "卡住或不工作", "count": 3, "ids": ["T08", "T11", "T15"]}, {"part": "整机", "label": "断裂", "count": 3, "ids": ["R32", "R33", "T12"]}, {"part": "伸缩杆", "label": "长度不够", "count": 2, "ids": ["R08", "R11"]}, {"part": "随箱扳手", "label": "尺寸不符", "count": 2, "ids": ["R12", "R24"]}, {"part": "张紧螺丝", "label": "难调节", "count": 1, "ids": ["R01"]}, {"part": "伸缩杆", "label": "晃动", "count": 1, "ids": ["R03"]}, {"part": "电池", "label": "容量低于标称", "count": 1, "ids": ["R04"]}, {"part": "伸缩杆", "label": "偏重", "count": 1, "ids": ["R04"]}, {"part": "修枝剪", "label": "缺少照明", "count": 1, "ids": ["R04"]}, {"part": "电锯", "label": "断裂", "count": 1, "ids": ["T05"]}, {"part": "开关", "label": "失灵", "count": 1, "ids": ["T06"]}, {"part": "整机", "label": "切割无力", "count": 1, "ids": ["R09"]}, {"part": "充电器", "label": "发热、充电慢", "count": 1, "ids": ["R10"]}, {"part": "电锯", "label": "材质廉价", "count": 1, "ids": ["R11"]}, {"part": "张紧螺丝", "label": "松动", "count": 1, "ids": ["R12"]}, {"part": "电池", "label": "固定不牢", "count": 1, "ids": ["R12"]}, {"part": "电池支架", "label": "断裂", "count": 1, "ids": ["T09"]}, {"part": "手提箱", "label": "未包含", "count": 1, "ids": ["R15"]}, {"part": "链条", "label": "松动", "count": 1, "ids": ["R18"]}, {"part": "说明书", "label": "缺少说明", "count": 1, "ids": ["R20"]}, {"part": "电锯", "label": "内部零件松脱", "count": 1, "ids": ["R22"]}, {"part": "修枝剪", "label": "缺件", "count": 1, "ids": ["T10"]}, {"part": "说明书", "label": "与实物不符", "count": 1, "ids": ["T11"]}, {"part": "伸缩杆", "label": "难收回", "count": 1, "ids": ["R24"]}, {"part": "说明书", "label": "看不懂", "count": 1, "ids": ["R28"]}, {"part": "充电器", "label": "来货损坏", "count": 1, "ids": ["R29"]}, {"part": "油箱盖", "label": "做工差", "count": 1, "ids": ["R29"]}, {"part": "充电器", "label": "无法使用", "count": 1, "ids": ["R30"]}], "praise": [{"part": "修枝剪", "label": "好用", "count": 10, "ids": ["R02", "R19", "R35", "R04", "R08", "R10", "R11", "R01", "R18", "R24"]}, {"part": "电池", "label": "耐用够用", "count": 8, "ids": ["R19", "R21", "R31", "R34", "R03", "R08", "R11", "R01"]}, {"part": "整机", "label": "总体满意", "count": 7, "ids": ["R13", "R14", "R06", "R16", "R17", "R26", "R30"]}, {"part": "价格", "label": "性价比高", "count": 6, "ids": ["R02", "R07", "R23", "R34", "R03", "R10"]}, {"part": "电锯", "label": "好用", "count": 4, "ids": ["R02", "R03", "R04", "R11"]}, {"part": "整机", "label": "操作轻便", "count": 3, "ids": ["R19", "R35", "R05"]}, {"part": "伸缩杆", "label": "稳固好用", "count": 2, "ids": ["R27", "R01"]}, {"part": "整机", "label": "切割快", "count": 1, "ids": ["R21"]}, {"part": "整机", "label": "与描述一致", "count": 1, "ids": ["R25"]}], "partMatrix": [{"part": "整机", "good": 12, "bad": 4}, {"part": "修枝剪", "good": 10, "bad": 5}, {"part": "伸缩杆", "good": 2, "bad": 9}, {"part": "电池", "good": 8, "bad": 2}, {"part": "电锯", "good": 4, "bad": 6}, {"part": "价格", "good": 6, "bad": 0}, {"part": "链条", "good": 0, "bad": 5}, {"part": "手柄", "good": 0, "bad": 3}, {"part": "充电器", "good": 0, "bad": 3}, {"part": "说明书", "good": 0, "bad": 3}, {"part": "张紧螺丝", "good": 0, "bad": 2}, {"part": "随箱扳手", "good": 0, "bad": 2}, {"part": "开关", "good": 0, "bad": 1}, {"part": "电池支架", "good": 0, "bad": 1}, {"part": "手提箱", "good": 0, "bad": 1}, {"part": "油箱盖", "good": 0, "bad": 1}], "months": [{"month": "2025-11", "good": 1, "bad": 0, "comments": 2}, {"month": "2025-12", "good": 0, "bad": 0, "comments": 3}, {"month": "2026-02", "good": 2, "bad": 1, "comments": 0}, {"month": "2026-03", "good": 3, "bad": 2, "comments": 0}, {"month": "2026-04", "good": 3, "bad": 1, "comments": 4}, {"month": "2026-05", "good": 4, "bad": 1, "comments": 1}, {"month": "2026-06", "good": 1, "bad": 0, "comments": 1}, {"month": "2026-08", "good": 2, "bad": 2, "comments": 0}, {"month": "2026-09", "good": 2, "bad": 1, "comments": 1}, {"month": "2026-10", "good": 4, "bad": 2, "comments": 1}, {"month": "2026-11", "good": 2, "bad": 1, "comments": 1}, {"month": "2026-12", "good": 0, "bad": 0, "comments": 1}], "stageOfSevere": {"首次使用": 9, "使用中": 7, "未写明": 4, "开箱": 3, "前两次使用": 2}, "scenes": [{"scene": "花园日常修剪", "id": "R02", "market": "DE"}, {"scene": "大花园、修剪高树", "id": "R04", "market": "DE"}, {"scene": "送礼", "id": "R13", "market": "ES"}, {"scene": "整天作业", "id": "R19", "market": "FR"}, {"scene": "自己打理花园、不爬梯子", "id": "R27", "market": "IT"}], "hiddenInGoodReviews": [{"id": "R03", "star": 5, "market": "DE", "issues": ["伸缩杆 · 晃动"], "quotes": ["Die Verlängerung,wackelt ein bisschen"]}, {"id": "R04", "star": 5, "market": "DE", "issues": ["电池 · 容量低于标称", "伸缩杆 · 偏重", "修枝剪 · 缺少照明"], "quotes": ["Ein Ausmessen der Akkus ergab dann allerdings nur 2,4Ah", "Die Teleskopstange besteht aus Stahl und ist hierdurch etwas schwerer", "keine LED zur Beleuchtung"]}, {"id": "R08", "star": 5, "market": "ES", "issues": ["伸缩杆 · 长度不够"], "quotes": ["me esperaba que sería un poco más larga la pértiga"]}, {"id": "R10", "star": 5, "market": "ES", "issues": ["充电器 · 发热、充电慢"], "quotes": ["se calienta bastante y es lento"]}, {"id": "R11", "star": 4, "market": "ES", "issues": ["电锯 · 材质廉价", "伸缩杆 · 长度不够"], "quotes": ["demasiadas piezas de plástico", "un poco corta"]}, {"id": "R20", "star": 4, "market": "FR", "issues": ["说明书 · 缺少说明"], "quotes": ["aucun commentaire le réservoir  ni l'huile que l'on doit mettre"]}, {"id": "R30", "star": 5, "market": "IT", "issues": ["充电器 · 无法使用"], "quotes": ["il caricabatterie non è funzionante"]}], "mismatch": [{"id": "T04", "market": "DE", "code": "仓库损坏", "actual": "手柄坏，且之前粘过，疑似坏件再次发出", "zh": "锯子手柄是坏的，之前已经被粘过。", "text": "Griff von Säge defekt wurde schon Mal vorher geklebt."}, {"id": "T05", "market": "DE", "code": "不兼容", "actual": "用 10 分钟就断，配伸缩杆不工作", "zh": "锯子用了 10 分钟就断了，配伸缩杆不能工作。", "text": "Die Säge ist nach 10minütiger Benutzung gebrochen. In Verbindung mit der Teleskopstange nicht funktional."}, {"id": "T08", "market": "DE", "code": "仓库损坏", "actual": "修枝剪打不开，属产品故障", "zh": "修枝剪打不开。", "text": "Die Astscher öffnet sich nicht"}, {"id": "T10", "market": "FR", "code": "与描述不符", "actual": "少发修枝剪，属缺件", "zh": "收到的东西不对……包裹里有电锯，但没有修枝剪。", "text": "Je n'ai pas reçu le bon produit ...dans le colis j'ai bien la tronçonneuse..mais je n'ai pas le taille haie..."}], "items": [{"id": "R01", "source": "评论", "market": "DE", "date": "2026-09-13", "star": 2, "reason": null, "sentiment": "差评", "zh": "乍看是款不错的产品。加长杆非常稳，附带的电动修枝剪也不错。可惜电锯很差：链条不停从导板里跑出来，得拆外壳才能装回去。张紧链条的螺丝不太好够到。送两块电池很好。不过肯定有更好的产品。", "text": "Auf den ersten Blick ein recht guter Artikel. Die Verlängerung ist super stabil, die mitgelieferte elektrische Astschere ist auch gut. Leider ist die Kettensäge sehr schlecht. Die Kette kommt ständig aus der Führungsschiene raus und man muss die Verkleidung entfernen, um sie wieder einzusetzen. Die Schraube zum Spannen der Ketten ist etwas schwierig zu erreichen. Zwei Akkus sind dabei, was sehr gut ist. Dennoch gibt es bestimmt bessere Artikel.", "stage": "使用中", "scene": "", "tags": [{"part": "链条", "label": "脱落", "polarity": "负", "severity": 3, "quote": "Die Kette kommt ständig aus der Führungsschiene raus"}, {"part": "张紧螺丝", "label": "难调节", "polarity": "负", "severity": 2, "quote": "Die Schraube zum Spannen der Ketten ist etwas schwierig zu erreichen"}, {"part": "伸缩杆", "label": "稳固好用", "polarity": "正", "severity": 0, "quote": "Die Verlängerung ist super stabil"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "elektrische Astschere ist auch gut"}, {"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "Zwei Akkus sind dabei, was sehr gut ist"}], "groups": ["链条脱落、松动"], "mismatch": null}, {"id": "R02", "source": "评论", "market": "DE", "date": "2026-08-02", "star": 5, "reason": null, "sentiment": "好评", "zh": "修枝剪和电锯都是花园里的好帮手，帮了我很多忙。设备不错，带两块电池和伸缩杆，是实惠的套装。", "text": "Astschere und Kettensäge sind sehr gute Helfer im Garten und haben mir auch schon sehr geholfen.Gute Geräte und mit zwei Akkus und Teleskopstange ein preiswertes Set.", "stage": "使用中", "scene": "花园日常修剪", "tags": [{"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "Astschere und Kettensäge sind sehr gute Helfer"}, {"part": "电锯", "label": "好用", "polarity": "正", "severity": 0, "quote": "Astschere und Kettensäge sind sehr gute Helfer"}, {"part": "价格", "label": "性价比高", "polarity": "正", "severity": 0, "quote": "ein preiswertes Set"}], "groups": [], "mismatch": null}, {"id": "R03", "source": "评论", "market": "DE", "date": "2026-06-27", "star": 5, "reason": null, "sentiment": "好评", "zh": "4.5 星。加长杆有点晃，但还行。性价比合适，电池比想的耐用，很满意，链条也够锋利，耗油少。", "text": "4,5 Sterne.Die Verlängerung,wackelt ein bisschen,aber geht guat. Preis Leistung passt, Akku hält länger als gedacht, bin sehr zu frieden, Ketten sind auch gescheit scharf, geringer öl Verbrauch.", "stage": "使用中", "scene": "", "tags": [{"part": "伸缩杆", "label": "晃动", "polarity": "负", "severity": 1, "quote": "Die Verlängerung,wackelt ein bisschen"}, {"part": "价格", "label": "性价比高", "polarity": "正", "severity": 0, "quote": "Preis Leistung passt"}, {"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "Akku hält länger als gedacht"}, {"part": "电锯", "label": "好用", "polarity": "正", "severity": 0, "quote": "Ketten sind auch gescheit scharf"}], "groups": [], "mismatch": null}, {"id": "R04", "source": "评论", "market": "DE", "date": "2026-04-13", "star": 5, "reason": null, "sentiment": "好评", "zh": "（摘译）工具可单独用，也可插在伸缩杆上，卡扣干净，兼容牧田电池。电池标 3Ah，实测只有 2.4Ah，修枝剪够用，电锯略不足。电锯和修枝剪动力都够，能剪 30 毫米树枝，握感舒适，有防误启动。张紧链条需要工具；修枝剪没有照明灯；不能装腰带扣；钢制伸缩杆偏重但好握。花园较大、有高树的人很适合。", "text": "📦Lieferumfang:Der Lieferumfang der Yofidra 8 Zoll Elektrische Kettensäge mit Teleskopstange & 30mm Elektrische Astschere, Hochentaster Akku mit 2x3000mAh Akkus, 4-in-1 Gartenwerkzeug Set mit akku und ladegerät, Max. Reichweite bis 4,2m, aus dem Yofidra-Store, besteht aus:- 1x 8 Zoll Elektrische Kettensäge- 1x Elektrische Astschere- 1x Teleskopstange- 1x Gurt- 2x Akku- 1x Ladegerät- 1x Kreuzschraubendreher- 2x Winkelschlüssel- 1x Inbusschlüssel- 1x Ölflasche- 1x Bedienungsanleitung in DeutschWas schon mal wunderbar ist, ist das man die Geräte auch solobenutzen kann.Zur Benutzung mit der Teleskopstange erden sie einfach auf selbige gesteckt, anstelle des Akkus, und der Akku kommt dann unten an die Teleskopstange.Einfach, aber effektiv. Die Werkzeuge und die Akkus rasten sauber ein und das System ist kompatibel zu den Makita Akkus.Die Akkus werden mit 3Ah angegeben. Ein Ausmessen der Akkus ergab dann allerdings nur 2,4Ah. Schade. Aber für die Astschere reicht das alle Male. Für die Kettensäge ist das etwas wenig. Hier ist man dann froh den zweiten zu haben. Das ist natürlich wesentlich abhängig vom Einsatz.Die Kettensäge liegt angenehm in der Hand. Die schwarzen Kunststoffapplikationen im Griffbereich sind weicher gehalten.Gestartet wird die Säge mit den zwei Knöpfen. So ist ein versehentlicher Start weitestgehend verhindert.Leider ist das Spannen der Kette nicht werkzeuglos, aber die Werkzeuge liegen bei.Zum Ölen der Kette kann Öl in den Behälter gefüllt werden. Das Öl wir dann mittels pressen auf das Schauglas an die Kette befördert.Durch den Brushless -Motor ist sie stark genug um die Äste sauber zu trennen.Die Kette ist ebenfalls scharf geschliffen.Die Astschere besitzt ebenfalls einen Brushless-Motor der durchzugsstark ist und auch 30mm starke Äste trennt.Auch sie liegt angenehm in der Hand und hat schwarze weiche Kunststoffapplikationen im Griffbereich.Auch sie ist gegen versehentliches einschalten Gesichert, da sie unten, an der Batterieaufnahme, erst gestartet werden muß.Leider besitzt sie, im Gegensatz zur Kettensäge keine LED zur Beleuchtung des Arbeitsbereiches.Beide haben eine Handschlaufe, aber leider keine Möglichkeit einen Gürtelclip anzubringen.Die Teleskopstange besteht aus Stahl und ist hierdurch etwas schwerer.Aber sie hat einen schönen großen Durchmesser der sie gut in der Hand halten lässt.Auch läßt sich der Kopf gut schwenken.🏆Fazit:Wer einen größeren Garten hat wird auch höhere Bäume haben die geschnitten werden wollen.Hier ist das Set sehr gut zu gebrauchen.Alle Teile können einzeln benutzt werden.Kaufempfehlung? 👍", "stage": "使用中", "scene": "大花园、修剪高树", "tags": [{"part": "电池", "label": "容量低于标称", "polarity": "负", "severity": 2, "quote": "Ein Ausmessen der Akkus ergab dann allerdings nur 2,4Ah"}, {"part": "伸缩杆", "label": "偏重", "polarity": "负", "severity": 1, "quote": "Die Teleskopstange besteht aus Stahl und ist hierdurch etwas schwerer"}, {"part": "修枝剪", "label": "缺少照明", "polarity": "负", "severity": 1, "quote": "keine LED zur Beleuchtung"}, {"part": "电锯", "label": "好用", "polarity": "正", "severity": 0, "quote": "ist sie stark genug um die Äste sauber zu trennen"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "auch 30mm starke Äste trennt"}], "groups": [], "mismatch": null}, {"id": "R05", "source": "评论", "market": "DE", "date": "2026-04-12", "star": 4, "reason": null, "sentiment": "好评", "zh": "操作轻便。", "text": "Leichte Handhabung,", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "操作轻便", "polarity": "正", "severity": 0, "quote": "Leichte Handhabung"}], "groups": [], "mismatch": null}, {"id": "R06", "source": "评论", "market": "DE", "date": "2026-04-01", "star": 5, "reason": null, "sentiment": "好评", "zh": "超棒。", "text": "Super", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "Super"}], "groups": [], "mismatch": null}, {"id": "R07", "source": "评论", "market": "DE", "date": "2025-11-25", "star": 5, "reason": null, "sentiment": "好评", "zh": "顶级产品，价格超值。", "text": "Top Artikel. Super Preis", "stage": "未写明", "scene": "", "tags": [{"part": "价格", "label": "性价比高", "polarity": "正", "severity": 0, "quote": "Super Preis"}], "groups": [], "mismatch": null}, {"id": "T01", "source": "退货留言", "market": "DE", "date": "2026-09-17", "star": null, "reason": "质量不行", "sentiment": "差评", "zh": "1）电锯链条不停从导板跳出来。2）稍粗的树枝用手根本锯不了，锯子会\"跳\"，要很用力才切得动。", "text": "1) Die Kette der Kettensäge springt ständig aus der Führung. 2) Ein sägen von etwas dickeren Ästen ist mit der Hand unmöglich, die Säge \"springt\" und man muss viel Kraft aufwenden, damit sie schneidet", "stage": "使用中", "scene": "", "tags": [{"part": "链条", "label": "脱落", "polarity": "负", "severity": 3, "quote": "Die Kette der Kettensäge springt ständig aus der Führung"}, {"part": "电锯", "label": "切割无力", "polarity": "负", "severity": 3, "quote": "man muss viel Kraft aufwenden"}], "groups": ["链条脱落、松动", "电锯切不动"], "mismatch": null}, {"id": "T02", "source": "退货留言", "market": "DE", "date": "2026-05-13", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "电锯装上伸缩杆就不工作，不装杆才能用。", "text": "Elektrische Kettensäge funktioniert mit Teleskopstange nicht. Sie funktioniert nur ohne der Teleskopstange.", "stage": "使用中", "scene": "", "tags": [{"part": "伸缩杆", "label": "连接后不工作", "polarity": "负", "severity": 3, "quote": "funktioniert mit Teleskopstange nicht"}], "groups": ["接伸缩杆后不工作"], "mismatch": null}, {"id": "T03", "source": "退货留言", "market": "DE", "date": "2026-04-20", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "第一次用，头半小时内，手柄下部连同电池就断掉了！抱歉，这不行！", "text": "Bereits bei der Ersten Nutzung, innerhalb der ersten halben stunde, ist der untere Teil des griffes samt akku abgebrochen! Sorry aber das geht nicht!", "stage": "首次使用", "scene": "", "tags": [{"part": "手柄", "label": "断裂", "polarity": "负", "severity": 3, "quote": "der untere Teil des griffes samt akku abgebrochen"}], "groups": ["断裂破损"], "mismatch": null}, {"id": "T04", "source": "退货留言", "market": "DE", "date": "2026-04-09", "star": null, "reason": "仓库损坏", "sentiment": "差评", "zh": "锯子手柄是坏的，之前已经被粘过。", "text": "Griff von Säge defekt wurde schon Mal vorher geklebt.", "stage": "开箱", "scene": "", "tags": [{"part": "手柄", "label": "断裂", "polarity": "负", "severity": 3, "quote": "Griff von Säge defekt wurde schon Mal vorher geklebt"}], "groups": ["断裂破损"], "mismatch": {"code": "仓库损坏", "actual": "手柄坏，且之前粘过，疑似坏件再次发出"}}, {"id": "T05", "source": "退货留言", "market": "DE", "date": "2025-12-18", "star": null, "reason": "不兼容", "sentiment": "差评", "zh": "锯子用了 10 分钟就断了，配伸缩杆不能工作。", "text": "Die Säge ist nach 10minütiger Benutzung gebrochen. In Verbindung mit der Teleskopstange nicht funktional.", "stage": "首次使用", "scene": "", "tags": [{"part": "电锯", "label": "断裂", "polarity": "负", "severity": 3, "quote": "nach 10minütiger Benutzung gebrochen"}, {"part": "伸缩杆", "label": "连接后不工作", "polarity": "负", "severity": 3, "quote": "In Verbindung mit der Teleskopstange nicht funktional"}], "groups": ["断裂破损", "接伸缩杆后不工作"], "mismatch": {"code": "不兼容", "actual": "用 10 分钟就断，配伸缩杆不工作"}}, {"id": "T06", "source": "退货留言", "market": "DE", "date": "2025-12-16", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "开关功能坏了。", "text": "Aus und Ein Funktion defekt", "stage": "未写明", "scene": "", "tags": [{"part": "开关", "label": "失灵", "polarity": "负", "severity": 3, "quote": "Aus und Ein Funktion defekt"}], "groups": [], "mismatch": null}, {"id": "T07", "source": "退货留言", "market": "DE", "date": "2025-11-25", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "高枝锯装在伸缩杆上时，无法启动。", "text": "Der Hoch-entaster funktioniert in Kombi mit der Teleskop-Stange lässt er sich an der Stange nicht einschalten.", "stage": "使用中", "scene": "", "tags": [{"part": "伸缩杆", "label": "连接后不工作", "polarity": "负", "severity": 3, "quote": "lässt er sich an der Stange nicht einschalten"}], "groups": ["接伸缩杆后不工作"], "mismatch": null}, {"id": "T08", "source": "退货留言", "market": "DE", "date": "2025-11-14", "star": null, "reason": "仓库损坏", "sentiment": "差评", "zh": "修枝剪打不开。", "text": "Die Astscher öffnet sich nicht", "stage": "未写明", "scene": "", "tags": [{"part": "修枝剪", "label": "卡住或不工作", "polarity": "负", "severity": 3, "quote": "öffnet sich nicht"}], "groups": ["修枝剪卡住或不工作"], "mismatch": {"code": "仓库损坏", "actual": "修枝剪打不开，属产品故障"}}, {"id": "R08", "source": "评论", "market": "ES", "date": "2026-11-22", "star": 5, "reason": null, "sentiment": "好评", "zh": "试了装在长杆上的修枝剪，确实很好，不过以为杆会更长一点，或者再配一根。电锯还没试。看着质量都不错，电池很耐用，满足我的需要。", "text": "He probado las tijeras con su pértiga y la verdad que muy bien, aunque me esperaba que sería un poco más larga la pértiga o que llevara una segunda. La sierra no la he probado todavía. Parece todo de buena calidad y las baterías aguantan muy bien. Para lo que necesito muy bien", "stage": "首次使用", "scene": "", "tags": [{"part": "伸缩杆", "label": "长度不够", "polarity": "负", "severity": 1, "quote": "me esperaba que sería un poco más larga la pértiga"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "He probado las tijeras con su pértiga y la verdad que muy bien"}, {"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "las baterías aguantan muy bien"}], "groups": [], "mismatch": null}, {"id": "R09", "source": "评论", "market": "ES", "date": "2026-05-15", "star": 1, "reason": null, "sentiment": "差评", "zh": "非常差，一点力都没有。", "text": "MUY  MALA  NO  TIENE  FUERZA  NINGUNA", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "切割无力", "polarity": "负", "severity": 3, "quote": "NO  TIENE  FUERZA  NINGUNA"}], "groups": ["电锯切不动"], "mismatch": null}, {"id": "R10", "source": "评论", "market": "ES", "date": "2026-03-19", "star": 5, "reason": null, "sentiment": "好评", "zh": "剪刀很快，产品对得起价格。充电器小，发热明显，充得慢。", "text": "Tijeras rápidas y un producto adecuado al precio k tiene el cargador de bateria es pequeño y se calienta bastante y es lento", "stage": "使用中", "scene": "", "tags": [{"part": "充电器", "label": "发热、充电慢", "polarity": "负", "severity": 2, "quote": "se calienta bastante y es lento"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "Tijeras rápidas"}, {"part": "价格", "label": "性价比高", "polarity": "正", "severity": 0, "quote": "un producto adecuado al precio"}], "groups": ["充电器问题"], "mismatch": null}, {"id": "R11", "source": "评论", "market": "ES", "date": "2026-03-04", "star": 4, "reason": null, "sentiment": "好评", "zh": "顺利收到，产品不错。剪刀不错，动力稍弱但很合格。电锯很好，不过塑料件太多，我觉得用不久。伸缩杆很实用，稍短。电池很合格。", "text": "Llegó bien. Buen producto. Tijeras  bien, un poco justas de potencia pero muy correctas. La sierra muy bien , aunque demasiadas piezas de plástico, creo que durará poco. Caña extensible muy funcional, un poco corta. Baterias muy correctas.", "stage": "使用中", "scene": "", "tags": [{"part": "电锯", "label": "材质廉价", "polarity": "负", "severity": 1, "quote": "demasiadas piezas de plástico"}, {"part": "伸缩杆", "label": "长度不够", "polarity": "负", "severity": 1, "quote": "un poco corta"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "Tijeras  bien"}, {"part": "电锯", "label": "好用", "polarity": "正", "severity": 0, "quote": "La sierra muy bien"}, {"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "Baterias muy correctas"}], "groups": [], "mismatch": null}, {"id": "R12", "source": "评论", "market": "ES", "date": "2026-03-04", "star": 1, "reason": null, "sentiment": "差评", "zh": "第二次用链条就掉了。附带的扳手尺寸不对，完全没用。张紧系统很差：只有一颗螺丝（一般有两颗），而且一震就松。电池老是掉，得用胶带绑住。想扔钱就买它！", "text": "Al segundo uso se salió la cadena. Las llaves que trae no sirven para nada ya que no son del paso adecuado(medida incorrecta). El sistema para tensar la cadena es bastante malo ya que: solo tiene un tornillo (suele llevar dos) y el tornillo se suelta con las vibraciones.La batería hay que sujetarla con cinta ya que se cae cada vez por tres.Si quieres tirar el dinero es tu maquina!", "stage": "前两次使用", "scene": "", "tags": [{"part": "链条", "label": "脱落", "polarity": "负", "severity": 3, "quote": "Al segundo uso se salió la cadena"}, {"part": "随箱扳手", "label": "尺寸不符", "polarity": "负", "severity": 2, "quote": "no son del paso adecuado"}, {"part": "张紧螺丝", "label": "松动", "polarity": "负", "severity": 2, "quote": "el tornillo se suelta con las vibraciones"}, {"part": "电池", "label": "固定不牢", "polarity": "负", "severity": 2, "quote": "La batería hay que sujetarla con cinta"}], "groups": ["链条脱落、松动", "随箱扳手尺寸不对"], "mismatch": null}, {"id": "R13", "source": "评论", "market": "ES", "date": "2026-03-03", "star": 5, "reason": null, "sentiment": "好评", "zh": "买来送礼，运行正常。", "text": "Era para un regalo. Funciona bien.", "stage": "未写明", "scene": "送礼", "tags": [{"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "Funciona bien"}], "groups": [], "mismatch": null}, {"id": "R14", "source": "评论", "market": "ES", "date": "2026-02-20", "star": 5, "reason": null, "sentiment": "好评", "zh": "很好用，符合预期，满分。", "text": "Funciona muy bien,cumple con mis expectativas. Un 10", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "cumple con mis expectativas"}], "groups": [], "mismatch": null}, {"id": "T09", "source": "退货留言", "market": "ES", "date": "2025-12-31", "star": null, "reason": "质量不行", "sentiment": "差评", "zh": "铝件，第二次用电池支架就断了。", "text": "Aluminio segundo uso se ha partido el soporte de la bateria", "stage": "前两次使用", "scene": "", "tags": [{"part": "电池支架", "label": "断裂", "polarity": "负", "severity": 3, "quote": "se ha partido el soporte de la bateria"}], "groups": ["断裂破损"], "mismatch": null}, {"id": "R15", "source": "评论", "market": "FR", "date": "2026-10-07", "star": 2, "reason": null, "sentiment": "差评", "zh": "今天刚收到，还没试。可惜没有手提箱，要是当时看仔细点就买别家了。", "text": "Reçu la commande aujourd’hui à essayer maintenant. Dommage qu’il y a pas la valise de transport dedans si j’avais bien regardé, j’aurais repris ailleurs. Merci. Dommage", "stage": "开箱", "scene": "", "tags": [{"part": "手提箱", "label": "未包含", "polarity": "负", "severity": 1, "quote": "il y a pas la valise de transport dedans"}], "groups": [], "mismatch": null}, {"id": "R16", "source": "评论", "market": "FR", "date": "2026-10-03", "star": 5, "reason": null, "sentiment": "好评", "zh": "好产品。", "text": "Bon produit", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "Bon produit"}], "groups": [], "mismatch": null}, {"id": "R17", "source": "评论", "market": "FR", "date": "2026-09-30", "star": 5, "reason": null, "sentiment": "好评", "zh": "完美。", "text": "NIKEL", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "NIKEL"}], "groups": [], "mismatch": null}, {"id": "R18", "source": "评论", "market": "FR", "date": "2026-08-19", "star": 2, "reason": null, "sentiment": "差评", "zh": "乍看包装好，外观不错。修枝剪质量好，注意它一按就启动。小电锯有个小油箱，要手动泵油。试着横切一根 5 厘米的树枝，链条马上松了。调紧再试，树枝切断了，但链条又松了……这不能接受。", "text": "A 1ere vue, bien emballé, a l'air bien.Sécateur de bonne qualité, attention, il démarre de suite.La mini tronçonneuse possède un petit réservoir d'huile qu'il faut expulser par une mini pompe manuelle. Essai de de coupe à l'horizontale d'une branche de 5cm. La chaîne s'est immédiatement détendue. Réglage de la tension et essai : j'ai réussi à couper la branche mais la chaîne s'est encore détendue...Ce n'est pas acceptable.", "stage": "首次使用", "scene": "", "tags": [{"part": "链条", "label": "松动", "polarity": "负", "severity": 3, "quote": "La chaîne s'est immédiatement détendue"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "Sécateur de bonne qualité"}], "groups": ["链条脱落、松动"], "mismatch": null}, {"id": "R19", "source": "评论", "market": "FR", "date": "2026-05-15", "star": 5, "reason": null, "sentiment": "好评", "zh": "修枝剪、小电锯和长杆正是我想要的。要干一整天活，两块电池刚好够（约 7 小时）。容易上手，但要小心，剪刀很锋利。", "text": "Le sécateur, la petite tronçonneuse et la perche sont exactement ce que je voulais.Pour pouvoir travailler une journée entière, les deux batteries qui sont vendues avec le permettent tout juste (pour 7h00).Facile à utiliser, mais attention au sécateur qui coupe très bien.", "stage": "使用中", "scene": "整天作业", "tags": [{"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "les deux batteries qui sont vendues avec le permettent tout juste"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "sécateur qui coupe très bien"}, {"part": "整机", "label": "操作轻便", "polarity": "正", "severity": 0, "quote": "Facile à utiliser"}], "groups": [], "mismatch": null}, {"id": "R20", "source": "评论", "market": "FR", "date": "2026-05-14", "star": 4, "reason": null, "sentiment": "好评", "zh": "没有任何关于油箱、该加什么油的说明。", "text": "aucun commentaire le réservoir  ni l'huile que l'on doit mettre.", "stage": "首次使用", "scene": "", "tags": [{"part": "说明书", "label": "缺少说明", "polarity": "负", "severity": 2, "quote": "aucun commentaire le réservoir  ni l'huile que l'on doit mettre"}], "groups": ["说明书看不懂或不符"], "mismatch": null}, {"id": "R21", "source": "评论", "market": "FR", "date": "2026-05-09", "star": 5, "reason": null, "sentiment": "好评", "zh": "非常高效，切割很快。两块电池省了大量时间。", "text": "Très efficace, découpe très rapide. 2 batteries qui permettent de gagner un temps fou", "stage": "使用中", "scene": "", "tags": [{"part": "整机", "label": "切割快", "polarity": "正", "severity": 0, "quote": "découpe très rapide"}, {"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "2 batteries qui permettent de gagner un temps fou"}], "groups": [], "mismatch": null}, {"id": "R22", "source": "评论", "market": "FR", "date": "2026-03-18", "star": 1, "reason": null, "sentiment": "差评", "zh": "刚把东西退了。第一次用，摇晃修枝锯就有响声，仔细看，电机舱里有颗螺母在动！", "text": "Je viens de retourner l'article. Dès la première utilisation, un bruit apparaît quand on secoue l'élagueuse. En regardant de près, on aperçoit un écrou qui e déplace à l'inté\"rieur du compartiment moteur !!!!", "stage": "首次使用", "scene": "", "tags": [{"part": "电锯", "label": "内部零件松脱", "polarity": "负", "severity": 3, "quote": "un écrou qui e déplace"}], "groups": [], "mismatch": null}, {"id": "T10", "source": "退货留言", "market": "FR", "date": "2026-12-02", "star": null, "reason": "与描述不符", "sentiment": "差评", "zh": "收到的东西不对……包裹里有电锯，但没有修枝剪。", "text": "Je n'ai pas reçu le bon produit ...dans le colis j'ai bien la tronçonneuse..mais je n'ai pas le taille haie...", "stage": "开箱", "scene": "", "tags": [{"part": "修枝剪", "label": "缺件", "polarity": "负", "severity": 3, "quote": "je n'ai pas le taille haie"}], "groups": [], "mismatch": {"code": "与描述不符", "actual": "少发修枝剪，属缺件"}}, {"id": "T11", "source": "退货留言", "market": "FR", "date": "2026-06-29", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "修枝剪不工作，说明书和产品对不上，看不懂，图示和收到的产品也不一致。想退货。", "text": "Le sécateur ne fonctionne pas, le Manuel ne correspond pas au produit, incompréhensible, les dessins description dans le Manuel ne correspondent pas au produit reçu. Je souhaiterais retourner les prod", "stage": "首次使用", "scene": "", "tags": [{"part": "修枝剪", "label": "卡住或不工作", "polarity": "负", "severity": 3, "quote": "Le sécateur ne fonctionne pas"}, {"part": "说明书", "label": "与实物不符", "polarity": "负", "severity": 2, "quote": "le Manuel ne correspond pas au produit"}], "groups": ["修枝剪卡住或不工作", "说明书看不懂或不符"], "mismatch": null}, {"id": "T12", "source": "退货留言", "market": "FR", "date": "2026-04-09", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "第一次用就坏了，好像本来就是坏的。", "text": "A cassé à la première utilisation.  Comme si c'était déjà abîmé", "stage": "首次使用", "scene": "", "tags": [{"part": "整机", "label": "断裂", "polarity": "负", "severity": 3, "quote": "A cassé à la première utilisation"}], "groups": ["断裂破损"], "mismatch": null}, {"id": "R23", "source": "评论", "market": "IT", "date": "2026-10-27", "star": 5, "reason": null, "sentiment": "好评", "zh": "论性价比，这产品相当惊喜。", "text": "Rapporto qualità prezzo è un prodotto notevolmente sorprende", "stage": "未写明", "scene": "", "tags": [{"part": "价格", "label": "性价比高", "polarity": "正", "severity": 0, "quote": "Rapporto qualità prezzo"}], "groups": [], "mismatch": null}, {"id": "R24", "source": "评论", "market": "IT", "date": "2026-10-22", "star": 2, "reason": null, "sentiment": "差评", "zh": "总体较差。剪刀切得还行，电锯几乎切不动。伸缩杆拉出容易，收回费劲。随箱的内六角扳手尺寸不对，没法调夹具。", "text": "Complessivamente, un attrezzo piuttosto scarso. La forbice tutto sommato taglia abbastanza bene, mentre la sega non taglia quasi per niente. Il manico telescopico si allunga facilmente, ma poi si fa fatica a richiuderlo. Inoltre, manca una chiave a brugola della misura adatta per regolare i morsetti: quella inclusa nella confezione non è della dimensione corretta.", "stage": "使用中", "scene": "", "tags": [{"part": "电锯", "label": "切割无力", "polarity": "负", "severity": 3, "quote": "la sega non taglia quasi per niente"}, {"part": "随箱扳手", "label": "尺寸不符", "polarity": "负", "severity": 2, "quote": "quella inclusa nella confezione non è della dimensione corretta"}, {"part": "伸缩杆", "label": "难收回", "polarity": "负", "severity": 1, "quote": "si fa fatica a richiuderlo"}, {"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "La forbice tutto sommato taglia abbastanza bene"}], "groups": ["电锯切不动", "随箱扳手尺寸不对"], "mismatch": null}, {"id": "R25", "source": "评论", "market": "IT", "date": "2026-10-12", "star": 5, "reason": null, "sentiment": "好评", "zh": "收到的东西和描述一致，质量和耐用度还要试。", "text": "Tutto è arrivato in ordine come da descrizione....Devo testare ancora la qualità e la robustezza in uso", "stage": "开箱", "scene": "", "tags": [{"part": "整机", "label": "与描述一致", "polarity": "正", "severity": 0, "quote": "Tutto è arrivato in ordine come da descrizione"}], "groups": [], "mismatch": null}, {"id": "R26", "source": "评论", "market": "IT", "date": "2026-10-11", "star": 5, "reason": null, "sentiment": "好评", "zh": "完美。", "text": "Perfetto", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "Perfetto"}], "groups": [], "mismatch": null}, {"id": "R27", "source": "评论", "market": "IT", "date": "2026-09-08", "star": 5, "reason": null, "sentiment": "好评", "zh": "用途多，能自己打理花园。伸缩杆让人不用爬梯子，安全作业。园艺 DIY 的绝佳方案。", "text": "Prodotto versatile per gestire in autonomia la manutenzione del giardino.Il manico telescopico consente di lavorare in sicurezza senza salire su scale.Soluzione eccellente per il giardinaggio fai da te.", "stage": "使用中", "scene": "自己打理花园、不爬梯子", "tags": [{"part": "伸缩杆", "label": "稳固好用", "polarity": "正", "severity": 0, "quote": "consente di lavorare in sicurezza senza salire su scale"}], "groups": [], "mismatch": null}, {"id": "R28", "source": "评论", "market": "IT", "date": "2026-04-14", "star": 2, "reason": null, "sentiment": "差评", "zh": "说明书不清楚、不完整、语言种类少，看不懂剪刀怎么启动。", "text": "Istruzioni non chiare, non complete e in poche lingue. La cesoie non si capisce come si mettono in funzione.", "stage": "首次使用", "scene": "", "tags": [{"part": "说明书", "label": "看不懂", "polarity": "负", "severity": 2, "quote": "Istruzioni non chiare, non complete e in poche lingue"}], "groups": ["说明书看不懂或不符"], "mismatch": null}, {"id": "R29", "source": "评论", "market": "IT", "date": "2026-02-27", "star": 1, "reason": null, "sentiment": "差评", "zh": "长杆不工作，充电器插头歪了，油盖螺纹不正，材料极差。", "text": "Asta non funzionante, spina del caricabatterie inclinato,filettatura tappo dell olio storta, materiale pessimo.....", "stage": "开箱", "scene": "", "tags": [{"part": "伸缩杆", "label": "连接后不工作", "polarity": "负", "severity": 3, "quote": "Asta non funzionante"}, {"part": "充电器", "label": "来货损坏", "polarity": "负", "severity": 2, "quote": "spina del caricabatterie inclinato"}, {"part": "油箱盖", "label": "做工差", "polarity": "负", "severity": 2, "quote": "filettatura tappo dell olio storta"}], "groups": ["接伸缩杆后不工作", "充电器问题"], "mismatch": null}, {"id": "R30", "source": "评论", "market": "IT", "date": "2026-02-25", "star": 5, "reason": null, "sentiment": "好评", "zh": "产品很棒，唯一的问题是充电器不工作，所以我申请了退货。", "text": "Ottimo prodotto, l'unico inconveniente che il caricabatterie non è funzionante appunto ho richiesto il reso", "stage": "首次使用", "scene": "", "tags": [{"part": "充电器", "label": "无法使用", "polarity": "负", "severity": 3, "quote": "il caricabatterie non è funzionante"}, {"part": "整机", "label": "总体满意", "polarity": "正", "severity": 0, "quote": "Ottimo prodotto"}], "groups": ["充电器问题"], "mismatch": null}, {"id": "T13", "source": "退货留言", "market": "IT", "date": "2026-11-13", "star": null, "reason": "质量不行", "sentiment": "差评", "zh": "电锯什么都切不动。", "text": "La sega non taglia niente", "stage": "使用中", "scene": "", "tags": [{"part": "电锯", "label": "切割无力", "polarity": "负", "severity": 3, "quote": "La sega non taglia niente"}], "groups": ["电锯切不动"], "mismatch": null}, {"id": "T14", "source": "退货留言", "market": "IT", "date": "2026-10-30", "star": null, "reason": "质量不行", "sentiment": "差评", "zh": "电锯装加长杆用，切到第三四根树枝手柄就断了。", "text": "Ho utilizzato la motosega con prolunga e al 3 o 4 ramo tagliato si è rotta l'impugnatura", "stage": "首次使用", "scene": "", "tags": [{"part": "手柄", "label": "断裂", "polarity": "负", "severity": 3, "quote": "si è rotta l'impugnatura"}], "groups": ["断裂破损"], "mismatch": null}, {"id": "T15", "source": "退货留言", "market": "IT", "date": "2026-04-30", "star": null, "reason": "有缺陷", "sentiment": "差评", "zh": "电锯链条经常脱开。修枝剪有时卡住，要关机重开才能用。另一个工具没用过。", "text": "Allaa motosega si sgancia spesso la catena. La cesoia a volte si blocca e bisogna spegnere e riaccendere per farla funzionare. L'altro strumento non è stato utilizzato.", "stage": "使用中", "scene": "", "tags": [{"part": "链条", "label": "脱落", "polarity": "负", "severity": 3, "quote": "si sgancia spesso la catena"}, {"part": "修枝剪", "label": "卡住或不工作", "polarity": "负", "severity": 3, "quote": "La cesoia a volte si blocca"}], "groups": ["链条脱落、松动", "修枝剪卡住或不工作"], "mismatch": null}, {"id": "R31", "source": "评论", "market": "NL", "date": "2026-11-12", "star": 5, "reason": null, "sentiment": "好评", "zh": "运行良好，电池也很耐用。", "text": "werkt prima de batterij gaat ook lang mee.", "stage": "使用中", "scene": "", "tags": [{"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "de batterij gaat ook lang mee"}], "groups": [], "mismatch": null}, {"id": "R32", "source": "评论", "market": "SE", "date": "2026-11-04", "star": 1, "reason": null, "sentiment": "差评", "zh": "结构太差，马上就坏了，一根树枝都没锯完就弯折了。", "text": "Att den gick sönder med en gång för dålig konstruktion hann inte såga en gren innan den vek sig", "stage": "首次使用", "scene": "", "tags": [{"part": "整机", "label": "断裂", "polarity": "负", "severity": 3, "quote": "Att den gick sönder med en gång"}], "groups": ["断裂破损"], "mismatch": null}, {"id": "R33", "source": "评论", "market": "SE", "date": "2026-08-28", "star": 2, "reason": null, "sentiment": "差评", "zh": "坏了。", "text": "Gick sönder", "stage": "未写明", "scene": "", "tags": [{"part": "整机", "label": "断裂", "polarity": "负", "severity": 3, "quote": "Gick sönder"}], "groups": ["断裂破损"], "mismatch": null}, {"id": "R34", "source": "评论", "market": "SE", "date": "2026-08-21", "star": 5, "reason": null, "sentiment": "好评", "zh": "非常好，电池续航长，物有所值。", "text": "Mycket bra. Lång livslängd på batteriet. Prisvärt.", "stage": "使用中", "scene": "", "tags": [{"part": "电池", "label": "耐用够用", "polarity": "正", "severity": 0, "quote": "Lång livslängd på batteriet"}, {"part": "价格", "label": "性价比高", "polarity": "正", "severity": 0, "quote": "Prisvärt"}], "groups": [], "mismatch": null}, {"id": "R35", "source": "评论", "market": "SE", "date": "2026-05-09", "star": 5, "reason": null, "sentiment": "好评", "zh": "非常顺手，剪刀速度快。", "text": "Himla smidig och saxen går fort", "stage": "使用中", "scene": "", "tags": [{"part": "修枝剪", "label": "好用", "polarity": "正", "severity": 0, "quote": "saxen går fort"}, {"part": "整机", "label": "操作轻便", "polarity": "正", "severity": 0, "quote": "Himla smidig"}], "groups": [], "mismatch": null}]}</script>
+  <script>
+    (function () {
+      'use strict';
+
+      var rawEl = document.getElementById('voc-data');
+      var appEl = document.getElementById('app');
+      var data;
+      try {
+        data = JSON.parse((rawEl && rawEl.textContent || '').trim());
+      } catch (err) {
+        appEl.innerHTML = '<section class="sec"><div class="data-error">报告数据尚未注入或格式无效，请检查数据占位符。</div></section>';
+        return;
+      }
+
+      if (!data || typeof data !== 'object') {
+        appEl.innerHTML = '<section class="sec"><div class="data-error">报告数据为空。</div></section>';
+        return;
+      }
+
+      function esc(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function fmtPctWithCounts(num, den) {
+        var n = Number(num) || 0;
+        var d = Number(den) || 0;
+        if (d <= 0) return '—';
+        var pct = ((n / d) * 100).toFixed(1);
+        return pct + '%（' + n + '/' + d + '）';
+      }
+
+      function sevMeta(sev) {
+        var s = Number(sev) || 0;
+        if (s >= 3) return { text: '高严重', cls: 'badge-danger', rowCls: 'sev-3' };
+        if (s === 2) return { text: '中严重', cls: 'badge-warning', rowCls: 'sev-2' };
+        if (s === 1) return { text: '轻度', cls: '', rowCls: 'sev-1' };
+        return { text: '—', cls: '', rowCls: '' };
+      }
+
+      function highlightQuotes(text, tags) {
+        var raw = text === null || text === undefined ? '' : String(text);
+        if (!raw) return '';
+        if (!Array.isArray(tags) || tags.length === 0) return esc(raw);
+
+        var ranges = [];
+        var lowerRaw = raw.toLowerCase();
+        for (var i = 0; i < tags.length; i++) {
+          var q = tags[i] && tags[i].quote ? String(tags[i].quote).trim() : '';
+          if (!q) continue;
+          var idx = raw.indexOf(q);
+          if (idx === -1) idx = lowerRaw.indexOf(q.toLowerCase());
+          if (idx !== -1) {
+            ranges.push({
+              start: idx,
+              end: idx + q.length,
+              pol: tags[i].polarity === '正' ? 'pos' : 'neg'
+            });
+          }
+        }
+        if (ranges.length === 0) return esc(raw);
+
+        ranges.sort(function (a, b) {
+          if (a.start !== b.start) return a.start - b.start;
+          if (a.pol !== b.pol) return a.pol === 'neg' ? -1 : 1;
+          return (b.end - b.start) - (a.end - a.start);
+        });
+
+        var merged = [];
+        for (var j = 0; j < ranges.length; j++) {
+          var cur = ranges[j];
+          if (merged.length === 0) {
+            merged.push(cur);
+          } else {
+            var prev = merged[merged.length - 1];
+            if (cur.start < prev.end) {
+              if (cur.end > prev.end) {
+                if (prev.pol === cur.pol) {
+                  prev.end = cur.end;
+                } else {
+                  merged.push({ start: prev.end, end: cur.end, pol: cur.pol });
+                }
+              }
+            } else {
+              merged.push(cur);
+            }
+          }
+        }
+
+        var out = '';
+        var pos = 0;
+        for (var k = 0; k < merged.length; k++) {
+          var r = merged[k];
+          if (r.start > pos) out += esc(raw.slice(pos, r.start));
+          var cls = r.pol === 'pos' ? 'hl-pos' : 'hl-neg';
+          out += '<mark class="' + cls + '">' + esc(raw.slice(r.start, r.end)) + '</mark>';
+          pos = r.end;
+        }
+        if (pos < raw.length) out += esc(raw.slice(pos));
+        return out;
+      }
+
+      var product = data.product || {};
+      var dates = data.dates || {};
+      var totals = data.totals || {};
+      var returnRate = data.returnRate || {};
+      var markets = Array.isArray(data.markets) ? data.markets : [];
+      var problems = Array.isArray(data.problems) ? data.problems : [];
+      var negativeLabels = Array.isArray(data.negativeLabels) ? data.negativeLabels : [];
+      var praise = Array.isArray(data.praise) ? data.praise : [];
+      var partMatrix = Array.isArray(data.partMatrix) ? data.partMatrix : [];
+      var months = Array.isArray(data.months) ? data.months : [];
+      var stageOfSevere = data.stageOfSevere || {};
+      var scenes = Array.isArray(data.scenes) ? data.scenes : [];
+      var hiddenInGood = Array.isArray(data.hiddenInGoodReviews) ? data.hiddenInGoodReviews : [];
+      var mismatch = Array.isArray(data.mismatch) ? data.mismatch : [];
+      var items = Array.isArray(data.items) ? data.items : [];
+
+      var chosenCode = product.market || (markets[0] ? markets[0].market : '');
+      var chosenMarketObj = null;
+      for (var mIdx = 0; mIdx < markets.length; mIdx++) {
+        if (markets[mIdx].market === chosenCode) {
+          chosenMarketObj = markets[mIdx];
+          break;
+        }
+      }
+      var marketDetail = data.marketDetail || (chosenCode && data[chosenCode.toLowerCase() + 'Detail']) || data.deDetail || null;
+
+      var itemById = Object.create(null);
+      for (var iIdx = 0; iIdx < items.length; iIdx++) {
+        itemById[items[iIdx].id] = items[iIdx];
+      }
+
+      if (product.name) {
+        document.title = product.name + ' · VOC 分析报告';
+      }
+
+      /* ========== 1. HEADER & VERDICT ========== */
+      (function renderHeader() {
+        var topProbs = problems.slice(0, 3).map(function (p) { return '「' + esc(p.name) + '」'; }).join('、');
+        var topPraise = praise.slice(0, 3).map(function (p) { return '「' + esc(p.part) + esc(p.label) + '」'; }).join('、');
+        var verdictParts = [];
+        if (topProbs) {
+          verdictParts.push('优先排查 <span class="verdict-bad">' + topProbs + '</span> 等问题');
+        }
+        if (topPraise) {
+          verdictParts.push('买家主要认可 <span class="verdict-good">' + topPraise + '</span>');
+        }
+        var verdictHtml = verdictParts.length ? verdictParts.join('；') + '。' : '暂无足够数据生成一句话结论。';
+
+        var chosenTexts = chosenMarketObj ? ((chosenMarketObj.reviews || 0) + (chosenMarketObj.comments || 0)) : 0;
+        var dateRev = (dates.reviewsFrom || '—') + ' ~ ' + (dates.reviewsTo || '—');
+        var dateCom = (dates.commentsFrom || '—') + ' ~ ' + (dates.commentsTo || '—');
+
+        var html = ''
+          + '<div class="rh-top">'
+          + '  <div class="rh-id">'
+          + '    <div class="rh-title-row">'
+          + '      <h1 class="rh-title">' + esc(product.name || '未命名产品') + '</h1>'
+          + '      <span class="badge badge-accent">所选站点 ' + esc(chosenCode || '—') + '</span>'
+          + '      <span class="badge num">共 ' + esc(totals.texts || items.length) + ' 条文字（' + esc(chosenCode) + ' ' + chosenTexts + ' 条）</span>'
+          + '    </div>'
+          + '    <div class="rh-meta">'
+          + '      <span class="rh-meta-item"><span class="rh-meta-k">SKU</span><span class="mono">' + esc(product.sku || '—') + '</span></span>'
+          + '      <span class="rh-meta-item"><span class="rh-meta-k">ASIN</span><span class="mono">' + esc(product.asin || '—') + '</span></span>'
+          + (product.parentAsin ? '      <span class="rh-meta-item"><span class="rh-meta-k">父 ASIN</span><span class="mono">' + esc(product.parentAsin) + '</span></span>' : '')
+          + '      <span class="rh-meta-item"><span class="rh-meta-k">评论期</span><span class="mono">' + esc(dateRev) + '</span></span>'
+          + '      <span class="rh-meta-item"><span class="rh-meta-k">留言期</span><span class="mono">' + esc(dateCom) + '</span></span>'
+          + '      <span class="rh-meta-item"><span class="rh-meta-k">查询日</span><span class="mono">' + esc(dates.queried || '—') + '</span></span>'
+          + '    </div>'
+          + '  </div>'
+          + '  <nav class="rh-nav" aria-label="报告分区导航">'
+          + '    <a href="#sec-trust">可信度</a>'
+          + '    <a href="#sec-problems">先修什么</a>'
+          + '    <a href="#sec-parts">部位分布</a>'
+          + '    <a href="#sec-returns">退货核对</a>'
+          + '    <a href="#sec-timing">时机趋势</a>'
+          + '    <a href="#sec-praise">卖点场景</a>'
+          + '    <a href="#sec-hidden">好评隐患</a>'
+          + '    <a href="#sec-items">逐条明细</a>'
+          + '    <a href="#sec-labels">标签库</a>'
+          + '  </nav>'
+          + '</div>'
+          + '<div class="rh-verdict">'
+          + '  <span class="rh-verdict-label">核心结论</span>'
+          + '  <div class="rh-verdict-text">' + verdictHtml + '</div>'
+          + '</div>';
+
+        document.getElementById('sec-header').innerHTML = html;
+      })();
+
+      /* ========== 2. CAN I TRUST IT ========== */
+      (function renderTrust() {
+        var chosenRev = chosenMarketObj ? (chosenMarketObj.reviews || 0) : 0;
+        var chosenCom = chosenMarketObj ? (chosenMarketObj.comments || 0) : 0;
+        var chosenTxt = chosenRev + chosenCom;
+        var allRev = totals.reviews || 0;
+        var allCom = totals.comments || 0;
+        var allTxt = totals.texts || (allRev + allCom);
+        var otherMarketsCount = Math.max(0, markets.length - (chosenMarketObj ? 1 : 0));
+
+        var stars = totals.stars || {};
+        var s5 = Number(stars['5'] || 0);
+        var s4 = Number(stars['4'] || 0);
+        var s3 = Number(stars['3'] || 0);
+        var s2 = Number(stars['2'] || 0);
+        var s1 = Number(stars['1'] || 0);
+        var starTotal = s5 + s4 + s3 + s2 + s1;
+        var goodStarCount = s5 + s4;
+        var badStarCount = s1 + s2;
+        var chosenStars = (chosenMarketObj && chosenMarketObj.stars) || {};
+        var chosenLowStar = Number(chosenStars['1'] || 0) + Number(chosenStars['2'] || 0);
+
+        var goodW = starTotal > 0 ? (goodStarCount / starTotal * 100) : 0;
+        var midW = starTotal > 0 ? (s3 / starTotal * 100) : 0;
+        var badW = starTotal > 0 ? (badStarCount / starTotal * 100) : 0;
+
+        var matureDays = returnRate.matureDays || 60;
+        var chosenRateObj = returnRate[chosenCode] || null;
+        var allRateObj = returnRate.all || null;
+
+        function fmtReturnCell(obj) {
+          if (!obj) return '—';
+          var ord = Number(obj.ordered) || 0;
+          var ret = Number(obj.returned) || 0;
+          if (ord < 100) return ret + '/' + ord + ' 件（不足 100 单）';
+          return fmtPctWithCounts(ret, ord);
+        }
+
+        var orderMatch = marketDetail && marketDetail.orderMatch ? marketDetail.orderMatch : null;
+        var matchStr = orderMatch
+          ? fmtPctWithCounts(orderMatch.matched_return_units, orderMatch.return_units)
+          : '—';
+        var matchLowWarn = orderMatch && Number(orderMatch.match_rate) < 0.98;
+
+        var dispEntries = marketDetail && marketDetail.dispositions
+          ? Object.keys(marketDetail.dispositions).map(function (k) {
+              return esc(k) + ' ' + esc(marketDetail.dispositions[k]) + ' 件';
+            })
+          : [];
+
+        var health = marketDetail && marketDetail.amazonHealth ? marketDetail.amazonHealth : null;
+        var healthHtml = '';
+        if (health) {
+          var ncxText = (Number(health.order_count) > 0)
+            ? fmtPctWithCounts(health.ncx_count, health.order_count)
+            : (esc(health.ncx_count || 0) + ' 件');
+          healthHtml = '平台健康 ' + esc(health.health || '—') + ' · NCX ' + esc(ncxText)
+            + (Number(health.order_count) < 100 ? '（样本极小）' : '')
+            + (health.last_update ? ' · ' + esc(health.last_update) : '');
+        }
+
+        var chosenWarnCls = chosenTxt < 30 ? ' is-warn' : '';
+        var chosenRateValCls = (chosenRateObj && Number(chosenRateObj.rate) >= 0.08) ? ' is-danger' : '';
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">1. 这份数据能信几分？</h2>'
+          + '    <span class="sec-sub">先看样本量、成熟期退货率与订单匹配，再看具体问题</span>'
+          + '  </div>'
+          + '  <span class="badge num">' + esc(chosenCode) + ' 单站 ' + chosenTxt + ' 条 · 泛欧 ' + markets.length + ' 站共 ' + allTxt + ' 条</span>'
+          + '</div>'
+          + '<div class="trust-grid">'
+          + '  <div class="trust-cell">'
+          + '    <div class="tc-label"><span>可用文字（所选 vs 泛欧）</span><span class="badge ' + (chosenTxt < 30 ? 'badge-warning' : '') + '">' + (chosenTxt < 30 ? '单站偏少' : '样本充足') + '</span></div>'
+          + '    <div class="tc-main"><span class="tc-val num' + chosenWarnCls + '">' + esc(chosenCode) + ' ' + chosenTxt + ' 条</span><span class="tc-detail num">泛欧 ' + allTxt + ' 条</span></div>'
+          + '    <div class="tc-detail num">' + esc(chosenCode) + '：评论 ' + chosenRev + ' 条 + 退货留言 ' + chosenCom + ' 条<br>全欧：评论 ' + allRev + ' 条 + 退货留言 ' + allCom + ' 条</div>'
+          + '  </div>'
+          + '  <div class="trust-cell">'
+          + '    <div class="tc-label"><span>评论星级分布</span><span class="num">差评（1–2 星）' + badStarCount + ' 条</span></div>'
+          + '    <div class="tc-main"><span class="tc-val num">' + goodStarCount + ' 好评 / ' + badStarCount + ' 低星</span><span class="tc-detail num">(' + esc(chosenCode) + ' 低星 ' + chosenLowStar + ' 条)</span></div>'
+          + '    <div class="star-strip" role="img" aria-label="星级分布：4至5星 ' + goodStarCount + ' 条，3星 ' + s3 + ' 条，1至2星 ' + badStarCount + ' 条">'
+          + '      <div class="star-seg-good" style="width:' + goodW.toFixed(2) + '%"></div>'
+          + '      <div class="star-seg-mid" style="width:' + midW.toFixed(2) + '%"></div>'
+          + '      <div class="star-seg-bad" style="width:' + badW.toFixed(2) + '%"></div>'
+          + '    </div>'
+          + '    <div class="star-nums num"><span>5星 ' + s5 + '</span><span>4星 ' + s4 + '</span><span>3星 ' + s3 + '</span><span>2星 ' + s2 + '</span><span>1星 ' + s1 + '</span></div>'
+          + '  </div>'
+          + '  <div class="trust-cell">'
+          + '    <div class="tc-label"><span>满 ' + esc(matureDays) + ' 天退货率</span><span class="num">排除未满期订单</span></div>'
+          + '    <div class="tc-main"><span class="tc-val num' + chosenRateValCls + '">' + esc(chosenCode) + ' ' + esc(fmtReturnCell(chosenRateObj)) + '</span></div>'
+          + '    <div class="tc-detail num">泛欧全站：<strong>' + esc(fmtReturnCell(allRateObj)) + '</strong><br>全期累计退货：' + esc(chosenCode) + ' ' + esc(chosenMarketObj ? chosenMarketObj.returned : 0) + '/' + esc(chosenMarketObj ? chosenMarketObj.ordered : 0) + ' 件 · 全欧 ' + esc(totals.returned || 0) + '/' + esc(totals.ordered || 0) + ' 件</div>'
+          + '  </div>'
+          + '  <div class="trust-cell">'
+          + '    <div class="tc-label"><span>退货-订单匹配（' + esc(chosenCode) + '）</span><span class="badge ' + (matchLowWarn ? 'badge-warning' : 'badge-accent') + '">' + (matchLowWarn ? '匹配偏低' : '匹配完整') + '</span></div>'
+          + '    <div class="tc-main"><span class="tc-val num">' + esc(matchStr) + '</span></div>'
+          + '    <div class="tc-detail num">' + (dispEntries.length ? '处置：' + dispEntries.join(' · ') : '处置：—') + (healthHtml ? '<br>' + healthHtml : '') + '</div>'
+          + '  </div>'
+          + '</div>'
+          + '<div class="trust-note">'
+          + '  <span class="trust-note-tag">口径提醒</span>'
+          + '  <span>所选站点 <strong>' + esc(chosenCode) + '</strong> 仅有 <strong>' + chosenTxt + ' 条</strong>可用文字（评论 ' + chosenRev + ' 条 + 退货留言 ' + chosenCom + ' 条），单站样本偏少；本报告将泛欧其余 ' + otherMarketsCount + ' 个站点同 ASIN（' + esc(product.asin || '—') + '）同 SKU（' + esc(product.sku || '—') + '）的记录并排补充，所选站点数字单独列示、不混算，也不合并其他变体。文字类问题仅报条数，不报百分比。</span>'
+          + '</div>';
+
+        document.getElementById('sec-trust').innerHTML = html;
+      })();
+
+      /* ========== 3. FIX FIRST (PROBLEMS) ========== */
+      function renderQuoteItem(item) {
+        if (!item) return '';
+        var srcMeta = item.star !== null && item.star !== undefined
+          ? (item.star + ' 星评论')
+          : ('退货留言 · ' + (item.reason || '未写原因'));
+        var mktCls = item.market === chosenCode ? 'mkt-chip is-chosen' : 'mkt-chip';
+        return ''
+          + '<div class="quote-row">'
+          + '  <div class="quote-row-head">'
+          + '    <span class="mono"><strong>' + esc(item.id) + '</strong></span>'
+          + '    <span class="' + mktCls + '">' + esc(item.market) + '</span>'
+          + '    <span class="badge ' + (item.source === '退货留言' ? 'badge-warning' : '') + '">' + esc(srcMeta) + '</span>'
+          + '    <span class="mono">' + esc(item.date || '') + '</span>'
+          + (item.stage ? '<span>阶段：' + esc(item.stage) + '</span>' : '')
+          + '  </div>'
+          + '  <div class="quote-zh">' + esc(item.zh || '') + '</div>'
+          + '  <div class="quote-orig">' + highlightQuotes(item.text || '', item.tags) + '</div>'
+          + '</div>';
+      }
+
+      (function renderProblems() {
+        var rowsHtml = '';
+        for (var i = 0; i < problems.length; i++) {
+          var p = problems[i];
+          var sev = sevMeta(p.maxSeverity);
+          var revCnt = Number(p.reviews) || 0;
+          var comCnt = Number(p.comments) || 0;
+          var bothHit = revCnt > 0 && comCnt > 0;
+          var ids = Array.isArray(p.ids) ? p.ids : [];
+          var mktObj = p.markets || {};
+          var mktKeys = Object.keys(mktObj).sort(function (a, b) {
+            if (a === chosenCode) return -1;
+            if (b === chosenCode) return 1;
+            return (mktObj[b] || 0) - (mktObj[a] || 0);
+          });
+
+          var mktHtml = mktKeys.map(function (mk) {
+            var cls = mk === chosenCode ? 'mkt-chip is-chosen num' : 'mkt-chip num';
+            return '<span class="' + cls + '">' + esc(mk) + ' ' + esc(mktObj[mk]) + '</span>';
+          }).join('');
+
+          var labelHtml = (Array.isArray(p.labels) ? p.labels : []).map(function (lb) {
+            return '<span class="badge num">' + esc(lb.part) + ' · ' + esc(lb.label) + ' ' + esc(lb.count) + '</span>';
+          }).join('');
+
+          var quotesHtml = ids.map(function (id) {
+            return renderQuoteItem(itemById[id]);
+          }).join('');
+
+          var qPanelId = 'prob-q-' + i;
+          rowsHtml += ''
+            + '<article class="prob-row ' + sev.rowCls + '">'
+            + '  <div class="prob-top">'
+            + '    <div class="prob-head-left">'
+            + '      <span class="prob-rank num">#' + (i + 1) + '</span>'
+            + '      <h3 class="prob-name">' + esc(p.name) + '</h3>'
+            + '      <span class="badge ' + sev.cls + '">' + esc(sev.text) + '</span>'
+            + (bothHit ? '<span class="badge badge-accent">评论与退货均有</span>' : '')
+            + '      <span class="badge">归口：' + esc(p.owner || '待定') + '</span>'
+            + '    </div>'
+            + '    <div class="prob-counts">'
+            + '      <span class="count-box num ' + (revCnt > 0 ? 'has-val' : 'is-zero') + '">评论 <strong>' + revCnt + '</strong> 条</span>'
+            + '      <span class="count-box num ' + (comCnt > 0 ? 'has-val-warn' : 'is-zero') + '">退货留言 <strong>' + comCnt + '</strong> 条</span>'
+            + '    </div>'
+            + '  </div>'
+            + '  <div class="prob-meta">'
+            + '    <div class="prob-chips"><span class="prob-meta-label">涉及站点</span>' + (mktHtml || '—') + '</div>'
+            + '    <div class="prob-chips"><span class="prob-meta-label">细分标签</span>' + (labelHtml || '—') + '</div>'
+            + '  </div>'
+            + '  <div class="prob-plan">'
+            + '    <div class="plan-col"><span class="plan-k">建议动作</span>' + esc(p.action || '—') + '</div>'
+            + '    <div class="plan-col"><span class="plan-k">后续复查</span>' + esc(p.check || '—') + '</div>'
+            + '    <div class="prob-plan-actions">'
+            + '      <button type="button" class="btn js-prob-toggle" aria-expanded="false" aria-controls="' + qPanelId + '">展开原声（' + ids.length + ' 条）</button>'
+            + '      <button type="button" class="btn btn-link js-filter-prob" data-problem="' + esc(p.name) + '">筛明细</button>'
+            + '    </div>'
+            + '  </div>'
+            + '  <div class="prob-quotes" id="' + qPanelId + '" hidden>' + quotesHtml + '</div>'
+            + '</article>';
+        }
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">2. 先修什么（问题优先级）</h2>'
+          + '    <span class="sec-sub">评论与退货留言分开计数、不合并打分；共 ' + problems.length + ' 项主要问题</span>'
+          + '  </div>'
+          + '  <div class="sec-actions">'
+          + '    <button type="button" class="btn" id="btn-toggle-all-prob">全部展开原声</button>'
+          + '  </div>'
+          + '</div>'
+          + '<div class="prob-list">' + (rowsHtml || '<div class="sub-pane">暂无归类问题。</div>') + '</div>';
+
+        document.getElementById('sec-problems').innerHTML = html;
+
+        var secEl = document.getElementById('sec-problems');
+        secEl.addEventListener('click', function (e) {
+          var toggleBtn = e.target.closest('.js-prob-toggle');
+          if (toggleBtn) {
+            var panel = document.getElementById(toggleBtn.getAttribute('aria-controls'));
+            var expanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+            toggleBtn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+            panel.hidden = expanded;
+            var cntMatch = toggleBtn.textContent.match(/（(\d+)\s*条）/);
+            var cntStr = cntMatch ? '（' + cntMatch[1] + ' 条）' : '';
+            toggleBtn.textContent = (expanded ? '展开原声' : '收起原声') + cntStr;
+            return;
+          }
+          var filterBtn = e.target.closest('.js-filter-prob');
+          if (filterBtn) {
+            jumpToItemsFilter({ problem: filterBtn.getAttribute('data-problem') });
+          }
+        });
+
+        var allBtn = document.getElementById('btn-toggle-all-prob');
+        if (allBtn) {
+          allBtn.addEventListener('click', function () {
+            var toggles = secEl.querySelectorAll('.js-prob-toggle');
+            var anyClosed = false;
+            for (var t = 0; t < toggles.length; t++) {
+              if (toggles[t].getAttribute('aria-expanded') !== 'true') {
+                anyClosed = true;
+                break;
+              }
+            }
+            for (var u = 0; u < toggles.length; u++) {
+              var btn = toggles[u];
+              var pnl = document.getElementById(btn.getAttribute('aria-controls'));
+              btn.setAttribute('aria-expanded', anyClosed ? 'true' : 'false');
+              pnl.hidden = !anyClosed;
+              var m = btn.textContent.match(/（(\d+)\s*条）/);
+              var cs = m ? '（' + m[1] + ' 条）' : '';
+              btn.textContent = (anyClosed ? '收起原声' : '展开原声') + cs;
+            }
+            allBtn.textContent = anyClosed ? '全部收起' : '全部展开原声';
+          });
+        }
+      })();
+
+      /* ========== 4. PARTS MAP (DIVERGING BARS) ========== */
+      (function renderPartsMap() {
+        var maxSide = 1;
+        var worstPart = null;
+        var bestPart = null;
+        for (var i = 0; i < partMatrix.length; i++) {
+          var pm = partMatrix[i];
+          var g = Number(pm.good) || 0;
+          var b = Number(pm.bad) || 0;
+          if (g > maxSide) maxSide = g;
+          if (b > maxSide) maxSide = b;
+          if (!worstPart || b > (worstPart.bad || 0)) worstPart = pm;
+          if (!bestPart || g > (bestPart.good || 0)) bestPart = pm;
+        }
+
+        var rows = partMatrix.map(function (pm) {
+          var g = Number(pm.good) || 0;
+          var b = Number(pm.bad) || 0;
+          var gw = (g / maxSide * 100).toFixed(1);
+          var bw = (b / maxSide * 100).toFixed(1);
+          return ''
+            + '<button type="button" class="pm-row js-filter-part" data-part="' + esc(pm.part) + '" title="点击筛选该部位的逐条明细">'
+            + '  <span class="pm-name">' + esc(pm.part) + '</span>'
+            + '  <span class="pm-cnt num ' + (b > 0 ? 'is-neg' : 'is-zero') + '">' + b + '</span>'
+            + '  <span class="pm-track is-left">' + (b > 0 ? '<span class="pm-bar-neg" style="width:' + bw + '%"></span>' : '') + '</span>'
+            + '  <span class="pm-divider" aria-hidden="true"></span>'
+            + '  <span class="pm-track">' + (g > 0 ? '<span class="pm-bar-pos" style="width:' + gw + '%"></span>' : '') + '</span>'
+            + '  <span class="pm-cnt num ' + (g > 0 ? 'is-pos' : 'is-zero') + '">' + g + '</span>'
+            + '</button>';
+        }).join('');
+
+        var summary = '';
+        if (worstPart && bestPart) {
+          summary = '负面最集中：' + esc(worstPart.part) + '（' + (worstPart.bad || 0) + ' 次） · 好评最集中：' + esc(bestPart.part) + '（' + (bestPart.good || 0) + ' 次）';
+        }
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">3. 部位口碑分布（差评 vs 好评）</h2>'
+          + '    <span class="sec-sub">' + summary + '</span>'
+          + '  </div>'
+          + '  <span class="sec-sub">点击任一部位可直达明细筛选</span>'
+          + '</div>'
+          + '<div class="pm-wrap">'
+          + '  <div class="pm-axis-head">'
+          + '    <span>部位</span>'
+          + '    <span class="pm-axis-neg">负面</span>'
+          + '    <span class="pm-axis-neg">问题提及次数</span>'
+          + '    <span></span>'
+          + '    <span class="pm-axis-pos">好评提及次数</span>'
+          + '    <span class="pm-axis-pos">正面</span>'
+          + '  </div>'
+          + rows
+          + '</div>';
+
+        var sec = document.getElementById('sec-parts');
+        sec.innerHTML = html;
+        sec.addEventListener('click', function (e) {
+          var btn = e.target.closest('.js-filter-part');
+          if (btn) jumpToItemsFilter({ part: btn.getAttribute('data-part') });
+        });
+      })();
+
+      /* ========== 5. RETURNS (REASONS, PER-MARKET, MISMATCH) ========== */
+      (function renderReturns() {
+        var reasonsObj = totals.reasons || {};
+        var chosenReasons = (chosenMarketObj && chosenMarketObj.reasons) || {};
+        var reasonEntries = Object.keys(reasonsObj).map(function (k) {
+          return { name: k, count: Number(reasonsObj[k]) || 0, chosenCount: Number(chosenReasons[k]) || 0 };
+        }).sort(function (a, b) { return b.count - a.count; });
+
+        var totalRet = Number(totals.returned) || reasonEntries.reduce(function (s, r) { return s + r.count; }, 0);
+        var maxReason = reasonEntries.length ? Math.max(1, reasonEntries[0].count) : 1;
+
+        var reasonBars = reasonEntries.map(function (r) {
+          var w = (r.count / maxReason * 100).toFixed(1);
+          var chosenHint = r.chosenCount > 0 ? (' · ' + esc(chosenCode) + ' ' + r.chosenCount) : '';
+          return ''
+            + '<div class="hbar-row">'
+            + '  <span class="hbar-label" title="' + esc(r.name) + '">' + esc(r.name) + '</span>'
+            + '  <span class="hbar-track"><span class="hbar-fill-accent" style="display:block;width:' + w + '%"></span></span>'
+            + '  <span class="hbar-val num"><strong>' + r.count + '</strong> 件 · ' + esc(fmtPctWithCounts(r.count, totalRet)) + chosenHint + '</span>'
+            + '</div>';
+        }).join('');
+
+        var sortedMarkets = markets.slice().sort(function (a, b) {
+          if (a.market === chosenCode) return -1;
+          if (b.market === chosenCode) return 1;
+          return (b.returned || 0) - (a.returned || 0);
+        });
+
+        var marketRows = sortedMarkets.map(function (m) {
+          var isChosen = m.market === chosenCode;
+          var ord = Number(m.ordered) || 0;
+          var ret = Number(m.returned) || 0;
+          var rev = Number(m.reviews) || 0;
+          var com = Number(m.comments) || 0;
+          var low = Number((m.stars && m.stars['1']) || 0) + Number((m.stars && m.stars['2']) || 0);
+          var rateCell = ord >= 100
+            ? fmtPctWithCounts(ret, ord)
+            : (ret + '/' + ord + ' 件（不足100单）');
+          var topR = Object.keys(m.reasons || {}).sort(function (a, b) {
+            return (m.reasons[b] || 0) - (m.reasons[a] || 0);
+          }).slice(0, 2).map(function (rk) {
+            return esc(rk) + ' ' + esc(m.reasons[rk]);
+          }).join('、') || '—';
+
+          return ''
+            + '<tr class="' + (isChosen ? 'is-chosen-row' : '') + '">'
+            + '  <td><strong>' + esc(m.market) + '</strong>' + (isChosen ? ' <span class="badge badge-accent">所选</span>' : '') + '</td>'
+            + '  <td class="num-col num">' + ord + '</td>'
+            + '  <td class="num-col num">' + ret + '</td>'
+            + '  <td class="num-col num">' + esc(rateCell) + '</td>'
+            + '  <td class="num-col num">' + com + '</td>'
+            + '  <td class="num-col num">' + low + ' / ' + rev + '</td>'
+            + '  <td>' + topR + '</td>'
+            + '</tr>';
+        }).join('');
+
+        var mmHtml = mismatch.map(function (mm) {
+          var mktCls = mm.market === chosenCode ? 'mkt-chip is-chosen' : 'mkt-chip';
+          return ''
+            + '<div class="mm-row">'
+            + '  <div class="mm-left">'
+            + '    <div class="quote-row-head">'
+            + '      <button type="button" class="btn btn-link mono js-jump-id" data-id="' + esc(mm.id) + '">' + esc(mm.id) + '</button>'
+            + '      <span class="' + mktCls + '">' + esc(mm.market) + '</span>'
+            + '    </div>'
+            + '    <div class="mm-code">原因码：' + esc(mm.code) + '</div>'
+            + '  </div>'
+            + '  <div class="mm-right">'
+            + '    <div class="mm-actual">实际留言：' + esc(mm.actual) + '</div>'
+            + '    <div class="quote-zh">' + esc(mm.zh) + '</div>'
+            + '    <div class="quote-orig">' + esc(mm.text) + '</div>'
+            + '  </div>'
+            + '</div>';
+        }).join('');
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">4. 退货分析与原因码核对</h2>'
+          + '    <span class="sec-sub">全欧共 ' + totalRet + ' 件退货，其中 ' + (totals.comments || 0) + ' 件带买家留言</span>'
+          + '  </div>'
+          + '  <span class="badge badge-warning num">原因码与留言对不上：' + mismatch.length + ' 条</span>'
+          + '</div>'
+          + '<div class="split-returns">'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">全欧退货原因排行</h3><span class="sub-hint">占比以全欧总退货 ' + totalRet + ' 件为分母</span></div>'
+          + '    <div class="hbar-list">' + (reasonBars || '<span class="sec-sub">暂无退货原因</span>') + '</div>'
+          + '  </div>'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">分站点退货与文字对比</h3><span class="sub-hint">含未满期订单；满期退货率见第 1 节</span></div>'
+          + '    <div class="table-scroll">'
+          + '      <table class="data-table">'
+          + '        <thead><tr><th>站点</th><th class="num-col">下单</th><th class="num-col">退货</th><th class="num-col">全期退货比</th><th class="num-col">退货留言</th><th class="num-col">低星/评论</th><th>主要退货原因</th></tr></thead>'
+          + '        <tbody>' + marketRows + '</tbody>'
+          + '      </table>'
+          + '    </div>'
+          + '  </div>'
+          + '</div>'
+          + '<div class="mismatch-block">'
+          + '  <div class="sub-head"><h3 class="sub-title">原因码与留言对不上（' + mismatch.length + ' 条）</h3><span class="sub-hint">左列是买家点选的平台原因码，右列是留言写出的真实问题</span></div>'
+          + '  <div class="mismatch-list">' + (mmHtml || '<span class="sec-sub">未发现原因码与留言明显矛盾的记录。</span>') + '</div>'
+          + '</div>';
+
+        var sec = document.getElementById('sec-returns');
+        sec.innerHTML = html;
+        sec.addEventListener('click', function (e) {
+          var jBtn = e.target.closest('.js-jump-id');
+          if (jBtn) jumpToItemById(jBtn.getAttribute('data-id'));
+        });
+      })();
+
+      /* ========== 6. WHEN IT FAILS (STAGE + MONTHS TIMELINE) ========== */
+      (function renderTiming() {
+        var stageKeys = Object.keys(stageOfSevere).sort(function (a, b) {
+          return (Number(stageOfSevere[b]) || 0) - (Number(stageOfSevere[a]) || 0);
+        });
+        var stageTotal = 0;
+        var maxStage = 1;
+        for (var i = 0; i < stageKeys.length; i++) {
+          var v = Number(stageOfSevere[stageKeys[i]]) || 0;
+          stageTotal += v;
+          if (v > maxStage) maxStage = v;
+        }
+
+        var earlyKeys = { '开箱': true, '首次使用': true, '前两次使用': true };
+        var earlyCount = 0;
+        var stageBars = stageKeys.map(function (k) {
+          var cnt = Number(stageOfSevere[k]) || 0;
+          var isEarly = !!earlyKeys[k];
+          if (isEarly) earlyCount += cnt;
+          var w = (cnt / maxStage * 100).toFixed(1);
+          var fillCls = isEarly ? 'hbar-fill-danger' : 'hbar-fill-warn';
+          return ''
+            + '<div class="hbar-row">'
+            + '  <span class="hbar-label">' + esc(k) + '</span>'
+            + '  <span class="hbar-track"><span class="' + fillCls + '" style="display:block;width:' + w + '%"></span></span>'
+            + '  <span class="hbar-val num"><strong>' + cnt + '</strong> 条</span>'
+            + '</div>';
+        }).join('');
+
+        /* Fill continuous calendar months between first and last month */
+        var monthMap = Object.create(null);
+        for (var m = 0; m < months.length; m++) {
+          monthMap[months[m].month] = months[m];
+        }
+        var timeline = [];
+        if (months.length > 0) {
+          var sortedRaw = months.slice().sort(function (a, b) { return String(a.month).localeCompare(String(b.month)); });
+          var firstParts = String(sortedRaw[0].month).split('-');
+          var lastParts = String(sortedRaw[sortedRaw.length - 1].month).split('-');
+          var fy = parseInt(firstParts[0], 10), fm = parseInt(firstParts[1], 10);
+          var ly = parseInt(lastParts[0], 10), lm = parseInt(lastParts[1], 10);
+          if (!isNaN(fy) && !isNaN(fm) && !isNaN(ly) && !isNaN(lm)) {
+            var cy = fy, cm = fm, guard = 0;
+            while ((cy < ly || (cy === ly && cm <= lm)) && guard < 48) {
+              var key = cy + '-' + (cm < 10 ? '0' + cm : String(cm));
+              var found = monthMap[key];
+              timeline.push({
+                month: key,
+                good: found ? (Number(found.good) || 0) : 0,
+                bad: found ? (Number(found.bad) || 0) : 0,
+                comments: found ? (Number(found.comments) || 0) : 0
+              });
+              cm++;
+              if (cm > 12) { cm = 1; cy++; }
+              guard++;
+            }
+          } else {
+            timeline = sortedRaw;
+          }
+        }
+
+        var maxMonthVal = 1;
+        for (var t = 0; t < timeline.length; t++) {
+          maxMonthVal = Math.max(maxMonthVal, timeline[t].good, timeline[t].bad, timeline[t].comments);
+        }
+
+        var svgW = Math.max(460, timeline.length * 40 + 42);
+        var svgH = 158;
+        var padL = 26, padR = 10, padT = 14, padB = 28;
+        var plotW = svgW - padL - padR;
+        var plotH = svgH - padT - padB;
+        var stepW = timeline.length ? (plotW / timeline.length) : plotW;
+        var barW = Math.max(4, Math.min(9, Math.floor((stepW - 10) / 3)));
+
+        var gridLines = '';
+        var yTicks = maxMonthVal <= 5 ? maxMonthVal : 4;
+        for (var gy = 0; gy <= yTicks; gy++) {
+          var tickVal = maxMonthVal <= 5 ? gy : Math.round((maxMonthVal / yTicks) * gy);
+          var yPos = padT + plotH - (tickVal / maxMonthVal) * plotH;
+          gridLines += '<line x1="' + padL + '" y1="' + yPos.toFixed(1) + '" x2="' + (svgW - padR) + '" y2="' + yPos.toFixed(1) + '" stroke="var(--chart-grid)" stroke-width="1" />';
+          gridLines += '<text x="' + (padL - 5) + '" y="' + (yPos + 3.5).toFixed(1) + '" text-anchor="end" fill="var(--text-muted)" font-size="10">' + tickVal + '</text>';
+        }
+
+        var barsSvg = '';
+        for (var b = 0; b < timeline.length; b++) {
+          var row = timeline[b];
+          var groupX = padL + b * stepW + (stepW - (barW * 3 + 4)) / 2;
+          var baseH = padT + plotH;
+          var series = [
+            { val: row.good, color: 'var(--praise)', label: '好评' },
+            { val: row.bad, color: 'var(--danger)', label: '低星评论' },
+            { val: row.comments, color: 'var(--warning)', label: '退货留言' }
+          ];
+          for (var s = 0; s < series.length; s++) {
+            var sv = series[s];
+            var h = sv.val > 0 ? Math.max(3, (sv.val / maxMonthVal) * plotH) : 0;
+            var x = groupX + s * (barW + 2);
+            var y = baseH - h;
+            if (h > 0) {
+              barsSvg += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW + '" height="' + h.toFixed(1) + '" rx="1.5" fill="' + sv.color + '"><title>' + esc(row.month) + ' ' + sv.label + '：' + sv.val + ' 条</title></rect>';
+              barsSvg += '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" text-anchor="middle" fill="var(--text-muted)" font-size="9">' + sv.val + '</text>';
+            }
+          }
+          var shortLbl = row.month.slice(2);
+          barsSvg += '<text x="' + (padL + b * stepW + stepW / 2).toFixed(1) + '" y="' + (svgH - 8) + '" text-anchor="middle" fill="var(--text-muted)" font-size="10">' + esc(shortLbl) + '</text>';
+        }
+
+        var svgHtml = timeline.length
+          ? '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" role="img" aria-label="各月好评、低星评论与退货留言趋势图">' + gridLines + barsSvg + '</svg>'
+          : '<span class="sec-sub">暂无月度时间数据</span>';
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">5. 故障发生时机与月度趋势</h2>'
+          + '    <span class="sec-sub">看问题是开箱/首次就坏，还是持续分月出现</span>'
+          + '  </div>'
+          + '  <span class="badge badge-danger num">早期故障（开箱/首次/前两次）：' + earlyCount + ' / ' + stageTotal + ' 条</span>'
+          + '</div>'
+          + '<div class="split-two">'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">严重问题发生阶段</h3><span class="sub-hint">共 ' + stageTotal + ' 条，仅报条数</span></div>'
+          + '    <div class="hbar-list">' + (stageBars || '<span class="sec-sub">暂无阶段统计</span>') + '</div>'
+          + '  </div>'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head">'
+          + '      <h3 class="sub-title">月度文字分布（已补齐零记录月份）</h3>'
+          + '      <div class="legend-row">'
+          + '        <span class="legend-item"><span class="legend-swatch" style="background:var(--praise)"></span>好评评论</span>'
+          + '        <span class="legend-item"><span class="legend-swatch" style="background:var(--danger)"></span>低星评论</span>'
+          + '        <span class="legend-item"><span class="legend-swatch" style="background:var(--warning)"></span>退货留言</span>'
+          + '      </div>'
+          + '    </div>'
+          + '    <div class="svg-wrap">' + svgHtml + '</div>'
+          + '  </div>'
+          + '</div>';
+
+        document.getElementById('sec-timing').innerHTML = html;
+      })();
+
+      /* ========== 7. WHAT BUYERS LIKE & SCENES ========== */
+      (function renderPraiseAndScenes() {
+        var praiseRows = praise.map(function (p) {
+          var ids = Array.isArray(p.ids) ? p.ids : [];
+          var sampleItem = null;
+          var sampleQuote = '';
+          for (var i = 0; i < ids.length; i++) {
+            var it = itemById[ids[i]];
+            if (it) {
+              sampleItem = it;
+              var tgs = Array.isArray(it.tags) ? it.tags : [];
+              for (var k = 0; k < tgs.length; k++) {
+                if (tgs[k].part === p.part && tgs[k].label === p.label && tgs[k].quote) {
+                  sampleQuote = tgs[k].quote;
+                  break;
+                }
+              }
+              break;
+            }
+          }
+          var quoteBlock = sampleItem
+            ? '<div class="quote-zh">' + esc(sampleItem.zh || '') + '</div>'
+              + '<div class="quote-orig">'
+              + '<button type="button" class="btn btn-link mono js-jump-id" data-id="' + esc(sampleItem.id) + '">' + esc(sampleItem.id) + '</button>'
+              + '<span>' + esc(sampleItem.market) + ' · </span>'
+              + (sampleQuote ? '<mark class="hl-pos">' + esc(sampleQuote) + '</mark>' : esc(sampleItem.text || ''))
+              + '</div>'
+            : '<span class="sec-sub">无原声引用</span>';
+
+          return ''
+            + '<div class="praise-row">'
+            + '  <div class="praise-tag">'
+            + '    <span class="praise-name">' + esc(p.part) + ' · ' + esc(p.label) + '</span>'
+            + '    <span class="badge badge-praise num">' + esc(p.count) + ' 条</span>'
+            + '  </div>'
+            + '  <div>' + quoteBlock + '</div>'
+            + '</div>';
+        }).join('');
+
+        var sceneRows = scenes.map(function (sc) {
+          var it = itemById[sc.id];
+          var mktCls = sc.market === chosenCode ? 'mkt-chip is-chosen' : 'mkt-chip';
+          return ''
+            + '<div class="scene-row">'
+            + '  <div class="scene-head">'
+            + '    <span class="scene-title">' + esc(sc.scene) + '</span>'
+            + '    <span><span class="' + mktCls + '">' + esc(sc.market) + '</span> <button type="button" class="btn btn-link mono js-jump-id" data-id="' + esc(sc.id) + '">' + esc(sc.id) + '</button></span>'
+            + '  </div>'
+            + (it ? '<div class="quote-orig">' + esc(it.zh || '') + '</div>' : '')
+            + '</div>';
+        }).join('');
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">6. 买家认可什么与使用场景</h2>'
+          + '    <span class="sec-sub">保留核心卖点，避免改动伤及原有优势</span>'
+          + '  </div>'
+          + '  <span class="badge badge-praise num">好评标签 ' + praise.length + ' 项 · 场景 ' + scenes.length + ' 条</span>'
+          + '</div>'
+          + '<div class="split-praise">'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">好评集中夸什么</h3><span class="sub-hint">每项附 1 条代表原声</span></div>'
+          + '    <div class="praise-list">' + (praiseRows || '<span class="sec-sub">暂无好评标签</span>') + '</div>'
+          + '  </div>'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">明确提到的使用场景</h3><span class="sub-hint">点击编号可查看完整原声</span></div>'
+          + '    <div class="scene-list">' + (sceneRows || '<span class="sec-sub">暂无明确使用场景</span>') + '</div>'
+          + '  </div>'
+          + '</div>';
+
+        var sec = document.getElementById('sec-praise');
+        sec.innerHTML = html;
+        sec.addEventListener('click', function (e) {
+          var jBtn = e.target.closest('.js-jump-id');
+          if (jBtn) jumpToItemById(jBtn.getAttribute('data-id'));
+        });
+      })();
+
+      /* ========== 8. HIDDEN PROBLEMS IN GOOD REVIEWS ========== */
+      (function renderHidden() {
+        var rows = hiddenInGood.map(function (h) {
+          var it = itemById[h.id];
+          var mktCls = h.market === chosenCode ? 'mkt-chip is-chosen' : 'mkt-chip';
+          var issueBadges = (Array.isArray(h.issues) ? h.issues : []).map(function (iss) {
+            return '<span class="badge badge-warning">' + esc(iss) + '</span>';
+          }).join(' ');
+          var quotesHtml = (Array.isArray(h.quotes) ? h.quotes : []).map(function (q) {
+            return '<div><mark class="hl-neg">' + esc(q) + '</mark></div>';
+          }).join('');
+
+          return ''
+            + '<tr>'
+            + '  <td><button type="button" class="btn btn-link mono js-jump-id" data-id="' + esc(h.id) + '">' + esc(h.id) + '</button></td>'
+            + '  <td><span class="' + mktCls + '">' + esc(h.market) + '</span></td>'
+            + '  <td class="num"><span class="badge badge-praise">' + esc(h.star) + ' 星</span></td>'
+            + '  <td><div class="tag-list">' + issueBadges + '</div></td>'
+            + '  <td>' + quotesHtml + (it ? '<div class="sec-sub" style="margin-top:3px">' + esc(it.zh || '') + '</div>' : '') + '</td>'
+            + '</tr>';
+        }).join('');
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">7. 好评里藏着的问题</h2>'
+          + '    <span class="sec-sub">给了 4–5 星但正文仍点出缺陷的评论，常是后续差评和退货的早期信号</span>'
+          + '  </div>'
+          + '  <span class="badge badge-warning num">共 ' + hiddenInGood.length + ' 条</span>'
+          + '</div>'
+          + '<div class="table-scroll">'
+          + '  <table class="data-table">'
+          + '    <thead><tr><th>编号</th><th>站点</th><th>星级</th><th>点出的问题</th><th>原句与中文翻译</th></tr></thead>'
+          + '    <tbody>' + (rows || '<tr class="empty-row"><td colspan="5">暂无此类评论。</td></tr>') + '</tbody>'
+          + '  </table>'
+          + '</div>';
+
+        var sec = document.getElementById('sec-hidden');
+        sec.innerHTML = html;
+        sec.addEventListener('click', function (e) {
+          var jBtn = e.target.closest('.js-jump-id');
+          if (jBtn) jumpToItemById(jBtn.getAttribute('data-id'));
+        });
+      })();
+
+      /* ========== 9. EVERY SINGLE TEXT (FILTERABLE TABLE) ========== */
+      var filterState = {
+        market: '',
+        source: '',
+        sentiment: '',
+        problem: '',
+        part: '',
+        search: ''
+      };
+      var expandedIds = Object.create(null);
+
+      function getItemMaxNegSev(item) {
+        var maxS = 0;
+        var tgs = Array.isArray(item.tags) ? item.tags : [];
+        for (var i = 0; i < tgs.length; i++) {
+          if (tgs[i].polarity === '负') {
+            var sv = Number(tgs[i].severity) || 0;
+            if (sv > maxS) maxS = sv;
+          }
+        }
+        return maxS;
+      }
+
+      var itemsSec = document.getElementById('sec-items');
+      var fMarketEl, fSourceEl, fSentimentEl, fProblemEl, fPartEl, fSearchEl, fCountEl, itemsTbodyEl, toggleAllItemsBtn;
+
+      (function initItemsSection() {
+        var mktCounts = Object.create(null);
+        var srcSet = Object.create(null);
+        var sentSet = Object.create(null);
+        var partSet = Object.create(null);
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          mktCounts[it.market] = (mktCounts[it.market] || 0) + 1;
+          if (it.source) srcSet[it.source] = true;
+          if (it.sentiment) sentSet[it.sentiment] = true;
+          var tgs = Array.isArray(it.tags) ? it.tags : [];
+          for (var t = 0; t < tgs.length; t++) {
+            if (tgs[t].part) partSet[tgs[t].part] = true;
+          }
+        }
+        var mktOpts = Object.keys(mktCounts).sort(function (a, b) {
+          if (a === chosenCode) return -1;
+          if (b === chosenCode) return 1;
+          return mktCounts[b] - mktCounts[a];
+        }).map(function (mk) {
+          return '<option value="' + esc(mk) + '">' + esc(mk) + '（' + mktCounts[mk] + '）</option>';
+        }).join('');
+
+        var srcOpts = Object.keys(srcSet).map(function (s) {
+          return '<option value="' + esc(s) + '">' + esc(s) + '</option>';
+        }).join('');
+
+        var sentOpts = Object.keys(sentSet).map(function (s) {
+          return '<option value="' + esc(s) + '">' + esc(s) + '</option>';
+        }).join('');
+
+        var probOpts = problems.map(function (p) {
+          return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>';
+        }).join('') + '<option value="__UNGROUPED__">未归入主要问题</option>';
+
+        var partOpts = Object.keys(partSet).sort().map(function (pt) {
+          return '<option value="' + esc(pt) + '">' + esc(pt) + '</option>';
+        }).join('');
+
+        itemsSec.innerHTML = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">8. 逐条明细（全部原声）</h2>'
+          + '    <span class="sec-sub">点开任一行查看原文、高亮证据句与使用阶段</span>'
+          + '  </div>'
+          + '  <div class="sec-actions">'
+          + '    <button type="button" class="btn" id="btn-expand-all-items">展开当前全部</button>'
+          + '    <button type="button" class="btn" id="btn-reset-filters">重置筛选</button>'
+          + '  </div>'
+          + '</div>'
+          + '<div class="filter-bar" role="region" aria-label="明细筛选栏">'
+          + '  <div class="f-field"><label for="f-market">站点</label><select id="f-market"><option value="">全部站点</option>' + mktOpts + '</select></div>'
+          + '  <div class="f-field"><label for="f-source">来源</label><select id="f-source"><option value="">全部来源</option>' + srcOpts + '</select></div>'
+          + '  <div class="f-field"><label for="f-sentiment">情感</label><select id="f-sentiment"><option value="">全部情感</option>' + sentOpts + '</select></div>'
+          + '  <div class="f-field"><label for="f-problem">问题归类</label><select id="f-problem"><option value="">全部问题</option>' + probOpts + '</select></div>'
+          + '  <div class="f-field"><label for="f-part">部位</label><select id="f-part"><option value="">全部部位</option>' + partOpts + '</select></div>'
+          + '  <div class="f-field f-search"><label for="f-search">搜索（编号/译文/原文/标签）</label><input type="search" id="f-search" placeholder="输入关键词、部位或编号"></div>'
+          + '  <div class="f-status num" id="f-count" aria-live="polite"></div>'
+          + '</div>'
+          + '<div class="table-scroll">'
+          + '  <table class="data-table">'
+          + '    <thead><tr><th style="width:74px">编号</th><th style="width:52px">站点</th><th style="width:88px">日期</th><th style="width:110px">星级 / 退货原因</th><th>中文翻译</th><th style="min-width:170px">标签（部位 · 标签）</th><th style="width:66px">严重度</th></tr></thead>'
+          + '    <tbody id="items-tbody"></tbody>'
+          + '  </table>'
+          + '</div>';
+
+        fMarketEl = document.getElementById('f-market');
+        fSourceEl = document.getElementById('f-source');
+        fSentimentEl = document.getElementById('f-sentiment');
+        fProblemEl = document.getElementById('f-problem');
+        fPartEl = document.getElementById('f-part');
+        fSearchEl = document.getElementById('f-search');
+        fCountEl = document.getElementById('f-count');
+        itemsTbodyEl = document.getElementById('items-tbody');
+        toggleAllItemsBtn = document.getElementById('btn-expand-all-items');
+
+        function syncAndRender() {
+          filterState.market = fMarketEl.value;
+          filterState.source = fSourceEl.value;
+          filterState.sentiment = fSentimentEl.value;
+          filterState.problem = fProblemEl.value;
+          filterState.part = fPartEl.value;
+          filterState.search = fSearchEl.value.trim();
+          renderItemsTable();
+        }
+
+        fMarketEl.addEventListener('change', syncAndRender);
+        fSourceEl.addEventListener('change', syncAndRender);
+        fSentimentEl.addEventListener('change', syncAndRender);
+        fProblemEl.addEventListener('change', syncAndRender);
+        fPartEl.addEventListener('change', syncAndRender);
+        fSearchEl.addEventListener('input', syncAndRender);
+
+        document.getElementById('btn-reset-filters').addEventListener('click', function () {
+          fMarketEl.value = '';
+          fSourceEl.value = '';
+          fSentimentEl.value = '';
+          fProblemEl.value = '';
+          fPartEl.value = '';
+          fSearchEl.value = '';
+          syncAndRender();
+        });
+
+        toggleAllItemsBtn.addEventListener('click', function () {
+          var filtered = getFilteredItems();
+          var anyClosed = false;
+          for (var k = 0; k < filtered.length; k++) {
+            if (!expandedIds[filtered[k].id]) { anyClosed = true; break; }
+          }
+          for (var j = 0; j < filtered.length; j++) {
+            if (anyClosed) expandedIds[filtered[j].id] = true;
+            else delete expandedIds[filtered[j].id];
+          }
+          renderItemsTable();
+        });
+
+        itemsTbodyEl.addEventListener('click', function (e) {
+          var mainRow = e.target.closest('.item-main-row');
+          if (!mainRow) return;
+          var wasBtnFocus = !!e.target.closest('.exp-btn');
+          var id = mainRow.getAttribute('data-id');
+          if (expandedIds[id]) delete expandedIds[id];
+          else expandedIds[id] = true;
+          renderItemsTable();
+          if (wasBtnFocus) {
+            var nextRow = document.getElementById('row-' + id);
+            var nextBtn = nextRow && nextRow.querySelector('.exp-btn');
+            if (nextBtn) nextBtn.focus({ preventScroll: true });
+          }
+        });
+
+        renderItemsTable();
+      })();
+
+      function getFilteredItems() {
+        var q = filterState.search.toLowerCase();
+        return items.filter(function (it) {
+          if (filterState.market && it.market !== filterState.market) return false;
+          if (filterState.source && it.source !== filterState.source) return false;
+          if (filterState.sentiment && it.sentiment !== filterState.sentiment) return false;
+          if (filterState.problem) {
+            var grps = Array.isArray(it.groups) ? it.groups : [];
+            if (filterState.problem === '__UNGROUPED__') {
+              if (grps.length > 0) return false;
+            } else if (grps.indexOf(filterState.problem) === -1) {
+              return false;
+            }
+          }
+          if (filterState.part) {
+            var tgs = Array.isArray(it.tags) ? it.tags : [];
+            var hasPart = false;
+            for (var p = 0; p < tgs.length; p++) {
+              if (tgs[p].part === filterState.part) { hasPart = true; break; }
+            }
+            if (!hasPart) return false;
+          }
+          if (q) {
+            var hay = [it.id, it.market, it.source, it.reason, it.zh, it.text, it.stage, it.scene];
+            var tagArr = Array.isArray(it.tags) ? it.tags : [];
+            for (var t = 0; t < tagArr.length; t++) {
+              hay.push(tagArr[t].part + ' · ' + tagArr[t].label);
+              hay.push(tagArr[t].part + tagArr[t].label);
+            }
+            if (hay.join(' ').toLowerCase().indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderItemsTable(flashId) {
+        var filtered = getFilteredItems();
+        fCountEl.textContent = '显示 ' + filtered.length + ' / ' + items.length + ' 条';
+
+        var anyClosed = false;
+        for (var c = 0; c < filtered.length; c++) {
+          if (!expandedIds[filtered[c].id]) { anyClosed = true; break; }
+        }
+        toggleAllItemsBtn.textContent = (filtered.length > 0 && !anyClosed) ? '收起当前全部' : '展开当前全部';
+
+        if (filtered.length === 0) {
+          itemsTbodyEl.innerHTML = '<tr class="empty-row"><td colspan="7">当前筛选条件下无匹配记录，请调整筛选条件或点击“重置筛选”。</td></tr>';
+          return;
+        }
+
+        var html = '';
+        for (var i = 0; i < filtered.length; i++) {
+          var it = filtered[i];
+          var isExp = !!expandedIds[it.id];
+          var maxSev = getItemMaxNegSev(it);
+          var sev = sevMeta(maxSev);
+          var mktCls = it.market === chosenCode ? 'mkt-chip is-chosen' : 'mkt-chip';
+
+          var starOrReason = (it.star !== null && it.star !== undefined)
+            ? '<span class="badge ' + (it.star <= 2 ? 'badge-danger' : 'badge-praise') + ' num">' + esc(it.star) + ' 星</span> <span class="sec-sub">评论</span>'
+            : '<span class="badge badge-warning">退货</span> <span>' + esc(it.reason || '未写原因') + '</span>';
+
+          var tagsHtml = (Array.isArray(it.tags) ? it.tags : []).map(function (tg) {
+            var cls = tg.polarity === '正'
+              ? 'badge-praise'
+              : (Number(tg.severity) >= 3 ? 'badge-danger' : (Number(tg.severity) === 2 ? 'badge-warning' : ''));
+            return '<span class="badge ' + cls + '">' + esc(tg.part) + ' · ' + esc(tg.label) + '</span>';
+          }).join('');
+
+          var rowCls = 'item-main-row' + (isExp ? ' is-expanded' : '') + (flashId === it.id ? ' is-flash' : '');
+          var detId = 'item-det-' + esc(it.id);
+
+          html += ''
+            + '<tr class="' + rowCls + '" data-id="' + esc(it.id) + '" id="row-' + esc(it.id) + '">'
+            + '  <td>'
+            + '    <button type="button" class="exp-btn" aria-expanded="' + (isExp ? 'true' : 'false') + '" aria-controls="' + detId + '" aria-label="展开或收起 ' + esc(it.id) + ' 原文">' + (isExp ? '−' : '+') + '</button>'
+            + '    <span class="mono" style="margin-left:4px;font-weight:700">' + esc(it.id) + '</span>'
+            + '  </td>'
+            + '  <td><span class="' + mktCls + '">' + esc(it.market) + '</span></td>'
+            + '  <td class="mono">' + esc(it.date || '—') + '</td>'
+            + '  <td>' + starOrReason + '</td>'
+            + '  <td>' + esc(it.zh || '') + (it.mismatch ? ' <span class="badge badge-warning">原因码不符</span>' : '') + '</td>'
+            + '  <td><div class="tag-list">' + (tagsHtml || '—') + '</div></td>'
+            + '  <td>' + (maxSev > 0 ? '<span class="badge ' + sev.cls + ' num">' + maxSev + ' · ' + esc(sev.text.slice(0, 1)) + '</span>' : '<span class="sec-sub">—</span>') + '</td>'
+            + '</tr>';
+
+          if (isExp) {
+            var groupsStr = (Array.isArray(it.groups) && it.groups.length) ? it.groups.join('、') : '未归入主要问题';
+            var mmDetail = it.mismatch
+              ? '<div class="mm-actual">原因码核对：平台写「' + esc(it.mismatch.code) + '」，实际为「' + esc(it.mismatch.actual) + '」</div>'
+              : '';
+            html += ''
+              + '<tr class="item-detail-row" id="' + detId + '">'
+              + '  <td colspan="7">'
+              + '    <div class="item-detail-box">'
+              + '      <div class="item-detail-meta">'
+              + '        <span>来源：' + esc(it.source) + '</span>'
+              + '        <span>情感：' + esc(it.sentiment || '—') + '</span>'
+              + '        <span>阶段：' + esc(it.stage || '未写明') + '</span>'
+              + (it.scene ? '<span>场景：' + esc(it.scene) + '</span>' : '')
+              + '        <span>问题归类：' + esc(groupsStr) + '</span>'
+              + '      </div>'
+              + mmDetail
+              + '      <div class="item-orig-text">' + highlightQuotes(it.text || '', it.tags) + '</div>'
+              + '    </div>'
+              + '  </td>'
+              + '</tr>';
+          }
+        }
+
+        itemsTbodyEl.innerHTML = html;
+      }
+
+      function jumpToItemsFilter(opts) {
+        fMarketEl.value = opts.market || '';
+        fSourceEl.value = opts.source || '';
+        fSentimentEl.value = opts.sentiment || '';
+        fProblemEl.value = opts.problem || '';
+        fPartEl.value = opts.part || '';
+        fSearchEl.value = opts.search || '';
+        filterState.market = fMarketEl.value;
+        filterState.source = fSourceEl.value;
+        filterState.sentiment = fSentimentEl.value;
+        filterState.problem = fProblemEl.value;
+        filterState.part = fPartEl.value;
+        filterState.search = fSearchEl.value.trim();
+        renderItemsTable();
+        itemsSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function jumpToItemById(id) {
+        if (!id || !itemById[id]) return;
+        fMarketEl.value = '';
+        fSourceEl.value = '';
+        fSentimentEl.value = '';
+        fProblemEl.value = '';
+        fPartEl.value = '';
+        fSearchEl.value = '';
+        filterState = { market: '', source: '', sentiment: '', problem: '', part: '', search: '' };
+        expandedIds[id] = true;
+        renderItemsTable(id);
+        var rowEl = document.getElementById('row-' + id);
+        if (rowEl) {
+          rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          var btn = rowEl.querySelector('.exp-btn');
+          if (btn) btn.focus({ preventScroll: true });
+        }
+      }
+
+      /* ========== 10. LABEL LIBRARY PREVIEW ========== */
+      (function renderLabelLibrary() {
+        var negChips = negativeLabels.map(function (lb) {
+          return '<button type="button" class="lib-chip is-neg js-lib-chip" data-part="' + esc(lb.part) + '" data-label="' + esc(lb.label) + '">'
+            + '<span>' + esc(lb.part) + ' · ' + esc(lb.label) + '</span>'
+            + '<span class="lib-cnt num">' + esc(lb.count) + '</span>'
+            + '</button>';
+        }).join('');
+
+        var posChips = praise.map(function (lb) {
+          return '<button type="button" class="lib-chip is-pos js-lib-chip" data-part="' + esc(lb.part) + '" data-label="' + esc(lb.label) + '">'
+            + '<span>' + esc(lb.part) + ' · ' + esc(lb.label) + '</span>'
+            + '<span class="lib-cnt num">' + esc(lb.count) + '</span>'
+            + '</button>';
+        }).join('');
+
+        var html = ''
+          + '<div class="sec-head">'
+          + '  <div class="sec-title-group">'
+          + '    <h2 class="sec-title">9. 标签库预览</h2>'
+          + '    <span class="sec-sub">点击任意标签可筛选对应的逐条原声</span>'
+          + '  </div>'
+          + '  <span class="badge num">负面 ' + negativeLabels.length + ' 个 · 正面 ' + praise.length + ' 个</span>'
+          + '</div>'
+          + '<div class="lib-intro">全产品共用同一标签库，按「部位 · 标签」分开沉淀、查重并在后续分析中自动复用。</div>'
+          + '<div class="lib-grid">'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">负面标签（' + negativeLabels.length + '）</h3><span class="sub-hint">按出现条数排序</span></div>'
+          + '    <div class="lib-chips">' + (negChips || '<span class="sec-sub">暂无</span>') + '</div>'
+          + '  </div>'
+          + '  <div class="sub-pane">'
+          + '    <div class="sub-head"><h3 class="sub-title">正面标签（' + praise.length + '）</h3><span class="sub-hint">按出现条数排序</span></div>'
+          + '    <div class="lib-chips">' + (posChips || '<span class="sec-sub">暂无</span>') + '</div>'
+          + '  </div>'
+          + '</div>';
+
+        var sec = document.getElementById('sec-labels');
+        sec.innerHTML = html;
+        sec.addEventListener('click', function (e) {
+          var chip = e.target.closest('.js-lib-chip');
+          if (chip) {
+            var pt = chip.getAttribute('data-part') || '';
+            var lb = chip.getAttribute('data-label') || '';
+            jumpToItemsFilter({
+              part: pt,
+              search: pt && lb ? (pt + ' · ' + lb) : lb
+            });
+          }
+        });
+      })();
+
+      /* ========== 11. FOOTER (METHOD & LIMITS) ========== */
+      (function renderFooter() {
+        document.getElementById('sec-footer').innerHTML = ''
+          + '<div class="report-footer">'
+          + '  <div class="rf-item"><strong>数字由程序计算</strong>条数、星级分布、退货率与订单匹配率均由程序按统一口径统计；文字样本少时只列条数，不报百分比。</div>'
+          + '  <div class="rf-item"><strong>标注与建议需人工复核</strong>中文翻译、情感判断、部位标签及改进建议由模型生成，涉及改品或客诉处置请结合原文人工确认。</div>'
+          + '  <div class="rf-item"><strong>评论覆盖范围</strong>评论仅来自 ERP 已抓取数据，不等同于亚马逊前台全部历史评论，评估口碑时请结合退货记录同看。</div>'
+          + '  <div class="rf-item"><strong>买家隐私脱敏</strong>送入分析前的正文已对邮箱、电话、订单号与网址做打码处理，不含买家个人信息、内部人员姓名与利润数据。</div>'
+          + '</div>';
+      })();
+    })();
+  </script>
+</body>
+</html>
