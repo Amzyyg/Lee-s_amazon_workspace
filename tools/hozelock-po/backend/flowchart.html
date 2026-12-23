@@ -45,8 +45,6 @@
       --audit-bg: #fff1f2;
       --audit-border: #fda4af;
 
-      --line-default: #64748b;
-      --line-highlight: #2563eb;
       --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
       --shadow-md: 0 6px 18px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
       --radius-lg: 14px;
@@ -145,12 +143,6 @@
       display: flex;
       align-items: center;
       gap: 10px;
-    }
-
-    .title-block p {
-      margin-top: 4px;
-      font-size: 13px;
-      color: var(--text-muted);
     }
 
     .toolbar-actions {
@@ -384,8 +376,8 @@
       z-index: 6;
       display: grid;
       grid-template-columns: 1.18fr 0.94fr 1.08fr 0.84fr 1.16fr 1.18fr;
-      padding: 16px 0 20px;
-      row-gap: 28px;
+      padding: 14px 0 16px;
+      row-gap: 22px;
       align-items: center;
     }
 
@@ -396,33 +388,6 @@
       justify-content: center;
     }
 
-    /* Phase watermark strip on empty sides in early rows */
-    .stage-note-box {
-      background: rgba(248, 250, 252, 0.96);
-      border: 1px dashed #cbd5e1;
-      border-radius: 10px;
-      padding: 13px 16px;
-      color: var(--text-secondary);
-      font-size: 12.5px;
-      width: 100%;
-      line-height: 1.65;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .stage-note-box .stage-note-title {
-      color: var(--text-main);
-      font-weight: 800;
-      font-size: 13px;
-      margin-bottom: 2px;
-    }
-
-    .stage-note-box strong {
-      color: var(--text-main);
-      font-weight: 700;
-    }
-
     /* ==================== NODE CARD STYLES ==================== */
     .flow-node {
       width: 100%;
@@ -430,7 +395,7 @@
       border: 1.5px solid var(--border-strong);
       border-left-width: 5px;
       border-radius: var(--radius-md);
-      padding: 10px 12px;
+      padding: 8px 11px;
       box-shadow: var(--shadow-sm);
       position: relative;
       transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.2s ease, border-color 0.16s ease;
@@ -479,7 +444,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       flex-wrap: wrap;
     }
 
@@ -501,13 +466,6 @@
     [data-role="fin"] .step-num { background: #fef3c7; color: #b45309; }
     [data-role="log"] .step-num { background: var(--log-bg); color: var(--log-main); }
 
-    .node-badges {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-
     .badge {
       font-size: 10.5px;
       font-weight: 700;
@@ -522,36 +480,30 @@
       border: 1px solid var(--audit-border);
     }
 
-    .badge-sla {
-      background: #fef3c7;
-      color: #b45309;
-      border: 1px solid #fcd34d;
-    }
-
     .badge-ok {
       background: #dcfce7;
       color: #15803d;
       border: 1px solid #86efac;
     }
 
-    .badge-sync {
-      background: #ede9fe;
-      color: #6d28d9;
-      border: 1px solid #c4b5fd;
-    }
-
     .node-title {
       font-size: 13px;
       font-weight: 700;
       color: var(--text-main);
-      line-height: 1.38;
+      line-height: 1.35;
     }
 
-    .node-desc {
-      margin-top: 4px;
-      font-size: 11.5px;
-      color: var(--text-secondary);
-      line-height: 1.45;
+    .node-note-top {
+      margin: -1px 0 6px;
+      padding: 5px 8px;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      border-left: 3px solid #e11d48;
+      border-radius: 6px;
+      color: #be123c;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.4;
     }
 
     .doc-checklist {
@@ -604,12 +556,6 @@
       transition: opacity 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     }
 
-    .edge-pill.pill-warn {
-      background: #fffbeb;
-      border-color: #f59e0b;
-      color: #b45309;
-    }
-
     .edge-pill.pill-sync {
       background: #f5f3ff;
       border-color: #a78bfa;
@@ -618,10 +564,22 @@
       padding: 1px 7px;
     }
 
-    .edge-pill.pill-ok {
-      background: #f0fdfa;
-      border-color: #2dd4bf;
-      color: #0f766e;
+    .edge-pill.pill-danger {
+      background: #fef2f2;
+      border-color: #ef4444;
+      color: #dc2626;
+      font-size: 10.5px;
+      padding: 2px 8px;
+      transform: translate(-50%, calc(-100% - 6px));
+    }
+
+    #phase-labels .edge-pill.pill-danger {
+      white-space: normal;
+      max-width: 84px;
+      text-align: center;
+      line-height: 1.32;
+      border-radius: 8px;
+      padding: 3px 7px;
     }
 
     .edge-pill.dimmed {
@@ -640,21 +598,21 @@
       z-index: 6;
       display: flex;
       flex-direction: column;
-      gap: 38px;
+      gap: 28px;
     }
 
     .phase-row {
       display: grid;
       grid-template-columns: 168px 1fr;
       gap: 18px;
-      align-items: stretch;
+      align-items: center;
     }
 
     .phase-meta {
       background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
       color: #ffffff;
       border-radius: 12px;
-      padding: 14px;
+      padding: 11px 14px;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -684,8 +642,8 @@
 
     .phase-cards {
       display: grid;
-      gap: 26px;
-      align-items: stretch;
+      gap: 24px;
+      align-items: center;
     }
 
     .phase-cards.cols-5 {
@@ -696,10 +654,8 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .phase-cards .flow-node {
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
+    .phase-cards.cols-3.phase-pay-cards {
+      column-gap: 104px;
     }
 
     .role-tag-inline {
@@ -711,62 +667,30 @@
       color: #334155;
     }
 
-    /* ==================== BOTTOM SUMMARY CARDS ==================== */
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-    }
-
+    /* ==================== BOTTOM SUMMARY CARD ==================== */
     .summary-card {
       background: var(--bg-card);
       border: 1px solid var(--border-light);
       border-radius: var(--radius-lg);
-      padding: 16px 18px;
+      padding: 13px 18px;
       box-shadow: var(--shadow-sm);
     }
 
     .summary-card h3 {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       color: var(--text-main);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border-light);
+      margin-bottom: 6px;
     }
 
     .summary-list {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 3px;
       font-size: 12.5px;
       color: var(--text-secondary);
-    }
-
-    .summary-list li {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
       line-height: 1.5;
-    }
-
-    .summary-list .bullet-tag {
-      flex-shrink: 0;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 1px 7px;
-      border-radius: 5px;
-      margin-top: 1px;
-    }
-
-    @media (max-width: 1024px) {
-      .summary-grid {
-        grid-template-columns: 1fr;
-      }
     }
 
     /* Print Styles */
@@ -798,11 +722,13 @@
         print-color-adjust: exact;
       }
       .flow-node,
+      .node-note-top,
       .lane-head,
       .phase-meta,
       .badge,
       .step-num,
-      .doc-tag {
+      .doc-tag,
+      .edge-pill {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
@@ -826,7 +752,6 @@
       <div class="header-main">
         <div class="title-block">
           <h1>欧洲站点 HZ 采购及出货全流程图</h1>
-          <p>涵盖计划建档、邮件下单、工厂交付、14个日历日付款与货权转移、五单清关回传留底及上架售卖全链路（共 16 步）</p>
         </div>
 
         <div class="toolbar-actions">
@@ -886,7 +811,7 @@
             </div>
             <div class="lane-head role-fin">
               <span>财务端</span>
-              <span class="lane-sub">14日历日付款 · 流水留底</span>
+              <span class="lane-sub">14 天内付款 · 流水留底</span>
             </div>
             <div class="lane-head role-log">
               <span>物流端</span>
@@ -908,7 +833,7 @@
             <div class="edge-labels-layer" id="swimlane-labels" aria-hidden="true"></div>
 
             <div class="swimlane-grid">
-              <!-- Row 1: Step 01 + Scope Reminder Box on right -->
+              <!-- Row 1: Step 01 -->
               <div class="cell" style="grid-row:1; grid-column:1;">
                 <article class="flow-node" data-step="1" data-role="ops">
                   <div class="node-top">
@@ -916,17 +841,7 @@
                     <span class="badge badge-ok">流程起点</span>
                   </div>
                   <div class="node-title">ERP 新建采购计划</div>
-                  <div class="node-desc">运营端在 ERP 系统中新建欧洲站点采购计划</div>
                 </article>
-              </div>
-
-              <div class="cell" style="grid-row:1 / span 3; grid-column:3 / span 4; align-self:start; padding-top:4px;">
-                <div class="stage-note-box">
-                  <div class="stage-note-title">📋 欧洲站点（EU）专项合规与追溯要求说明</div>
-                  <div>1. <strong>站点边界</strong>：本流程仅适用于<strong>欧洲站点</strong>；UK / JP 站点采购流程按原采购出货流程执行。</div>
-                  <div>2. <strong>全程留底备查</strong>：在线采购登记表（步骤 04）、财务付款流水（步骤 11）、物流清关五项资料（步骤 15）均须完整留底，<strong>HZ 后续会随时进行抽查和追溯</strong>。</div>
-                  <div>3. <strong>货权与付款红线</strong>：收到 HZ 可提货通知后，财务端须在 <strong>14 个日历日内</strong>完成付款并提供流水；HZ 确认收款出具凭证并转移货权后，方可按需正常调拨。</div>
-                </div>
               </div>
 
               <!-- Row 2: Step 02 -->
@@ -936,7 +851,6 @@
                     <span class="step-num">STEP 02</span>
                   </div>
                   <div class="node-title">网页生成 HZ 采购批次表格</div>
-                  <div class="node-desc">在网页端生成本次采购对应的《HZ 采购批次表格》</div>
                 </article>
               </div>
 
@@ -947,7 +861,6 @@
                     <span class="step-num">STEP 03</span>
                   </div>
                   <div class="node-title">上传 HZ 采购批次表格（附件）</div>
-                  <div class="node-desc">在 ERP 采购计划中上传《HZ 采购批次表格》作为附件</div>
                 </article>
               </div>
 
@@ -956,24 +869,19 @@
                 <article class="flow-node" data-step="4" data-role="ops" data-audit="true">
                   <div class="node-top">
                     <span class="step-num">STEP 04</span>
-                    <div class="node-badges">
-                      <span class="badge badge-audit">📌 留底备查 ①</span>
-                    </div>
+                    <span class="badge badge-audit">📌 留底备查 ①</span>
                   </div>
                   <div class="node-title">填写在线表格作为留底</div>
-                  <div class="node-desc">按要求填写在线登记表格留底（与通知李旭球同步进行）</div>
                 </article>
               </div>
 
-              <!-- Row 5: Step 05 -> Step 06 -> Step 07 -->
+              <!-- Row 5: Step 05 -> Step 06 -> Step 07 -> Step 08 -->
               <div class="cell" style="grid-row:5; grid-column:1;">
                 <article class="flow-node" data-step="5" data-role="ops">
                   <div class="node-top">
                     <span class="step-num">STEP 05</span>
-                    <span class="badge badge-sync">⚡ 同时动作</span>
                   </div>
                   <div class="node-title">同时通知 李旭球</div>
-                  <div class="node-desc">填写留底表格的同时，通知李旭球启动邮件下单</div>
                 </article>
               </div>
 
@@ -983,7 +891,6 @@
                     <span class="step-num">STEP 06</span>
                   </div>
                   <div class="node-title">通过邮件联系 HZ 下单</div>
-                  <div class="node-desc">李旭球通过邮件发送采购批次附件联系 HZ 进行下单</div>
                 </article>
               </div>
 
@@ -991,57 +898,48 @@
                 <article class="flow-node" data-step="7" data-role="hz">
                   <div class="node-top">
                     <span class="step-num">STEP 07</span>
-                    <span class="badge badge-ok">✅ 下单成功</span>
                   </div>
-                  <div class="node-title">HZ 收到附件并回复</div>
-                  <div class="node-desc">HZ 收到邮件附件并回复确认，即视为正式下单成功</div>
+                  <div class="node-title">HZ 收到附件并确认回复，回传确认订单</div>
                 </article>
               </div>
 
-              <!-- Row 6: Step 08 -> Step 09 -->
-              <div class="cell" style="grid-row:6; grid-column:3;">
-                <article class="flow-node" data-step="8" data-role="hz">
+              <div class="cell" style="grid-row:5; grid-column:5;">
+                <article class="flow-node" data-step="8" data-role="fin" data-audit="true">
+                  <div class="node-note-top">HZ 确认订单后 14 天内付款完毕，否则需交违约金（需HZ会计团队审计后批额度）</div>
                   <div class="node-top">
                     <span class="step-num">STEP 08</span>
+                    <span class="badge badge-audit">📌 留底备查 ②</span>
+                  </div>
+                  <div class="node-title">付款完毕并提供付款流水留底</div>
+                </article>
+              </div>
+
+              <!-- Row 6: Step 09 -> Step 10 -->
+              <div class="cell" style="grid-row:6; grid-column:3;">
+                <article class="flow-node" data-step="9" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">STEP 09</span>
                   </div>
                   <div class="node-title">HZ 把订单下给工厂</div>
-                  <div class="node-desc">HZ 将确认后的采购订单下发至生产工厂排产</div>
                 </article>
               </div>
 
               <div class="cell" style="grid-row:6; grid-column:4;">
-                <article class="flow-node" data-step="9" data-role="factory">
-                  <div class="node-top">
-                    <span class="step-num">STEP 09</span>
-                  </div>
-                  <div class="node-title">工厂交付通知 HZ</div>
-                  <div class="node-desc">工厂完成生产备货后，向 HZ 发送交付通知</div>
-                </article>
-              </div>
-
-              <!-- Row 7: Step 10 -> Step 11 -->
-              <div class="cell" style="grid-row:7; grid-column:3;">
-                <article class="flow-node" data-step="10" data-role="hz">
+                <article class="flow-node" data-step="10" data-role="factory">
                   <div class="node-top">
                     <span class="step-num">STEP 10</span>
-                    <span class="badge badge-sla">📦 可提货</span>
                   </div>
-                  <div class="node-title">HZ 通知我们可提货</div>
-                  <div class="node-desc">HZ 向我方发出可提货通知（同步触发 14 个日历日付款周期）</div>
+                  <div class="node-title">工厂交付通知 HZ</div>
                 </article>
               </div>
 
-              <div class="cell" style="grid-row:7; grid-column:5;">
-                <article class="flow-node" data-step="11" data-role="fin" data-audit="true">
+              <!-- Row 7: Step 11 -->
+              <div class="cell" style="grid-row:7; grid-column:3;">
+                <article class="flow-node" data-step="11" data-role="hz">
                   <div class="node-top">
                     <span class="step-num">STEP 11</span>
-                    <div class="node-badges">
-                      <span class="badge badge-sla">⏱ 14个日历日内</span>
-                      <span class="badge badge-audit">📌 留底备查 ②</span>
-                    </div>
                   </div>
-                  <div class="node-title">财务付款完毕并提供付款流水留底</div>
-                  <div class="node-desc">财务端须在 <strong>14个日历日内</strong>付款完毕，并提供<strong>付款流水</strong>作为留底（<strong>HZ 后续会随时抽查和追溯</strong>）</div>
+                  <div class="node-title">HZ 通知可提货</div>
                 </article>
               </div>
 
@@ -1052,7 +950,6 @@
                     <span class="step-num">STEP 13</span>
                   </div>
                   <div class="node-title">我们可按需正常调拨</div>
-                  <div class="node-desc">取得收款凭证与货权后，运营/供应链可按需正常调拨</div>
                 </article>
               </div>
 
@@ -1060,10 +957,8 @@
                 <article class="flow-node" data-step="12" data-role="hz">
                   <div class="node-top">
                     <span class="step-num">STEP 12</span>
-                    <span class="badge badge-ok">📜 货权转移</span>
                   </div>
-                  <div class="node-title">出具收款凭证并转移货权</div>
-                  <div class="node-desc">HZ 收到款项后，向我方提供<strong>收到款项的凭证</strong>并正式<strong>转移货权</strong>给我们</div>
+                  <div class="node-title">转移货权</div>
                 </article>
               </div>
 
@@ -1072,7 +967,6 @@
                 <article class="flow-node" data-step="14" data-role="log">
                   <div class="node-top">
                     <span class="step-num">STEP 14</span>
-                    <span class="badge badge-ok">📄 五单齐备</span>
                   </div>
                   <div class="node-title">物流端准备五项出货清关单证</div>
                   <div class="doc-checklist">
@@ -1093,7 +987,6 @@
                     <span class="badge badge-audit">📌 留底备查 ③</span>
                   </div>
                   <div class="node-title">相关资料回传表格作为留底</div>
-                  <div class="node-desc">有相关单证资料即及时回传至表格作为留底，方便后续 <strong>HZ 抽查和追溯</strong></div>
                 </article>
               </div>
 
@@ -1105,7 +998,6 @@
                     <span class="badge badge-ok">🎯 流程闭环</span>
                   </div>
                   <div class="node-title">运营端正常售卖</div>
-                  <div class="node-desc">单证回传归档及货物上架完成后，欧洲站点运营端正常售卖</div>
                 </article>
               </div>
             </div>
@@ -1134,7 +1026,6 @@
                     <span class="role-tag-inline">运营端</span>
                   </div>
                   <div class="node-title">ERP 新建采购计划</div>
-                  <div class="node-desc">在 ERP 系统新建欧洲站点采购计划</div>
                 </article>
 
                 <article class="flow-node" data-pstep="2" data-step="2" data-role="ops">
@@ -1143,7 +1034,6 @@
                     <span class="role-tag-inline">运营端</span>
                   </div>
                   <div class="node-title">网页生成 HZ 采购批次表格</div>
-                  <div class="node-desc">网页端生成对应《HZ 采购批次表格》</div>
                 </article>
 
                 <article class="flow-node" data-pstep="3" data-step="3" data-role="ops">
@@ -1152,7 +1042,6 @@
                     <span class="role-tag-inline">运营端</span>
                   </div>
                   <div class="node-title">采购计划上传批次表格附件</div>
-                  <div class="node-desc">在采购计划上传《HZ 采购批次表格》（作为附件）</div>
                 </article>
 
                 <article class="flow-node" data-pstep="4" data-step="4" data-role="ops" data-audit="true">
@@ -1161,110 +1050,95 @@
                     <span class="badge badge-audit">📌 留底 ①</span>
                   </div>
                   <div class="node-title">需填写在线表格作为留底</div>
-                  <div class="node-desc">运营端填写在线登记表格留存备查</div>
                 </article>
 
                 <article class="flow-node" data-pstep="5" data-step="5" data-role="ops">
                   <div class="node-top">
                     <span class="step-num">05</span>
-                    <span class="badge badge-sync">⚡ 同时通知</span>
                   </div>
                   <div class="node-title">同时通知 李旭球</div>
-                  <div class="node-desc">填表留底的同时通知李旭球跟进邮件下单</div>
                 </article>
               </div>
             </div>
 
-            <!-- Phase 2 -->
+            <!-- Phase 2: Steps 06 - 08 -->
             <div class="phase-row">
               <div class="phase-meta">
                 <span class="p-index">PHASE 02</span>
-                <div class="p-name">邮件下单与工厂交付</div>
-                <div class="p-range">步骤 06 – 10 · 李旭球 / HZ / 工厂</div>
+                <div class="p-name">邮件下单与限期付款</div>
+                <div class="p-range">步骤 06 – 08 · 李旭球 / HZ / 财务端</div>
               </div>
-              <div class="phase-cards cols-5">
+              <div class="phase-cards cols-3 phase-pay-cards">
                 <article class="flow-node" data-pstep="6" data-step="6" data-role="buyer">
                   <div class="node-top">
                     <span class="step-num">06</span>
                     <span class="role-tag-inline">李旭球</span>
                   </div>
                   <div class="node-title">邮件联系 HZ 进行下单</div>
-                  <div class="node-desc">李旭球通过邮件发送附件联系 HZ 下单</div>
                 </article>
 
                 <article class="flow-node" data-pstep="7" data-step="7" data-role="hz">
                   <div class="node-top">
-                    <span class="step-num">07</span>
-                    <span class="badge badge-ok">✅ 下单成功</span>
+                    <span class="step-num">07 · HZ</span>
                   </div>
-                  <div class="node-title">HZ 收到附件并回复</div>
-                  <div class="node-desc">HZ 收到附件并邮件回复即视为下单成功</div>
+                  <div class="node-title">HZ 收到附件并确认回复，回传确认订单</div>
                 </article>
 
-                <article class="flow-node" data-pstep="8" data-step="8" data-role="hz">
+                <article class="flow-node" data-pstep="8" data-step="8" data-role="fin" data-audit="true">
+                  <div class="node-note-top">HZ 确认订单后 14 天内付款完毕，否则需交违约金（需HZ会计团队审计后批额度）</div>
                   <div class="node-top">
-                    <span class="step-num">08</span>
-                    <span class="role-tag-inline">HZ</span>
+                    <span class="step-num">08 · 财务端</span>
+                    <span class="badge badge-audit">📌 留底备查 ②</span>
                   </div>
-                  <div class="node-title">HZ 把订单下给工厂</div>
-                  <div class="node-desc">HZ 向生产工厂下达正式生产订单</div>
-                </article>
-
-                <article class="flow-node" data-pstep="9" data-step="9" data-role="factory">
-                  <div class="node-top">
-                    <span class="step-num">09</span>
-                    <span class="role-tag-inline">工厂</span>
-                  </div>
-                  <div class="node-title">工厂交付通知 HZ</div>
-                  <div class="node-desc">工厂生产完工后通知 HZ 可交付</div>
-                </article>
-
-                <article class="flow-node" data-pstep="10" data-step="10" data-role="hz">
-                  <div class="node-top">
-                    <span class="step-num">10</span>
-                    <span class="badge badge-sla">📦 可提货</span>
-                  </div>
-                  <div class="node-title">HZ 通知我们可提货</div>
-                  <div class="node-desc">HZ 通知我方可提货，触发 14 个日历日付款期</div>
+                  <div class="node-title">付款完毕并提供付款流水留底</div>
                 </article>
               </div>
             </div>
 
-            <!-- Phase 3 -->
+            <!-- Phase 3: Steps 09 - 13 -->
             <div class="phase-row">
               <div class="phase-meta">
                 <span class="p-index">PHASE 03</span>
-                <div class="p-name">限期付款与货权转移</div>
-                <div class="p-range">步骤 11 – 13 · 财务端 / HZ / 运营端</div>
+                <div class="p-name">工厂交付与货权转移</div>
+                <div class="p-range">步骤 09 – 13 · HZ / 工厂 / 运营端</div>
               </div>
-              <div class="phase-cards cols-3">
-                <article class="flow-node" data-pstep="11" data-step="11" data-role="fin" data-audit="true">
+              <div class="phase-cards cols-5">
+                <article class="flow-node" data-pstep="9" data-step="9" data-role="hz">
                   <div class="node-top">
-                    <span class="step-num">11 · 财务端</span>
-                    <div class="node-badges">
-                      <span class="badge badge-sla">⏱ 14个日历日内</span>
-                      <span class="badge badge-audit">📌 留底 ②</span>
-                    </div>
+                    <span class="step-num">09</span>
+                    <span class="role-tag-inline">HZ</span>
                   </div>
-                  <div class="node-title">14个日历日内付款完毕 & 提供流水留底</div>
-                  <div class="node-desc">财务端需在 <strong>14个日历日内</strong>付款完毕，并提供<strong>付款流水</strong>作为留底（<strong>HZ 后续会随时抽查和追溯</strong>）</div>
+                  <div class="node-title">HZ 把订单下给工厂</div>
+                </article>
+
+                <article class="flow-node" data-pstep="10" data-step="10" data-role="factory">
+                  <div class="node-top">
+                    <span class="step-num">10</span>
+                    <span class="role-tag-inline">工厂</span>
+                  </div>
+                  <div class="node-title">工厂交付通知 HZ</div>
+                </article>
+
+                <article class="flow-node" data-pstep="11" data-step="11" data-role="hz">
+                  <div class="node-top">
+                    <span class="step-num">11 · HZ</span>
+                  </div>
+                  <div class="node-title">HZ 通知可提货</div>
                 </article>
 
                 <article class="flow-node" data-pstep="12" data-step="12" data-role="hz">
                   <div class="node-top">
                     <span class="step-num">12 · HZ</span>
-                    <span class="badge badge-ok">📜 凭证 + 货权转移</span>
                   </div>
-                  <div class="node-title">HZ 提供收款凭证并转移货权</div>
-                  <div class="node-desc">HZ 收到款项后，向我方出具<strong>收到款项的凭证</strong>并将<strong>货权转移</strong>给我们</div>
+                  <div class="node-title">转移货权</div>
                 </article>
 
                 <article class="flow-node" data-pstep="13" data-step="13" data-role="ops">
                   <div class="node-top">
-                    <span class="step-num">13 · 运营端</span>
+                    <span class="step-num">13</span>
+                    <span class="role-tag-inline">运营端</span>
                   </div>
                   <div class="node-title">我们可按需正常调拨</div>
-                  <div class="node-desc">货权转移完成后，我方可按照业务需求正常安排货物调拨</div>
                 </article>
               </div>
             </div>
@@ -1280,7 +1154,6 @@
                 <article class="flow-node" data-pstep="14" data-step="14" data-role="log">
                   <div class="node-top">
                     <span class="step-num">14 · 物流端</span>
-                    <span class="badge badge-ok">📄 五项单证</span>
                   </div>
                   <div class="node-title">物流端准备齐全五项运输清关资料</div>
                   <div class="doc-checklist">
@@ -1298,7 +1171,6 @@
                     <span class="badge badge-audit">📌 留底 ③</span>
                   </div>
                   <div class="node-title">有相关资料即回传表格作为留底</div>
-                  <div class="node-desc">物流端有相关单证资料即回传表格留底，方便后续 <strong>HZ 抽查和追溯</strong></div>
                 </article>
 
                 <article class="flow-node terminal-end" data-pstep="16" data-step="16" data-role="ops">
@@ -1307,7 +1179,6 @@
                     <span class="badge badge-ok">🎯 流程闭环</span>
                   </div>
                   <div class="node-title">运营端正常售卖</div>
-                  <div class="node-desc">全链路资料留底与入库调拨完成后，运营端正常开展欧洲站点售卖</div>
                 </article>
               </div>
             </div>
@@ -1316,57 +1187,14 @@
       </section>
     </main>
 
-    <!-- Bottom Quick-Reference Cards -->
-    <section class="summary-grid" aria-label="关键规则与留底清单速查">
-      <div class="summary-card">
-        <h3>🌍 站点适用范围与边界</h3>
-        <ul class="summary-list">
-          <li>
-            <span class="bullet-tag" style="background:#dcfce7;color:#15803d;">适用</span>
-            <span><strong>欧洲站点（EU）</strong>：所有走 HZ 渠道的欧洲站点采购计划，严格执行本 16 步建档、付款货权交割与单证回传流程。</span>
-          </li>
-          <li>
-            <span class="bullet-tag" style="background:#fef3c7;color:#b45309;">不适用</span>
-            <span><strong>UK（英国）/ JP（日本）站点</strong>：不适用本流程，继续按<strong>原采购出货流程</strong>执行。</span>
-          </li>
-        </ul>
-      </div>
-
-      <div class="summary-card">
-        <h3>📌 三大留底节点（供 HZ 随时抽查追溯）</h3>
-        <ul class="summary-list">
-          <li>
-            <span class="bullet-tag" style="background:#fff1f2;color:#e11d48;">留底 ①</span>
-            <span><strong>运营端（步骤 03–04）</strong>：ERP 采购计划上传《HZ采购批次表格》附件，并填写<strong>在线表格</strong>作为留底。</span>
-          </li>
-          <li>
-            <span class="bullet-tag" style="background:#fff1f2;color:#e11d48;">留底 ②</span>
-            <span><strong>财务端（步骤 11）</strong>：提货通知后 <strong>14个日历日内</strong>付款完毕，并提供<strong>付款流水</strong>留底备查。</span>
-          </li>
-          <li>
-            <span class="bullet-tag" style="background:#fff1f2;color:#e11d48;">留底 ③</span>
-            <span><strong>物流端（步骤 15）</strong>：清关运输五项资料齐备或取得后，<strong>有相关资料即回传表格</strong>作为留底。</span>
-          </li>
-        </ul>
-      </div>
-
-      <div class="summary-card">
-        <h3>📑 关键里程碑与物流五单核对表</h3>
-        <ul class="summary-list">
-          <li>
-            <span class="bullet-tag" style="background:#f0fdfa;color:#0f766e;">下单确认</span>
-            <span>李旭球邮件发送附件后，以 <strong>HZ 收到附件并邮件回复</strong>作为下单成功标志。</span>
-          </li>
-          <li>
-            <span class="bullet-tag" style="background:#eff6ff;color:#1d4ed8;">调拨前提</span>
-            <span>须取得 HZ 出具的<strong>收款凭证</strong>及<strong>货权转移确认</strong>后，方可按需正常调拨。</span>
-          </li>
-          <li>
-            <span class="bullet-tag" style="background:#ecfdf5;color:#065f46;">物流五单</span>
-            <span>① 装箱清单 · ② 报关单 · ③ 放行单 · ④ 提单/运单（运输证明）· ⑤ 税金单。</span>
-          </li>
-        </ul>
-      </div>
+    <!-- Bottom Compact Retention Card -->
+    <section class="summary-card" aria-label="留底备查">
+      <h3>留底备查（HZ 会随时抽查追溯）</h3>
+      <ul class="summary-list">
+        <li>① 步骤 04 · 在线表格</li>
+        <li>② 步骤 08 · 付款流水</li>
+        <li>③ 步骤 15 · 物流五单</li>
+      </ul>
     </section>
   </div>
 
@@ -1385,15 +1213,15 @@
         { from: 4, to: 5, mode: "v-dashed", label: "⚡ 同时", pillClass: "pill-sync" },
         { from: 5, to: 6, mode: "h-right" },
         { from: 6, to: 7, mode: "h-right" },
-        { from: 7, to: 8, mode: "v" },
-        { from: 8, to: 9, mode: "h-right" },
-        { from: 9, to: 10, mode: "z-down", label: "工厂完工交付" },
-        { from: 10, to: 11, mode: "h-right", label: "⏱ 14个日历日内付款", pillClass: "pill-warn" },
-        { from: 11, to: 12, mode: "l-down-left", label: "支付款项 + 付款流水留底" },
-        { from: 12, to: 13, mode: "h-left", label: "收款凭证 + 转移货权", pillClass: "pill-ok" },
-        { from: 13, to: 14, mode: "l-down-right", label: "启动出货清关 · 准备五项核心单证" },
+        { from: 7, to: 8, mode: "h-right", label: "无额度授权，则需现结全款", pillClass: "pill-danger" },
+        { from: 7, to: 9, mode: "v" },
+        { from: 9, to: 10, mode: "h-right" },
+        { from: 10, to: 11, mode: "z-down" },
+        { from: 11, to: 12, mode: "v" },
+        { from: 12, to: 13, mode: "h-left" },
+        { from: 13, to: 14, mode: "l-down-right" },
         { from: 14, to: 15, mode: "v" },
-        { from: 15, to: 16, mode: "l-down-left", label: "资料回传表格留底完毕 · 正常上架售卖", pillClass: "pill-ok" }
+        { from: 15, to: 16, mode: "l-down-left" }
       ];
 
       // Phase panorama edges
@@ -1402,15 +1230,15 @@
         { from: 2, to: 3, mode: "h-right" },
         { from: 3, to: 4, mode: "h-right" },
         { from: 4, to: 5, mode: "h-dashed" },
-        { from: 5, to: 6, mode: "row-wrap", label: "邮件发送采购批次附件下单" },
+        { from: 5, to: 6, mode: "row-wrap" },
         { from: 6, to: 7, mode: "h-right" },
-        { from: 7, to: 8, mode: "h-right" },
-        { from: 8, to: 9, mode: "h-right" },
+        { from: 7, to: 8, mode: "h-right", label: "无额度授权，则需现结全款", pillClass: "pill-danger" },
+        { from: 7, to: 9, mode: "row-wrap" },
         { from: 9, to: 10, mode: "h-right" },
-        { from: 10, to: 11, mode: "row-wrap", label: "⏱ 触发 14 个日历日付款倒计时", pillClass: "pill-warn" },
+        { from: 10, to: 11, mode: "h-right" },
         { from: 11, to: 12, mode: "h-right" },
         { from: 12, to: 13, mode: "h-right" },
-        { from: 13, to: 14, mode: "row-wrap", label: "货权已转移 · 进入物流五单准备与回传留底" },
+        { from: 13, to: 14, mode: "row-wrap" },
         { from: 14, to: 15, mode: "h-right" },
         { from: 15, to: 16, mode: "h-right" }
       ];
@@ -1586,7 +1414,12 @@
             ];
             labelPos = { x: (a.cx + b.left) / 2, y: b.cy };
           } else if (edge.mode === "row-wrap") {
-            const midY = (a.bottom + b.top) / 2;
+            const srcRow = src.el.closest(".phase-row");
+            const dstRow = dst.el.closest(".phase-row");
+            const midY =
+              srcRow && dstRow
+                ? (getRelativeBox(srcRow, stage).bottom + getRelativeBox(dstRow, stage).top) / 2
+                : (a.bottom + b.top) / 2;
             pts = [
               { x: a.cx, y: a.bottom },
               { x: a.cx, y: midY },
@@ -1652,9 +1485,10 @@
 
           let connected = false;
           if (selectedStep !== null) {
+            const activeEdges = activeView === "swimlane" ? SWIMLANE_EDGES : PHASE_EDGES;
             connected =
               step === selectedStep ||
-              SWIMLANE_EDGES.some(
+              activeEdges.some(
                 (e) =>
                   (e.from === selectedStep && e.to === step) ||
                   (e.to === selectedStep && e.from === step)
