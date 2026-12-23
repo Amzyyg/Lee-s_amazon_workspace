@@ -1,0 +1,44 @@
+# 选品 Agent 契约（①类目市场调研、②指定产品调研）
+
+页面 `/agent/category-research`、`/agent/product-research`，菜单在「经营 Agent」之后。两个入口的条件、历史、报告互不相通。首版只用英国站已有数据，不新增付费取数。
+
+## 组成
+| 部分 | 文件 | 说明 |
+|---|---|---|
+| 接口与流程 | `agent/research/handler.mjs` | 挂在经营 Agent 服务内，沿用登录、来源检查、同时运行上限和脱敏 |
+| 指标 | `agent/research/metrics.mjs` | 全部数字由代码计算，每项有标识、中文名、单位、窗口、分母、缺失数和来源 |
+| 方法 | `agent/research/skills/*/SKILL.md` | 每个入口只加载自己的一份，经营 Agent 不加载 |
+| 文字分析 | `agent/research/narrative.mjs` | 模型只写文字、引用数字标识；没有出处的数字、百分比、ASIN 不显示 |
+| 记录 | `agent/research/sessions.mjs` | 按入口和会话存文件，重启后保留 |
+| 数据 | `agent/research/uk-snapshot.json` | 只由 `build-snapshot.mjs` 从缓存生成，不手改 |
+| 页面 | `frontend/src/views/agent/research/` | 聊天在左、报告在右 |
+
+## 配置
+经营 Agent 服务配置加 `researchDirectory`（持久目录，服务账号可写）。没有该项时选品接口返回 503 `researchUnavailable`，经营 Agent 不受影响。模型用第一个可用渠道的第一个模型。
+
+## 接口
+前缀 `/api/agent/v2/research/{category|product}/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/send {content}`、`/edit {revision,patch}`、`/confirm {revision,useExistingOnly}`、`/stop`、`GET /:id/events?cursor=n`。
+
+- 状态：`clarifying` 待补充、`draft` 待确认、`running`、`reported`、`blocked` 无可用数据、`stopped`、`interrupted` 重启中断、`failed`。
+- 改条件会升 `revision` 并作废之前的确认。同一版重复确认返回同一次运行；停止、中断或失败后再确认会新开一次。
+- `estimate` 含 `total`、`reusable`、`estimatedNewCalls`、`authorizedCap`。`authorizedCap` 固定为 0，由服务端决定。有缺口时须 `useExistingOnly: true`，否则 422 `snapshotGap`。
+- 事件：`reset`、`state`、`delta {text}`、`end`。错误统一为 `{error:{code,message,gaps?}}`。
+- 数字用 `evidenceId` 引用，页面显示服务端给的 `display`；空值显示「未知」，不显示 0。追问的回答自带证据，之后改条件不会变。
+
+## 口径
+依据[指标复核](../讨论组/选品与运营Agent-20261222/板块①类目准入与指标复核.md)和[清单与预算](../讨论组/选品与运营Agent-20261222/板块②指定产品调研-清单与预算.md)。
+- 上架时长按列表日期，分 3、6、12、16 个月；详情日期缺失或冲突另列。
+- 卖家字段不全的榜段，自营占比和卖家集中度为未知。月报、榜单、子体订单不相加。
+- 同季比较要求 4–7 月齐全，否则为空并写明缺哪些月。
+- 差评按关键词归类，不是人工复核。100 ft 管身问题 36/65（人工核实 41），50 ft 16/53（人工核实 19）。
+- 已知未知项：文字评论总数、逐款是否带喷枪、部分关键词搜索量。
+
+## 现有数据覆盖
+| 档位 | ① | ② |
+|---|---|---|
+| 基础 | 齐全 | 缺 2 页跨类目搜索 |
+| 标准 | 缺部分子体、评论 | 缺跨类目搜索、旺季榜单、部分子体、关键词趋势 |
+| 加强 | 还缺历史榜单、关键词 | 缺得更多 |
+
+## 检查
+在 `agent/`：`npm ci --ignore-scripts` 后 `node --test research/*.test.mjs business/*.test.mjs`（108 项，含 19 个对账数字和整张上架时长表）。重建数据：`node research/build-snapshot.mjs --source <主目录> --check`，缓存在主目录 `tmp/` 两个 2026-12 水管目录。

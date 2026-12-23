@@ -2,4 +2,8 @@
 export const enAgent = {
   'agent.nav.chat': 'Business Agent',
   'agent.chat.title': 'Business Agent',
+  'agent.nav.categoryResearch': 'Category Research',
+  'agent.categoryResearch.title': 'Category Research',
+  'agent.nav.productResearch': 'Product Research',
+  'agent.productResearch.title': 'Product Research',
 }

@@ -21,19 +21,28 @@ describe('Agent workspace bypasses the ERP shell', () => {
     assert.equal((app.match(/:is="workbenchShell"/g) ?? []).length, 1, 'the ERP shell is still used exactly once for all other routes')
   })
 
-  it('only the business Agent route is flagged standalone', () => {
+  it('only the Agent workspace routes are flagged standalone', () => {
     const router = src('router/index.ts')
-    assert.equal((router.match(/standalone: true/g) ?? []).length, 1)
+    assert.equal((router.match(/standalone: true/g) ?? []).length, 3)
     for (const name of AGENT_ROUTE_NAMES) {
       const block = router.slice(router.indexOf(`name: '${name}'`))
       assert.match(block.slice(0, block.indexOf('},')), /standalone: true/, name)
     }
-    assert.deepEqual([...AGENT_ROUTE_NAMES], ['business-agent'])
+    assert.deepEqual([...AGENT_ROUTE_NAMES], ['business-agent', 'category-research', 'product-research'])
+  })
+
+  it('the two research routes each mount ResearchWorkspace through their own lazy wrapper with a static entry prop', () => {
+    const router = src('router/index.ts')
+    assert.match(router, /path: '\/agent\/category-research',\s*\n\s*name: 'category-research',\s*\n\s*component: researchEntryComponent\('category'\)/)
+    assert.match(router, /path: '\/agent\/product-research',\s*\n\s*name: 'product-research',\s*\n\s*component: researchEntryComponent\('product'\)/)
+    assert.match(router, /defineComponent\(\{[\s\S]*?h\(ResearchWorkspace, \{ entry \}\)/)
   })
 
   it('the workbench rail has one Agent link and no Agent settings entry', () => {
     const items = NAVIGATION.flatMap((group) => group.entries.flatMap((entry) => (isNavSubgroup(entry) ? entry.items : [entry])))
     assert.deepEqual(items.filter((item) => item.routeName.includes('agent')).map((item) => item.routeName), ['business-agent'])
+    const agentIndex = items.findIndex((item) => item.routeName === 'business-agent')
+    assert.deepEqual(items.slice(agentIndex, agentIndex + 3).map((item) => item.routeName), ['business-agent', 'category-research', 'product-research'])
   })
 
   it('the Agent view does not use the ERP frame, banners or global ERP stylesheet classes', () => {

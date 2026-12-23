@@ -216,13 +216,15 @@ test('title and timestamps survive interrupted turns while partial replies stay 
   await f.request(path + '/stop', {});
   await f.request(path + '/send', question);
   f.turns[1].onDelta('failed reply');
-  f.turns[1].fail(new Error('provider'));
+  f.turns[1].fail(Object.assign(new Error('Turn failed'), { code: 'outputLimit' }));
   await setImmediate();
   const [summary] = (await f.request('/sessions')).json.sessions;
   assert.equal(summary.title, 'Sales report ' + '页'.repeat(27));
   assert.equal(summary.createdAt, created.createdAt);
   assert.ok(summary.updatedAt >= created.createdAt);
-  const { messages } = (await f.request(path)).json;
+  const failed = await f.request(path);
+  assert.doesNotMatch(failed.text, /outputLimit|Turn failed/);
+  const { messages } = failed.json;
   assert.equal(messages[1].content, 'incomplete');
   assert.equal(messages[1].status, 'stopped');
   assert.equal(messages[1].tools[0].status, 'stopped');

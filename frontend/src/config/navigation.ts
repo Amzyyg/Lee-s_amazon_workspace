@@ -26,7 +26,9 @@ import {
   Odometer,
   OfficeBuilding,
   Operation,
+  Search,
   Service,
+  CollectionTag,
   Setting,
   Shop,
   TakeawayBox,
@@ -110,6 +112,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { routeName: 'business-diagnostics', labelKey: 'nav.businessDiagnostics', icon: DataAnalysis },
       { routeName: 'business-analysis', labelKey: 'nav.businessAnalysis', icon: TrendCharts },
       { routeName: 'business-agent', labelKey: 'agent.nav.chat', icon: ChatDotRound },
+      { routeName: 'category-research', labelKey: 'agent.nav.categoryResearch', icon: Search },
+      { routeName: 'product-research', labelKey: 'agent.nav.productResearch', icon: CollectionTag },
       { routeName: 'overview-anomalies', labelKey: 'nav.anomalies', icon: Warning },
       { routeName: 'promotion-calendar', labelKey: 'promo.title', icon: Calendar },
       // Browser-collected competitor monitor (shop / ASIN / keyword); separate from the existing competitor monitoring module.

@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { resolveMessageEvidence } from './narrative.mjs';
+
+const processRunOwner = randomUUID();
+const emptyEstimate = { total: null, reusable: null, estimatedNewCalls: null, authorizedCap: 0 };
+
+export function createSessions(directory) {
+  const root = resolve(directory);
+
+  function entryDirectory(entry) {
+    if (entry !== 'category' && entry !== 'product') throw new TypeError('Invalid research entry');
+    return join(root, entry);
+  }
+
+  function pathFor(entry, sessionId) {
+    if (typeof sessionId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(sessionId)) {
+      throw new TypeError('Invalid research session id');
+    }
+    return join(entryDirectory(entry), `session-${sessionId}.json`);
+  }
+
+  function read(path) {
+    let raw;
+    try {
+      raw = readFileSync(path, 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+    const state = JSON.parse(raw);
+    if (state.state === undefined) {
+      state.id = state.sessionId;
+      state.title = '';
+      state.state = state.run?.status === 'completed' ? 'reported' : state.run?.status ?? 'draft';
+      state.confirmedRevision = state.confirmation?.revision ?? null;
+      state.runId = state.run?.id ?? null;
+      state.question = null;
+      state.estimate = { ...emptyEstimate };
+      state.gaps = [];
+      state.cursor = 0;
+      state.error = null;
+      state.updatedAt = statSync(path).mtime.toISOString();
+      if (state.confirmation) state.confirmation.useExistingOnly = false;
+    }
+    if (state.run?.status === 'running' && state.run.owner !== processRunOwner) {
+      state.run.status = 'interrupted';
+      if (state.state === 'running') state.state = 'interrupted';
+    }
+    if (state.report?.evidence) {
+      for (const message of state.messages) {
+        if (message.role === 'assistant' && !message.evidence && message.segments) {
+          const evidence = resolveMessageEvidence(message.segments, state.report.evidence);
+          if (evidence) message.evidence = evidence;
+        }
+      }
+    }
+    return state;
+  }
+
+  function write(path, state) {
+    state.updatedAt = new Date().toISOString();
+    mkdirSync(dirname(path), { recursive: true });
+    const temporary = `${path}.${randomUUID()}.tmp`;
+    try {
+      writeFileSync(temporary, JSON.stringify(state), { flag: 'wx' });
+      renameSync(temporary, path);
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+  }
+
+  function get(entry, sessionId) {
+    return read(pathFor(entry, sessionId));
+  }
+
+  function list(entry) {
+    const directory = entryDirectory(entry);
+    let files;
+    try {
+      files = readdirSync(directory);
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+    return files.filter(file => /^session-[a-z0-9][a-z0-9_-]{0,63}\.json$/.test(file))
+      .map(file => read(join(directory, file))).filter(Boolean)
+      .map(({ id, sessionId, title, state, updatedAt }) => ({ id: id ?? sessionId, title, state, updatedAt }))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+  }
+
+  function create(entry, sessionId, draft) {
+    const path = pathFor(entry, sessionId);
+    if (read(path) !== null) throw new Error('Research session already exists');
+    const state = {
+      id: sessionId, entry, sessionId, title: '', state: 'draft', draft, revision: 1,
+      confirmation: null, confirmedRevision: null, run: null, runId: null,
+      question: null, estimate: { ...emptyEstimate },
+      gaps: [], evidence: null, report: null, messages: [], cursor: 0, error: null,
+    };
+    write(path, state);
+    return state;
+  }
+
+  // Keep the entire read and atomic replacement synchronous so requests cannot
+  // interleave their revisions or create separate runs for one confirmation.
+  function update(entry, sessionId, change) {
+    const path = pathFor(entry, sessionId);
+    const state = read(path);
+    if (state === null) throw new Error('Research session does not exist');
+    const changed = change(state);
+    if (changed !== false) write(path, state);
+    return state;
+  }
+
+  function requireRevision(state, revision) {
+    if (state.revision !== revision) throw stateError('staleRevision', 'Stale research revision');
+  }
+
+  function edit(entry, sessionId, revision, patch) {
+    return update(entry, sessionId, state => {
+      requireRevision(state, revision);
+      if (state.state === 'running') state.run.status = 'stopped';
+      state.draft = { ...state.draft, ...patch };
+      state.revision += 1;
+      state.confirmation = null;
+      state.confirmedRevision = null;
+      state.state = 'draft';
+      state.question = null;
+      state.error = null;
+    });
+  }
+
+  function stateError(code, message) {
+    return Object.assign(new Error(message), { code });
+  }
+
+  function setPreparation(entry, sessionId, revision, { state, title, question, estimate, gaps, error }) {
+    if (!['clarifying', 'draft', 'blocked'].includes(state)) throw new TypeError('Invalid research preparation state');
+    return update(entry, sessionId, current => {
+      requireRevision(current, revision);
+      if (current.state === 'running') throw stateError('running', 'Research run is active');
+      current.state = state;
+      current.title = title ?? current.title;
+      current.question = state === 'clarifying' ? question : null;
+      current.estimate = { ...current.estimate, ...estimate, authorizedCap: 0 };
+      current.gaps = gaps ?? current.gaps;
+      current.error = error ?? null;
+    });
+  }
+
+  function confirm(entry, sessionId, revision, useExistingOnly = false) {
+    const state = update(entry, sessionId, current => {
+      requireRevision(current, revision);
+      if (current.confirmation !== null && ['running', 'reported'].includes(current.state)) return false;
+      if (current.gaps.length && useExistingOnly !== true) {
+        const error = stateError('snapshotGap', 'Confirmation requires using existing evidence only');
+        error.gaps = current.gaps;
+        throw error;
+      }
+      current.run = {
+        id: randomUUID(), revision, status: 'running', owner: processRunOwner, draft: current.draft,
+      };
+      current.confirmation = { revision, runId: current.run.id, useExistingOnly: useExistingOnly === true };
+      current.confirmedRevision = revision;
+      current.runId = current.run.id;
+      current.state = 'running';
+      current.question = null;
+      current.error = null;
+      current.evidence = null;
+      current.report = null;
+    });
+    return state.run;
+  }
+
+  function finishRun(entry, sessionId, runId, { status, evidence, report, error = null }) {
+    return update(entry, sessionId, state => {
+      if (state.run?.id === runId && state.run.status === 'stopped') return false;
+      if (state.run?.id !== runId || state.run.status !== 'running') throw new Error('Research run is inactive');
+      const stateName = status === 'completed' ? 'reported' : status;
+      if (!['reported', 'blocked', 'failed'].includes(stateName)) throw new TypeError('Invalid research finish state');
+      state.run.status = status;
+      state.state = stateName;
+      state.evidence = evidence;
+      state.report = report;
+      state.error = error;
+    });
+  }
+
+  function stop(entry, sessionId) {
+    return update(entry, sessionId, state => {
+      if (state.state !== 'running') return false;
+      state.run.status = 'stopped';
+      state.state = 'stopped';
+    });
+  }
+
+  function appendMessage(entry, sessionId, message) {
+    return update(entry, sessionId, state => state.messages.push(message));
+  }
+
+  function recordValidation(entry, sessionId, validation) {
+    return update(entry, sessionId, state => {
+      state.validation ??= [];
+      state.validation.push(validation);
+    });
+  }
+
+  return { create, get, list, edit, setPreparation, confirm, stop, finishRun, appendMessage, recordValidation };
+}

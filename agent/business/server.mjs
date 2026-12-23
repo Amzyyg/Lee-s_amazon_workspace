@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createSessions } from './sessions.mjs';
+import { createResearchHandler } from '../research/handler.mjs';
 
 const prefix = '/api/agent/v2';
 const verifyUrl = 'http://127.0.0.1:5080/api/auth/verify';
@@ -51,7 +52,7 @@ async function bodyOf(req) {
   return 400;
 }
 
-export function createHandler(config, { listModels, runTurn, probe, tools, callTool, fetchImpl = fetch }) {
+export function createHandler(config, { listModels, runTurn, probe, tools, callTool, fetchImpl = fetch, getResearchSnapshot }) {
   if (!configured(config)) throw new Error('Invalid service configuration');
   const { localKey, channels, origin } = config;
   const sessions = createSessions();
@@ -64,6 +65,18 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
   });
   const catalog = tools.map(({ name, description }) => ({ name, description }));
   let active = 0;
+  const researchModel = models.find(item => item.ready);
+  const research = typeof config.researchDirectory === 'string' && config.researchDirectory.trim()
+    ? createResearchHandler({
+        directory: config.researchDirectory,
+        getSnapshot: getResearchSnapshot,
+        turn: ({ systemPrompt, input, maxTokens }, signal) => runTurn({
+          channels, channel: researchModel.channel, model: researchModel.model, systemPrompt, maxTokens,
+          messages: [{ role: 'user', content: input }], signal, tools: [], onDelta() {}, onTool() {},
+          callTool() { throw new Error('Research tools are disabled'); },
+        }),
+      })
+    : null;
 
   async function verify(cookie) {
     try {
@@ -121,7 +134,14 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
 
   async function handle(req, res) {
     res.setHeader('Cache-Control', 'no-store');
-    const fail = (status, code) => json(res, status, { code });
+    const researchRoute = req.url.startsWith(prefix + '/research/');
+    const researchErrors = {
+      loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
+      originRejected: '请求来源不符合要求。', invalidRequest: '请求格式无效。',
+      researchUnavailable: '调研服务暂不可用。',
+    };
+    const fail = (status, code) => json(res, status, researchRoute
+      ? { error: { code, message: researchErrors[code] } } : { code });
     const cookie = sessionCookie(req.headers.cookie);
     const auth = cookie ? await verify(cookie) : 401;
     if (auth === 401) return fail(401, 'loginRequired');
@@ -131,6 +151,31 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
     if (write && (req.headers.origin !== origin ||
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))) {
       return fail(403, 'originRejected');
+    }
+    if (researchRoute) {
+      if (!research) return fail(503, 'researchUnavailable');
+      const body = write ? await bodyOf(req) : {};
+      if (typeof body === 'number') return fail(body, 'invalidRequest');
+      if (write) {
+        const status = await verify(cookie);
+        if (status === 401) return fail(401, 'loginRequired');
+        if (status !== 204) return fail(503, 'authUnavailable');
+      }
+      const secrets = [cookie.slice('yfn_admin_session='.length), localKey, ...channels.map(item => item.apiKey)];
+      const redact = text => {
+        let value = text.replace(/(?:yfn_admin_session=|x-yfn-local-key\s*:\s*|bearer\s+)[^\s;]+/gi, '…');
+        for (const secret of secrets) value = value.replaceAll(secret, '…');
+        return value;
+      };
+      return research({
+        req, res, body, redact, hasModel: Boolean(researchModel),
+        watch: (cancel, heartbeat) => watch(cookie, cancel, heartbeat),
+        reserve() {
+          if (active >= 2) return null;
+          active++;
+          return () => { active--; };
+        },
+      });
     }
     const match = /^\/api\/agent\/v2\/sessions\/([a-f0-9-]+)(?:\/(send|stop|events))?(?:\?cursor=(\d+))?$/.exec(req.url);
     const session = match && sessions.get(match[1]);
@@ -239,6 +284,9 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
 
   return (req, res) => handle(req, res).catch(() => {
     if (res.headersSent) res.end();
+    else if (req.url.startsWith(prefix + '/research/')) json(res, 500, {
+      error: { code: 'serviceError', message: '调研服务暂不可用。' },
+    });
     else json(res, 500, { code: 'serviceError' });
   });
 }

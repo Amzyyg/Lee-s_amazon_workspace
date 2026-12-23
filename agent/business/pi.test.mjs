@@ -77,12 +77,22 @@ test('Pi streams text, runs the declared tool and returns the result to the same
     assert.equal(url, 'https://relay.invalid/v1/chat/completions');
     assert.equal(headers.get('authorization'), 'Bearer ' + channel.apiKey);
     assert.equal(body.model, 'demo');
+    assert.equal(body.max_completion_tokens ?? body.max_tokens, 4096);
     assert.equal(body.messages[2].content, 'hi');
     assert.deepEqual(body.tools.map(t => t.function.name), ['stock']);
   }
   const result = requests[1].body.messages.at(-1);
   assert.equal(result.tool_call_id, 'call_one');
   assert.deepEqual(JSON.parse(result.content), { count: 7 });
+});
+
+test('per-turn limits and incomplete fake streams retain safe failure codes', async () => {
+  const partial = { id: 'message', model: 'demo', choices: [{ index: 0, delta: { content: '{' }, finish_reason: 'length' }] };
+  replies.push(sse([partial]), sse([{ ...partial, choices: [{ ...partial.choices[0], finish_reason: null }] }]));
+  await assert.rejects(runTurn({ ...turn, maxTokens: 16000 }), { code: 'outputLimit', message: 'Turn failed' });
+  assert.equal(requests[0].body.max_completion_tokens ?? requests[0].body.max_tokens, 16000);
+  await assert.rejects(runTurn(turn), { code: 'incomplete', message: 'Turn failed' });
+  assert.equal(requests[1].body.max_completion_tokens ?? requests[1].body.max_tokens, 4096);
 });
 
 test('unknown tools and repeated calls fail closed', async () => {
@@ -110,12 +120,13 @@ test('stop before and during a stream suppresses subsequent output', async () =>
 });
 
 test('provider and tool errors never return raw details', async () => {
-  replies.push(new Response(channel.apiKey, { status: 400 }), toolCall('stock', {}));
-  await assert.rejects(runTurn(turn), { message: 'Turn failed' });
+  replies.push(new Response(channel.apiKey, { status: 400 }), new Response(channel.baseUrl, { status: 504 }), toolCall('stock', {}));
+  await assert.rejects(runTurn(turn), { code: 'streamFailed', message: 'Turn failed' });
+  await assert.rejects(runTurn(turn), { code: 'timeout', message: 'Turn failed' });
   turn.callTool = async () => { throw new Error(channel.apiKey); };
   await assert.rejects(runTurn(turn), { message: 'Turn failed' });
   assert.deepEqual(events, [{ name: 'stock', status: 'start' }]);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
 });
 
 test('probes require the requested signal and return only status and timing', async () => {
