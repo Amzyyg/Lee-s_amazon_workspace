@@ -1,0 +1,17 @@
+# node tmp/voc-release/phase.cjs 06-verify
+# 只读复验进程、VOC 状态目录、网页入口和资源摘要，以及匿名请求的 401。
+def verify():
+    prior = baseline(new)
+    artifacts = business_artifacts()
+    verify_release(new, prior, artifacts)
+    check_api_unit()
+    check_running_api(new)
+    api_health()
+    assert process_cwd(service) == new / 'business'
+    assert sha(unit) == digest(artifacts['ops/business.service'])
+    check_state()
+    business_gate(agent_gates)
+    check_gateway(gateway)
+    r.update(activeRelease=new.name, servicesActive=True, stateMode0700=True, unitSha256=sha(unit))
+
+report(verify)

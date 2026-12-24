@@ -14,7 +14,7 @@
 | 会话 | `agent/voc/handler.mjs`、`sessions.mjs` | 挂在经营 Agent 服务内，沿用登录、来源检查和同时运行上限 |
 | 页面 | `frontend/src/views/agent/voc/` | 输入、确认、进度、报告 |
 
-## 启用条件
+## 启用条件（正式环境 2026-12-24 已满足，见[上线记录](release/voc-agent-20261224/RESULT.md)）
 1. 执行一次 0054 迁移（正式库 2026-12-24 已执行，不要重放）。没有这两张表时，后端返回 503 `vocStorageUnavailable`。
 2. 经营 Agent 服务配置加 `vocDirectory`（持久目录，服务账号可写）。没有该项时返回 503 `vocUnavailable`，其他 Agent 不受影响。
 3. 至少一个可用模型，用第一个可用渠道的第一个模型，与选品相同。

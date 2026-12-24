@@ -1,0 +1,10 @@
+# node tmp/voc-release/phase.cjs 08-revert
+# 切回上一版 API 和经营服务单元，保留 VOC 表和磁盘会话记录。
+def revert():
+    r['phase'] = 'restore'
+    live = current.resolve()
+    assert live in (old, new)
+    prior = baseline(live, services=False)
+    restore(business_artifacts(), prior)
+
+report(revert)

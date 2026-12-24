@@ -1,0 +1,12 @@
+# node tmp/voc-release/phase.cjs 07-public
+# 本机匿名核验公网入口、全部脚本和样式摘要，以及 VOC 和其他受保护接口的 401。
+def public():
+    r['phase'] = 'public'
+
+    def probe(path, status, metadata=None, *, method='GET'):
+        return request(public_host, 18080, path, status, metadata=metadata, timeout=8, method=method)
+
+    check_gateway(probe)
+    r['release'] = new.name
+
+report(public)

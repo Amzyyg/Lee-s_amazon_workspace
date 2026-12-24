@@ -1,0 +1,246 @@
+# node tmp/voc-release/phase.cjs 04-canary
+# 用服务用户在临时端口试跑经营和 VOC，并在仅有回环的网络命名空间内试跑 API。
+import sys, tempfile
+
+business_snippet = """
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createHandler } from './server.mjs';
+import { loadSnapshot } from '../research/snapshot.mjs';
+
+const [rawPort, directory] = process.argv.slice(1);
+const port = Number(rawPort);
+const origin = 'http://127.0.0.1:' + port;
+const fixture = { id: 'fixture', api: 'fixture', baseUrl: origin, apiKey: 'fixture', models: [{ id: 'fixture' }] };
+const scope = { asin: 'B000000001', sku: 'FIXTURE', title: 'Fixture', market: 'UK', otherMarkets: [],
+  from: '2025-12-24', to: '2026-12-23', asOf: '2026-12-24' };
+const itemRef = { source: 'review', sourceKey: 'fixture', textHash: 'fixture' };
+const item = { itemRef, market: 'UK', date: scope.to, star: 3, productTitle: scope.title,
+  text: 'Fixture text', status: 'new', analysis: null };
+let turns = 0;
+let authChecks = 0;
+let stopped = false;
+let mode = 'research';
+let saved;
+const apis = {
+  preview(body) {
+    assert.equal(body.input, scope.sku);
+    return { variants: [], scope, coverage: { markets: [] }, textStatus: { new: 1, complete: 0 } };
+  },
+  texts: () => ({ items: [item], nextCursor: null }),
+  tags: () => ({ tags: [] }),
+  analyses({ items }) {
+    assert.equal(items.length, 1);
+    assert.deepEqual(items[0].itemRef, itemRef);
+    saved = items[0].analysis;
+    return { stored: [itemRef], alreadyComplete: [] };
+  },
+  report: () => ({ scope, tags: [], items: [{ ...item, analysis: saved, status: 'complete' }],
+    selected: { fixFirst: [] }, europe: { fixFirst: [] } }),
+};
+const handler = createHandler({
+  port, origin, channels: [fixture], localKey: 'fixture',
+  researchDirectory: join(directory, 'research'), vocDirectory: join(directory, 'voc'),
+}, {
+  listModels: () => [{ channel: 'fixture', model: 'fixture', ready: true }],
+  getResearchSnapshot: loadSnapshot,
+  tools: [],
+  callTool: () => assert.fail(),
+  probe: () => assert.fail(),
+  fetchImpl: async (url, options) => {
+    if (url === 'http://127.0.0.1:5080/api/auth/verify') {
+      authChecks++;
+      return new Response(null, { status: 204 });
+    }
+    const target = new URL(url);
+    assert.equal(target.origin, 'http://127.0.0.1:5080');
+    assert.equal(options.method, 'POST');
+    const name = target.pathname.slice('/api/operations/voc/'.length);
+    assert.equal(target.pathname, '/api/operations/voc/' + name);
+    return Response.json(apis[name](JSON.parse(options.body)));
+  },
+  runTurn: ({ signal, tools, messages }) => {
+    assert.deepEqual(tools, []);
+    turns++;
+    if (mode === 'voc-report') {
+      const { items, themes } = JSON.parse(messages[0].content);
+      if (themes) {
+        assert.deepEqual(themes, []);
+        return Promise.resolve({ text: JSON.stringify({ results: [] }) });
+      }
+      assert.equal(items.length, 1);
+      return Promise.resolve({ text: JSON.stringify({ results: [{ ref: items[0].ref, analysis: {
+        translationZh: '测试文本', sentiment: 'neutral', stage: 'unknown',
+        scenes: [], reasonMismatch: null, mentions: [],
+      } }] }) });
+    }
+    return new Promise((_, reject) => signal.addEventListener('abort', () => {
+      stopped = true;
+      reject(new Error('stopped'));
+    }, { once: true }));
+  },
+});
+const server = createServer(handler);
+server.listen(port, '127.0.0.1');
+const agent = '/api/agent/v2';
+const product = agent + '/research/product/sessions';
+const voc = agent + '/voc/sessions';
+const auth = { Cookie: 'yfn_admin_session=' + 'f'.repeat(64), Origin: origin };
+async function request(path, status, headers = {}, body) {
+  const response = await fetch(origin + path, { method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(6000),
+    redirect: 'error' });
+  assert.equal(response.status, status);
+  return response.json();
+}
+async function until(check) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const value = await check();
+    if (value) return value;
+    await delay(50);
+  }
+  assert.fail('Timed out waiting for fixture state');
+}
+try {
+  await once(server, 'listening');
+  for (const path of [agent + '/models', agent + '/sessions', agent + '/research/category/sessions', product, voc]) {
+    const body = await request(path, 401);
+    assert.equal(body.error?.code ?? body.code, 'loginRequired');
+  }
+  assert.equal(authChecks, 0);
+  const { market } = await loadSnapshot();
+  const created = await request(product, 201, auth, {});
+  const session = product + '/' + created.id;
+  const draft = await request(session + '/edit', 200, auth, {
+    revision: created.revision, patch: { market, object: 'Expandable hose' },
+  });
+  assert.equal(draft.state, 'draft');
+  assert.equal(draft.revision, created.revision + 1);
+  const run = await request(session + '/confirm', 202, auth, { revision: draft.revision, useExistingOnly: true });
+  assert.equal(run.state, 'running');
+  assert.equal(run.confirmedRevision, draft.revision);
+  assert.equal(turns, 1);
+  assert.equal((await request(session + '/stop', 200, auth, {})).state, 'stopped');
+  assert.equal((await request(session, 200, auth)).state, 'stopped');
+  assert.equal(stopped, true);
+
+  mode = 'voc-report';
+  const prepared = await request(voc, 201, auth, { input: scope.sku, market: scope.market });
+  assert.equal(prepared.state, 'draft');
+  const reportPath = voc + '/' + prepared.id;
+  const confirmed = await request(reportPath + '/confirm', 202, auth, { revision: prepared.revision });
+  assert.equal(confirmed.state, 'running');
+  assert.equal(confirmed.confirmedRevision, prepared.revision);
+  const report = await until(async () => {
+    const value = await request(reportPath, 200, auth);
+    return value.state === 'reported' && value;
+  });
+  assert.equal(report.progress.done, 1);
+  assert.equal(report.error, null);
+  assert.deepEqual(report.report.items[0].analysis, saved);
+
+  mode = 'voc-stop';
+  stopped = false;
+  const stopTurn = turns + 1;
+  const pending = await request(voc, 201, auth, { input: scope.sku, market: scope.market });
+  const stopPath = voc + '/' + pending.id;
+  assert.equal((await request(stopPath + '/confirm', 202, auth, { revision: pending.revision })).state, 'running');
+  await until(() => turns === stopTurn);
+  assert.equal((await request(stopPath + '/stop', 200, auth, {})).state, 'stopped');
+  assert.equal((await request(stopPath, 200, auth)).state, 'stopped');
+  assert.equal(stopped, true);
+} finally {
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+}
+"""
+
+# The namespace has only its own loopback. Startup uses the inherited configuration,
+# but TCP connections to the live API, database, cache and external hosts have no route.
+api_snippet = r"""
+from pathlib import Path
+import http.client, json, os, socket, subprocess, sys, time
+
+dotnet, backend, service_user, host_namespace, paths = sys.argv[1:]
+assert os.stat('/proc/self/ns/net').st_ino != int(host_namespace)
+assert {name for _, name in socket.if_nameindex()} == {'lo'}
+subprocess.run(['ip', 'link', 'set', 'lo', 'up'], check=True, stdout=subprocess.DEVNULL,
+               stderr=subprocess.DEVNULL, timeout=5)
+with socket.socket() as test:
+    test.bind(('127.0.0.1', 0))
+    port = test.getsockname()[1]
+env = {'ASPNETCORE_ENVIRONMENT': 'ServerPreview', 'DOTNET_ROOT': str(Path(dotnet).parent),
+       'DOTNET_CLI_TELEMETRY_OPTOUT': '1', 'TZ': 'Asia/Shanghai',
+       'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'}
+child = subprocess.Popen(
+    [dotnet, str(Path(backend) / 'Yfn.Workbench.Api.dll'), '--contentRoot', backend,
+     '--urls', f'http://127.0.0.1:{port}'],
+    cwd=backend, env=env, user=service_user, group=service_user, extra_groups=[],
+    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def request(method, path):
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
+    try:
+        body = '{}' if method == 'POST' else None
+        headers = {'Content-Type': 'application/json'} if body else {}
+        connection.request(method, path, body=body, headers=headers)
+        reply = connection.getresponse()
+        return reply.status, reply.read(65537)
+    finally:
+        connection.close()
+
+try:
+    for _ in range(60):
+        assert child.poll() is None
+        try:
+            status, health = request('GET', '/api/health')
+        except (OSError, http.client.HTTPException):
+            time.sleep(0.25)
+            continue
+        assert status == 200 and json.loads(health)['status'] == 'ok'
+        break
+    else:
+        raise RuntimeError('canary health')
+    gates = json.loads(paths)
+    for path in gates:
+        # No credential is read by this probe. The loopback transport gate answers 401.
+        assert request('POST', path)[0] == 401
+    assert child.poll() is None
+finally:
+    if child.poll() is None:
+        child.terminate()
+    try:
+        child.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait(timeout=5)
+print(json.dumps({'apiPort': port, 'apiGates': len(gates), 'apiNetworkIsolated': True,
+                  'apiTransport401': True, 'apiChildStopped': child.poll() is not None}))
+"""
+
+def canary():
+    prior = baseline(old)
+    verify_release(new, prior, business_artifacts())
+    check_api_unit()
+    check_running_api(old)
+    assert sha(unit) == base_unit
+    r['phase'] = 'canary'
+    port = free_port()
+    with tempfile.TemporaryDirectory(prefix='yfn-voc-canary-') as directory:
+        shutil.chown(directory, user=service_user, group=service_user)
+        user_run(node, '--input-type=module', '-e', business_snippet, str(port), directory,
+                 cwd=new / 'business', timeout=35)
+    r.update(port=port, gates=len(agent_gates), fakeTurn=True, phase='apiCanary')
+    host_namespace = str(os.stat('/proc/self/ns/net').st_ino)
+    result = run('unshare', '--net', '--pid', '--fork', '--kill-child', '--',
+                 sys.executable, '-I', '-c', api_snippet, dotnet, str(new / 'backend'),
+                 service_user, host_namespace, json.dumps(api_gates), timeout=55)
+    r.update(json.loads(result))
+    assert current.resolve(strict=True) == old and sha(unit) == base_unit
+    check_running_api(old)
+
+report(canary)
