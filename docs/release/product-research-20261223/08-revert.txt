@@ -1,0 +1,11 @@
+# node tmp/research-release/phase.cjs 08-revert
+# 回退到发布前的版本和经营服务单元，保留磁盘上的调研记录。
+def revert():
+    r['phase'] = 'restore'
+    live = current.resolve(strict=True)
+    assert live in (old, new)
+    prior = baseline(live, services=False)
+    artifacts = business_artifacts()
+    restore(artifacts, prior)
+
+report(revert)

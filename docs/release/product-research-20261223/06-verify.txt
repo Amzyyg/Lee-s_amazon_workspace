@@ -1,0 +1,14 @@
+# node tmp/research-release/phase.cjs 06-verify
+# 只读复验服务、前端入口、全部脚本和样式摘要，以及受保护接口的匿名 401。
+def verify():
+    prior = baseline(new)
+    artifacts = business_artifacts()
+    verify_release(new, prior, artifacts)
+    assert sha(unit) == digest(artifacts['ops/business.service'])
+    for path in agent_gates:
+        reply = request('127.0.0.1', 5092, path, 401)
+        assert reply.get('error', {}).get('code', reply.get('code')) == 'loginRequired'
+    check_gateway(gateway, True)
+    r.update(activeRelease=new.name, servicesActive=True, unitSha256=sha(unit))
+
+report(verify)

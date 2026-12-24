@@ -1,0 +1,125 @@
+# node tmp/research-release/phase.cjs 05-activate
+# 原子切换版本并按需重启 API，安装经营服务并校验，失败自动回退；重启会丢失内存经营会话。
+import grp, pwd, tempfile, time
+
+def switch(source, destination):
+    assert current.is_symlink() and current.resolve(strict=True) == source
+    with tempfile.TemporaryDirectory(prefix='.research-current-', dir=root) as temp:
+        link = Path(temp) / 'current'
+        link.symlink_to(destination)
+        os.replace(link, current)
+
+def wait_for(check):
+    for _ in range(24):
+        try:
+            check()
+            return
+        except (OSError, ValueError, AssertionError):
+            time.sleep(0.35)
+    raise RuntimeError('health')
+
+def api_health():
+    response = request('127.0.0.1', 5080, '/api/health', 200, timeout=1)
+    assert response['status'] == 'ok'
+
+def ensure_api(target):
+    api_working_directory(target)
+    changed = process_cwd(api_service) != target / 'backend'
+    if changed:
+        run('systemctl', 'restart', api_service, timeout=45)
+    wait_for(api_health)
+    assert process_cwd(api_service) == target / 'backend'
+    return changed
+
+def service_file(data, allowed):
+    assert sha(unit) in allowed
+    with tempfile.TemporaryDirectory(prefix='.research-unit-', dir=unit.parent) as temp:
+        candidate = Path(temp) / unit.name
+        candidate.write_bytes(data)
+        candidate.chmod(0o644)
+        os.replace(candidate, unit)
+    assert sha(unit) == digest(data)
+
+def restart_business():
+    r['businessChatsLost'] = True
+    run('systemctl', 'daemon-reload', timeout=30)
+    run('systemctl', 'restart', service, timeout=45)
+
+def business_gate(paths):
+    for path in paths:
+        reply = request('127.0.0.1', 5092, path, 401, timeout=2)
+        assert reply.get('error', {}).get('code', reply.get('code')) == 'loginRequired'
+
+def check_state():
+    info = state.lstat()
+    assert stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o700
+    assert info.st_uid == pwd.getpwnam(service_user).pw_uid and info.st_gid == grp.getgrnam(service_user).gr_gid
+
+def restore(artifacts, prior):
+    before = artifacts['ops/before.service']
+    candidate_hash = digest(artifacts['ops/business.service'])
+    live = current.resolve(strict=True)
+    assert current.is_symlink() and live in (old, new) and sha(unit) in (base_unit, candidate_hash)
+    errors = []
+    try:
+        if live == new:
+            switch(new, old)
+    except Exception as error:
+        errors.append(error)
+    try:
+        if sha(unit) == candidate_hash:
+            service_file(before, {candidate_hash})
+            restart_business()
+        elif process_cwd(service) != old_business / 'business':
+            restart_business()
+    except Exception as error:
+        errors.append(error)
+    try:
+        assert current.resolve(strict=True) == old
+        r['apiRestarted'] = ensure_api(old) or r.get('apiRestarted', False)
+    except Exception as error:
+        errors.append(error)
+    if errors:
+        raise errors[0]
+    baseline(old)
+    assert sha(unit) == base_unit and process_cwd(service) == old_business / 'business'
+    wait_for(lambda: business_gate(agent_gates[:2]))
+    gateway('/', 200, prior['frontend/index.html'])
+    r.update(restored=True, activeRelease=old.name, unitSha256=base_unit, researchRecordsRetained=True)
+
+# ACTIVATE
+def activate():
+    prior = baseline(old)
+    artifacts = business_artifacts()
+    verify_release(new, prior, artifacts)
+    workload = new / 'ops/business.service'
+    candidate_hash = digest(artifacts['ops/business.service'])
+    assert sha(unit) == base_unit and sha(workload) == candidate_hash
+    assert run('systemctl', 'show', '-p', 'FragmentPath', '--value', service) == str(unit)
+    assert not run('systemctl', 'show', '-p', 'DropInPaths', '--value', service)
+    assert not os.path.lexists(state)
+    run('systemd-analyze', 'verify', str(workload), timeout=30)
+    r['phase'] = 'activate'
+    check_running_api(old)
+    try:
+        switch(old, new)
+        r['apiRestarted'] = ensure_api(new)
+        service_file(artifacts['ops/business.service'], {base_unit})
+        restart_business()
+        r['phase'] = 'loopback'
+        wait_for(lambda: business_gate(agent_gates))
+        assert process_cwd(service) == new / 'business'
+        check_state()
+        assert sha(unit) == candidate_hash and run('systemctl', 'show', '-p', 'ProtectSystem', '--value', service) == 'strict'
+        baseline(new)
+        verify_release(new, prior, artifacts)
+        check_gateway(gateway, True)
+        r.update(activeRelease=new.name, stateMode0700=True, unitSha256=candidate_hash, protectSystemStrict=True)
+    except BaseException:
+        try:
+            restore(artifacts, prior)
+        except Exception:
+            r.update(rollbackFailed=True, restored=False)
+        raise
+
+report(activate)

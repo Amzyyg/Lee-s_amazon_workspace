@@ -1,0 +1,269 @@
+# node tmp/research-release/phase.cjs 01-preflight
+# 只读核对线上版本、文件和服务摘要、磁盘、内存、临时端口、命名冲突及网关超时。
+from pathlib import Path, PurePosixPath
+import hashlib, json, os, re, shutil, socket, stat, subprocess, traceback
+
+root = Path('/opt/yfn-workbench')
+current = root / 'current'
+old = root / 'releases/details-20261217-r1'
+old_business = root / 'releases/stock-stages-20261216-r1'
+new = root / 'releases/research-20261223-r1'
+upload = Path('/var/tmp') / new.name
+web = root / 'nginx.conf'
+service = 'yfn-workbench-business'
+api_service = 'yfn-workbench-api'
+unit = Path('/etc/systemd/system') / (service + '.service')
+service_user = 'yfn-workbench'
+state = Path('/var/lib/yfn-workbench-business')
+node = '/opt/yfn-node/current/bin/node'
+api_file = 'backend/Yfn.Workbench.Api.dll'
+base_manifest = '3c8f3044b53c4d50c030b1e6dee54839634a61de4cc0ca0d2b0c85ddf62fbe7b'
+base_unit = '158a56d1b2e053fa13b508e9a72481639a6c689c6e9b346930b2ec1250dee1d1'
+base_generator = 'dce61d1f929fab3c8dcd6707f21bee5af33e3407d0ae8106524df29fd66f01bb'
+ports = (15092, 15093, 15094)
+routes = ('/', '/login', '/overview', '/sales', '/inventory/domestic/warehouse',
+          '/inventory/fba/current', '/agent/business', '/agent/category-research', '/agent/product-research')
+agent = '/api/agent/v2'
+agent_gates = (agent + '/models', agent + '/sessions', agent + '/research/category/sessions',
+               agent + '/research/product/sessions')
+gates = agent_gates + ('/api/auth/devices', '/api/operations/overview', '/api/inventory/evidence')
+r = {'ok': False, 'phase': 'baseline'}
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def sha(file):
+    assert file.is_file() and not file.is_symlink()
+    with file.open('rb') as stream:
+        hashed = hashlib.sha256()
+        for data in iter(lambda: stream.read(1024 * 1024), b''):
+            hashed.update(data)
+        return hashed.hexdigest()
+
+def valid_name(name):
+    path = PurePosixPath(name)
+    return str(path) == name and not path.is_absolute() and all(
+        re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part) for part in path.parts) and bool(path.parts)
+
+def check_files(target, files):
+    for index, (name, metadata) in enumerate(files.items(), 1):
+        r['fileIndex'] = index
+        assert valid_name(name)
+        path = target / name
+        assert path.resolve(strict=True) == path and path.stat().st_size == metadata['bytes']
+        assert sha(path) == metadata['sha256']
+    r.pop('fileIndex', None)
+
+def run(*args, timeout=15, **kw):
+    return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=timeout, text=True, **kw).strip()
+
+def user_run(*args, **kw):
+    return run(*args, user=service_user, group=service_user, extra_groups=[], **kw)
+
+def process_cwd(name):
+    pid = int(run('systemctl', 'show', '-p', 'MainPID', '--value', name))
+    return Path('/proc', str(pid), 'cwd').resolve(strict=True) if pid else None
+
+def api_working_directory(target):
+    r['check'] = 'apiWorkingDirectory'
+    wd = Path(run('systemctl', 'show', '-p', 'WorkingDirectory', '--value', api_service))
+    assert wd == current / 'backend' and wd.resolve(strict=True) == target / 'backend'
+
+def check_running_api(target):
+    api_working_directory(target)
+    r['check'] = 'apiProcessDirectory'
+    assert process_cwd(api_service) == target / 'backend'
+
+def baseline(target, services=True):
+    r['check'] = 'currentRelease'
+    assert current.is_symlink() and current.resolve(strict=True) == target
+    r['check'] = 'baseManifest'
+    manifest = old / 'release-manifest.json'
+    assert old.resolve(strict=True) == old and manifest.is_file() and not manifest.is_symlink()
+    data = manifest.read_bytes()
+    assert digest(data) == base_manifest
+    r['baseManifestSha256'] = base_manifest
+    files = json.loads(data)['files']
+    assert isinstance(files, dict) and len(files) == 240
+    r['files'] = len(files)
+    r['check'] = 'apiManifestEntry'
+    assert api_file in files and re.fullmatch(r'[a-f0-9]{64}', files[api_file]['sha256'])
+    r['check'] = 'manifestFiles'
+    check_files(old, files)
+    r['apiSha256'] = files[api_file]['sha256']
+    if services:
+        r['check'] = 'activeServices'
+        assert all(run('systemctl', 'is-active', 'yfn-workbench-' + name) == 'active'
+                   for name in ('api', 'web', 'business'))
+    return files
+
+def business_artifacts():
+    source = old / 'ops/channel-config.py'
+    before = old / 'ops/business.service'
+    r['check'] = 'oldGenerator'
+    assert sha(source) == base_generator
+    r['check'] = 'oldUnit'
+    assert sha(before) == base_unit
+    unit_text = before.read_text()
+    assert unit_text.count(str(old_business)) == 3 and unit_text.count('ProtectSystem=strict\n') == 1
+    assert '[Service]\nUser=yfn-workbench\nGroup=yfn-workbench\n' in unit_text
+    assert 'StateDirectory=' not in unit_text and 'StateDirectoryMode=' not in unit_text
+    unit_text = unit_text.replace(str(old_business), str(new)).replace(
+        'ProtectSystem=strict\n', 'ProtectSystem=strict\nStateDirectory=yfn-workbench-business\nStateDirectoryMode=0700\n')
+    generator = source.read_text()
+    r['check'] = 'oldGenerator'
+    marker = 'os.umask(0o077)\n'
+    assert generator.count(marker) == 1 and 'researchDirectory' not in generator
+    generator = generator.replace(marker, "config['researchDirectory'] = '/var/lib/yfn-workbench-business/research'\n" + marker)
+    compile(generator, 'channel-config.py', 'exec')
+    return {'ops/before.service': before.read_bytes(), 'ops/business.service': unit_text.encode(),
+            'ops/channel-config.py': generator.encode()}
+
+def free_port():
+    for port in ports:
+        with socket.socket() as test:
+            try:
+                test.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError('canary port')
+
+def report(operation):
+    try:
+        operation()
+        r.update(ok=True, phase='done')
+    except Exception as error:
+        frames = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == '<stdin>']
+        r.update(error=type(error).__name__, line=frames[-1] if frames else None)
+    print(json.dumps(r))
+
+def stable_hash(value):
+    return digest(json.dumps(value, sort_keys=True).encode())
+
+def inheritance(tree, artifacts):
+    omitted = {'frontend', 'research', 'release-manifest.json', *artifacts,
+               *(name for name in params['files'] if name.startswith('business/'))}
+    entries = {}
+
+    def scan(directory):
+        for path in sorted(directory.iterdir()):
+            name = path.relative_to(tree).as_posix()
+            if name in omitted:
+                continue
+            mode = stat.S_IMODE(path.lstat().st_mode)
+            if path.is_symlink():
+                target = Path(os.path.abspath(path.parent / os.readlink(path)))
+                assert target.is_relative_to(root) and not target.is_relative_to(new) and not target.is_relative_to(current)
+                entries[name] = ('link', mode, str(target))
+            else:
+                assert path.name != 'private' and not path.name.lower().startswith('.env')
+                if path.is_dir():
+                    entries[name] = ('dir', mode, None)
+                    scan(path)
+                else:
+                    entries[name] = ('file', mode, sha(path))
+
+    scan(tree)
+    return entries
+
+def release_manifest(prior, artifacts, original):
+    files = {name: metadata for name, metadata in prior.items()
+             if not name.startswith(('frontend/', 'business/', 'research/')) and name not in artifacts}
+    files.update(params['files'])
+    files.update({name: {'bytes': len(data), 'sha256': digest(data)} for name, data in artifacts.items()})
+    return {'release': new.name, 'baseline': old.name, 'baseManifestSha256': base_manifest,
+            'payloadManifestSha256': params['manifestSha256'], 'inheritedSha256': stable_hash(original), 'files': files}
+
+def verify_release(target, prior, artifacts):
+    assert target.resolve(strict=True) == target
+    expected = inheritance(old, artifacts)
+    assert inheritance(target, artifacts) == expected
+    manifest = release_manifest(prior, artifacts, expected)
+    path = target / 'release-manifest.json'
+    assert not path.is_symlink() and json.loads(path.read_bytes()) == manifest
+    check_files(target, manifest['files'])
+    for folder in ('frontend', 'research'):
+        index = {p.relative_to(target).as_posix() for p in (target / folder).rglob('*')
+                 if p.is_file() or p.is_symlink()}
+        assert index == {name for name in params['files'] if name.startswith(folder + '/')}
+    r.update(inheritedFiles=len(expected), inheritedSha256=stable_hash(expected))
+
+public_host = '42.194.143.38'
+
+def request(host, port, path, status, *, host_header=None, metadata=None, timeout=5):
+    import http.client
+    with_connection = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        headers = {'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'}
+        if host_header:
+            headers['Host'] = host_header
+        with_connection.request('GET', path, headers=headers)
+        response = with_connection.getresponse()
+        assert response.status == status
+        if metadata:
+            data = response.read(metadata['bytes'] + 1)
+            assert len(data) == metadata['bytes'] and digest(data) == metadata['sha256']
+            return None
+        assert 'application/json' in response.getheader('Content-Type', '')
+        return json.loads(response.read(65537))
+    finally:
+        with_connection.close()
+
+def gateway(path, status, metadata=None):
+    return request('127.0.0.1', 18080, path, status, host_header=public_host + ':18080', metadata=metadata)
+
+def check_gateway(probe, full):
+    index = params['files']['frontend/index.html']
+    r['phase'] = 'gateway'
+    login = probe('/api/auth/session', 200)
+    assert login['configured'] and not login['authenticated']
+    pages = routes if full else ('/', '/agent/category-research', '/agent/product-research')
+    for path in pages:
+        probe(path, 200, index)
+    for path in gates:
+        reply = probe(path, 401)
+        assert reply.get('error', {}).get('code', reply.get('code')) == 'loginRequired'
+    r.update(routes=len(pages), gates=len(gates))
+    if full:
+        r['phase'] = 'assets'
+        assets = [name for name in sorted(params['files']) if name.startswith('frontend/') and name.endswith(('.js', '.css'))]
+        assert any(p.endswith('.js') for p in assets) and any(p.endswith('.css') for p in assets)
+        for name in assets:
+            probe('/' + name.removeprefix('frontend/'), 200, params['files'][name])
+        r['assets'] = len(assets)
+
+# PHASE
+def preflight():
+    files = baseline(old)
+    check_running_api(old)
+    artifacts = business_artifacts()
+    r['check'] = 'installedBusinessUnit'
+    assert sha(unit) == digest(artifacts['ops/before.service'])
+    r['check'] = 'effectiveBusinessUnit'
+    assert run('systemctl', 'show', '-p', 'FragmentPath', '--value', service) == str(unit)
+    assert not run('systemctl', 'show', '-p', 'DropInPaths', '--value', service)
+    assert run('systemctl', 'show', '-p', 'User', '--value', service) == service_user
+    assert run('systemctl', 'show', '-p', 'Group', '--value', service) == service_user
+    assert run('systemctl', 'show', '-p', 'ProtectSystem', '--value', service) == 'strict'
+    r.update(release=old.name, files=len(files), baseManifestSha256=base_manifest,
+             unitSha256=sha(unit), generatorSha256=base_generator,
+             protectSystemStrict=True, serviceUserVerified=True, servicesActive=True, phase='capacity')
+    r['check'] = 'capacity'
+    r.update(freeMB=shutil.disk_usage(root).free // 1048576,
+             freeMemoryMB=int(Path('/proc/meminfo').read_text().split('MemAvailable:')[1].split()[0]) // 1024)
+    assert r['freeMB'] > 256 and r['freeMemoryMB'] > 250
+    r['check'] = 'nameConflicts'
+    assert not any(os.path.lexists(p) for p in (new, upload, old / 'research', state))
+    r['check'] = 'canaryPort'
+    r['port'] = free_port()
+    r['check'] = 'gatewayTimeout'
+    blocks = re.findall(r'location\s+\^~\s+/api/agent/v2/\s*\{(.*?)\n\s*\}', web.read_text(), re.S)
+    assert len(blocks) == 1 and not web.is_symlink()
+    timeout = re.findall(r'^\s*proxy_read_timeout\s+(\d+)([smh]?);', blocks[0], re.M)
+    assert len(timeout) == 1
+    amount, units = timeout[0]
+    r['nginxTimeoutSeconds'] = int(amount) * {'': 1, 's': 1, 'm': 60, 'h': 3600}[units]
+    assert r['nginxTimeoutSeconds'] >= 180
+
+report(preflight)
