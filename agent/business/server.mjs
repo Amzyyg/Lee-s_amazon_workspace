@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createSessions } from './sessions.mjs';
 import { createResearchHandler } from '../research/handler.mjs';
+import { createVocHandler } from '../voc/handler.mjs';
 
 const prefix = '/api/agent/v2';
 const verifyUrl = 'http://127.0.0.1:5080/api/auth/verify';
@@ -78,6 +79,39 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
       })
     : null;
 
+  async function api(path, body, { cookie, signal }) {
+    const response = await fetchImpl(new URL('/api/operations/voc/' + path, 'http://127.0.0.1:5080').href, {
+      method: 'POST', redirect: 'error', signal,
+      headers: { Cookie: cookie, 'X-Yfn-Local-Key': localKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (response.ok) return response.json();
+    const error = new Error('VOC API request failed');
+    error.status = response.status;
+    try {
+      const payload = await response.json();
+      if (payload.code !== undefined) error.code = payload.code;
+      error.reason = payload.reason ?? payload.message;
+    } catch {}
+    if (response.status === 401) error.code = 'loginRequired';
+    throw error;
+  }
+
+  async function complete({ system, prompt, signal }) {
+    const { text } = await runTurn({
+      channels, channel: researchModel.channel, model: researchModel.model, systemPrompt: system, maxTokens: 16384,
+      messages: [{ role: 'user', content: prompt }], signal, tools: [], onDelta() {}, onTool() {},
+      callTool() { throw new Error('VOC tools are disabled'); },
+    });
+    return text;
+  }
+
+  const voc = typeof config.vocDirectory === 'string' && config.vocDirectory.trim()
+    ? createVocHandler({
+        directory: config.vocDirectory, api, complete, modelName: researchModel?.model,
+      })
+    : null;
+
   async function verify(cookie) {
     try {
       const response = await fetchImpl(verifyUrl, {
@@ -135,12 +169,13 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
   async function handle(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     const researchRoute = req.url.startsWith(prefix + '/research/');
+    const vocRoute = req.url.startsWith(prefix + '/voc/');
     const researchErrors = {
       loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
       originRejected: '请求来源不符合要求。', invalidRequest: '请求格式无效。',
-      researchUnavailable: '调研服务暂不可用。',
+      researchUnavailable: '调研服务暂不可用。', vocUnavailable: '分析服务暂不可用。',
     };
-    const fail = (status, code) => json(res, status, researchRoute
+    const fail = (status, code) => json(res, status, researchRoute || vocRoute
       ? { error: { code, message: researchErrors[code] } } : { code });
     const cookie = sessionCookie(req.headers.cookie);
     const auth = cookie ? await verify(cookie) : 401;
@@ -152,8 +187,9 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
         (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))) {
       return fail(403, 'originRejected');
     }
-    if (researchRoute) {
-      if (!research) return fail(503, 'researchUnavailable');
+    if (researchRoute || vocRoute) {
+      const handler = researchRoute ? research : voc;
+      if (!handler) return fail(503, researchRoute ? 'researchUnavailable' : 'vocUnavailable');
       const body = write ? await bodyOf(req) : {};
       if (typeof body === 'number') return fail(body, 'invalidRequest');
       if (write) {
@@ -167,8 +203,8 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
         for (const secret of secrets) value = value.replaceAll(secret, '…');
         return value;
       };
-      return research({
-        req, res, body, redact, hasModel: Boolean(researchModel),
+      return handler({
+        req, res, body, redact, hasModel: Boolean(researchModel), cookie,
         watch: (cancel, heartbeat) => watch(cookie, cancel, heartbeat),
         reserve() {
           if (active >= 2) return null;
@@ -286,6 +322,9 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
     if (res.headersSent) res.end();
     else if (req.url.startsWith(prefix + '/research/')) json(res, 500, {
       error: { code: 'serviceError', message: '调研服务暂不可用。' },
+    });
+    else if (req.url.startsWith(prefix + '/voc/')) json(res, 500, {
+      error: { code: 'serviceError', message: '分析服务暂不可用。' },
     });
     else json(res, 500, { code: 'serviceError' });
   });

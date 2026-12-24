@@ -7,4 +7,6 @@ export const zhCNAgent: Record<keyof typeof enAgent, string> = {
   'agent.categoryResearch.title': '类目市场调研',
   'agent.nav.productResearch': '指定产品调研',
   'agent.productResearch.title': '指定产品调研',
+  'agent.nav.vocAnalysis': '运营分析 · VOC',
+  'agent.vocAnalysis.title': 'VOC 分析',
 }

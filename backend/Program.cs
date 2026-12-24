@@ -38,6 +38,8 @@ builder.Services.AddSingleton<CollectionScheduler>();
 // Operations dashboard configuration/ledger connection: a dedicated role, never the reader connection. A deployment
 // without ConnectionStrings:OperationsConfig reports 503 with a reason instead of an empty configuration.
 builder.Services.AddSingleton(sp => new OperationsStore(builder.Configuration));
+builder.Services.AddScoped<VocSourceQueries>();
+builder.Services.AddSingleton<VocAnalysisStore>();
 // Performance / revenue goals: persons, per-year membership and monthly CNY targets share the same dedicated
 // configuration connection (never the reader), and their actuals are read from mart through the existing reader.
 builder.Services.AddSingleton(sp => new PerformanceGoalStore(sp.GetRequiredService<OperationsStore>()));
@@ -147,6 +149,7 @@ app.MapPerformanceGoalQueries();
 app.MapSalesPersonnelQueries();
 app.MapFbaTransitQueries();
 app.MapOperationsQueries();
+app.MapVocEndpoints();
 app.MapUsageMonthlySummary();
 app.MapPromotionCalendarQueries();
 app.MapTop100Queries();

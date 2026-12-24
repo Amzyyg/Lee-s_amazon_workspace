@@ -6,4 +6,6 @@ export const enAgent = {
   'agent.categoryResearch.title': 'Category Research',
   'agent.nav.productResearch': 'Product Research',
   'agent.productResearch.title': 'Product Research',
+  'agent.nav.vocAnalysis': 'Operations · VOC',
+  'agent.vocAnalysis.title': 'VOC analysis',
 }

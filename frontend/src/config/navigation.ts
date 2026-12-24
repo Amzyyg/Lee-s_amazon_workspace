@@ -114,6 +114,7 @@ export const NAVIGATION: readonly NavGroup[] = [
       { routeName: 'business-agent', labelKey: 'agent.nav.chat', icon: ChatDotRound },
       { routeName: 'category-research', labelKey: 'agent.nav.categoryResearch', icon: Search },
       { routeName: 'product-research', labelKey: 'agent.nav.productResearch', icon: CollectionTag },
+      { routeName: 'voc-analysis', labelKey: 'agent.nav.vocAnalysis', icon: DataAnalysis },
       { routeName: 'overview-anomalies', labelKey: 'nav.anomalies', icon: Warning },
       { routeName: 'promotion-calendar', labelKey: 'promo.title', icon: Calendar },
       // Browser-collected competitor monitor (shop / ASIN / keyword); separate from the existing competitor monitoring module.

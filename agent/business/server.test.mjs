@@ -15,12 +15,16 @@ const config = {
     apiKey: 'provider', models: [{ id: 'model', reasoning: false }] }]
 };
 
-function fixture() {
-  const state = { auth: 204, checks: [], turns: [], calls: [] };
-  const handler = createHandler(config, {
+function fixture(overrides = {}) {
+  const state = { auth: 204, checks: [], turns: [], calls: [], vocRequests: [] };
+  const handler = createHandler({ ...config, ...overrides }, {
     listModels: () => [{ ...selection, ready: true }],
     async fetchImpl(url, options) {
       state.checks.push({ url, headers: options.headers });
+      if (String(url).startsWith('http://127.0.0.1:5080/api/operations/voc/')) {
+        state.vocRequests.push({ url: String(url), options });
+        return state.vocResponse;
+      }
       if (state.auth === 'offline') throw new Error('transport');
       return { status: state.auth };
     },
@@ -248,4 +252,35 @@ test('periodic verification cancels on revocation and distinguishes network fail
     f.auth = 204;
     assert.equal((await f.request(path)).json.status, status);
   }
+});
+
+test('voc routes require login and origin, and are unavailable without vocDirectory', async () => {
+  const f = fixture({ vocDirectory: 'voc-data' });
+  const anonymous = await f.request('/voc/sessions', null, { cookie: 'other=ignored' });
+  assert.equal(anonymous.status, 401);
+  assert.deepEqual(anonymous.json, { error: { code: 'loginRequired', message: '请登录后继续。' } });
+  const cross = await f.request('/voc/sessions', { input: 'B0TEST', market: 'UK' }, { origin: 'https://evil.example' });
+  assert.equal(cross.status, 403);
+  assert.deepEqual(cross.json, { error: { code: 'originRejected', message: '请求来源不符合要求。' } });
+  const missing = fixture();
+  const unavailable = await missing.request('/voc/sessions');
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(unavailable.json, { error: { code: 'vocUnavailable', message: '分析服务暂不可用。' } });
+  assert.equal((await missing.request('/models')).status, 200);
+});
+
+test('voc api posts JSON with the cookie and local key and forwards .NET errors', async () => {
+  const f = fixture({ vocDirectory: 'voc-data' });
+  f.vocResponse = { ok: false, status: 422, json: async () => ({ code: 'scopeTooLarge', reason: '范围过大。' }) };
+  const res = await f.request('/voc/sessions', { input: 'B0TEST', market: 'UK' });
+  assert.equal(res.status, 422);
+  assert.deepEqual(res.json, { error: { code: 'scopeTooLarge', message: '范围过大。' } });
+  assert.equal(f.vocRequests.length, 1);
+  const [{ url, options }] = f.vocRequests;
+  assert.equal(url, 'http://127.0.0.1:5080/api/operations/voc/preview');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.headers.Cookie, cookie);
+  assert.equal(options.headers['X-Yfn-Local-Key'], config.localKey);
+  assert.equal(options.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(options.body), { input: 'B0TEST', market: 'UK', from: null, to: null });
 });

@@ -1,0 +1,812 @@
+/* =========================================================================
+   VOC Analysis Workspace — Shell & Shared Variables (.voc-page)
+   Zero color literals; every token resolves through styles/tokens.css (--yfn-*).
+   Report block styles belong to F02.
+   ========================================================================= */
+
+.voc-page {
+  --voc-bg-app: var(--yfn-login-page);
+  --voc-bg-panel: var(--yfn-login-subtle);
+  --voc-bg-pure: var(--yfn-login-card);
+  --voc-bg-head: var(--yfn-gray-75);
+  --voc-bg-subtle: var(--yfn-gray-25);
+  --voc-bg-hover: var(--yfn-brand-50);
+  --voc-bg-sunken: var(--yfn-gray-100);
+
+  --voc-border: var(--yfn-login-line-2);
+  --voc-border-subtle: var(--yfn-login-line-1);
+  --voc-border-strong: var(--yfn-login-line-3);
+
+  --voc-text-primary: var(--yfn-login-fg-1);
+  --voc-text-body: var(--yfn-login-fg-2);
+  --voc-text-muted: var(--yfn-login-fg-3);
+  --voc-text-disabled: var(--yfn-login-fg-disabled);
+  --voc-text-inverse: var(--yfn-login-on-blue);
+
+  --voc-accent: var(--yfn-primary-fill);
+  --voc-accent-hover: var(--yfn-primary-fill-hover);
+  --voc-accent-strong: var(--yfn-brand-700);
+  --voc-accent-bg: var(--yfn-brand-50);
+  --voc-accent-border: var(--yfn-brand-200);
+
+  --voc-danger: var(--yfn-danger-600);
+  --voc-danger-bg: var(--yfn-danger-50);
+  --voc-danger-border: var(--yfn-danger-border);
+
+  --voc-warning: var(--yfn-warning-600);
+  --voc-warning-bg: var(--yfn-warning-50);
+  --voc-warning-border: var(--yfn-warning-border);
+
+  --voc-praise: var(--yfn-profit-pos);
+  --voc-praise-bg: var(--yfn-profit-pos-bg);
+  --voc-praise-border: var(--yfn-profit-pos);
+
+  --voc-shadow: var(--yfn-shadow-panel);
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--voc-bg-app);
+  color: var(--voc-text-body);
+  font-family: var(--yfn-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.voc-page *,
+.voc-page *::before,
+.voc-page *::after {
+  box-sizing: border-box;
+}
+
+.voc-page :focus-visible {
+  outline: 2px solid var(--yfn-login-focus-ring);
+  outline-offset: 2px;
+}
+
+.voc-page .voc-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.voc-page .voc-mono {
+  font-family: var(--yfn-font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Topbar & Sidebar Shell ---------- */
+.voc-page .voc-topbar {
+  flex: none;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--voc-bg-pure);
+  border-bottom: 1px solid var(--voc-border);
+  min-width: 0;
+  z-index: 30;
+}
+
+.voc-page .voc-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  border: 1px solid var(--voc-border);
+  border-radius: var(--yfn-radius-md);
+  background: var(--voc-bg-pure);
+  color: var(--voc-text-primary);
+  cursor: pointer;
+}
+
+.voc-page .voc-topbar__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.voc-page .voc-topbar__spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.voc-page .voc-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.voc-page .voc-backdrop {
+  display: none;
+}
+
+.voc-page .voc-sidebar {
+  flex: none;
+  width: 248px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-right: 1px solid var(--voc-border);
+  background: var(--voc-bg-panel);
+  min-height: 0;
+  overflow-y: auto;
+}
+.voc-page .voc-sidebar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.voc-page .voc-sidebar__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+}
+
+.voc-page .voc-sidebar__empty {
+  padding: 12px 6px;
+  font-size: 12px;
+  color: var(--voc-text-muted);
+}
+
+.voc-page .voc-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.voc-page .voc-history-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--yfn-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--voc-text-body);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--yfn-transition-colors);
+}
+
+.voc-page .voc-history-item:hover {
+  background: var(--voc-bg-pure);
+  border-color: var(--voc-border-subtle);
+}
+
+.voc-page .voc-history-item.is-active {
+  background: var(--voc-bg-pure);
+  border-color: var(--voc-accent-border);
+  color: var(--voc-accent-strong);
+}
+
+.voc-page .voc-history-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.voc-page .voc-history-item__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voc-page .voc-history-item__state {
+  flex: none;
+  font-size: 11px;
+  color: var(--voc-text-muted);
+}
+
+.voc-page .voc-history-item__sub {
+  font-size: 11px;
+  color: var(--voc-text-muted);
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voc-page .voc-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px 32px;
+}
+
+.voc-page .voc-stage-narrow {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.voc-page .voc-stage-wide {
+  width: 100%;
+  max-width: 1248px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- Buttons, Badges, Alerts ---------- */
+.voc-page .voc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: var(--yfn-radius-md);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-panel);
+  color: var(--voc-text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: var(--yfn-transition-colors);
+}
+
+.voc-page .voc-btn:hover:not(:disabled) {
+  background: var(--voc-accent-bg);
+  border-color: var(--voc-accent-border);
+  color: var(--voc-accent-strong);
+}
+
+.voc-page .voc-btn:disabled {
+  background: var(--yfn-login-disabled-bg);
+  border-color: var(--yfn-login-disabled-border);
+  color: var(--voc-text-disabled);
+  cursor: not-allowed;
+}
+
+.voc-page .voc-btn--primary {
+  background: var(--voc-accent);
+  border-color: var(--voc-accent);
+  color: var(--voc-text-inverse);
+}
+
+.voc-page .voc-btn--primary:hover:not(:disabled) {
+  background: var(--voc-accent-hover);
+  border-color: var(--voc-accent-hover);
+  color: var(--voc-text-inverse);
+}
+
+.voc-page .voc-btn--danger {
+  background: var(--voc-danger-bg);
+  border-color: var(--voc-danger-border);
+  color: var(--voc-danger);
+}
+
+.voc-page .voc-btn--danger:hover:not(:disabled) {
+  background: var(--yfn-danger-fill);
+  border-color: var(--yfn-danger-fill);
+  color: var(--voc-text-inverse);
+}
+
+.voc-page .voc-btn--sm {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.voc-page .voc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--yfn-radius-sm);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-subtle);
+  color: var(--voc-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.voc-page .voc-badge--accent {
+  background: var(--voc-accent-bg);
+  border-color: var(--voc-accent-border);
+  color: var(--voc-accent-strong);
+}
+
+.voc-page .voc-badge--warn {
+  background: var(--voc-warning-bg);
+  border-color: var(--voc-warning-border);
+  color: var(--voc-warning);
+}
+
+.voc-page .voc-badge--danger {
+  background: var(--voc-danger-bg);
+  border-color: var(--voc-danger-border);
+  color: var(--voc-danger);
+}
+
+.voc-page .voc-badge--praise {
+  background: var(--voc-praise-bg);
+  border-color: var(--voc-praise-border);
+  color: var(--voc-praise);
+}
+
+.voc-page .voc-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--yfn-radius-panel);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-subtle);
+  color: var(--voc-text-body);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.voc-page .voc-alert--warn {
+  background: var(--voc-warning-bg);
+  border-color: var(--voc-warning-border);
+  color: var(--voc-warning);
+}
+
+.voc-page .voc-alert--danger {
+  background: var(--voc-danger-bg);
+  border-color: var(--voc-danger-border);
+  color: var(--voc-danger);
+}
+
+/* ---------- Workspace Flow Cards ---------- */
+.voc-page .voc-card {
+  padding: 16px;
+  border-radius: var(--yfn-radius-panel);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-pure);
+  box-shadow: var(--voc-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.voc-page .voc-card--accent {
+  border-color: var(--voc-accent-border);
+}
+
+.voc-page .voc-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voc-page .voc-card__title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+}
+
+.voc-page .voc-card__desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--voc-text-muted);
+}
+
+.voc-page .voc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.voc-page .voc-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr);
+  gap: 12px;
+}
+
+.voc-page .voc-form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.voc-page .voc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.voc-page .voc-field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+}
+
+.voc-page .voc-field input,
+.voc-page .voc-field select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--yfn-radius-md);
+  border: 1px solid var(--voc-border-strong);
+  background: var(--yfn-login-input);
+  color: var(--voc-text-primary);
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+}
+
+.voc-page .voc-field__hint {
+  font-size: 11.5px;
+  color: var(--voc-text-muted);
+}
+
+.voc-page .voc-pill-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.voc-page .voc-quick-pill {
+  padding: 3px 9px;
+  border-radius: var(--yfn-radius-sm);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-subtle);
+  color: var(--voc-text-body);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voc-page .voc-quick-pill.is-selected {
+  background: var(--voc-accent-bg);
+  border-color: var(--voc-accent);
+  color: var(--voc-accent-strong);
+}
+
+.voc-page .voc-choice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.voc-page .voc-choice-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 12px;
+  border-radius: var(--yfn-radius-panel);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-panel);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: var(--yfn-transition-colors);
+}
+
+.voc-page .voc-choice-card:hover:not(:disabled) {
+  background: var(--voc-accent-bg);
+  border-color: var(--voc-accent-border);
+}
+
+.voc-page .voc-choice-card.is-selected {
+  background: var(--voc-accent-bg);
+  border-color: var(--voc-accent);
+  box-shadow: inset 3px 0 0 var(--voc-accent);
+}
+
+.voc-page .voc-choice-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voc-page .voc-choice-card__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+}
+
+.voc-page .voc-choice-card__meta {
+  font-size: 11.5px;
+  color: var(--voc-text-muted);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.voc-page .voc-cf-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.voc-page .voc-cf-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voc-page .voc-cf-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--voc-text-muted);
+  min-width: 64px;
+  flex: none;
+}
+
+.voc-page .voc-cf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: var(--yfn-radius-sm);
+  border: 1px solid var(--voc-border-strong);
+  background: var(--voc-bg-subtle);
+  color: var(--voc-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.voc-page .voc-cf-pill.is-selected {
+  background: var(--voc-accent-bg);
+  border-color: var(--voc-accent-border);
+  color: var(--voc-accent-strong);
+}
+
+.voc-page .voc-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.voc-page .voc-metric {
+  padding: 10px 12px;
+  border-radius: var(--yfn-radius-panel);
+  border: 1px solid var(--voc-border);
+  background: var(--voc-bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.voc-page .voc-metric--warn {
+  background: var(--voc-warning-bg);
+  border-color: var(--voc-warning-border);
+}
+
+.voc-page .voc-metric__k {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--voc-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.voc-page .voc-metric__v {
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+}
+
+.voc-page .voc-metric--warn .voc-metric__v {
+  color: var(--voc-warning);
+}
+
+.voc-page .voc-metric__sub {
+  font-size: 11.5px;
+  color: var(--voc-text-muted);
+}
+
+.voc-page .voc-cta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--voc-border-subtle);
+}
+
+.voc-page .voc-cta-note {
+  font-size: 12px;
+  color: var(--voc-text-muted);
+}
+
+.voc-page .voc-cta-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voc-page .voc-prog-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--voc-bg-sunken);
+  overflow: hidden;
+}
+
+.voc-page .voc-prog-fill {
+  height: 100%;
+  background: var(--voc-accent);
+  border-radius: 5px;
+  transition: width 200ms ease;
+}
+
+.voc-page .voc-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.voc-page .voc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.voc-page .voc-table th {
+  text-align: left;
+  padding: 6px 8px;
+  background: var(--voc-bg-head);
+  color: var(--voc-text-muted);
+  border-bottom: 1px solid var(--voc-border);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.voc-page .voc-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--voc-border-subtle);
+  vertical-align: middle;
+  color: var(--voc-text-body);
+}
+
+.voc-page .voc-table tbody tr {
+  cursor: pointer;
+}
+
+.voc-page .voc-table tbody tr:hover > td {
+  background: var(--voc-bg-hover);
+}
+
+.voc-page .voc-table .is-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .voc-page .voc-menu-toggle {
+    display: inline-flex;
+  }
+
+  .voc-page .voc-backdrop {
+    display: block;
+    position: fixed;
+    inset: 48px 0 0 0;
+    background: var(--yfn-scrim);
+    z-index: 35;
+  }
+
+  .voc-page .voc-sidebar {
+    position: fixed;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    width: min(280px, 84vw);
+    z-index: 40;
+    transform: translateX(-105%);
+    transition: transform var(--yfn-dur-base) var(--yfn-ease);
+  }
+
+  .voc-page .voc-sidebar.is-open {
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .voc-page .voc-topbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .voc-page .voc-topbar__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13.5px;
+  }
+
+  .voc-page .voc-topbar__spacer,
+  .voc-page .voc-hide-mobile {
+    display: none;
+  }
+
+  .voc-page .voc-main {
+    padding: 10px 8px 24px;
+  }
+
+  .voc-page .voc-card {
+    padding: 12px;
+  }
+
+  .voc-page .voc-form-grid,
+  .voc-page .voc-form-row-2,
+  .voc-page .voc-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .voc-page .voc-cf-row {
+    align-items: flex-start;
+  }
+
+  .voc-page .voc-cf-label {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .voc-page .voc-cta-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .voc-page .voc-cta-actions {
+    width: 100%;
+  }
+
+  .voc-page .voc-cta-actions .voc-btn {
+    flex: 1 1 auto;
+  }
+}

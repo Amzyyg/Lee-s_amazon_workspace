@@ -23,12 +23,12 @@ describe('Agent workspace bypasses the ERP shell', () => {
 
   it('only the Agent workspace routes are flagged standalone', () => {
     const router = src('router/index.ts')
-    assert.equal((router.match(/standalone: true/g) ?? []).length, 3)
+    assert.equal((router.match(/standalone: true/g) ?? []).length, 4)
     for (const name of AGENT_ROUTE_NAMES) {
       const block = router.slice(router.indexOf(`name: '${name}'`))
       assert.match(block.slice(0, block.indexOf('},')), /standalone: true/, name)
     }
-    assert.deepEqual([...AGENT_ROUTE_NAMES], ['business-agent', 'category-research', 'product-research'])
+    assert.deepEqual([...AGENT_ROUTE_NAMES], ['business-agent', 'category-research', 'product-research', 'voc-analysis'])
   })
 
   it('the two research routes each mount ResearchWorkspace through their own lazy wrapper with a static entry prop', () => {
@@ -42,7 +42,7 @@ describe('Agent workspace bypasses the ERP shell', () => {
     const items = NAVIGATION.flatMap((group) => group.entries.flatMap((entry) => (isNavSubgroup(entry) ? entry.items : [entry])))
     assert.deepEqual(items.filter((item) => item.routeName.includes('agent')).map((item) => item.routeName), ['business-agent'])
     const agentIndex = items.findIndex((item) => item.routeName === 'business-agent')
-    assert.deepEqual(items.slice(agentIndex, agentIndex + 3).map((item) => item.routeName), ['business-agent', 'category-research', 'product-research'])
+    assert.deepEqual(items.slice(agentIndex, agentIndex + 4).map((item) => item.routeName), ['business-agent', 'category-research', 'product-research', 'voc-analysis'])
   })
 
   it('the Agent view does not use the ERP frame, banners or global ERP stylesheet classes', () => {

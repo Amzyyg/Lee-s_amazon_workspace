@@ -102,7 +102,7 @@ describe('navGroups helpers (pure)', () => {
     assert.deepEqual(NAVIGATION.map((group) => groupItems(group).map((item) => item.routeName)), [
       // The Amazon-reference redesign added the product workspace (/overview/products) between Overview and Anomalies.
       ['overview', 'products', 'overview-anomalies'],
-      ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'category-research', 'product-research', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'],
+      ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'category-research', 'product-research', 'voc-analysis', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'],
       ['performance-goals'],
       ['listings', 'shops', 'sales-personnel'],
       ['tools-word-repeater'],

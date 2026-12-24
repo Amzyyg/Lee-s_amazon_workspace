@@ -274,6 +274,13 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'agent.productResearch.title', sectionKey: 'nav.group.operations', standalone: true },
   },
   {
+    // Operations VOC analysis standalone workspace (/api/agent/v2/voc/*).
+    path: '/agent/voc-analysis',
+    name: 'voc-analysis',
+    component: () => import('../views/agent/voc/VocWorkspace.vue'),
+    meta: { titleKey: 'agent.vocAnalysis.title', sectionKey: 'nav.group.operations', standalone: true },
+  },
+  {
     // Single-admin login (docs/admin-login.md). Every other route is behind the auth gate (src/auth/guard.ts).
     path: '/login',
     name: 'login',

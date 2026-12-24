@@ -2,7 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from html import escape, unescape
 import json
@@ -16,6 +16,45 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[2]
+EUROPEAN_MARKETS = ("DE", "FR", "IT", "ES", "NL", "BE", "SE", "PL", "IE", "UK")
+API_MATURE_DAYS = 60
+API_SQL_SOURCE = ROOT / "backend/Modules/VocSourceQueries.cs"
+
+
+def csharp_raw_literal(text, marker):
+    match = re.search(marker + r'\s*"""', text, re.S)
+    if match is None:
+        raise SystemExit("SQL constant not found in VocSourceQueries.cs")
+    start = match.end()
+    end = text.index('"""', start)
+    inner = text[start:end].replace("\r\n", "\n")
+    if inner.startswith("\n"):
+        inner = inner[1:]
+    lines = inner.split("\n")
+    closing = lines[-1]
+    if closing.strip() == "":
+        indent = closing
+        lines = lines[:-1]
+    else:
+        indent = ""
+    return "\n".join(
+        line[len(indent):] if indent and line.startswith(indent) else line for line in lines
+    )
+
+
+def api_sql_statements():
+    text = API_SQL_SOURCE.read_text(encoding="utf-8-sig")
+    ctes = csharp_raw_literal(text, r"const string SourceCtes\s*=\s*")
+    texts = ctes + csharp_raw_literal(text, r"const string TextSql\s*=\s*SourceCtes\s*\+\s*")
+    coverage = ctes + csharp_raw_literal(text, r"const string CoverageSql\s*=\s*SourceCtes\s*\+\s*")
+    breakdown = ctes + csharp_raw_literal(
+        text, r"ReadReturnBreakdownsAsync.*?Rows\(db,\s*SourceCtes\s*\+\s*"
+    )
+    health = csharp_raw_literal(text, r"ReadAmazonHealthAsync.*?Rows\(db,\s*")
+    return tuple(
+        re.sub(r"@([A-Za-z_][A-Za-z0-9_]*)", r"%(\1)s", sql)
+        for sql in (texts, coverage, breakdown, health)
+    )
 SCOPE = """
 WITH markets AS (
     SELECT DISTINCT source_account, market_id FROM mart.shops
@@ -752,6 +791,118 @@ def json_value(value):
     raise TypeError("Unsupported coverage value")
 
 
+def api_sql_summary(conn, read, args, params):
+    market = params["market"]
+    matches = listing_matches(read, params)
+    variants = {
+        (item["asin"], item["sku"]) for item in matches or []
+        if item["asin"] and item["sku"]
+    }
+    if matches is None or len(variants) != 1:
+        raise SystemExit(
+            f"--api-sql requires exactly one matched ASIN and SKU "
+            f"(found {len(variants)} variants across {len(matches or [])} listing matches)"
+        )
+    asin, sku = variants.pop()
+    as_of = date.today()
+    to_day = args.to_day or as_of
+    from_day = args.from_day or to_day - timedelta(days=364)
+    others = []
+    if market in EUROPEAN_MARKETS:
+        rows = read(LISTINGS, """
+            SELECT DISTINCT upper(s.country_code) AS market
+            FROM mart.listings l JOIN mart.shops s USING (source_account, market_id)
+            WHERE l.asin = %(asin)s AND lower(l.sku) = lower(%(sku)s)
+              AND upper(s.country_code) = ANY(%(europe)s::text[])
+              AND upper(s.country_code) <> %(market)s
+            ORDER BY market
+        """, {**params, "asin": asin, "sku": sku, "europe": list(EUROPEAN_MARKETS)})
+        others = [row["market"] for row in rows] if rows is not None else []
+    markets = [market, *others]
+    texts_sql, coverage_sql, breakdown_sql, health_sql = api_sql_statements()
+    mature_by = as_of - timedelta(days=API_MATURE_DAYS)
+
+    def query_params(selected_market, market_list):
+        return {
+            "markets": market_list, "selected_market": selected_market, "asin": asin, "sku": sku,
+            "from_day": from_day, "to_day": to_day,
+            "mature_by": mature_by, "mature_days": API_MATURE_DAYS,
+        }
+
+    def text_counts(query_parameters):
+        rows = conn.execute(texts_sql, query_parameters).fetchall()
+        review_texts = return_comments = 0
+        for row in rows:
+            if (not unescape(row["text_title"] or "").strip()
+                    and not unescape(row["body"] or "").strip()):
+                continue
+            if row["source"] == "review":
+                review_texts += 1
+            else:
+                return_comments += 1
+        return review_texts, return_comments
+
+    def coverage_counts(query_parameters):
+        row = conn.execute(coverage_sql, query_parameters).fetchone()
+        return {
+            "stars": {str(star): row[f"star_{star}"] for star in range(1, 6)},
+            "returned_units": row["returned_units"],
+            "ordered_units": row["ordered_units"],
+            "matched_units": row["matched_units"],
+            "cohort_returned_units": row["cohort_returned_units"],
+            "cohort_ordered_units": row["cohort_ordered_units"],
+        }
+
+    reasons = {name: {} for name in markets}
+    dispositions = {name: {} for name in markets}
+    breakdown_rows = conn.execute(breakdown_sql, query_params(market, markets)).fetchall()
+    for row in breakdown_rows:
+        if row["kind"] == "reason":
+            bucket = reasons
+        elif row["kind"] == "disposition":
+            bucket = dispositions
+        else:
+            continue
+        if row["market"] not in bucket:
+            continue
+        code = row["code"] if row["code"] is not None else "unknown"
+        bucket[row["market"]][code] = row["units"]
+
+    summary = {}
+    for name in markets:
+        review_texts, return_comments = text_counts(query_params(name, [name]))
+        summary[name] = {
+            "review_texts": review_texts, "return_comments": return_comments,
+            **coverage_counts(query_params(market, [name])),
+            "reason_units": reasons[name], "disposition_units": dispositions[name],
+        }
+    if len(markets) > 1:
+        review_texts, return_comments = text_counts(query_params(market, markets))
+        summary["EU"] = {
+            "review_texts": review_texts, "return_comments": return_comments,
+            **coverage_counts(query_params(market, markets)),
+            "reason_units": {
+                code: sum(reasons[name].get(code) or 0 for name in markets)
+                for code in sorted({code for name in markets for code in reasons[name]})
+            },
+            "disposition_units": {
+                code: sum(dispositions[name].get(code) or 0 for name in markets)
+                for code in sorted({code for name in markets for code in dispositions[name]})
+            },
+        }
+    health_rows = conn.execute(health_sql, {"asin": asin, "sku": sku, "market": market}).fetchall()
+    shops = conn.execute("""
+        SELECT country_code, count(*) AS row_count FROM mart.shops
+        GROUP BY country_code ORDER BY country_code
+    """).fetchall()
+    return {
+        "market": market, "sku": sku, "asin": asin, "from_day": from_day, "to_day": to_day,
+        "mature_by": mature_by, "markets": markets, "coverage": summary,
+        "amazon_health": health_rows[0] if health_rows else None,
+        "shops_country_codes": shops,
+    }
+
+
 def run(conn, args):
     permissions = conn.execute("""
         SELECT name, has_schema_privilege('mart', 'USAGE') AND
@@ -777,6 +928,9 @@ def run(conn, args):
         "sku": None, "sibling_skus": [], "sku_inputs": sku_inputs,
         "cancelled_status": CANCELLED_STATUS,
     }
+    if args.api_sql:
+        return api_sql_summary(conn, read, args, params)
+
     diagnosis = denominator_diagnostics(read, params)
     params["denominator_field"] = diagnosis["denominator_field"] if diagnosis is not None else None
     if args.sku is None:
@@ -819,9 +973,14 @@ def main():
     parser.add_argument("--mature-days", type=int, default=60)
     parser.add_argument("--samples", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--api-sql", action="store_true")
+    parser.add_argument("--from", dest="from_day", type=date.fromisoformat)
+    parser.add_argument("--to", dest="to_day", type=date.fromisoformat)
     args = parser.parse_args()
     if args.samples and args.sku is None:
         parser.error("--samples requires --sku")
+    if args.api_sql and args.sku is None:
+        parser.error("--api-sql requires --sku")
 
     try:
         import psycopg
