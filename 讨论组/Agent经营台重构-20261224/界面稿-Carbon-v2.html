@@ -1,0 +1,2948 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent 经营台 · 界面讨论稿 v2</title>
+  <style>
+    /* =========================================================================
+       YFN Existing Design Tokens (from frontend/src/styles/tokens.css)
+       Light (#2059CF), Deep Navy Dark, and High Contrast (>= 4.5:1 everywhere).
+       Zero external requests, zero images, zero purple gradients, zero ad-hoc hexes.
+       ========================================================================= */
+    :root {
+      --yfn-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+      --yfn-font-mono: "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei UI", monospace;
+
+      --yfn-fs-xs: 11px;
+      --yfn-fs-sm: 11.5px;
+      --yfn-fs-base: 12px;
+      --yfn-fs-md: 13px;
+      --yfn-fs-lg: 14px;
+      --yfn-fs-xl: 16px;
+
+      --yfn-fw-regular: 400;
+      --yfn-fw-medium: 500;
+      --yfn-fw-semibold: 600;
+      --yfn-fw-bold: 700;
+
+      --yfn-lh-tight: 1.25;
+      --yfn-lh-base: 1.52;
+
+      --yfn-radius-sm: 4px;
+      --yfn-radius-md: 6px;
+      --yfn-radius-panel: 6px;
+
+      /* Three Motion Durations */
+      --yfn-dur-fast: 100ms;
+      --yfn-dur-base: 150ms;
+      --yfn-dur-slow: 200ms;
+      --yfn-ease: cubic-bezier(0.2, 0, 0, 1);
+
+      --yfn-topbar-h: 46px;
+      --yfn-sidebar-w: 236px;
+      --yfn-row-h: 30px;
+      --yfn-ctrl-h: 28px;
+    }
+
+    :root,
+    :root[data-theme="light"] {
+      color-scheme: light;
+
+      --yfn-gray-0: #fafbfd;
+      --yfn-gray-25: #f3f7fc;
+      --yfn-gray-50: #edf2f8;
+      --yfn-gray-75: #f0f5fb;
+      --yfn-gray-100: #dfe7f2;
+      --yfn-gray-200: #cbd7e6;
+      --yfn-gray-300: #aabbd2;
+      --yfn-gray-400: #8395ad;
+      --yfn-gray-500: #586c87;
+      --yfn-gray-600: #465b78;
+      --yfn-gray-700: #334866;
+      --yfn-gray-800: #23354f;
+      --yfn-gray-900: #0f1d33;
+
+      --yfn-rail-bg: #e2eaf5;
+      --yfn-rail-bg-deep: #d9e4f2;
+      --yfn-rail-hover: #e8f0fa;
+      --yfn-rail-border: #cbd7e6;
+      --yfn-rail-text: #465b78;
+      --yfn-rail-strong: #0f1d33;
+      --yfn-rail-active-bg: #ffffff;
+      --yfn-rail-active-text: #1c4fc0;
+
+      --yfn-surface-app: var(--yfn-gray-50);
+      --yfn-surface-panel: var(--yfn-gray-0);
+      --yfn-surface-pure: #ffffff;
+      --yfn-surface-head: #f0f5fb;
+      --yfn-surface-overlay: #ffffff;
+      --yfn-surface-subtle: var(--yfn-gray-25);
+      --yfn-surface-sunken: #e6eef7;
+      --yfn-seg-track: #e6eef7;
+
+      --yfn-border: var(--yfn-gray-200);
+      --yfn-border-subtle: var(--yfn-gray-100);
+      --yfn-border-control: #b5c5d9;
+      --yfn-border-strong: #aabbd2;
+
+      --yfn-text-primary: var(--yfn-gray-900);
+      --yfn-text-body: var(--yfn-gray-800);
+      --yfn-text-secondary: var(--yfn-gray-600);
+      --yfn-text-muted: var(--yfn-gray-500);
+      --yfn-text-inverse: #ffffff;
+
+      --yfn-primary-fill: #2059cf;
+      --yfn-primary-fill-hover: #1948ae;
+      --yfn-primary-fill-active: #153c94;
+      --yfn-brand-800: #133982;
+      --yfn-brand-700: #1c4fc0;
+      --yfn-brand-600: #2059cf;
+      --yfn-brand-200: rgba(32, 89, 207, 0.34);
+      --yfn-brand-100: rgba(32, 89, 207, 0.16);
+      --yfn-brand-50: rgba(32, 89, 207, 0.09);
+
+      --yfn-warning-600: #b45309;
+      --yfn-ochre-hi: #92400e;
+      --yfn-warning-border: rgba(180, 83, 9, 0.34);
+      --yfn-warning-50: rgba(180, 83, 9, 0.10);
+
+      --yfn-danger-fill: #c53030;
+      --yfn-danger-fill-hover: #a62626;
+      --yfn-danger-600: #c53030;
+      --yfn-rose-hi: #a62626;
+      --yfn-danger-border: rgba(197, 48, 48, 0.36);
+      --yfn-danger-50: rgba(197, 48, 48, 0.10);
+
+      --yfn-table-head-bg: #f0f5fb;
+      --yfn-table-head-fg: var(--yfn-gray-600);
+      --yfn-table-border: #cbd7e6;
+      --yfn-table-cell-divider: #dfe7f2;
+      --yfn-table-row-bg: #ffffff;
+      --yfn-table-row-hover: #e8f0fa;
+      --yfn-table-row-selected: #e1ecfd;
+
+      --yfn-disabled-bg: #e6eef7;
+      --yfn-disabled-border: #cbd7e6;
+      --yfn-focus-outline: #2059cf;
+      --yfn-scrim: rgba(15, 29, 51, 0.34);
+      --yfn-shadow-panel: 0 1px 2px rgba(15, 29, 51, 0.04);
+      --yfn-shadow-2: 0 10px 26px rgba(15, 29, 51, 0.14), 0 2px 6px rgba(15, 29, 51, 0.07);
+      --yfn-dot-ok-ring: 0 0 0 3px rgba(32, 89, 207, 0.16);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+
+      --yfn-gray-0: #131e30;
+      --yfn-gray-25: #101a2a;
+      --yfn-gray-50: #0d1522;
+      --yfn-gray-75: #19263c;
+      --yfn-gray-100: #1f2f48;
+      --yfn-gray-200: #2a3d5c;
+      --yfn-gray-300: #3b537a;
+      --yfn-gray-400: #5c7292;
+      --yfn-gray-500: #7f95b5;
+      --yfn-gray-600: #93a8c7;
+      --yfn-gray-700: #afc2de;
+      --yfn-gray-800: #c5d4e9;
+      --yfn-gray-900: #e8f0fc;
+
+      --yfn-rail-bg: #0a101b;
+      --yfn-rail-bg-deep: #070c15;
+      --yfn-rail-hover: #1d2c46;
+      --yfn-rail-border: #2a3d5c;
+      --yfn-rail-text: #93a8c7;
+      --yfn-rail-strong: #e8f0fc;
+      --yfn-rail-active-bg: #162338;
+      --yfn-rail-active-text: #74a9ff;
+
+      --yfn-surface-app: var(--yfn-gray-50);
+      --yfn-surface-panel: var(--yfn-gray-0);
+      --yfn-surface-pure: #162338;
+      --yfn-surface-head: #19263c;
+      --yfn-surface-overlay: #18253a;
+      --yfn-surface-subtle: var(--yfn-gray-25);
+      --yfn-surface-sunken: #0f1827;
+      --yfn-seg-track: #0f1827;
+
+      --yfn-border: var(--yfn-gray-200);
+      --yfn-border-subtle: var(--yfn-gray-100);
+      --yfn-border-control: #354c70;
+      --yfn-border-strong: #3b537a;
+
+      --yfn-text-primary: var(--yfn-gray-900);
+      --yfn-text-body: var(--yfn-gray-800);
+      --yfn-text-secondary: var(--yfn-gray-600);
+      --yfn-text-muted: var(--yfn-gray-500);
+      --yfn-text-inverse: #ffffff;
+
+      --yfn-primary-fill: #2059cf;
+      --yfn-primary-fill-hover: #2f6be0;
+      --yfn-primary-fill-active: #1948ae;
+      --yfn-brand-800: #1948ae;
+      --yfn-brand-700: #74a9ff;
+      --yfn-brand-600: #538df8;
+      --yfn-brand-200: rgba(116, 169, 255, 0.38);
+      --yfn-brand-100: rgba(59, 122, 245, 0.26);
+      --yfn-brand-50: rgba(59, 122, 245, 0.16);
+
+      --yfn-warning-600: #fbbf24;
+      --yfn-ochre-hi: #fbbf24;
+      --yfn-warning-border: rgba(251, 191, 36, 0.38);
+      --yfn-warning-50: rgba(245, 158, 11, 0.15);
+
+      --yfn-danger-fill: #c53030;
+      --yfn-danger-fill-hover: #dc3e3e;
+      --yfn-danger-600: #f87171;
+      --yfn-rose-hi: #f87171;
+      --yfn-danger-border: rgba(248, 113, 113, 0.42);
+      --yfn-danger-50: rgba(239, 68, 68, 0.16);
+
+      --yfn-table-head-bg: #19263c;
+      --yfn-table-head-fg: var(--yfn-gray-600);
+      --yfn-table-border: #2a3d5c;
+      --yfn-table-cell-divider: #1f2f48;
+      --yfn-table-row-bg: #131e30;
+      --yfn-table-row-hover: #1d2c46;
+      --yfn-table-row-selected: #193158;
+
+      --yfn-disabled-bg: #0f1827;
+      --yfn-disabled-border: #22324c;
+      --yfn-focus-outline: #74a9ff;
+      --yfn-scrim: rgba(4, 9, 18, 0.62);
+      --yfn-shadow-panel: 0 1px 3px rgba(0, 0, 0, 0.28);
+      --yfn-shadow-2: 0 14px 32px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+      --yfn-dot-ok-ring: 0 0 0 3px rgba(59, 122, 245, 0.24);
+    }
+
+    @media (prefers-contrast: more) {
+      :root:not([data-theme="dark"]) {
+        --yfn-surface-app: #f0f5fb;
+        --yfn-surface-panel: #ffffff;
+        --yfn-surface-pure: #ffffff;
+        --yfn-surface-head: #edf2f8;
+        --yfn-surface-overlay: #ffffff;
+        --yfn-surface-subtle: #ffffff;
+        --yfn-surface-sunken: #edf2f8;
+        --yfn-rail-bg: #edf2f8;
+        --yfn-rail-text: #0f1d33;
+        --yfn-rail-strong: #0f1d33;
+        --yfn-rail-active-bg: #ffffff;
+        --yfn-rail-active-text: #133982;
+        --yfn-border: #334866;
+        --yfn-border-subtle: #586c87;
+        --yfn-border-control: #23354f;
+        --yfn-border-strong: #0f1d33;
+        --yfn-text-primary: #0f1d33;
+        --yfn-text-body: #0f1d33;
+        --yfn-text-secondary: #23354f;
+        --yfn-text-muted: #334866;
+        --yfn-primary-fill: #133982;
+        --yfn-primary-fill-hover: #0f1d33;
+        --yfn-brand-700: #133982;
+        --yfn-brand-600: #133982;
+        --yfn-brand-200: #133982;
+        --yfn-warning-border: #92400e;
+        --yfn-danger-border: #a62626;
+        --yfn-table-border: #334866;
+        --yfn-table-cell-divider: #586c87;
+        --yfn-focus-outline: #0f1d33;
+      }
+    }
+
+    :root[data-theme="hc"] {
+      color-scheme: light;
+      --yfn-surface-app: #f0f5fb;
+      --yfn-surface-panel: #ffffff;
+      --yfn-surface-pure: #ffffff;
+      --yfn-surface-head: #edf2f8;
+      --yfn-surface-overlay: #ffffff;
+      --yfn-surface-subtle: #ffffff;
+      --yfn-surface-sunken: #edf2f8;
+      --yfn-seg-track: #edf2f8;
+      --yfn-rail-bg: #edf2f8;
+      --yfn-rail-bg-deep: #dfe7f2;
+      --yfn-rail-hover: #dfe7f2;
+      --yfn-rail-border: #334866;
+      --yfn-rail-text: #0f1d33;
+      --yfn-rail-strong: #0f1d33;
+      --yfn-rail-active-bg: #ffffff;
+      --yfn-rail-active-text: #133982;
+      --yfn-border: #334866;
+      --yfn-border-subtle: #586c87;
+      --yfn-border-control: #23354f;
+      --yfn-border-strong: #0f1d33;
+      --yfn-text-primary: #0f1d33;
+      --yfn-text-body: #0f1d33;
+      --yfn-text-secondary: #23354f;
+      --yfn-text-muted: #334866;
+      --yfn-text-inverse: #ffffff;
+      --yfn-primary-fill: #133982;
+      --yfn-primary-fill-hover: #0f1d33;
+      --yfn-primary-fill-active: #0f1d33;
+      --yfn-brand-800: #133982;
+      --yfn-brand-700: #133982;
+      --yfn-brand-600: #133982;
+      --yfn-brand-200: #133982;
+      --yfn-brand-100: #dfe7f2;
+      --yfn-brand-50: #edf2f8;
+      --yfn-warning-600: #92400e;
+      --yfn-ochre-hi: #92400e;
+      --yfn-warning-border: #92400e;
+      --yfn-warning-50: #ffffff;
+      --yfn-danger-fill: #a62626;
+      --yfn-danger-fill-hover: #0f1d33;
+      --yfn-danger-600: #a62626;
+      --yfn-rose-hi: #a62626;
+      --yfn-danger-border: #a62626;
+      --yfn-danger-50: #ffffff;
+      --yfn-table-head-bg: #edf2f8;
+      --yfn-table-head-fg: #0f1d33;
+      --yfn-table-border: #334866;
+      --yfn-table-cell-divider: #586c87;
+      --yfn-table-row-bg: #ffffff;
+      --yfn-table-row-hover: #edf2f8;
+      --yfn-table-row-selected: #dfe7f2;
+      --yfn-disabled-bg: #edf2f8;
+      --yfn-disabled-border: #586c87;
+      --yfn-focus-outline: #0f1d33;
+      --yfn-shadow-panel: none;
+      --yfn-shadow-2: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :root {
+        --yfn-dur-fast: 0ms;
+        --yfn-dur-base: 0ms;
+        --yfn-dur-slow: 0ms;
+      }
+      *, *::before, *::after {
+        animation-duration: 0ms !important;
+        transition-duration: 0ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    /* =========================================================================
+       Foundation
+       ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { height: 100%; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--yfn-font-sans);
+      font-size: var(--yfn-fs-md);
+      line-height: var(--yfn-lh-base);
+      color: var(--yfn-text-body);
+      background: var(--yfn-surface-panel);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    button, input, select, textarea { font: inherit; color: inherit; }
+
+    :focus-visible {
+      outline: 2px solid var(--yfn-focus-outline);
+      outline-offset: 1px;
+      border-radius: var(--yfn-radius-sm);
+    }
+
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .mono { font-family: var(--yfn-font-mono); font-size: var(--yfn-fs-sm); font-variant-numeric: tabular-nums; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    /* =========================================================================
+       Small Prototype Switcher (Outside the Design Itself)
+       ========================================================================= */
+    .proto-bar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      padding: 4px 12px;
+      background: var(--yfn-rail-bg-deep);
+      border-bottom: 1px dashed var(--yfn-border-strong);
+      font-size: var(--yfn-fs-xs);
+      z-index: 60;
+    }
+
+    .proto-grp { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+    .proto-lbl { font-weight: var(--yfn-fw-bold); color: var(--yfn-text-secondary); margin-right: 3px; }
+
+    .proto-btn {
+      height: 22px;
+      padding: 0 7px;
+      border: 1px solid var(--yfn-border-control);
+      border-radius: var(--yfn-radius-sm);
+      background: var(--yfn-surface-pure);
+      color: var(--yfn-text-body);
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-semibold);
+      cursor: pointer;
+      transition: background-color var(--yfn-dur-fast) var(--yfn-ease), border-color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .proto-btn:hover { background: var(--yfn-table-row-hover); border-color: var(--yfn-brand-600); }
+    .proto-btn[aria-pressed="true"] {
+      background: var(--yfn-primary-fill);
+      border-color: var(--yfn-primary-fill);
+      color: var(--yfn-text-inverse);
+    }
+
+    /* =========================================================================
+       Shared Quiet Controls & Status Marks
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: var(--yfn-ctrl-h);
+      padding: 0 10px;
+      border-radius: var(--yfn-radius-md);
+      border: 1px solid var(--yfn-border);
+      background: var(--yfn-surface-pure);
+      color: var(--yfn-text-body);
+      font-size: var(--yfn-fs-base);
+      font-weight: var(--yfn-fw-semibold);
+      white-space: nowrap;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color var(--yfn-dur-fast) var(--yfn-ease),
+                  border-color var(--yfn-dur-fast) var(--yfn-ease),
+                  color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--yfn-table-row-hover);
+      border-color: var(--yfn-border-strong);
+      color: var(--yfn-text-primary);
+    }
+
+    .btn:disabled {
+      background: var(--yfn-disabled-bg);
+      border-color: var(--yfn-disabled-border);
+      color: var(--yfn-text-muted);
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--yfn-text-secondary);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--yfn-table-row-hover);
+      border-color: transparent;
+      color: var(--yfn-text-primary);
+    }
+
+    .btn-primary {
+      background: var(--yfn-primary-fill);
+      border-color: var(--yfn-primary-fill);
+      color: var(--yfn-text-inverse);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--yfn-primary-fill-hover);
+      border-color: var(--yfn-primary-fill-hover);
+      color: var(--yfn-text-inverse);
+    }
+
+    .btn-danger {
+      background: var(--yfn-danger-fill);
+      border-color: var(--yfn-danger-fill);
+      color: var(--yfn-text-inverse);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--yfn-danger-fill-hover);
+      border-color: var(--yfn-danger-fill-hover);
+      color: var(--yfn-text-inverse);
+    }
+
+    .btn-danger-outline {
+      border-color: var(--yfn-danger-border);
+      background: var(--yfn-danger-50);
+      color: var(--yfn-rose-hi);
+    }
+
+    .btn-danger-outline:hover:not(:disabled) {
+      border-color: var(--yfn-danger-fill);
+      background: var(--yfn-danger-fill);
+      color: var(--yfn-text-inverse);
+    }
+
+    .btn-icon { width: var(--yfn-ctrl-h); padding: 0; }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: var(--yfn-radius-sm);
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-semibold);
+      line-height: 1.4;
+      white-space: nowrap;
+      color: var(--yfn-text-secondary);
+      background: var(--yfn-surface-sunken);
+    }
+
+    .tag-brand { background: var(--yfn-brand-50); color: var(--yfn-brand-700); }
+    .tag-warn { background: var(--yfn-warning-50); color: var(--yfn-ochre-hi); }
+    .tag-danger { background: var(--yfn-danger-50); color: var(--yfn-rose-hi); }
+
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      display: inline-block; flex: none;
+      background: var(--yfn-text-muted);
+    }
+
+    .dot-live {
+      background: var(--yfn-brand-600);
+      box-shadow: var(--yfn-dot-ok-ring);
+      animation: pulse 1.3s ease-in-out infinite;
+    }
+    .dot-unread { background: var(--yfn-brand-600); }
+    .dot-wait { background: var(--yfn-warning-600); }
+    .dot-err { background: var(--yfn-danger-600); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--yfn-radius-md);
+      background: var(--yfn-seg-track);
+      border: 1px solid var(--yfn-border);
+    }
+
+    .seg-item {
+      height: 23px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: var(--yfn-radius-sm);
+      background: transparent;
+      color: var(--yfn-text-secondary);
+      font-size: var(--yfn-fs-sm);
+      font-weight: var(--yfn-fw-semibold);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color var(--yfn-dur-base) var(--yfn-ease), color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .seg-item:hover { color: var(--yfn-text-primary); }
+    .seg-item[aria-selected="true"],
+    .seg-item[aria-pressed="true"] {
+      background: var(--yfn-surface-pure);
+      color: var(--yfn-brand-700);
+      font-weight: var(--yfn-fw-bold);
+      box-shadow: 0 0 0 1px var(--yfn-brand-200);
+    }
+
+    /* =========================================================================
+       Topbar & Collapsible Workspace Shell
+       ========================================================================= */
+    .app-shell {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      flex: none;
+      height: var(--yfn-topbar-h);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      background: var(--yfn-surface-pure);
+      border-bottom: 1px solid var(--yfn-border);
+    }
+
+    .topbar-title {
+      font-size: var(--yfn-fs-lg);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-primary);
+      white-space: nowrap;
+    }
+
+    .topbar-crumb {
+      font-size: var(--yfn-fs-base);
+      color: var(--yfn-text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .spacer { flex: 1 1 auto; min-width: 0; }
+
+    .workspace {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* =========================================================================
+       Left Collapsible Agent & History Rail (Flat, Quiet, 30px Rows, <=1 Mark)
+       ========================================================================= */
+    .left-rail {
+      flex: none;
+      width: var(--yfn-sidebar-w);
+      background: var(--yfn-rail-bg);
+      border-right: 1px solid var(--yfn-rail-border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      transition: width var(--yfn-dur-slow) var(--yfn-ease);
+      overflow: hidden;
+    }
+
+    .workspace.is-left-collapsed .left-rail {
+      width: 0;
+      border-right-width: 0;
+    }
+
+    .rail-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: var(--yfn-sidebar-w);
+    }
+
+    .rail-group { display: flex; flex-direction: column; gap: 2px; }
+
+    .rail-group-hd {
+      padding: 2px 8px 4px;
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-rail-text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .agent-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .agent-btn {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 31px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: var(--yfn-radius-md);
+      background: transparent;
+      color: var(--yfn-rail-strong);
+      font-size: var(--yfn-fs-md);
+      font-weight: var(--yfn-fw-semibold);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .agent-btn:hover { background: var(--yfn-rail-hover); }
+    .agent-btn.is-active {
+      background: var(--yfn-rail-active-bg);
+      color: var(--yfn-rail-active-text);
+      font-weight: var(--yfn-fw-bold);
+      box-shadow: var(--yfn-shadow-panel);
+    }
+
+    .agent-btn[aria-disabled="true"] {
+      color: var(--yfn-rail-text);
+      font-weight: var(--yfn-fw-medium);
+      cursor: not-allowed;
+    }
+
+    .agent-new-btn {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: var(--yfn-radius-sm);
+      background: transparent;
+      color: var(--yfn-rail-text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .agent-new-btn:hover {
+      background: var(--yfn-rail-active-bg);
+      color: var(--yfn-rail-active-text);
+    }
+
+    .hist-list {
+      margin: 2px 0 4px 10px;
+      padding-left: 8px;
+      border-left: 1px solid var(--yfn-rail-border);
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .hist-row {
+      width: 100%;
+      height: var(--yfn-row-h);
+      padding: 0 8px;
+      border: 0;
+      border-radius: var(--yfn-radius-md);
+      background: transparent;
+      color: var(--yfn-rail-strong);
+      font-size: var(--yfn-fs-base);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .hist-row:hover { background: var(--yfn-rail-hover); }
+    .hist-row.is-active {
+      background: var(--yfn-rail-active-bg);
+      color: var(--yfn-rail-active-text);
+      font-weight: var(--yfn-fw-semibold);
+    }
+
+    .hist-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Single status mark per history row (most urgent first) */
+    .hist-mark {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-semibold);
+    }
+    .hist-mark--wait { color: var(--yfn-ochre-hi); }
+    .hist-mark--err { color: var(--yfn-rose-hi); }
+    .hist-mark--run { color: var(--yfn-brand-700); }
+    .hist-mark--unread { color: var(--yfn-brand-700); }
+
+    .rail-foot {
+      flex: none;
+      padding: 8px 10px;
+      border-top: 1px solid var(--yfn-rail-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: var(--yfn-sidebar-w);
+    }
+
+    .voc-tip {
+      margin: 4px 6px 0;
+      padding: 6px 8px;
+      border-radius: var(--yfn-radius-sm);
+      border: 1px solid var(--yfn-warning-border);
+      background: var(--yfn-surface-pure);
+      color: var(--yfn-ochre-hi);
+      font-size: var(--yfn-fs-xs);
+      line-height: 1.4;
+    }
+
+    /* =========================================================================
+       Main Stage: Conversation Primary + On-Demand Expandable Report Panel
+       ========================================================================= */
+    .main-stage {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      background: var(--yfn-surface-panel);
+    }
+
+    .conv-area {
+      flex: 1 1 0;
+      min-width: 340px;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--yfn-surface-panel);
+    }
+
+    .main-stage.is-report-open .conv-area {
+      flex: 0 0 42%;
+      max-width: 500px;
+      border-right: 1px solid var(--yfn-border);
+    }
+
+    .main-stage.is-report-full .conv-area {
+      display: none;
+    }
+
+    .conv-head {
+      flex: none;
+      height: 38px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--yfn-border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .conv-head-title {
+      margin: 0;
+      font-size: var(--yfn-fs-md);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .conv-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 18px 20px 20px;
+    }
+
+    .conv-stream {
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Empty State (Calm, Border-Light) */
+    .empty-hero {
+      padding: 28px 0 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .empty-hero h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-primary);
+    }
+
+    .empty-hero p {
+      margin: 0;
+      font-size: var(--yfn-fs-md);
+      color: var(--yfn-text-secondary);
+    }
+
+    .starter-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--yfn-border-subtle);
+    }
+
+    .starter-row {
+      padding: 10px 4px;
+      border: 0;
+      border-bottom: 1px solid var(--yfn-border-subtle);
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      transition: background-color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .starter-row:hover {
+      background: var(--yfn-table-row-hover);
+      padding-left: 8px;
+      padding-right: 8px;
+      border-radius: var(--yfn-radius-sm);
+    }
+
+    /* Clean Borderless Transcript + 1-Line Folded Steps */
+    .turn-user {
+      align-self: flex-end;
+      max-width: 85%;
+      padding: 8px 13px;
+      border-radius: 12px 12px 2px 12px;
+      background: var(--yfn-surface-sunken);
+      color: var(--yfn-text-primary);
+      font-size: var(--yfn-fs-md);
+    }
+
+    .turn-bot {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      color: var(--yfn-text-body);
+    }
+
+    .turn-bot p { margin: 0; }
+
+    /* Requirement 4: Research steps fold into one line that can be opened */
+    details.steps-line {
+      font-size: var(--yfn-fs-base);
+      color: var(--yfn-text-secondary);
+    }
+
+    details.steps-line summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 8px;
+      margin-left: -8px;
+      border-radius: var(--yfn-radius-md);
+      cursor: pointer;
+      user-select: none;
+      font-weight: var(--yfn-fw-medium);
+      list-style: none;
+      transition: background-color var(--yfn-dur-fast) var(--yfn-ease), color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    details.steps-line summary::-webkit-details-marker { display: none; }
+    details.steps-line summary:hover {
+      background: var(--yfn-table-row-hover);
+      color: var(--yfn-text-primary);
+    }
+
+    .steps-chevron {
+      font-size: 10px;
+      transition: transform var(--yfn-dur-fast) var(--yfn-ease);
+    }
+    details.steps-line[open] .steps-chevron { transform: rotate(90deg); }
+
+    .steps-detail {
+      margin: 4px 0 2px 6px;
+      padding: 4px 0 4px 12px;
+      border-left: 1px solid var(--yfn-border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: var(--yfn-fs-xs);
+      color: var(--yfn-text-secondary);
+    }
+
+    .step-item {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* Requirement 1: Result Card in Conversation that Opens/Closes Right Report */
+    .result-card {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: var(--yfn-radius-panel);
+      border: 1px solid var(--yfn-border);
+      background: var(--yfn-surface-pure);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color var(--yfn-dur-fast) var(--yfn-ease),
+                  background-color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .result-card:hover {
+      border-color: var(--yfn-brand-600);
+      background: var(--yfn-table-row-hover);
+    }
+
+    .result-card.is-open {
+      border-color: var(--yfn-brand-600);
+      background: var(--yfn-brand-50);
+    }
+
+    .result-card-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .result-card-title {
+      font-size: var(--yfn-fs-md);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-primary);
+    }
+
+    .result-card-sub {
+      font-size: var(--yfn-fs-xs);
+      color: var(--yfn-text-secondary);
+    }
+
+    /* Requirement 5: Confirmation Card in Conversation (Flat Hairlines, No Nested Boxes) */
+    .confirm-sheet {
+      border: 1px solid var(--yfn-brand-600);
+      border-radius: var(--yfn-radius-panel);
+      background: var(--yfn-surface-pure);
+      overflow: hidden;
+    }
+
+    .cf-sec {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--yfn-border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .cf-sec:last-child { border-bottom: 0; }
+
+    .cf-hd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-secondary);
+    }
+
+    .pill-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .edit-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--yfn-radius-sm);
+      border: 1px solid var(--yfn-border-control);
+      background: var(--yfn-surface-panel);
+      color: var(--yfn-text-primary);
+      font-size: var(--yfn-fs-base);
+      cursor: pointer;
+    }
+
+    .edit-pill:hover { border-color: var(--yfn-brand-600); }
+    .edit-pill.is-on {
+      border-color: var(--yfn-brand-600);
+      background: var(--yfn-brand-50);
+      color: var(--yfn-brand-700);
+      font-weight: var(--yfn-fw-bold);
+    }
+
+    .gap-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: var(--yfn-fs-base);
+    }
+
+    .inline-banner {
+      padding: 10px 13px;
+      border-radius: var(--yfn-radius-panel);
+      border-left: 3px solid var(--yfn-warning-600);
+      background: var(--yfn-warning-50);
+      color: var(--yfn-text-primary);
+      font-size: var(--yfn-fs-base);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .inline-banner.is-err {
+      border-left-color: var(--yfn-danger-600);
+      background: var(--yfn-danger-50);
+    }
+
+    /* =========================================================================
+       Composer + Single Run-Config Button & Popover (Model / Channel / Thinking)
+       ========================================================================= */
+    .composer-wrap {
+      flex: none;
+      padding: 10px 16px 14px;
+      background: var(--yfn-surface-panel);
+    }
+
+    .composer-inner {
+      position: relative;
+      max-width: 720px;
+      margin: 0 auto;
+      border: 1px solid var(--yfn-border-control);
+      border-radius: var(--yfn-radius-panel);
+      background: var(--yfn-surface-pure);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color var(--yfn-dur-fast) var(--yfn-ease);
+    }
+
+    .composer-inner:focus-within {
+      border-color: var(--yfn-brand-600);
+    }
+
+    .composer-ta {
+      width: 100%;
+      min-height: 36px;
+      max-height: 110px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--yfn-text-primary);
+      font-size: var(--yfn-fs-md);
+      line-height: 1.45;
+      resize: none;
+    }
+
+    .composer-ta:focus { outline: none; }
+
+    .composer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .composer-Popover {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 6px);
+      width: min(340px, 92vw);
+      padding: 12px;
+      border-radius: var(--yfn-radius-panel);
+      border: 1px solid var(--yfn-border-strong);
+      background: var(--yfn-surface-overlay);
+      box-shadow: var(--yfn-shadow-2);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 45;
+    }
+
+    .pop-field { display: flex; flex-direction: column; gap: 4px; }
+    .pop-lbl {
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-secondary);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .field-select {
+      width: 100%;
+      height: var(--yfn-ctrl-h);
+      padding: 0 8px;
+      border-radius: var(--yfn-radius-sm);
+      border: 1px solid var(--yfn-border-control);
+      background: var(--yfn-surface-pure);
+      color: var(--yfn-text-primary);
+      font-size: var(--yfn-fs-base);
+    }
+
+    /* Queued follow-up strip during running */
+    .queue-strip {
+      max-width: 720px;
+      margin: 0 auto 6px;
+      padding: 5px 10px;
+      border-radius: var(--yfn-radius-sm);
+      background: var(--yfn-surface-sunken);
+      font-size: var(--yfn-fs-xs);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* =========================================================================
+       Settings Screen: Per-Agent Settings + Global Defaults Screen
+       ========================================================================= */
+    .settings-stage {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 18px 20px 28px;
+    }
+
+    .settings-box {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .set-list {
+      border-top: 1px solid var(--yfn-border);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .set-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--yfn-border-subtle);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .set-info { flex: 1 1 240px; display: flex; flex-direction: column; gap: 3px; }
+    .set-title { font-size: var(--yfn-fs-md); font-weight: var(--yfn-fw-semibold); color: var(--yfn-text-primary); }
+    .set-sub { font-size: var(--yfn-fs-xs); color: var(--yfn-text-secondary); }
+    .set-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--yfn-radius-md);
+      border: 1px solid var(--yfn-border-control);
+      background: var(--yfn-surface-pure);
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-bold);
+      cursor: pointer;
+    }
+
+    .switch[aria-checked="true"] {
+      border-color: var(--yfn-brand-600);
+      background: var(--yfn-brand-50);
+      color: var(--yfn-brand-700);
+    }
+
+    /* =========================================================================
+       Right Report Panel (On-Demand, Expandable to Full Main Area, Low-Box Sheet)
+       ========================================================================= */
+    .report-area {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 0;
+      display: none;
+      flex-direction: column;
+      background: var(--yfn-surface-app);
+    }
+
+    .main-stage.is-report-open .report-area,
+    .main-stage.is-report-full .report-area {
+      display: flex;
+    }
+
+    .rep-head {
+      flex: none;
+      height: 38px;
+      padding: 0 12px;
+      background: var(--yfn-surface-pure);
+      border-bottom: 1px solid var(--yfn-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .rep-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px 16px 28px;
+    }
+
+    /* Single Cohesive Architectural Report Sheet (Hairlines, Zero Nested Card Clutter) */
+    .rep-sheet {
+      max-width: 980px;
+      margin: 0 auto;
+      background: var(--yfn-surface-pure);
+      border: 1px solid var(--yfn-border);
+      border-top: 2px solid var(--yfn-brand-600);
+      border-radius: var(--yfn-radius-panel);
+      box-shadow: var(--yfn-shadow-panel);
+      overflow: hidden;
+    }
+
+    .rep-block {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--yfn-border);
+    }
+
+    .rep-block:last-child { border-bottom: 0; }
+
+    .rep-h2 {
+      margin: 0;
+      font-size: var(--yfn-fs-xl);
+      font-weight: var(--yfn-fw-bold);
+      color: var(--yfn-text-primary);
+      line-height: var(--yfn-lh-tight);
+    }
+
+    .rep-meta {
+      margin-top: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      font-size: var(--yfn-fs-xs);
+      color: var(--yfn-text-secondary);
+    }
+
+    .rep-verdict {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--yfn-border-subtle);
+      font-size: var(--yfn-fs-md);
+      color: var(--yfn-text-primary);
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--yfn-border);
+      background: var(--yfn-surface-head);
+    }
+
+    .kpi-cell {
+      padding: 9px 14px;
+      border-right: 1px solid var(--yfn-border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .kpi-cell:last-child { border-right: 0; }
+    .kpi-k { font-size: var(--yfn-fs-xs); color: var(--yfn-text-muted); font-weight: var(--yfn-fw-semibold); }
+    .kpi-v { font-size: 15px; font-weight: var(--yfn-fw-bold); color: var(--yfn-text-primary); }
+    .kpi-s { font-size: var(--yfn-fs-xs); color: var(--yfn-text-secondary); }
+
+    /* Provenance Strip */
+    .prov-strip {
+      padding: 9px 16px;
+      background: var(--yfn-brand-50);
+      border-bottom: 1px solid var(--yfn-brand-200);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      font-size: var(--yfn-fs-xs);
+      color: var(--yfn-text-primary);
+    }
+
+    /* SIGNATURE ELEMENT: Split Evidence-Counter Balance Ledger (Clean Hairline Form) */
+    .ledger-item {
+      padding: 13px 0;
+      border-bottom: 1px solid var(--yfn-border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ledger-item:first-of-type { padding-top: 6px; }
+    .ledger-item:last-of-type { border-bottom: 0; padding-bottom: 0; }
+
+    .ledger-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ledger-bar {
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr) 1px minmax(0, 1fr) 68px;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--yfn-fs-xs);
+    }
+
+    .lb-con { text-align: right; font-weight: var(--yfn-fw-bold); color: var(--yfn-ochre-hi); }
+    .lb-pro { text-align: left; font-weight: var(--yfn-fw-bold); color: var(--yfn-brand-700); }
+    .lb-track { height: 6px; background: var(--yfn-surface-sunken); border-radius: 2px; display: flex; overflow: hidden; }
+    .lb-track.is-left { justify-content: flex-end; }
+    .lb-fill-con { height: 100%; background: var(--yfn-warning-600); }
+    .lb-fill-pro { height: 100%; background: var(--yfn-brand-600); }
+    .lb-axis { width: 1px; height: 14px; background: var(--yfn-border-strong); }
+
+    .ledger-cols {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 16px;
+      padding-top: 2px;
+    }
+
+    .ledger-col {
+      padding-left: 10px;
+      border-left: 2px solid var(--yfn-brand-600);
+      font-size: var(--yfn-fs-base);
+    }
+
+    .ledger-col.is-con { border-left-color: var(--yfn-warning-600); }
+    .ledger-col-lbl { font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-bold); color: var(--yfn-text-primary); margin-bottom: 2px; }
+
+    .evi-num {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 5px;
+      margin: 0 1px;
+      border-radius: 3px;
+      border: 1px solid var(--yfn-brand-200);
+      background: var(--yfn-brand-50);
+      color: var(--yfn-brand-700);
+      font-size: var(--yfn-fs-sm);
+      font-weight: var(--yfn-fw-bold);
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+
+    .evi-num:hover,
+    .evi-num[aria-expanded="true"] {
+      background: var(--yfn-brand-100);
+      border-color: var(--yfn-brand-600);
+    }
+
+    /* Dense Right-Aligned Data Table */
+    .tbl-scroll { width: 100%; overflow-x: auto; }
+    table.rep-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--yfn-fs-base);
+      font-variant-numeric: tabular-nums;
+    }
+    table.rep-tbl th {
+      padding: 7px 10px;
+      background: var(--yfn-table-head-bg);
+      color: var(--yfn-table-head-fg);
+      border-bottom: 1px solid var(--yfn-table-border);
+      font-size: var(--yfn-fs-xs);
+      font-weight: var(--yfn-fw-bold);
+      text-align: left;
+      white-space: nowrap;
+    }
+    table.rep-tbl td {
+      height: var(--yfn-row-h);
+      padding: 5px 10px;
+      border-bottom: 1px solid var(--yfn-table-cell-divider);
+      background: var(--yfn-table-row-bg);
+      color: var(--yfn-text-body);
+    }
+    table.rep-tbl tbody th {
+      padding: 5px 10px;
+      border-bottom: 1px solid var(--yfn-table-cell-divider);
+      background: var(--yfn-surface-pure);
+      color: var(--yfn-text-primary);
+      font-weight: var(--yfn-fw-semibold);
+      position: sticky;
+      left: 0;
+    }
+    table.rep-tbl tbody tr:hover > td,
+    table.rep-tbl tbody tr:hover > th { background: var(--yfn-table-row-hover); }
+    table.rep-tbl .is-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* =========================================================================
+       Requirement 6: Login Device Panel Dialog (Matches DevicePanel.vue Contents)
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: var(--yfn-scrim);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .dev-dialog {
+      width: min(560px, 95vw);
+      max-height: 84vh;
+      background: var(--yfn-surface-overlay);
+      border: 1px solid var(--yfn-border-strong);
+      border-radius: var(--yfn-radius-panel);
+      box-shadow: var(--yfn-shadow-2);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .dev-head {
+      padding: 11px 14px;
+      background: var(--yfn-surface-head);
+      border-bottom: 1px solid var(--yfn-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dev-body {
+      padding: 12px 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .dev-item {
+      padding: 10px 12px;
+      border: 1px solid var(--yfn-border);
+      border-radius: var(--yfn-radius-md);
+      background: var(--yfn-surface-pure);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dev-item.is-current {
+      background: var(--yfn-brand-50);
+      border-color: var(--yfn-brand-200);
+    }
+
+    .dev-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* =========================================================================
+       Responsive Web Breakpoints (Narrow Screens Collapse to One Pane at a Time)
+       ========================================================================= */
+    .narrow-back-btn { display: none; }
+
+    @media (max-width: 960px) {
+      .left-rail {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        box-shadow: var(--yfn-shadow-2);
+      }
+      .main-stage.is-report-open .conv-area {
+        display: none;
+      }
+      .main-stage.is-report-open .narrow-back-btn {
+        display: inline-flex;
+      }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 600px) {
+      .hide-sm { display: none; }
+      .ledger-cols, .kpi-strip { grid-template-columns: minmax(0, 1fr); }
+      .conv-scroll, .rep-scroll { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Small Switcher Outside the Design Itself -->
+  <aside class="proto-bar" aria-label="原型状态与主题切换">
+    <div class="proto-grp" role="group" aria-label="状态切换">
+      <span class="proto-lbl">原型切换：</span>
+      <button type="button" class="proto-btn" data-p-state="empty" aria-pressed="false">空态</button>
+      <button type="button" class="proto-btn" data-p-state="confirmation" aria-pressed="false">待确认</button>
+      <button type="button" class="proto-btn" data-p-state="running" aria-pressed="false">运行中</button>
+      <button type="button" class="proto-btn" data-p-state="stopped" aria-pressed="false">已停止</button>
+      <button type="button" class="proto-btn" data-p-state="finished" aria-pressed="true">已完成</button>
+      <button type="button" class="proto-btn" data-p-state="error" aria-pressed="false">报错</button>
+      <button type="button" class="proto-btn" data-p-state="settings" aria-pressed="false">智能体设置</button>
+      <button type="button" class="proto-btn" id="protoGlobalBtn" aria-pressed="false">全局默认</button>
+      <button type="button" class="proto-btn" id="protoDevicesBtn" aria-pressed="false">我的设备</button>
+    </div>
+    <div class="proto-grp" role="group" aria-label="主题切换">
+      <button type="button" class="proto-btn" data-p-theme="light" aria-pressed="true">浅色</button>
+      <button type="button" class="proto-btn" data-p-theme="dark" aria-pressed="false">深色</button>
+      <button type="button" class="proto-btn" data-p-theme="hc" aria-pressed="false">高对比度</button>
+    </div>
+  </aside>
+
+  <!-- Actual Product Workbench -->
+  <div class="app-shell">
+    <header class="topbar">
+      <button
+        type="button"
+        class="btn btn-icon"
+        id="toggleRailBtn"
+        aria-label="收起左侧智能体与历史栏"
+        aria-expanded="true"
+        title="收起或展开左栏"
+      >
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2" y="2.5" width="12" height="11" rx="1.5"/>
+          <path d="M6 2.5v11"/>
+        </svg>
+      </button>
+
+      <a href="#workbench" class="btn btn-ghost" aria-label="返回数据工作台" onclick="event.preventDefault()">
+        <span>← 工作台</span>
+      </a>
+
+      <span class="topbar-title">Agent 经营台</span>
+      <span class="topbar-crumb hide-sm" id="topbarCrumb">/ 类目市场调研</span>
+
+      <button type="button" class="btn btn-ghost" id="slotBtn" aria-label="查看并发运行状态">
+        <span class="dot" id="slotDot" aria-hidden="true"></span>
+        <span class="num" id="slotText">0 / 2 运行</span>
+      </button>
+
+      <div class="spacer"></div>
+
+      <span class="tag hide-sm">yfn_ops</span>
+      <button type="button" class="btn" id="openDevicesBtn" aria-haspopup="dialog" aria-label="我的设备">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2" y="2.5" width="12" height="8.5" rx="1.4"/>
+          <path d="M5.5 13.5h5M8 11v2.5"/>
+        </svg>
+        <span class="hide-sm">我的设备</span>
+        <span class="tag tag-brand num" id="deviceCountTag">3</span>
+      </button>
+      <button type="button" class="btn" aria-label="退出登录">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path d="M6.5 2.5h-3v11h3M10 5l3 3-3 3M13 8H6"/>
+        </svg>
+        <span class="hide-sm">退出</span>
+      </button>
+    </header>
+
+    <div class="workspace" id="workspace">
+      <!-- LEFT COLLAPSIBLE RAIL -->
+      <aside class="left-rail" id="leftRail" aria-label="智能体与历史调研列表">
+        <div class="rail-scroll" id="railContainer"></div>
+        <div class="rail-foot">
+          <button type="button" class="btn btn-ghost" style="width:100%;justify-content:flex-start;height:28px" id="openGlobalDefaultsBtn">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <circle cx="8" cy="8" r="2.2"/>
+              <path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/>
+            </svg>
+            <span>全局默认设置</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN STAGE: Conversation + On-Demand Right Report -->
+      <main class="main-stage is-report-open" id="mainStage">
+        <!-- CONVERSATION MAIN AREA -->
+        <section class="conv-area" aria-label="调研对话主区">
+          <div class="conv-head">
+            <h1 class="conv-head-title" id="convTitle">UK · 园艺软管类目结构（示例）</h1>
+            <div class="proto-grp">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                id="agentSettingsBtn"
+                aria-label="打开当前智能体默认与 MCP 设置"
+              >
+                智能体设置
+              </button>
+            </div>
+          </div>
+
+          <div class="conv-scroll" id="convScroll"></div>
+
+          <div class="settings-stage" id="settingsStage" hidden></div>
+
+          <!-- Composer with ONE unified next-run Model/Channel/Thinking button -->
+          <div class="composer-wrap" id="composerWrap">
+            <div class="queue-strip" id="queueStrip" hidden></div>
+            <div class="composer-inner">
+              <!-- Next-run Picker Popover -->
+              <div class="composer-Popover" id="runPickerPopover" role="dialog" aria-label="下次运行模型与思考档设置" hidden></div>
+
+              <textarea
+                id="composerInput"
+                class="composer-ta"
+                rows="1"
+                placeholder="继续追问，或输入新的调研范围…"
+                aria-label="输入调研需求或追问"
+              ></textarea>
+
+              <div class="composer-bar">
+                <button
+                  type="button"
+                  class="btn"
+                  id="runPickerBtn"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-label="选择下次运行的模型、渠道与思考档位"
+                ></button>
+
+                <div class="proto-grp">
+                  <button type="button" class="btn btn-danger" id="stopRunBtn" hidden>停止</button>
+                  <button type="button" class="btn btn-primary" id="sendMsgBtn">发送</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT ON-DEMAND REPORT PANEL -->
+        <section class="report-area" id="reportArea" aria-label="调研报告面板">
+          <div class="rep-head">
+            <div class="proto-grp">
+              <button type="button" class="btn narrow-back-btn" id="narrowBackToChatBtn" aria-label="返回对话">← 对话</button>
+              <div class="seg" role="tablist" aria-label="报告格式切换">
+                <button type="button" role="tab" class="seg-item" data-rep-tab="onepage" aria-selected="true">一页纸</button>
+                <button type="button" role="tab" class="seg-item" data-rep-tab="full" aria-selected="false">完整报告</button>
+              </div>
+              <span class="tag tag-warn">示例数据</span>
+            </div>
+
+            <div class="proto-grp">
+              <button type="button" class="btn" id="copyRepBtn" aria-label="复制报告摘要">复制</button>
+              <button
+                type="button"
+                class="btn"
+                id="expandRepBtn"
+                aria-label="放大报告占满主区"
+                aria-pressed="false"
+              >
+                占满主区
+              </button>
+              <button
+                type="button"
+                class="btn btn-icon"
+                id="closeRepBtn"
+                aria-label="收起右侧报告面板"
+                title="收起报告面板"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+
+          <div class="rep-scroll" id="reportScroll"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Login Device Panel Dialog (Shows DevicePanel.vue Contents) -->
+  <div class="modal-backdrop" id="deviceModal" hidden>
+    <div class="dev-dialog" role="dialog" aria-modal="true" aria-labelledby="devDialogTitle" tabindex="-1">
+      <div class="dev-head">
+        <div class="proto-grp">
+          <strong id="devDialogTitle" style="font-size:14px;color:var(--yfn-text-primary)">我的设备</strong>
+          <span class="tag tag-brand num" id="devModalCount">3 台有效</span>
+          <span class="tag tag-warn">示例数据</span>
+        </div>
+        <div class="proto-grp">
+          <button type="button" class="btn" id="refreshDevicesBtn" aria-label="刷新设备列表">刷新</button>
+          <button type="button" class="btn btn-icon" id="closeDevicesBtn" aria-label="关闭我的设备">×</button>
+        </div>
+      </div>
+      <div class="dev-body" id="devModalBody"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* Server-managed channels, models & thinking levels (zero vendor/product brand names) */
+      var CHANNELS = [
+        { id: "ch-main", name: "主力渠道", full: "主力推理渠道 (ch-main)", cred: "已配置" },
+        { id: "ch-backup", name: "备用渠道", full: "备用分析渠道 (ch-backup)", cred: "已配置" },
+        { id: "ch-batch", name: "高并发渠道", full: "高并发提取渠道 (ch-batch)", cred: "未配置" }
+      ];
+
+      var MODELS = [
+        { id: "m-std", name: "标准分析-v2", full: "标准分析模型-v2" },
+        { id: "m-deep", name: "深度推理-r2", full: "深度推理模型-r2" },
+        { id: "m-fast", name: "快速归类-c1", full: "快速归类模型-c1" }
+      ];
+
+      var THINKING = [
+        { id: "low", label: "低" },
+        { id: "med", label: "中" },
+        { id: "high", label: "高" }
+      ];
+
+      var MCP_LIST = [
+        { id: "mcp-market", name: "类目榜单与价格带 MCP", cred: "已配置", desc: "按授权上限读取榜单、上架期与变体分布" },
+        { id: "mcp-traffic", name: "关键词与子体流量 MCP", cred: "已配置", desc: "读取关键词搜索量与子体订单占比" },
+        { id: "mcp-reviews", name: "自家库只读评论 MCP", cred: "未配置", desc: "读取自家单品评论与退货留言，选品默认关闭" }
+      ];
+
+      var globalDefaults = {
+        channel: "ch-main",
+        model: "m-std",
+        thinking: "med",
+        mcps: { "mcp-market": true, "mcp-traffic": true, "mcp-reviews": false }
+      };
+
+      /* Sample login devices matching DevicePanel.vue fields */
+      var loginDevices = [
+        { id: "d1", device: "Windows · Chrome 131（示例数据）", current: true, createdAt: "2026-12-24 09:10", expiresAt: "2026-12-31 09:10" },
+        { id: "d2", device: "macOS · Safari 18（示例数据）", current: false, createdAt: "2026-12-22 14:35", expiresAt: "2026-12-29 14:35" },
+        { id: "d3", device: "iOS · 移动浏览器（示例数据）", current: false, createdAt: "2026-12-20 20:18", expiresAt: "2026-12-27 20:18" }
+      ];
+
+      var AGENTS = {
+        category: {
+          id: "category",
+          group: "选品",
+          name: "类目市场调研",
+          available: true,
+          starters: [
+            "调研英国站园艺软管类目的五档上架期与近一年变化（示例）",
+            "分析英国站园艺软管前 200 名新品进入信号与品牌集中度（示例）",
+            "拆解英国站园艺软管主流长度价格带与淡旺季回落风险（示例）"
+          ],
+          draft: {
+            market: "UK",
+            object: "园艺软管类目（示例）",
+            scopeExtra: "Garden & Outdoors > Watering · 前 200 名 · 12 个月",
+            depth: "standard",
+            stale: false
+          },
+          defaults: {
+            channelMode: "default", channel: "ch-main",
+            modelMode: "default", model: "m-std",
+            thinkingMode: "default", thinking: "med",
+            mcpModes: { "mcp-market": "default", "mcp-traffic": "default", "mcp-reviews": "default" },
+            mcps: { "mcp-market": true, "mcp-traffic": true, "mcp-reviews": false },
+            probeMsg: ""
+          },
+          nextRun: { override: false, channel: "ch-main", model: "m-std", thinking: "med" },
+          /* History rows test priority rule: waiting > error > running > unread > none */
+          history: [
+            { id: "c1", title: "UK · 园艺软管类目结构（示例）", state: "finished", waiting: false, error: false, running: false, unread: false },
+            { id: "c2", title: "DE · 高压喷枪配件摸底（示例）", state: "confirmation", waiting: true, error: false, running: false, unread: true },
+            { id: "c3", title: "US · 滴灌套装季度排查（示例）", state: "error", waiting: false, error: true, running: false, unread: true },
+            { id: "c4", title: "FR · 修枝工具类目结构（示例）", state: "finished", waiting: false, error: false, running: false, unread: true }
+          ],
+          steps: [
+            { name: "解析站点与类目节点范围（UK · Watering > Hoses）", dur: "0.4s" },
+            { name: "查重本地有效缓存（命中复用 31 次，0 付费）", dur: "0.8s" },
+            { name: "按授权上限拉取缺失父体与子体规格（实际调用 9 / 12 次）", dur: "14.2s" },
+            { name: "核算五档上架期分母、正反证条数与缺失项", dur: "3.0s" }
+          ],
+          report: {
+            title: "UK 园艺软管类目市场调研报告（示例数据）",
+            verdictShort: "优先关注 1 类 · 暂时观望 2 类",
+            observedAt: "2026-12-24 11:20",
+            verdict: "前 200 名样本中，「双层编织防扭结软管」近 12 个月新品销量占比 24.0% 且低星爆管率最低，建议优先关注；传统乳胶伸缩款前三品牌占 61.5% 且漏水差评集中，建议暂时观望（示例数据）。",
+            kpis: [
+              { k: "覆盖样本", v: "200 条", s: "去重父体 142 · 缺失 6" },
+              { k: "付费调用", v: "9 / 12 次", s: "复用本地缓存 31 次" },
+              { k: "数据缺口", v: "1 项", s: "冬季子体尺寸缺 14 条" },
+              { k: "前三品牌占比", v: "38.4%", s: "自营链接占 4.5%" }
+            ],
+            evidence: {
+              "e1": { label: "近一年新品销量占比", val: "24.0%", win: "2026-01 至 2026-12", denom: "编织款 50 条有效父体", miss: "2 条缺上架日" },
+              "e2": { label: "成交标价中位数", val: "£26.90", win: "2026-12 截面", denom: "编织款 50 条父体", miss: "0 条缺失" },
+              "e3": { label: "冬季较旺季回落幅度", val: "68.0%", win: "2026-07 对比 2026-11", denom: "月度销量汇总", miss: "0 条缺失" },
+              "e4": { label: "细分前三品牌销量占比", val: "61.5%", win: "2026-01 至 2026-12", denom: "乳胶款 68 条父体", miss: "1 条缺品牌" },
+              "e5": { label: "低星爆管与漏水提及率", val: "19.2%", win: "近 12 个月抽样", denom: "评论样本 420 条", miss: "18 条无正文" }
+            },
+            findings: [
+              {
+                name: "双层编织防扭结软管（15m / 30m）",
+                badge: "优先关注", tone: "tag-brand", pro: 4, con: 1,
+                proHtml: "近 1 年内新品贡献细分销量 <button type='button' class='evi-num' data-evi='e1'>24.0%</button>，标价中位数 <button type='button' class='evi-num' data-evi='e2'>£26.90</button> 高于类目均值，头部未垄断。",
+                conHtml: "11 月淡季较 7 月峰值回落 <button type='button' class='evi-num' data-evi='e3'>68.0%</button>，金属快接件公差要求高。",
+                cond: "变化条件：若前 100 名同质新品超 25 条且中位价跌破 £21.00，降为暂时观望。"
+              },
+              {
+                name: "传统三倍乳胶伸缩软管",
+                badge: "暂时观望", tone: "tag-warn", pro: 2, con: 4,
+                proHtml: "主词搜索流量仍占类目点击 46.0%（示例数据），轻量收纳需求稳定。",
+                conHtml: "前三品牌占细分销量 <button type='button' class='evi-num' data-evi='e4'>61.5%</button>，低星爆管漏水达 <button type='button' class='evi-num' data-evi='e5'>19.2%</button>。",
+                cond: "变化条件：无实测耐压结构改进前，不按常规公模入场。"
+              }
+            ],
+            tableTitle: "五档上架期结构与前 100 名进入信号（示例数据）",
+            cols: ["上架期分档", "链接数", "链接占比", "月均销量", "销量占比", "标价中位数", "前100进入数", "缺失数"],
+            rows: [
+              ["0–3 个月", "14", "7.0%", "8,420", "5.8%", "£24.99", "4", "1"],
+              ["3–6 个月", "22", "11.0%", "19,650", "13.5%", "£25.90", "9", "2"],
+              ["6–12 个月", "38", "19.0%", "31,200", "21.4%", "£26.50", "18", "3"],
+              ["1–2 年", "54", "27.0%", "42,800", "29.4%", "£23.80", "29", "0"],
+              ["2 年以上", "66", "33.0%", "43,530", "29.9%", "£21.50", "40", "0"],
+              ["上架日缺失", "6", "3.0%", "未知", "未知", "£22.40", "0", "6"]
+            ],
+            limitNote: "全部数值均为演示虚构的「示例数据」；6 条缺失上架日原样单列为「未知」，不填 0、不以估算冒充实测。"
+          }
+        },
+        product: {
+          id: "product",
+          group: "选品",
+          name: "指定产品调研",
+          available: true,
+          starters: [
+            "调研英国站编织伸缩水管，对比 15m / 30m / 45m 规格并给改进建议（示例）",
+            "拆解英国站伸缩水管低星痛点，对比黄铜快接与塑料接头表现（示例）"
+          ],
+          draft: {
+            market: "UK",
+            object: "编织防爆伸缩水管（示例）",
+            scopeExtra: "规格 15m/30m/45m · 对标 B0DEMO0101 · 排除 PVC 硬管",
+            depth: "standard",
+            stale: false
+          },
+          defaults: {
+            channelMode: "default", channel: "ch-main",
+            modelMode: "override", model: "m-deep",
+            thinkingMode: "override", thinking: "high",
+            mcpModes: { "mcp-market": "default", "mcp-traffic": "override", "mcp-reviews": "default" },
+            mcps: { "mcp-market": true, "mcp-traffic": true, "mcp-reviews": false },
+            probeMsg: ""
+          },
+          nextRun: { override: false, channel: "ch-main", model: "m-deep", thinking: "high" },
+          history: [
+            { id: "p1", title: "UK · 编织伸缩水管规格定位（示例）", state: "finished", waiting: false, error: false, running: false, unread: false },
+            { id: "p2", title: "UK · 高枝修枝剪两用款拆解（示例）", state: "running", waiting: false, error: false, running: true, unread: false }
+          ],
+          steps: [
+            { name: "锁定对标父体 18 个及排除词过滤", dur: "0.5s" },
+            { name: "复用关键词流量缓存 19 次，补拉子体订单（11 / 12 次）", dur: "15.1s" },
+            { name: "归类 112 条低星故障与尺寸订单分布", dur: "4.2s" }
+          ],
+          report: {
+            title: "UK 编织防爆伸缩水管指定产品调研（示例数据）",
+            verdictShort: "主推 30m 黄铜快接版",
+            observedAt: "2026-12-24 10:05",
+            verdict: "30m 子体占对标总订单 48.5%（中位价 £27.99）；低星痛点 63.0% 集中于塑料快接滑丝与护套断裂，建议首发 30m 黄铜快接加长护套版，45m 暂缓（示例数据）。",
+            kpis: [
+              { k: "对标父体/子体", v: "18 / 74", s: "未拆分尺寸子体 5 个" },
+              { k: "付费调用", v: "11 / 12 次", s: "复用关键词缓存 19 次" },
+              { k: "低星评论核对", v: "112 条", s: "总抽样评论 360 条" },
+              { k: "主推中位标价", v: "£27.99", s: "备选 15m (£19.99)" }
+            ],
+            evidence: {
+              "p1": { label: "30m 子体订单占比", val: "48.5%", win: "2026-09 至 2026-11", denom: "69 个有效拆分订单子体", miss: "5 个未拆分" },
+              "p2": { label: "接头与护套故障占差评比", val: "63.0%", win: "近 12 个月低星样本", denom: "112 条 1–2 星评论", miss: "4 条无正文" },
+              "p3": { label: "45m 规格低星抱怨率", val: "26.8%", win: "近 12 个月低星样本", denom: "31 条 45m 评论", miss: "0 条缺失" }
+            },
+            findings: [
+              {
+                name: "首发主推：30m 黄铜快接 + 加长护套（对标 B0DEMO0101）",
+                badge: "首发主推", tone: "tag-brand", pro: 5, con: 1,
+                proHtml: "30m 贡献子体总订单 <button type='button' class='evi-num' data-evi='p1'>48.5%</button>；实体黄铜快接直击 <button type='button' class='evi-num' data-evi='p2'>63.0%</button> 漏水断裂差评。",
+                conHtml: "黄铜配件增加出厂克重，需卡准头程运费分界。",
+                cond: "验证要求：出厂前完成 500 次带压弯折与英标龙头适配实测。"
+              },
+              {
+                name: "排期暂缓：45m 超长规格暂不首发",
+                badge: "暂缓跟进", tone: "tag-warn", pro: 1, con: 3,
+                proHtml: "大庭院词竞争较缓，标价可达 £36.99（示例数据）。",
+                conHtml: "常规水压末端衰减明显，低星抱怨率达 <button type='button' class='evi-num' data-evi='p3'>26.8%</button>。",
+                cond: "变化条件：待 30m 款稳定退货率低于 5% 后再扩线。"
+              }
+            ],
+            tableTitle: "各规格子体订单占比、价格与头号差评对比（示例数据）",
+            cols: ["长度规格", "在售子体数", "子体订单占比", "标价中位数", "低星提及率", "头号差评焦点", "未拆分样本"],
+            rows: [
+              ["7.5m", "11", "9.2%", "£15.99", "8.4%", "长度不够用", "1"],
+              ["15m", "19", "28.6%", "£19.99", "11.5%", "水枪卡扣松动", "1"],
+              ["30m", "24", "48.5%", "£27.99", "14.2%", "塑料快接漏水", "2"],
+              ["45m", "15", "13.7%", "£36.99", "26.8%", "水压不足难收回", "1"],
+              ["未标规格", "5", "未知", "£24.50", "未知", "变体属性缺失", "5"]
+            ],
+            limitNote: "示例 ASIN B0DEMO0101 及所有指标均为虚构「示例数据」；5 个未拆分尺寸子体原样标记「未知」。"
+          }
+        },
+        voc: { id: "voc", group: "运营", name: "VOC 分析", available: false }
+      };
+
+      /* Opens on finished state with report panel open (Card line 5) */
+      var ui = {
+        agentId: "category",
+        histId: "c1",
+        state: "finished",
+        settingsTab: "agent",
+        theme: "light",
+        leftCollapsed: typeof window !== "undefined" && window.innerWidth <= 960,
+        reportOpen: true,
+        reportFull: false,
+        reportTab: "onepage",
+        pickerOpen: false,
+        vocTipOpen: false,
+        editingScopeKey: null,
+        activeEvi: null,
+        queuedMsg: "",
+        paymentEnterWarn: false,
+        extraTurns: [],
+        devicesOpen: false,
+        confirmRevokeId: null,
+        deviceNotice: ""
+      };
+
+      function esc(v) {
+        return String(v == null ? "" : v)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+
+      function ag() { return AGENTS[ui.agentId]; }
+
+      function effectiveAgentConfig(a) {
+        var d = a.defaults;
+        var baseCh = d.channelMode === "default" ? globalDefaults.channel : d.channel;
+        var baseMd = d.modelMode === "default" ? globalDefaults.model : d.model;
+        var baseTh = d.thinkingMode === "default" ? globalDefaults.thinking : d.thinking;
+        if (a.nextRun.override) {
+          return { channel: a.nextRun.channel, model: a.nextRun.model, thinking: a.nextRun.thinking, tempOverride: true };
+        }
+        return { channel: baseCh, model: baseMd, thinking: baseTh, tempOverride: false };
+      }
+
+      /* Requirement 3: At most ONE status mark per history row, most urgent first */
+      function resolveSingleMark(item, isCurrentRow) {
+        var st = isCurrentRow ? ui.state : item.state;
+        if (st === "confirmation" || item.waiting) {
+          return { cls: "hist-mark--wait", dot: "dot-wait", text: "待确认" };
+        }
+        if (st === "error" || item.error) {
+          return { cls: "hist-mark--err", dot: "dot-err", text: "出错" };
+        }
+        if (st === "running" || item.running) {
+          return { cls: "hist-mark--run", dot: "dot-live", text: "运行中" };
+        }
+        if (item.unread && !isCurrentRow) {
+          return { cls: "hist-mark--unread", dot: "dot-unread", text: "未读" };
+        }
+        return null;
+      }
+
+      function callPlan(a) {
+        if (a.draft.depth === "basic") return { maxCalls: 0, reusable: 31, gaps: [] };
+        if (a.draft.depth === "advanced") {
+          return {
+            maxCalls: 28, reusable: 31,
+            gaps: [
+              { k: "近 24 个月逐月榜单截面", v: "需 24 月 / 已有 10 月" },
+              { k: "前 200 名子体尺寸与评论抽样", v: "需 200 条 / 已有 140 条" }
+            ]
+          };
+        }
+        return {
+          maxCalls: 12, reusable: 31,
+          gaps: [
+            { k: "近 12 个月新增上榜样本补齐", v: "需 200 条 / 已有 156 条" },
+            { k: "新上榜父体变体规格拆分", v: "需 60 条 / 已有 46 条" }
+          ]
+        };
+      }
+
+      function renderChrome() {
+        document.documentElement.setAttribute("data-theme", ui.theme);
+
+        document.querySelectorAll("[data-p-state]").forEach(function (b) {
+          var s = b.getAttribute("data-p-state");
+          var on = (s === ui.state && !(ui.state === "settings" && ui.settingsTab === "global"));
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        document.getElementById("protoGlobalBtn").setAttribute("aria-pressed", (ui.state === "settings" && ui.settingsTab === "global") ? "true" : "false");
+        document.getElementById("protoDevicesBtn").setAttribute("aria-pressed", ui.devicesOpen ? "true" : "false");
+        document.querySelectorAll("[data-p-theme]").forEach(function (b) {
+          b.setAttribute("aria-pressed", b.getAttribute("data-p-theme") === ui.theme ? "true" : "false");
+        });
+
+        var ws = document.getElementById("workspace");
+        ws.classList.toggle("is-left-collapsed", ui.leftCollapsed);
+        var railBtn = document.getElementById("toggleRailBtn");
+        railBtn.setAttribute("aria-expanded", ui.leftCollapsed ? "false" : "true");
+        railBtn.setAttribute("aria-label", ui.leftCollapsed ? "展开左侧智能体与历史栏" : "收起左侧智能体与历史栏");
+
+        var hasReportAvailable = (ui.state === "finished" || (ui.state === "settings" && ui.reportOpen));
+        var showReport = hasReportAvailable && ui.reportOpen;
+        var stage = document.getElementById("mainStage");
+        stage.classList.toggle("is-report-open", showReport && !ui.reportFull);
+        stage.classList.toggle("is-report-full", showReport && ui.reportFull);
+
+        var expBtn = document.getElementById("expandRepBtn");
+        expBtn.setAttribute("aria-pressed", ui.reportFull ? "true" : "false");
+        expBtn.textContent = ui.reportFull ? "恢复并排" : "占满主区";
+
+        var runningCount = (ui.state === "running" ? 1 : 0) + (ui.agentId !== "product" ? 1 : 0);
+        var slotDot = document.getElementById("slotDot");
+        slotDot.className = "dot" + (runningCount > 0 ? " dot-live" : "");
+        document.getElementById("slotText").textContent = runningCount + " / 2 运行";
+        document.getElementById("topbarCrumb").textContent = "/ " + ag().name;
+        document.getElementById("deviceCountTag").textContent = String(loginDevices.length);
+      }
+
+      function renderLeftRail() {
+        var el = document.getElementById("railContainer");
+        var groups = [
+          { label: "选品", list: ["category", "product"] },
+          { label: "运营", list: ["voc"] }
+        ];
+        var html = "";
+        groups.forEach(function (g) {
+          html += '<div class="rail-group"><div class="rail-group-hd"><span>' + esc(g.label) + '</span></div>';
+          g.list.forEach(function (id) {
+            var item = AGENTS[id];
+            if (!item.available) {
+              html += '<div class="agent-row"><button type="button" class="agent-btn" data-pick-agent="voc" aria-disabled="true">';
+              html += '<span>' + esc(item.name) + '</span><span class="tag tag-warn">暂未开放</span></button></div>';
+              if (ui.vocTipOpen) {
+                html += '<div class="voc-tip" role="status">VOC 分析正在独立开发，完成后按统一报告结构接入运营分组。</div>';
+              }
+              return;
+            }
+            var activeAg = ui.agentId === id;
+            html += '<div class="agent-row">';
+            html += '<button type="button" class="agent-btn' + (activeAg ? ' is-active' : '') + '" data-pick-agent="' + id + '">';
+            html += '<span>' + esc(item.name) + '</span></button>';
+            html += '<button type="button" class="agent-new-btn" data-new-chat="' + id + '" aria-label="新建' + esc(item.name) + '" title="新建调研">+</button>';
+            html += '</div>';
+
+            if (activeAg) {
+              html += '<div class="hist-list" role="list" aria-label="' + esc(item.name) + '历史调研">';
+              item.history.forEach(function (h) {
+                var isCur = (ui.histId === h.id && ui.state !== "empty" && !(ui.state === "settings" && ui.settingsTab === "global"));
+                var mark = resolveSingleMark(h, isCur);
+                html += '<button type="button" class="hist-row' + (isCur ? ' is-active' : '') + '" data-pick-hist="' + h.id + '">';
+                html += '<span class="hist-name">' + esc(h.title) + '</span>';
+                if (mark) {
+                  html += '<span class="hist-mark ' + mark.cls + '"><span class="dot ' + mark.dot + '" aria-hidden="true"></span><span>' + esc(mark.text) + '</span></span>';
+                }
+                html += '</button>';
+              });
+              html += '</div>';
+            }
+          });
+          html += '</div>';
+        });
+        el.innerHTML = html;
+      }
+
+      function renderStepsLine(a, summaryText, openByDefault) {
+        var html = '<details class="steps-line"' + (openByDefault ? ' open' : '') + '>';
+        html += '<summary><span class="steps-chevron" aria-hidden="true">▸</span><span>' + esc(summaryText) + '</span></summary>';
+        html += '<div class="steps-detail">';
+        a.steps.forEach(function (st, idx) {
+          html += '<div class="step-item"><span>' + (idx + 1) + '. ' + esc(st.name) + '</span><span class="mono">' + esc(st.dur) + '</span></div>';
+        });
+        html += '</div></details>';
+        return html;
+      }
+
+      function renderConfirmCard(a) {
+        var plan = callPlan(a);
+        var d = a.draft;
+        var html = '<section class="confirm-sheet" role="region" aria-label="调研范围与付费确认卡">';
+
+        /* 1. Research Range */
+        html += '<div class="cf-sec"><div class="cf-hd"><span>调研范围</span>';
+        html += '<span class="tag ' + (d.stale ? 'tag-warn' : 'tag-brand') + '">' + (d.stale ? '已修改 · 请重新确认' : '点击可改') + '</span></div>';
+        html += '<div class="pill-wrap">';
+        html += '<button type="button" class="edit-pill" data-edit-scope="market">站点：<strong>' + esc(d.market) + '</strong></button>';
+        html += '<button type="button" class="edit-pill" data-edit-scope="object">对象：<strong>' + esc(d.object) + '</strong></button>';
+        html += '<button type="button" class="edit-pill" data-edit-scope="scopeExtra">' + esc(d.scopeExtra) + '</button>';
+        html += '</div>';
+        html += '<div class="pill-wrap" role="group" aria-label="调研深度">';
+        [
+          { id: "basic", t: "基础（仅已有数据）" },
+          { id: "standard", t: "标准深度" },
+          { id: "advanced", t: "加强深度" }
+        ].forEach(function (opt) {
+          html += '<button type="button" class="edit-pill' + (d.depth === opt.id ? ' is-on' : '') + '" data-pick-depth="' + opt.id + '" aria-pressed="' + (d.depth === opt.id ? 'true' : 'false') + '">' + esc(opt.t) + '</button>';
+        });
+        html += '</div>';
+
+        if (ui.editingScopeKey) {
+          var cur = d[ui.editingScopeKey] || "";
+          html += '<div style="display:flex;gap:6px;padding-top:4px">';
+          html += '<input id="scopeEditInput" type="text" class="field-select" value="' + esc(cur) + '" aria-label="编辑调研范围项">';
+          html += '<button type="button" class="btn btn-primary" id="saveScopeEditBtn">确定</button>';
+          html += '<button type="button" class="btn" id="cancelScopeEditBtn">取消</button></div>';
+        }
+        html += '</div>';
+
+        /* 2. Data Gaps */
+        html += '<div class="cf-sec"><div class="cf-hd"><span>数据缺口</span><span class="num">' + plan.gaps.length + ' 项</span></div>';
+        if (plan.gaps.length === 0) {
+          html += '<div style="font-size:12px;color:var(--yfn-text-secondary)">本地已有记录完整覆盖当前基础范围，无需外部新增采集。</div>';
+        } else {
+          plan.gaps.forEach(function (g) {
+            html += '<div class="gap-line"><span>' + esc(g.k) + '</span><span class="tag tag-warn num">' + esc(g.v) + '（示例数据）</span></div>';
+          });
+        }
+        html += '</div>';
+
+        /* 3. Next Step (Explicit Click for Paid Calls; Enter Never Approves Payment) */
+        html += '<div class="cf-sec"><div class="cf-hd"><span>下一步</span><span style="font-weight:400">回车键不会触发付费</span></div>';
+        if (ui.paymentEnterWarn) {
+          html += '<div style="font-size:12px;color:var(--yfn-ochre-hi)" role="status">为防误触扣费，回车键不会批准付费采集；请直接点击下方付费确认按钮（键盘焦点可用空格键激活）。</div>';
+        }
+        html += '<div class="pill-wrap">';
+        if (plan.maxCalls > 0) {
+          html += '<button type="button" class="btn btn-primary" data-approve-paid="' + plan.maxCalls + '">确认并付费采集（最多调用 <span class="num">' + plan.maxCalls + '</span> 次）</button>';
+          html += '<button type="button" class="btn" data-approve-free="1">仅用已有数据生成（0 次调用）</button>';
+        } else {
+          html += '<button type="button" class="btn btn-primary" data-approve-free="1">开始生成报告（0 次付费调用）</button>';
+        }
+        html += '</div>';
+
+        /* Collapsed Secondary Notes */
+        html += '<details class="steps-line" style="margin-top:2px"><summary><span class="steps-chevron" aria-hidden="true">▸</span><span>查看缓存复用（' + plan.reusable + ' 次）与缺口处理说明</span></summary>';
+        html += '<div class="steps-detail"><div>• 优先复用有效窗口内已缓存样本，运行开始即锁定调用硬上限。</div><div>• 未覆盖字段统一标为「未知」，绝不用估算冒充实测。</div></div></details>';
+        html += '</div></section>';
+        return html;
+      }
+
+      function renderConversationOrSettings() {
+        var a = ag();
+        var convScroll = document.getElementById("convScroll");
+        var settingsStage = document.getElementById("settingsStage");
+        var composerWrap = document.getElementById("composerWrap");
+        var convTitle = document.getElementById("convTitle");
+
+        if (ui.state === "settings") {
+          convScroll.hidden = true;
+          composerWrap.hidden = true;
+          settingsStage.hidden = false;
+          convTitle.textContent = ui.settingsTab === "global" ? "全局默认设置" : (a.name + " · 智能体设置");
+          renderSettingsStage(a, settingsStage);
+          return;
+        }
+
+        convScroll.hidden = false;
+        composerWrap.hidden = false;
+        settingsStage.hidden = true;
+
+        var curHist = a.history.find(function (h) { return h.id === ui.histId; }) || a.history[0];
+        convTitle.textContent = ui.state === "empty" ? (a.name + " · 新调研") : curHist.title;
+
+        /* Composer & single next-run picker button */
+        var eff = effectiveAgentConfig(a);
+        var ch = CHANNELS.find(function (c) { return c.id === eff.channel; }) || CHANNELS[0];
+        var md = MODELS.find(function (m) { return m.id === eff.model; }) || MODELS[0];
+        var th = THINKING.find(function (t) { return t.id === eff.thinking; }) || THINKING[1];
+        var pickerBtn = document.getElementById("runPickerBtn");
+        pickerBtn.setAttribute("aria-expanded", ui.pickerOpen ? "true" : "false");
+        pickerBtn.innerHTML = '<span>' + esc(md.name + " · " + ch.name + " · 思考:" + th.label) + '</span>' +
+          (eff.tempOverride ? '<span class="tag tag-warn">下轮覆盖</span>' : '') + '<span aria-hidden="true">▾</span>';
+
+        var pop = document.getElementById("runPickerPopover");
+        pop.hidden = !ui.pickerOpen;
+        if (ui.pickerOpen) {
+          var pHtml = '<div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:12.5px;color:var(--yfn-text-primary)">下次运行参数</strong>';
+          if (a.nextRun.override) {
+            pHtml += '<button type="button" class="btn btn-ghost" style="height:22px;padding:0 6px;font-size:11px" id="clearNextOverrideBtn">恢复智能体默认</button>';
+          }
+          pHtml += '</div>';
+          pHtml += '<div class="pop-field"><label class="pop-lbl" for="pickModelSel"><span>模型</span></label><select id="pickModelSel" class="field-select">';
+          MODELS.forEach(function (m) {
+            pHtml += '<option value="' + m.id + '"' + (eff.model === m.id ? ' selected' : '') + '>' + esc(m.full) + '</option>';
+          });
+          pHtml += '</select></div>';
+          pHtml += '<div class="pop-field"><label class="pop-lbl" for="pickChannelSel"><span>渠道</span><span>凭据：' + esc(ch.cred) + '</span></label><select id="pickChannelSel" class="field-select">';
+          CHANNELS.forEach(function (c) {
+            pHtml += '<option value="' + c.id + '"' + (eff.channel === c.id ? ' selected' : '') + '>' + esc(c.full + "（" + c.cred + "）") + '</option>';
+          });
+          pHtml += '</select></div>';
+          pHtml += '<div class="pop-field"><span class="pop-lbl"><span>思考档位</span></span><div class="seg" role="group" aria-label="选择思考档位">';
+          THINKING.forEach(function (tk) {
+            pHtml += '<button type="button" class="seg-item" style="flex:1" data-pick-think="' + tk.id + '" aria-pressed="' + (eff.thinking === tk.id ? 'true' : 'false') + '">' + esc(tk.label) + '</button>';
+          });
+          pHtml += '</div></div>';
+          pHtml += '<div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid var(--yfn-border-subtle);font-size:11.5px">';
+          pHtml += '<button type="button" class="btn btn-ghost" style="height:24px;padding:0 6px" data-go-settings="agent">智能体默认与 MCP →</button>';
+          pHtml += '<button type="button" class="btn btn-ghost" style="height:24px;padding:0 6px" data-go-settings="global">全局默认 →</button></div>';
+          pop.innerHTML = pHtml;
+        }
+
+        var isRunning = ui.state === "running";
+        document.getElementById("stopRunBtn").hidden = !isRunning;
+        document.getElementById("sendMsgBtn").textContent = isRunning ? "排队发送" : "发送";
+
+        var qStrip = document.getElementById("queueStrip");
+        if (isRunning && ui.queuedMsg) {
+          qStrip.hidden = false;
+          qStrip.innerHTML = '<span>排队待发：' + esc(ui.queuedMsg) + '</span><button type="button" class="btn btn-ghost" style="height:20px;padding:0 6px;font-size:11px" id="clearQueueBtn">撤回</button>';
+        } else {
+          qStrip.hidden = true;
+        }
+
+        var html = '<div class="conv-stream">';
+        if (ui.state === "empty") {
+          html += '<div class="empty-hero"><h3>' + esc(a.name) + '</h3>';
+          html += '<p>输入站点与目标方向，先在对话内核对调研范围与调用上限，生成后点击产出卡在右侧审阅报告。</p>';
+          html += '<div class="pill-wrap">';
+          ["UK", "DE", "US", "FR"].forEach(function (m) {
+            html += '<button type="button" class="edit-pill' + (a.draft.market === m ? ' is-on' : '') + '" data-quick-mkt="' + m + '">' + m + ' 站</button>';
+          });
+          html += '</div>';
+          html += '<div class="starter-list">';
+          a.starters.forEach(function (s) {
+            html += '<button type="button" class="starter-row" data-fill-text="' + esc(s) + '"><span>' + esc(s) + '</span><span style="color:var(--yfn-brand-700);font-size:12px;flex:none">填入 →</span></button>';
+          });
+          html += '</div></div></div>';
+          convScroll.innerHTML = html;
+          return;
+        }
+
+        /* User initial prompt */
+        html += '<div class="turn-user">' + esc(a.starters[0]) + '</div>';
+
+        if (ui.state === "confirmation") {
+          html += '<div class="turn-bot"><p>已解析调研范围并核对本地缓存，请确认范围与调用上限：</p>';
+          html += renderConfirmCard(a) + '</div>';
+        } else if (ui.state === "running") {
+          html += '<div class="turn-bot">';
+          html += renderStepsLine(a, "正在执行第 3 / 4 步：按上限拉取缺失样本（已调用 6 / 12 次 · 00:18）", false);
+          html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--yfn-border);border-radius:6px;background:var(--yfn-surface-pure)">';
+          html += '<span style="font-size:12.5px"><span class="dot dot-live" style="margin-right:6px"></span>正在汇总五档上架期与反证分布…</span>';
+          html += '<div class="proto-grp"><button type="button" class="btn" id="demoFinishBtn">演示完成</button><button type="button" class="btn btn-danger" id="inlineStopBtn">停止生成</button></div></div></div>';
+        } else if (ui.state === "stopped") {
+          html += '<div class="turn-bot">';
+          html += renderStepsLine(a, "已在第 3 步手动停止（已调用 6 / 12 次，未继续发起请求）", false);
+          html += '<div class="inline-banner"><strong>本次生成已手动停止</strong><span>已保留当前调研范围，你可以直接调整下方范围，或点击按钮重新生成。</span></div>';
+          html += renderConfirmCard(a) + '</div>';
+        } else if (ui.state === "error") {
+          html += '<div class="turn-bot">';
+          html += renderStepsLine(a, "第 3 步中止：上游连接超时（已调用 4 / 12 次，剩余 8 次未执行）", true);
+          html += '<div class="inline-banner is-err" role="alert"><strong>外部数据源响应超时，未自动重试</strong>';
+          html += '<span>已完成 4 次调用，未重复扣费（示例数据）。可改用已有与已取回数据生成报告，缺失项将原样标注为「未知」。</span>';
+          html += '<div class="pill-wrap"><button type="button" class="btn btn-primary" data-approve-free="1">仅用已有数据生成</button>';
+          html += '<button type="button" class="btn" data-to-state="confirmation">修改调研范围</button>';
+          html += '<button type="button" class="btn" data-go-settings="agent">检查智能体设置</button></div></div></div>';
+        } else if (ui.state === "finished") {
+          html += '<div class="turn-bot">';
+          html += renderStepsLine(a, "已完成 " + a.steps.length + " 步调研核查（复用 31 次 · 付费调用 9 / 12 次 · 18.4s）", false);
+          html += '<p>' + esc(a.report.verdict) + '</p>';
+
+          /* Result Artifact Card in Conversation */
+          html += '<button type="button" class="result-card' + (ui.reportOpen ? ' is-open' : '') + '" id="toggleReportCard" aria-expanded="' + (ui.reportOpen ? 'true' : 'false') + '">';
+          html += '<span class="result-card-main"><span class="result-card-title">' + esc(a.report.title) + '</span>';
+          html += '<span class="result-card-sub">' + esc(a.report.verdictShort) + ' · 含一页纸与完整报告 · 示例数据</span></span>';
+          html += '<span class="tag tag-brand">' + (ui.reportOpen ? '右侧已打开 · 点击收起' : '点击在右侧打开 →') + '</span></button>';
+          html += '</div>';
+
+          /* Follow-up Q&A */
+          html += '<div class="turn-user">为什么首选方向没有直接建议旺季重仓？</div>';
+          html += '<div class="turn-bot"><p>对照报告反证列：11 月淡季销量较 7 月峰值回落 68.0%，且金属快接件公差要求高于普通塑料件；首批宜小批量验证退货率后再放大（示例数据）。</p></div>';
+
+          ui.extraTurns.forEach(function (t) {
+            html += '<div class="turn-user">' + esc(t.q) + '</div>';
+            html += '<div class="turn-bot"><p>' + esc(t.a) + '</p></div>';
+          });
+        }
+        html += '</div>';
+        convScroll.innerHTML = html;
+      }
+
+      /* Requirement 2: Per-Agent Settings + Missing Global Defaults Screen */
+      function renderSettingsStage(a, container) {
+        var html = '<div class="settings-box">';
+        html += '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">';
+        html += '<div class="seg" role="tablist" aria-label="设置层级切换">';
+        html += '<button type="button" role="tab" class="seg-item" data-set-tab="agent" aria-selected="' + (ui.settingsTab === 'agent' ? 'true' : 'false') + '">' + esc(a.name) + ' · 单独设置</button>';
+        html += '<button type="button" role="tab" class="seg-item" data-set-tab="global" aria-selected="' + (ui.settingsTab === 'global' ? 'true' : 'false') + '">全局默认设置</button>';
+        html += '</div>';
+        html += '<button type="button" class="btn" id="exitSettingsBtn">返回对话</button></div>';
+
+        if (ui.settingsTab === "global") {
+          html += '<p style="margin:0;font-size:12.5px;color:var(--yfn-text-secondary)">全局默认作为所有专职智能体的基准配置；未单独覆盖的智能体自动跟随此处变更。所有凭据仅在服务端维护，网页只读显示状态。</p>';
+          html += '<div class="set-list">';
+
+          html += '<div class="set-item"><div class="set-info"><span class="set-title">全局默认渠道与凭据状态</span><span class="set-sub">撤销服务端密钥立即生效，不回显地址与密钥</span></div>';
+          html += '<div class="set-ctrl"><select id="globalChannelSel" class="field-select" style="width:230px" aria-label="全局默认渠道">';
+          CHANNELS.forEach(function (c) {
+            html += '<option value="' + c.id + '"' + (globalDefaults.channel === c.id ? ' selected' : '') + '>' + esc(c.full + " · " + c.cred) + '</option>';
+          });
+          html += '</select></div></div>';
+
+          html += '<div class="set-item"><div class="set-info"><span class="set-title">全局默认分析模型</span><span class="set-sub">新会话未覆盖时默认采用此模型</span></div>';
+          html += '<div class="set-ctrl"><select id="globalModelSel" class="field-select" style="width:230px" aria-label="全局默认模型">';
+          MODELS.forEach(function (m) {
+            html += '<option value="' + m.id + '"' + (globalDefaults.model === m.id ? ' selected' : '') + '>' + esc(m.full) + '</option>';
+          });
+          html += '</select></div></div>';
+
+          html += '<div class="set-item"><div class="set-info"><span class="set-title">全局默认思考档位</span><span class="set-sub">日常调研建议设为「中」，复杂对比可设「高」</span></div>';
+          html += '<div class="set-ctrl"><div class="seg" role="group" aria-label="全局默认思考档位">';
+          THINKING.forEach(function (tk) {
+            html += '<button type="button" class="seg-item" data-global-think="' + tk.id + '" aria-pressed="' + (globalDefaults.thinking === tk.id ? 'true' : 'false') + '">' + esc(tk.label) + '</button>';
+          });
+          html += '</div></div></div>';
+
+          MCP_LIST.forEach(function (mcp) {
+            var on = globalDefaults.mcps[mcp.id];
+            var followers = ["category", "product"].filter(function (id) { return AGENTS[id].defaults.mcpModes[mcp.id] === "default"; }).map(function (id) { return AGENTS[id].name; });
+            html += '<div class="set-item"><div class="set-info"><span class="set-title">全局 MCP 默认：' + esc(mcp.name) + '</span>';
+            html += '<span class="set-sub">' + esc(mcp.desc) + ' · 当前跟随：' + (followers.length ? esc(followers.join("、")) : "无（均已单独覆盖）") + '</span></div>';
+            html += '<div class="set-ctrl"><span class="tag ' + (mcp.cred === '已配置' ? 'tag-brand' : 'tag-warn') + '">凭据：' + esc(mcp.cred) + '</span>';
+            html += '<button type="button" role="switch" class="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-global-mcp="' + mcp.id + '">' + (on ? '默认开启' : '默认关闭') + '</button></div></div>';
+          });
+          html += '</div>';
+        } else {
+          var d = a.defaults;
+          var effCh = d.channelMode === "default" ? globalDefaults.channel : d.channel;
+          var effMd = d.modelMode === "default" ? globalDefaults.model : d.model;
+          var effTh = d.thinkingMode === "default" ? globalDefaults.thinking : d.thinking;
+          var chObj = CHANNELS.find(function (c) { return c.id === effCh; }) || CHANNELS[0];
+
+          html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><p style="margin:0;font-size:12.5px;color:var(--yfn-text-secondary)">设置本智能体的长期默认与 MCP 开关，下次运行生效（运行开始即锁定）。</p>';
+          html += '<button type="button" class="btn" id="resetAgentAllBtn">全部恢复跟随全局默认</button></div>';
+          html += '<div class="set-list">';
+
+          /* Channel */
+          html += '<div class="set-item"><div class="set-info"><span class="set-title">默认推理渠道</span><span class="set-sub">服务端凭据：<strong>' + esc(chObj.cred) + '</strong></span></div>';
+          html += '<div class="set-ctrl"><span class="tag ' + (d.channelMode === 'default' ? 'tag-brand' : 'tag-warn') + '">' + (d.channelMode === 'default' ? '跟随全局默认' : '单独设置') + '</span>';
+          if (d.channelMode === "override") html += '<button type="button" class="btn btn-ghost" style="height:24px;padding:0 6px;font-size:11.5px" data-reset-ag="channel">恢复默认</button>';
+          html += '<select id="agChannelSel" class="field-select" style="width:210px" aria-label="本智能体默认渠道">';
+          CHANNELS.forEach(function (c) {
+            html += '<option value="' + c.id + '"' + (effCh === c.id ? ' selected' : '') + '>' + esc(c.full + " · " + c.cred) + '</option>';
+          });
+          html += '</select></div></div>';
+
+          /* Model */
+          html += '<div class="set-item"><div class="set-info"><span class="set-title">默认分析模型</span><span class="set-sub">' + (d.probeMsg ? esc(d.probeMsg) : '可手动测试当前渠道与模型连通性') + '</span></div>';
+          html += '<div class="set-ctrl"><button type="button" class="btn" id="probeAgBtn">连通测试</button>';
+          html += '<span class="tag ' + (d.modelMode === 'default' ? 'tag-brand' : 'tag-warn') + '">' + (d.modelMode === 'default' ? '跟随全局默认' : '单独设置') + '</span>';
+          if (d.modelMode === "override") html += '<button type="button" class="btn btn-ghost" style="height:24px;padding:0 6px;font-size:11.5px" data-reset-ag="model">恢复默认</button>';
+          html += '<select id="agModelSel" class="field-select" style="width:190px" aria-label="本智能体默认模型">';
+          MODELS.forEach(function (m) {
+            html += '<option value="' + m.id + '"' + (effMd === m.id ? ' selected' : '') + '>' + esc(m.full) + '</option>';
+          });
+          html += '</select></div></div>';
+
+          /* Thinking */
+          html += '<div class="set-item"><div class="set-info"><span class="set-title">默认思考档位</span><span class="set-sub">可在输入框旁按单次运行临时调整</span></div>';
+          html += '<div class="set-ctrl"><span class="tag ' + (d.thinkingMode === 'default' ? 'tag-brand' : 'tag-warn') + '">' + (d.thinkingMode === 'default' ? '跟随全局默认' : '单独设置') + '</span>';
+          if (d.thinkingMode === "override") html += '<button type="button" class="btn btn-ghost" style="height:24px;padding:0 6px;font-size:11.5px" data-reset-ag="thinking">恢复默认</button>';
+          html += '<div class="seg" role="group" aria-label="本智能体默认思考档位">';
+          THINKING.forEach(function (tk) {
+            html += '<button type="button" class="seg-item" data-ag-think="' + tk.id + '" aria-pressed="' + (effTh === tk.id ? 'true' : 'false') + '">' + esc(tk.label) + '</button>';
+          });
+          html += '</div></div></div>';
+
+          /* MCP Switches */
+          MCP_LIST.forEach(function (mcp) {
+            var mode = d.mcpModes[mcp.id];
+            var on = mode === "default" ? globalDefaults.mcps[mcp.id] : d.mcps[mcp.id];
+            html += '<div class="set-item"><div class="set-info"><span class="set-title">' + esc(mcp.name) + '</span><span class="set-sub">' + esc(mcp.desc) + '</span></div>';
+            html += '<div class="set-ctrl"><span class="tag ' + (mcp.cred === '已配置' ? 'tag-brand' : 'tag-warn') + '">凭据：' + esc(mcp.cred) + '</span>';
+            html += '<span class="tag ' + (mode === 'default' ? '' : 'tag-warn') + '">' + (mode === 'default' ? '跟随全局默认' : '单独设置') + '</span>';
+            if (mode === "override") html += '<button type="button" class="btn btn-ghost" style="height:24px;padding:0 6px;font-size:11.5px" data-reset-mcp="' + mcp.id + '">恢复默认</button>';
+            html += '<button type="button" role="switch" class="switch" aria-checked="' + (on ? 'true' : 'false') + '" data-ag-mcp="' + mcp.id + '">' + (on ? '已开启' : '已关闭') + '</button></div></div>';
+          });
+          html += '</div>';
+        }
+        html += '</div>';
+        container.innerHTML = html;
+      }
+
+      function renderReportPanel() {
+        document.querySelectorAll("[data-rep-tab]").forEach(function (b) {
+          b.setAttribute("aria-selected", b.getAttribute("data-rep-tab") === ui.reportTab ? "true" : "false");
+        });
+        var rep = ag().report;
+        var el = document.getElementById("reportScroll");
+        var html = '<article class="rep-sheet" aria-label="' + esc(rep.title) + '">';
+
+        /* Header + Conclusion First */
+        html += '<header class="rep-block"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">';
+        html += '<div><h2 class="rep-h2">' + esc(rep.title) + '</h2>';
+        html += '<div class="rep-meta"><span class="num">观测时间：' + esc(rep.observedAt) + '</span><span>格式：' + (ui.reportTab === 'onepage' ? 'HTML 一页纸' : '完整报告 (MD)') + '</span><span>点击蓝色数值可核对统计窗口与样本分母</span></div></div>';
+        html += '<span class="tag tag-brand">' + esc(rep.verdictShort) + '</span></div>';
+        html += '<div class="rep-verdict"><strong>核心结论：</strong>' + esc(rep.verdict) + '</div>';
+        if (ui.reportTab === "full") {
+          html += '<nav style="display:flex;flex-wrap:wrap;gap:6px;padding-top:10px" aria-label="完整报告章节跳转">';
+          html += '<a href="#rep-s1" class="btn" style="height:24px;padding:0 8px;font-size:11.5px" data-rep-jump="rep-s1">1. 依据与反证详述</a>';
+          html += '<a href="#rep-s2" class="btn" style="height:24px;padding:0 8px;font-size:11.5px" data-rep-jump="rep-s2">2. 结构明细全表</a>';
+          html += '<a href="#rep-s3" class="btn" style="height:24px;padding:0 8px;font-size:11.5px" data-rep-jump="rep-s3">3. 取数口径与局限</a></nav>';
+        }
+        html += '</header>';
+
+        /* Clickable Provenance Strip */
+        if (ui.activeEvi && rep.evidence[ui.activeEvi]) {
+          var ev = rep.evidence[ui.activeEvi];
+          html += '<div class="prov-strip" role="region" aria-label="数据口径核对">';
+          html += '<span><strong>' + esc(ev.label) + '：' + esc(ev.val) + '</strong> · 窗口：<span class="num">' + esc(ev.win) + '</span> · 分母：<span class="num">' + esc(ev.denom) + '</span> · 缺失：<span class="num">' + esc(ev.miss) + '</span>（示例数据）</span>';
+          html += '<button type="button" class="btn" style="height:22px;padding:0 7px;font-size:11px" id="closeEviBtn">收起</button></div>';
+        }
+
+        /* 4-Cell Sample & Call KPI Strip */
+        html += '<div class="kpi-strip">';
+        rep.kpis.forEach(function (k) {
+          html += '<div class="kpi-cell"><span class="kpi-k">' + esc(k.k) + '</span><strong class="kpi-v num">' + esc(k.v) + '</strong><span class="kpi-s">' + esc(k.s) + '</span></div>';
+        });
+        html += '</div>';
+
+        /* Signature Element: Split Evidence-Counter Balance Ledger */
+        html += '<section class="rep-block" id="rep-s1"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">';
+        html += '<strong style="font-size:13.5px;color:var(--yfn-text-primary)">' + (ui.reportTab === 'onepage' ? '判断依据与反证对账' : '1. 分项支持依据、反证与判断变化条件') + '</strong>';
+        html += '<span style="font-size:11px;color:var(--yfn-text-muted)">左：反证风险 ｜ 右：支持依据</span></div>';
+        rep.findings.forEach(function (f) {
+          var cPct = Math.min(100, Math.round((f.con / 5) * 100));
+          var pPct = Math.min(100, Math.round((f.pro / 5) * 100));
+          html += '<div class="ledger-item"><div class="ledger-head"><strong style="color:var(--yfn-text-primary)">' + esc(f.name) + '</strong><span class="tag ' + f.tone + '">' + esc(f.badge) + '</span></div>';
+          html += '<div class="ledger-bar" aria-label="反证 ' + f.con + ' 条，支持依据 ' + f.pro + ' 条">';
+          html += '<span class="lb-con num">反证 ' + f.con + '</span><div class="lb-track is-left"><div class="lb-fill-con" style="width:' + cPct + '%"></div></div>';
+          html += '<div class="lb-axis"></div><div class="lb-track"><div class="lb-fill-pro" style="width:' + pPct + '%"></div></div><span class="lb-pro num">依据 ' + f.pro + '</span></div>';
+          html += '<div class="ledger-cols">';
+          html += '<div class="ledger-col"><div class="ledger-col-lbl">支持依据</div><div>' + f.proHtml + '</div></div>';
+          html += '<div class="ledger-col is-con"><div class="ledger-col-lbl">反证与风险</div><div>' + f.conHtml + '</div></div>';
+          html += '</div>';
+          if (ui.reportTab === "full") {
+            html += '<div style="font-size:12px;color:var(--yfn-text-secondary)">' + esc(f.cond) + '</div>';
+          }
+          html += '</div>';
+        });
+        html += '</section>';
+
+        /* Dense Right-Aligned Comparison Table */
+        html += '<section class="rep-block" id="rep-s2" style="padding:0"><div style="padding:10px 16px;display:flex;justify-content:space-between;align-items:center">';
+        html += '<strong style="font-size:13.5px;color:var(--yfn-text-primary)">' + (ui.reportTab === 'full' ? '2. ' : '') + esc(rep.tableTitle) + '</strong><span class="tag num">等宽数字右对齐</span></div>';
+        html += '<div class="tbl-scroll" tabindex="0" role="region" aria-label="' + esc(rep.tableTitle) + '"><table class="rep-tbl"><thead><tr>';
+        rep.cols.forEach(function (c, i) {
+          var txt = (i === 0 || c.indexOf("焦点") !== -1);
+          html += '<th scope="col"' + (txt ? '' : ' class="is-num"') + '>' + esc(c) + '</th>';
+        });
+        html += '</tr></thead><tbody>';
+        rep.rows.forEach(function (r) {
+          html += '<tr>';
+          r.forEach(function (cell, ci) {
+            if (ci === 0) html += '<th scope="row">' + esc(cell) + '</th>';
+            else html += '<td' + (rep.cols[ci].indexOf("焦点") !== -1 ? '' : ' class="is-num"') + '>' + esc(cell) + '</td>';
+          });
+          html += '</tr>';
+        });
+        html += '</tbody></table></div></section>';
+
+        /* Full Report Extra Methodology & Limitations Section */
+        html += '<footer class="rep-block" id="rep-s3" style="background:var(--yfn-surface-head);font-size:12px;color:var(--yfn-text-secondary)">';
+        if (ui.reportTab === "full") {
+          html += '<strong style="display:block;color:var(--yfn-text-primary);margin-bottom:4px">3. 取数口径与数据局限说明</strong>';
+          html += '<div style="margin-bottom:4px">• 同源输出：本完整报告与 HTML 一页纸由同一份结构化结果生成，全部数值均由代码直接写入而非自由文本拼接。</div>';
+        }
+        html += '<div>• ' + esc(rep.limitNote) + '</div></footer></article>';
+        el.innerHTML = html;
+
+        el.querySelectorAll("[data-evi]").forEach(function (btn) {
+          var id = btn.getAttribute("data-evi");
+          var meta = rep.evidence[id];
+          btn.setAttribute("aria-expanded", ui.activeEvi === id ? "true" : "false");
+          if (meta) btn.setAttribute("aria-label", meta.label + " " + meta.val + "，点击查看口径");
+        });
+      }
+
+      /* Requirement 6: Login Device Panel Contents (DevicePanel.vue parity) */
+      function renderDevicesModal() {
+        var modal = document.getElementById("deviceModal");
+        modal.hidden = !ui.devicesOpen;
+        if (!ui.devicesOpen) return;
+        document.getElementById("devModalCount").textContent = loginDevices.length + " 台有效";
+        var body = document.getElementById("devModalBody");
+        var html = "";
+        if (ui.deviceNotice) {
+          html += '<div style="padding:7px 10px;border-radius:5px;background:var(--yfn-brand-50);border:1px solid var(--yfn-brand-200);color:var(--yfn-brand-700);font-size:12px" role="status">' + esc(ui.deviceNotice) + '</div>';
+        }
+        loginDevices.forEach(function (d) {
+          html += '<div class="dev-item' + (d.current ? ' is-current' : '') + '"><div class="dev-row">';
+          html += '<strong style="color:var(--yfn-text-primary)">' + esc(d.device) + '</strong>';
+          if (d.current) {
+            html += '<span class="tag tag-brand">当前设备</span>';
+          } else {
+            html += '<button type="button" class="btn btn-danger-outline" style="height:25px;padding:0 9px;font-size:11.5px" data-ask-revoke="' + d.id + '">撤销下线</button>';
+          }
+          html += '</div>';
+          html += '<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--yfn-text-secondary)">';
+          html += '<span>登录时间：<strong class="mono">' + esc(d.createdAt) + '</strong></span>';
+          html += '<span>到期时间：<strong class="mono">' + esc(d.expiresAt) + '</strong></span></div>';
+          if (!d.current && ui.confirmRevokeId === d.id) {
+            html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 9px;border-radius:5px;background:var(--yfn-danger-50);border:1px solid var(--yfn-danger-border);color:var(--yfn-rose-hi);font-size:12px">';
+            html += '<span>确定撤销「' + esc(d.device) + '」？撤销后该设备立即退出登录。</span>';
+            html += '<div class="proto-grp"><button type="button" class="btn" style="height:24px" id="cancelRevokeBtn">取消</button>';
+            html += '<button type="button" class="btn btn-danger" style="height:24px" data-do-revoke="' + d.id + '">确认撤销</button></div></div>';
+          }
+          html += '</div>';
+        });
+        if (loginDevices.length === 1) {
+          html += '<div style="padding:12px;text-align:center;border:1px dashed var(--yfn-border-strong);border-radius:6px;font-size:12px;color:var(--yfn-text-muted)">暂无其他已登录设备。</div>';
+        }
+        body.innerHTML = html;
+      }
+
+      function renderAll() {
+        renderChrome();
+        renderLeftRail();
+        renderConversationOrSettings();
+        renderReportPanel();
+        renderDevicesModal();
+      }
+
+      /* Paid button guard: Enter key alone NEVER approves payment */
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && e.target && e.target.closest && e.target.closest("[data-approve-paid]")) {
+          e.preventDefault();
+          e.stopPropagation();
+          ui.paymentEnterWarn = true;
+          renderConversationOrSettings();
+          return;
+        }
+        if (e.key === "Escape") {
+          if (ui.devicesOpen) { ui.devicesOpen = false; renderAll(); return; }
+          if (ui.pickerOpen) { ui.pickerOpen = false; renderConversationOrSettings(); return; }
+          if (ui.editingScopeKey) { ui.editingScopeKey = null; renderConversationOrSettings(); return; }
+          if (ui.activeEvi) { ui.activeEvi = null; renderReportPanel(); return; }
+          if (ui.reportFull) { ui.reportFull = false; renderChrome(); return; }
+        }
+        if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && e.target.closest('[role="tab"]')) {
+          var tab = e.target.closest('[role="tab"]');
+          var tabs = Array.prototype.slice.call(tab.parentElement.querySelectorAll('[role="tab"]'));
+          var ix = tabs.indexOf(tab);
+          if (ix >= 0 && tabs.length > 1) {
+            e.preventDefault();
+            var nxt = tabs[(ix + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+            nxt.focus();
+            nxt.click();
+          }
+        }
+      });
+
+      document.addEventListener("click", function (e) {
+        if (window.innerWidth <= 960 && !ui.leftCollapsed && !e.target.closest("#leftRail") && !e.target.closest("#toggleRailBtn")) {
+          ui.leftCollapsed = true;
+          renderChrome();
+        }
+        if (ui.pickerOpen && !e.target.closest("#runPickerPopover") && !e.target.closest("#runPickerBtn")) {
+          ui.pickerOpen = false;
+          renderConversationOrSettings();
+        }
+        if (e.target.id === "deviceModal") {
+          ui.devicesOpen = false;
+          renderAll();
+          return;
+        }
+
+        var t = e.target.closest("button, a");
+        if (!t) return;
+
+        if (t.hasAttribute("data-rep-jump")) {
+          e.preventDefault();
+          var jEl = document.getElementById(t.getAttribute("data-rep-jump"));
+          if (jEl) jEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+
+        if (t.hasAttribute("data-p-state")) {
+          ui.state = t.getAttribute("data-p-state");
+          ui.settingsTab = "agent";
+          ui.pickerOpen = false;
+          ui.paymentEnterWarn = false;
+          if (ui.state === "finished") ui.reportOpen = true;
+          else { ui.reportOpen = false; ui.reportFull = false; }
+          renderAll();
+          return;
+        }
+
+        if (t.id === "protoGlobalBtn" || t.id === "openGlobalDefaultsBtn") {
+          ui.state = "settings";
+          ui.settingsTab = "global";
+          ui.pickerOpen = false;
+          renderAll();
+          return;
+        }
+
+        if (t.id === "protoDevicesBtn" || t.id === "openDevicesBtn") {
+          ui.devicesOpen = !ui.devicesOpen;
+          ui.confirmRevokeId = null;
+          ui.deviceNotice = "";
+          renderAll();
+          return;
+        }
+
+        if (t.id === "closeDevicesBtn") { ui.devicesOpen = false; renderAll(); return; }
+        if (t.id === "refreshDevicesBtn") { ui.deviceNotice = "已刷新有效登录设备列表（示例数据）"; renderDevicesModal(); return; }
+        if (t.hasAttribute("data-ask-revoke")) { ui.confirmRevokeId = t.getAttribute("data-ask-revoke"); renderDevicesModal(); return; }
+        if (t.id === "cancelRevokeBtn") { ui.confirmRevokeId = null; renderDevicesModal(); return; }
+        if (t.hasAttribute("data-do-revoke")) {
+          var rid = t.getAttribute("data-do-revoke");
+          var found = loginDevices.find(function (d) { return d.id === rid; });
+          loginDevices = loginDevices.filter(function (d) { return d.id !== rid; });
+          ui.confirmRevokeId = null;
+          ui.deviceNotice = found ? ("已撤销设备「" + found.device + "」") : "已撤销设备";
+          renderAll();
+          return;
+        }
+
+        if (t.hasAttribute("data-p-theme")) { ui.theme = t.getAttribute("data-p-theme"); renderAll(); return; }
+        if (t.id === "toggleRailBtn") { ui.leftCollapsed = !ui.leftCollapsed; renderChrome(); return; }
+
+        if (t.hasAttribute("data-pick-agent")) {
+          var aid = t.getAttribute("data-pick-agent");
+          if (aid === "voc") { ui.vocTipOpen = !ui.vocTipOpen; renderLeftRail(); return; }
+          ui.vocTipOpen = false;
+          ui.agentId = aid;
+          var first = AGENTS[aid].history[0];
+          ui.histId = first.id;
+          ui.state = first.state;
+          ui.reportOpen = (ui.state === "finished");
+          ui.reportFull = false;
+          ui.activeEvi = null;
+          ui.extraTurns = [];
+          renderAll();
+          return;
+        }
+
+        if (t.hasAttribute("data-new-chat")) {
+          ui.agentId = t.getAttribute("data-new-chat");
+          ui.state = "empty";
+          ui.reportOpen = false;
+          ui.reportFull = false;
+          ui.extraTurns = [];
+          renderAll();
+          document.getElementById("composerInput").focus();
+          return;
+        }
+
+        if (t.hasAttribute("data-pick-hist")) {
+          var hid = t.getAttribute("data-pick-hist");
+          var hObj = ag().history.find(function (x) { return x.id === hid; });
+          if (hObj) {
+            hObj.unread = false;
+            ui.histId = hid;
+            ui.state = hObj.state;
+            ui.reportOpen = (ui.state === "finished");
+            ui.reportFull = false;
+            ui.activeEvi = null;
+            if (window.innerWidth <= 960) ui.leftCollapsed = true;
+          }
+          renderAll();
+          return;
+        }
+
+        if (t.id === "toggleReportCard") {
+          ui.reportOpen = !ui.reportOpen;
+          if (!ui.reportOpen) ui.reportFull = false;
+          renderAll();
+          return;
+        }
+
+        if (t.id === "closeRepBtn" || t.id === "narrowBackToChatBtn") {
+          ui.reportOpen = false;
+          ui.reportFull = false;
+          renderAll();
+          return;
+        }
+
+        if (t.id === "expandRepBtn") { ui.reportFull = !ui.reportFull; renderChrome(); return; }
+        if (t.hasAttribute("data-rep-tab")) { ui.reportTab = t.getAttribute("data-rep-tab"); renderReportPanel(); return; }
+
+        if (t.hasAttribute("data-evi")) {
+          var eid = t.getAttribute("data-evi");
+          ui.activeEvi = ui.activeEvi === eid ? null : eid;
+          renderReportPanel();
+          return;
+        }
+        if (t.id === "closeEviBtn") { ui.activeEvi = null; renderReportPanel(); return; }
+
+        if (t.id === "runPickerBtn") { ui.pickerOpen = !ui.pickerOpen; renderConversationOrSettings(); return; }
+        if (t.id === "clearNextOverrideBtn") { ag().nextRun.override = false; renderConversationOrSettings(); return; }
+        if (t.hasAttribute("data-pick-think")) {
+          var curEff = effectiveAgentConfig(ag());
+          ag().nextRun = { override: true, channel: curEff.channel, model: curEff.model, thinking: t.getAttribute("data-pick-think") };
+          renderConversationOrSettings();
+          return;
+        }
+
+        if (t.id === "agentSettingsBtn" || t.hasAttribute("data-go-settings")) {
+          ui.state = "settings";
+          ui.settingsTab = t.getAttribute("data-go-settings") || "agent";
+          ui.pickerOpen = false;
+          renderAll();
+          return;
+        }
+        if (t.hasAttribute("data-set-tab")) { ui.settingsTab = t.getAttribute("data-set-tab"); renderAll(); return; }
+        if (t.id === "exitSettingsBtn") { ui.state = "finished"; ui.reportOpen = true; renderAll(); return; }
+
+        if (t.hasAttribute("data-global-think")) { globalDefaults.thinking = t.getAttribute("data-global-think"); renderAll(); return; }
+        if (t.hasAttribute("data-global-mcp")) {
+          var gm = t.getAttribute("data-global-mcp");
+          globalDefaults.mcps[gm] = !globalDefaults.mcps[gm];
+          renderAll();
+          return;
+        }
+
+        if (t.id === "resetAgentAllBtn") {
+          var ad = ag().defaults;
+          ad.channelMode = "default"; ad.modelMode = "default"; ad.thinkingMode = "default"; ad.probeMsg = "";
+          Object.keys(ad.mcpModes).forEach(function (k) { ad.mcpModes[k] = "default"; });
+          ag().nextRun.override = false;
+          renderAll();
+          return;
+        }
+        if (t.hasAttribute("data-reset-ag")) {
+          ag().defaults[t.getAttribute("data-reset-ag") + "Mode"] = "default";
+          renderAll();
+          return;
+        }
+        if (t.hasAttribute("data-ag-think")) {
+          ag().defaults.thinkingMode = "override";
+          ag().defaults.thinking = t.getAttribute("data-ag-think");
+          renderAll();
+          return;
+        }
+        if (t.hasAttribute("data-ag-mcp")) {
+          var mid = t.getAttribute("data-ag-mcp");
+          var df = ag().defaults;
+          var curOn = df.mcpModes[mid] === "default" ? globalDefaults.mcps[mid] : df.mcps[mid];
+          df.mcpModes[mid] = "override";
+          df.mcps[mid] = !curOn;
+          renderAll();
+          return;
+        }
+        if (t.hasAttribute("data-reset-mcp")) { ag().defaults.mcpModes[t.getAttribute("data-reset-mcp")] = "default"; renderAll(); return; }
+        if (t.id === "probeAgBtn") { ag().defaults.probeMsg = "连通测试正常 · 136 ms（示例数据）"; renderAll(); return; }
+
+        if (t.hasAttribute("data-quick-mkt")) { ag().draft.market = t.getAttribute("data-quick-mkt"); renderConversationOrSettings(); return; }
+        if (t.hasAttribute("data-fill-text")) {
+          var ta = document.getElementById("composerInput");
+          ta.value = t.getAttribute("data-fill-text");
+          ta.focus();
+          return;
+        }
+
+        if (t.hasAttribute("data-pick-depth")) {
+          ag().draft.depth = t.getAttribute("data-pick-depth");
+          ag().draft.stale = true;
+          renderConversationOrSettings();
+          return;
+        }
+        if (t.hasAttribute("data-edit-scope")) {
+          ui.editingScopeKey = t.getAttribute("data-edit-scope");
+          renderConversationOrSettings();
+          var si = document.getElementById("scopeEditInput");
+          if (si) si.focus();
+          return;
+        }
+        if (t.id === "saveScopeEditBtn") {
+          var inp = document.getElementById("scopeEditInput");
+          if (inp && ui.editingScopeKey && inp.value.trim()) {
+            ag().draft[ui.editingScopeKey] = inp.value.trim();
+            ag().draft.stale = true;
+          }
+          ui.editingScopeKey = null;
+          renderConversationOrSettings();
+          return;
+        }
+        if (t.id === "cancelScopeEditBtn") { ui.editingScopeKey = null; renderConversationOrSettings(); return; }
+
+        if (t.hasAttribute("data-approve-paid") || t.hasAttribute("data-approve-free")) {
+          ag().draft.stale = false;
+          ui.paymentEnterWarn = false;
+          ui.state = "running";
+          ui.reportOpen = false;
+          renderAll();
+          return;
+        }
+
+        if (t.id === "inlineStopBtn" || t.id === "stopRunBtn") { ui.state = "stopped"; ui.queuedMsg = ""; renderAll(); return; }
+        if (t.id === "demoFinishBtn") { ui.state = "finished"; ui.reportOpen = true; renderAll(); return; }
+        if (t.hasAttribute("data-to-state")) { ui.state = t.getAttribute("data-to-state"); renderAll(); return; }
+        if (t.id === "clearQueueBtn") { ui.queuedMsg = ""; renderConversationOrSettings(); return; }
+
+        if (t.id === "slotBtn") {
+          if (ui.state !== "running") {
+            ui.agentId = "product";
+            ui.histId = "p2";
+            ui.state = "running";
+            ui.reportOpen = false;
+            renderAll();
+          }
+          return;
+        }
+
+        if (t.id === "sendMsgBtn") { submitComposer(); return; }
+
+        if (t.id === "copyRepBtn") {
+          var text = ag().report.title + "\n" + ag().report.verdict;
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function () {});
+          t.textContent = "已复制";
+          setTimeout(function () { t.textContent = "复制"; }, 1200);
+        }
+      });
+
+      document.addEventListener("change", function (e) {
+        var el = e.target;
+        if (el.id === "pickModelSel" || el.id === "pickChannelSel") {
+          var cur = effectiveAgentConfig(ag());
+          ag().nextRun = {
+            override: true,
+            model: el.id === "pickModelSel" ? el.value : cur.model,
+            channel: el.id === "pickChannelSel" ? el.value : cur.channel,
+            thinking: cur.thinking
+          };
+          renderConversationOrSettings();
+        } else if (el.id === "globalChannelSel") { globalDefaults.channel = el.value; renderAll(); }
+        else if (el.id === "globalModelSel") { globalDefaults.model = el.value; renderAll(); }
+        else if (el.id === "agChannelSel") { ag().defaults.channelMode = "override"; ag().defaults.channel = el.value; renderAll(); }
+        else if (el.id === "agModelSel") { ag().defaults.modelMode = "override"; ag().defaults.model = el.value; renderAll(); }
+      });
+
+      function submitComposer() {
+        var ta = document.getElementById("composerInput");
+        var val = ta.value.trim();
+        if (!val) return;
+        ta.value = "";
+        if (ui.state === "running") {
+          ui.queuedMsg = val;
+          renderConversationOrSettings();
+          return;
+        }
+        if (ui.state === "empty" || ui.state === "confirmation" || val.indexOf("范围") !== -1 || val.indexOf("前 100") !== -1) {
+          ag().draft.stale = true;
+          ui.state = "confirmation";
+          ui.reportOpen = false;
+          renderAll();
+          return;
+        }
+        ui.extraTurns.push({
+          q: val,
+          a: "已结合当前报告表格核对：相关分档数值以右对齐明细列为准，缺失样本保持标为「未知」，未触发新付费请求（示例数据）。"
+        });
+        renderConversationOrSettings();
+      }
+
+      document.getElementById("composerInput").addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          /* Enter submits chat/scope modification only, never approves payment */
+          submitComposer();
+        }
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
