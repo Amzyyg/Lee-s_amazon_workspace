@@ -466,6 +466,53 @@ test('restart exposes an interrupted run and entry routes isolate sessions', asy
   await f.wait(session, 'reported');
 });
 
+test('research reconnects during a run and resets from the saved cursor after eviction or restart', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t);
+  const session = await f.edit(await f.create('category'), categoryPatch);
+  const pending = Promise.withResolvers();
+  t.after(() => pending.resolve());
+  f.queue.push(input => pending.promise.then(() => modelReport(input)));
+  const start = await f.request(session.path + '/confirm', { revision: session.revision, useExistingOnly: true });
+  assert.equal(start.status, 202);
+
+  const path = session.path + '/events';
+  const frames = response => Array.from(response.text.matchAll(/^id: (\d+)\nevent: (\w+)\ndata: (.+)$/gm),
+    ([, id, event, payload]) => ({ id: Number(id), event, payload: JSON.parse(payload) }));
+  const first = await f.request(path);
+  const cursor = start.json.cursor;
+  assert.deepEqual(frames(first).map(({ id, event }) => [id, event]), [[cursor, 'reset']]);
+  first.destroyed = true;
+  first.emit('close');
+
+  t.mock.timers.tick(5 * 60 * 1000);
+  const live = await f.request(path + '?cursor=999999', undefined, { 'last-event-id': String(cursor - 1) });
+  t.after(() => { if (!live.writableEnded) live.end(); });
+  assert.deepEqual(frames(live).map(({ id, event }) => [id, event]), [[cursor, 'delta']]);
+  pending.resolve();
+  const reported = await f.wait(session, 'reported');
+  const terminal = await f.request(path + '?cursor=' + cursor);
+  assert.deepEqual(frames(terminal).map(({ id, event }) => [id, event]), [[cursor + 1, 'state'], [cursor + 2, 'end']]);
+  assert.deepEqual(frames(live).slice(1), frames(terminal));
+  assert.ok(live.writableEnded);
+
+  t.mock.timers.tick(5 * 60 * 1000);
+  const reset = [{ id: reported.cursor, event: 'reset', payload: reported }];
+  assert.deepEqual(frames(await f.request(path + '?cursor=' + reported.cursor)), reset);
+  f.restart();
+  assert.deepEqual(frames(await f.request(path + '?cursor=' + reported.cursor)), reset);
+
+  const evidenceId = Object.keys(reported.report.evidence)[0];
+  f.queue.push(() => ({ action: 'followup', segments: [{ evidenceId }] }));
+  const followup = await f.request(session.path + '/send', { content: '样本规模如何？' });
+  assert.equal(followup.status, 200);
+  const after = frames(await f.request(path + '?cursor=' + reported.cursor));
+  assert.deepEqual(after.map(({ id, event }) => [id, event]), [
+    [reported.cursor + 1, 'delta'], [reported.cursor + 2, 'state'], [reported.cursor + 3, 'end'],
+  ]);
+  assert.deepEqual(after.at(-1).payload, followup.json);
+});
+
 test('research uses business auth, origin checks, and optional configuration', async t => {
   const f = fixture(t);
   const path = base('category');

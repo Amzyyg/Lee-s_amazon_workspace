@@ -1869,3 +1869,7 @@ B私有目录`/ql/data/yfn-new-private/`含collector.json、tunnel.json、known_
 - 不自动追加付费或生产操作；不重放发布、不重复添加 Key、不自动换模型（11-26）。
 - `frontend/` 是唯一权威 UI（`erp-next/` 已于 12-16 删除）。
 - 采集接口：28 个操作类与用户点名的 64 项一律排除，不得恢复（`docs/用户排除接口原文.txt`）。
+
+## 2026-12-24 移入：经营分析看板（用户已定删除，不再试用）
+
+| 经营分析看板（12-14 已上线） | 用真实账号登录看 [云端页面](http://{{R_IP_65l6jiwupaatijdhri4nzrvvde}}:18080/overview/business-analysis)（手机 + 桌面）；12-15 06:45 后确认青龙任务 129 首次定时运行成功 | [发布结果](release/combined-ba-20261214/RESULT.md) · [回滚顺序](release/combined-ba-20261214/00-order.txt) |

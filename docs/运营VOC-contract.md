@@ -11,7 +11,7 @@
 | 报告 | `backend/Modules/VocReport.cs` | 九块内容的全部条数和排序，纯计算 |
 | 接口 | `backend/Modules/VocEndpoints.cs`、`VocContracts.cs` | `POST /api/operations/voc/{preview,texts,tags,analyses,report}` |
 | 打标与建议 | `agent/voc/label.mjs` | 发给模型的字段、输出校验、原句核对 |
-| 会话 | `agent/voc/handler.mjs`、`sessions.mjs` | 挂在经营 Agent 服务内，沿用登录、来源检查和同时运行上限 |
+| 会话 | `agent/voc/handler.mjs`、`sessions.mjs` | 由 `agent/server.mjs` 接入，与选品共用登录、来源检查、同时运行上限和断线重连 |
 | 页面 | `frontend/src/views/agent/voc/` | 输入、确认、进度、报告 |
 
 ## 启用条件（正式环境 2026-12-24 已满足，见[上线记录](release/voc-agent-20261224/RESULT.md)）

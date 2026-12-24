@@ -1,3 +1,4 @@
+import { createEventFeeds, createTaskJobs } from '../task-events.mjs';
 import { createSessions } from './sessions.mjs';
 import { adviseThemes, labelBatch } from './label.mjs';
 
@@ -19,25 +20,13 @@ function fail(res, status, code, message = messages[code]) {
   return respond(res, status, { error: { code, message } });
 }
 
-function frame(event, session) {
-  return 'id: ' + session.cursor + '\nevent: ' + event + '\ndata: ' + JSON.stringify(session) + '\n\n';
-}
-
 export function createVocHandler({ directory, api, complete, modelName }) {
   const sessions = createSessions(directory);
-  const jobs = new Map();
-  const feeds = new Map();
-
-  function feed(id) {
-    if (!feeds.has(id)) feeds.set(id, { events: [], listeners: new Set() });
-    return feeds.get(id);
-  }
+  const jobs = createTaskJobs();
+  const feeds = createEventFeeds();
 
   function publish(session, event, report = null) {
-    const current = feed(session.id);
-    current.events.push({ session, event });
-    if (current.events.length > 12) current.events.shift();
-    for (const send of current.listeners) send(frame(event, { ...session, report }), event === 'end');
+    feeds.publish(session.id, session.cursor, event, session, { ...session, report });
   }
 
   function finish(session, change, report) {
@@ -45,45 +34,6 @@ export function createVocHandler({ directory, api, complete, modelName }) {
     publish({ ...saved, cursor: saved.cursor - 1 }, 'state', report);
     publish(saved, 'end', report);
     return saved;
-  }
-
-  function stream(req, res, session, raw, watch) {
-    const cursor = req.headers['last-event-id'] ?? raw ?? '0';
-    if (typeof cursor !== 'string' || !/^\d+$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) {
-      return fail(res, 400, 'invalidRequest');
-    }
-    const current = feed(session.id);
-    if (current.listeners.size >= 8) return fail(res, 429, 'streamLimit');
-    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
-    res.flushHeaders();
-    const send = (data, end) => {
-      if (res.writableEnded || res.destroyed) return;
-      res.write(data);
-      if (end || res.writableLength > 512 * 1024) res.end();
-    };
-    const first = current.events[0]?.session.cursor ?? session.cursor + 1;
-    if (Number(cursor) === 0 || Number(cursor) < first - 1 || Number(cursor) > session.cursor) {
-      send(frame('reset', session));
-    } else {
-      for (const item of current.events) {
-        if (item.session.cursor <= Number(cursor)) continue;
-        const report = item.session.state === 'reported' && item.session.runId === session.runId ? session.report : null;
-        send(frame(item.event, { ...item.session, report }));
-      }
-    }
-    if (session.state !== 'running' || res.writableEnded || res.destroyed) {
-      if (!res.writableEnded && !res.destroyed) res.end();
-      return;
-    }
-    current.listeners.add(send);
-    const clear = watch(status => {
-      const code = status === 'revoked' ? 'loginRequired' : 'authUnavailable';
-      send('event: end\ndata: ' + JSON.stringify({ error: { code, message: messages[code] } }) + '\n\n', true);
-    }, () => send(': keep-alive\n\n'));
-    res.once('close', () => {
-      clear();
-      current.listeners.delete(send);
-    });
   }
 
   async function view(session, cookie) {
@@ -104,8 +54,27 @@ export function createVocHandler({ directory, api, complete, modelName }) {
         if (!id) return respond(res, 200, { sessions: sessions.list() });
         if (!action) return respond(res, 200, await view(session, cookie));
         if (action !== 'events') return fail(res, 404, 'notFound');
-        const snapshot = session.state === 'reported' ? await view(session, cookie) : session;
-        return stream(req, res, snapshot, cursor, watch);
+        let snapshot = session;
+        while (snapshot.state === 'reported') {
+          const reported = await view(snapshot, cookie);
+          const current = sessions.get(id);
+          if (current.cursor === reported.cursor) {
+            snapshot = reported;
+            break;
+          }
+          snapshot = current;
+        }
+        return feeds.stream({
+          req, res, key: id, rawCursor: cursor, snapshot, live: jobs.has(id), watch, fail,
+          authError(status) {
+            const code = status === 'revoked' ? 'loginRequired' : 'authUnavailable';
+            return { error: { code, message: messages[code] } };
+          },
+          replayPayload(saved, current) {
+            const report = saved.state === 'reported' && saved.runId === current.runId ? current.report : null;
+            return { ...saved, report };
+          },
+        });
       }
       if (req.method !== 'POST' || (id && !['edit', 'confirm', 'stop'].includes(action))) {
         return fail(res, 404, 'notFound');
@@ -115,8 +84,8 @@ export function createVocHandler({ directory, api, complete, modelName }) {
         if (Object.keys(body).length) return fail(res, 400, 'invalidRequest');
         if (session.state !== 'running') return respond(res, 200, await view(session, cookie));
         const stopped = finish(session, { state: 'stopped' });
-        jobs.get(id).abort('stopped');
-        jobs.delete(id);
+        jobs.stop(id);
+        feeds.retire(id);
         return respond(res, 200, stopped);
       }
       if (id && !Number.isSafeInteger(body.revision)) return fail(res, 400, 'invalidRequest');
@@ -131,24 +100,20 @@ export function createVocHandler({ directory, api, complete, modelName }) {
         if (session.state === 'clarifying') return fail(res, 400, 'invalidRequest');
         if (session.state === 'blocked') return fail(res, 422, 'blocked');
         if (!hasModel) return fail(res, 503, 'vocUnavailable');
-        const release = reserve();
-        if (!release) return fail(res, 429, 'turnLimit');
-        const controller = new AbortController();
-        const clear = watch(status => controller.abort(status));
+        const job = jobs.begin(id, reserve, watch);
+        if (!job) return fail(res, 429, 'turnLimit');
         let running;
         try {
           running = sessions.confirm(session);
+          publish(running, 'state');
         } catch (error) {
-          clear();
-          release();
+          job.done();
+          feeds.retire(id);
           throw error;
         }
-        jobs.set(id, controller);
-        publish(running, 'state');
-        void run(running, cookie, controller.signal).finally(() => {
-          clear();
-          if (jobs.get(id) === controller) jobs.delete(id);
-          release();
+        void run(running, cookie, job.controller.signal).finally(() => {
+          job.done();
+          if (!jobs.has(id)) feeds.retire(id);
         });
         return respond(res, 202, running);
       }
@@ -169,6 +134,7 @@ export function createVocHandler({ directory, api, complete, modelName }) {
       if (current?.state === 'running') return fail(res, 409, 'running');
       const saved = sessions.prepare(current, request, preview);
       publish(saved, 'state');
+      feeds.retire(saved.id);
       return respond(res, id ? 200 : 201, saved);
     } catch (error) {
       if (error.code && error.reason) return fail(res, error.status ?? 400, error.code, redact(error.reason));

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createEventFeeds, createTaskJobs } from '../task-events.mjs';
 import { createSessions } from './sessions.mjs';
 import { loadSnapshot } from './snapshot.mjs';
 import { buildEvidence, latestCompleteMonth, monthsEndingAt, parseLengthSpecification, reviewLength } from './metrics.mjs';
@@ -383,81 +384,20 @@ function selectReportEvidence(report, messages) {
 
 export function createResearchHandler({ directory, getSnapshot = loadSnapshot, turn }) {
   const sessions = createSessions(directory);
-  const feeds = new Map();
-  const jobs = new Map();
+  const feeds = createEventFeeds();
+  const jobs = createTaskJobs();
   let loading;
 
-  function feed(session) {
-    const key = session.entry + '/' + session.id;
-    if (!feeds.has(key)) feeds.set(key, { cursor: session.cursor, frames: [], listeners: new Set(), key });
-    return feeds.get(key);
-  }
-
-  function view(session, cursor = feeds.get(session.entry + '/' + session.id)?.cursor ?? session.cursor) {
-    const { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId, messages, error } = session;
+  function view(session) {
+    const { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId, messages, cursor, error } = session;
     const report = session.report && confirmedRevision === revision ? selectReportEvidence(session.report, messages) : null;
     return { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId, report, messages, cursor, error };
   }
 
   function publish(session, event, data) {
-    const current = feed(session);
-    const cursor = ++current.cursor;
-    const payload = event === 'delta' ? { text: data } : data ?? view(session, cursor);
-    const frame = 'id: ' + cursor + '\nevent: ' + event + '\ndata: ' + JSON.stringify(payload) + '\n\n';
-    current.frames.push({ frame, cursor });
-    while (current.frames.length > 12) current.frames.shift();
-    for (const listener of current.listeners) listener(frame, event === 'end');
-  }
-
-  function stream(req, res, session, raw, watch) {
-    const cursor = req.headers['last-event-id'] ?? raw ?? '0';
-    if (typeof cursor !== 'string' || !/^\d+$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) {
-      return fail(res, 400, 'invalidRequest');
-    }
-    const current = feed(session);
-    if (current.listeners.size >= 8) return fail(res, 429, 'streamLimit');
-    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' });
-    res.flushHeaders();
-    const send = (frame, end) => {
-      if (res.writableEnded || res.destroyed) return;
-      res.write(frame);
-      if (end || res.writableLength > 512 * 1024) res.end();
-    };
-    const first = current.frames[0]?.cursor ?? current.cursor + 1;
-    if (Number(cursor) === 0 || Number(cursor) < first - 1 || Number(cursor) > current.cursor) {
-      send('id: ' + current.cursor + '\nevent: reset\ndata: ' + JSON.stringify(view(session)) + '\n\n');
-    } else {
-      for (const item of current.frames) if (item.cursor > Number(cursor)) send(item.frame);
-    }
-    if (!jobs.has(current.key) || res.writableEnded || res.destroyed) {
-      if (!res.writableEnded && !res.destroyed) res.end();
-      return;
-    }
-    current.listeners.add(send);
-    const clear = watch(status => {
-      const code = status === 'revoked' ? 'loginRequired' : 'authUnavailable';
-      send('event: end\ndata: ' + JSON.stringify({ error: { code, message: errors[code] } }) + '\n\n', true);
-    }, () => send(': keep-alive\n\n'));
-    res.once('close', () => {
-      clear();
-      current.listeners.delete(send);
-    });
-  }
-
-  function begin(session, reserve, watch) {
-    const release = reserve();
-    if (!release) return null;
-    const key = session.entry + '/' + session.id;
-    const controller = new AbortController();
-    const clear = watch(status => controller.abort(status));
-    controller.signal.addEventListener('abort', clear, { once: true });
-    jobs.set(key, controller);
-    function done() {
-      clear();
-      if (jobs.get(key) === controller) jobs.delete(key);
-      release();
-    }
-    return { controller, done };
+    session.cursor = sessions.advanceCursor(session.entry, session.id);
+    const payload = event === 'delta' ? { text: data } : data ?? view(session);
+    feeds.publish(session.entry + '/' + session.id, session.cursor, event, payload);
   }
 
   function prepare(entry, id, revision, snapshot, options, draft) {
@@ -595,26 +535,32 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     const match = route.exec(req.url);
     if (!match) return fail(res, 404, 'notFound');
     const [, entry, id, action, cursor] = match;
+    const key = entry + '/' + id;
     if (cursor && action !== 'events') return fail(res, 404, 'notFound');
     const session = id ? sessions.get(entry, id) : null;
     if (id && !session) return fail(res, 404, 'notFound');
     if (req.method === 'GET') {
       if (!id) return respond(res, 200, { sessions: sessions.list(entry) });
       if (!action) return respond(res, 200, view(session));
-      if (action === 'events') return stream(req, res, session, cursor, watch);
+      if (action === 'events') return feeds.stream({
+        req, res, key, rawCursor: cursor, snapshot: view(session), live: jobs.has(key), watch, fail,
+        authError(status) {
+          const code = status === 'revoked' ? 'loginRequired' : 'authUnavailable';
+          return { error: { code, message: errors[code] } };
+        },
+      });
       return fail(res, 404, 'notFound');
     }
     if (req.method !== 'POST' || (id && !['send', 'edit', 'confirm', 'stop'].includes(action))) {
       return fail(res, 404, 'notFound');
     }
-    const key = entry + '/' + id;
     if (action === 'stop') {
       if (!exact(body, [])) return fail(res, 400, 'invalidRequest');
       const saved = sessions.stop(entry, id);
-      jobs.get(key)?.abort('stopped');
-      jobs.delete(key);
+      jobs.stop(key);
       publish(saved, 'state');
       publish(saved, 'end');
+      feeds.retire(key);
       return respond(res, 200, view(saved));
     }
     const snapshot = await (loading ??= getSnapshot());
@@ -643,6 +589,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       const edited = sessions.edit(entry, id, body.revision, normalizeDraftPatch(patch, current.draft, options));
       const prepared = prepare(entry, id, edited.revision, snapshot, options, edited.draft);
       publish(prepared, 'state');
+      feeds.retire(key);
       return respond(res, 200, view(prepared));
     }
     if (action === 'send' && (!exact(body, ['content']) || !text(body.content, 8192))) {
@@ -655,18 +602,26 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       }
     }
     if (!hasModel) return fail(res, 503, 'researchUnavailable');
-    const job = begin(current, reserve, watch);
+    const job = jobs.begin(key, reserve, watch);
     if (!job) return fail(res, 429, 'turnLimit');
-    if (action === 'send') return send(current, redact(body.content.trim()), snapshot, options, job, redact, res);
+    const task = {
+      controller: job.controller,
+      done() {
+        job.done();
+        if (!jobs.has(key)) feeds.retire(key);
+      },
+    };
+    let running;
     try {
+      if (action === 'send') return send(current, redact(body.content.trim()), snapshot, options, task, redact, res);
       sessions.confirm(entry, id, body.revision, body.useExistingOnly);
+      running = sessions.get(entry, id);
+      publish(running, 'state');
     } catch (error) {
-      job.done();
+      task.done();
       throw error;
     }
-    const running = sessions.get(entry, id);
-    publish(running, 'state');
-    void runReport(running, snapshot, job, redact);
+    void runReport(running, snapshot, task, redact);
     return respond(res, 202, view(running));
   };
 }

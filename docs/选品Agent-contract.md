@@ -5,11 +5,11 @@
 ## 组成
 | 部分 | 文件 | 说明 |
 |---|---|---|
-| 接口与流程 | `agent/research/handler.mjs` | 挂在经营 Agent 服务内，沿用登录、来源检查、同时运行上限和脱敏 |
+| 接口与流程 | `agent/research/handler.mjs` | 由 `agent/server.mjs` 接入，登录、来源检查、同时运行上限和脱敏在 `agent/runtime.mjs`，停止和断线重连在 `agent/task-events.mjs` |
 | 指标 | `agent/research/metrics.mjs` | 全部数字由代码计算，每项有标识、中文名、单位、窗口、分母、缺失数和来源 |
 | 方法 | `agent/research/skills/*/SKILL.md` | 每个入口只加载自己的一份，经营 Agent 不加载 |
 | 文字分析 | `agent/research/narrative.mjs` | 模型只写文字、引用数字标识；没有出处的数字、百分比、ASIN 不显示 |
-| 记录 | `agent/research/sessions.mjs` | 按入口和会话存文件，重启后保留 |
+| 记录 | `agent/research/sessions.mjs` | 按入口和会话存文件，重启后保留。进度编号也存在文件里 |
 | 数据 | `agent/research/uk-snapshot.json` | 只由 `build-snapshot.mjs` 从缓存生成，不手改 |
 | 页面 | `frontend/src/views/agent/research/` | 聊天在左、报告在右 |
 
@@ -41,4 +41,4 @@
 | 加强 | 还缺历史榜单、关键词 | 缺得更多 |
 
 ## 检查
-在 `agent/`：`npm ci --ignore-scripts` 后 `node --test research/*.test.mjs business/*.test.mjs`（108 项，含 19 个对账数字和整张上架时长表）。重建数据：`node research/build-snapshot.mjs --source <主目录> --check`，缓存在主目录 `tmp/` 两个 2026-12 水管目录。
+在 `agent/`：`npm ci --ignore-scripts` 后 `npm test`（选品、VOC、经营共 127 项，含 19 个对账数字和整张上架时长表）。重建数据：`node research/build-snapshot.mjs --source <主目录> --check`，缓存在主目录 `tmp/` 两个 2026-12 水管目录。

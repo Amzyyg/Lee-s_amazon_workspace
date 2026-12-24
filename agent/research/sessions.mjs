@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { markInterrupted, readSessionFile, writeSessionFile } from '../session-files.mjs';
 import { resolveMessageEvidence } from './narrative.mjs';
 
 const processRunOwner = randomUUID();
@@ -22,14 +23,8 @@ export function createSessions(directory) {
   }
 
   function read(path) {
-    let raw;
-    try {
-      raw = readFileSync(path, 'utf8');
-    } catch (error) {
-      if (error.code === 'ENOENT') return null;
-      throw error;
-    }
-    const state = JSON.parse(raw);
+    const state = readSessionFile(path);
+    if (state === null) return null;
     if (state.state === undefined) {
       state.id = state.sessionId;
       state.title = '';
@@ -39,15 +34,15 @@ export function createSessions(directory) {
       state.question = null;
       state.estimate = { ...emptyEstimate };
       state.gaps = [];
-      state.cursor = 0;
+      state.cursor ??= 0;
       state.error = null;
-      state.updatedAt = statSync(path).mtime.toISOString();
+      state.updatedAt ??= statSync(path).mtime.toISOString();
       if (state.confirmation) state.confirmation.useExistingOnly = false;
     }
-    if (state.run?.status === 'running' && state.run.owner !== processRunOwner) {
-      state.run.status = 'interrupted';
-      if (state.state === 'running') state.state = 'interrupted';
-    }
+    markInterrupted(state, current => current.run?.status === 'running' && current.run.owner !== processRunOwner, current => {
+      current.run.status = 'interrupted';
+      if (current.state === 'running') current.state = 'interrupted';
+    });
     if (state.report?.evidence) {
       for (const message of state.messages) {
         if (message.role === 'assistant' && !message.evidence && message.segments) {
@@ -61,14 +56,7 @@ export function createSessions(directory) {
 
   function write(path, state) {
     state.updatedAt = new Date().toISOString();
-    mkdirSync(dirname(path), { recursive: true });
-    const temporary = `${path}.${randomUUID()}.tmp`;
-    try {
-      writeFileSync(temporary, JSON.stringify(state), { flag: 'wx' });
-      renameSync(temporary, path);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    writeSessionFile(path, state);
   }
 
   function get(entry, sessionId) {
@@ -112,6 +100,16 @@ export function createSessions(directory) {
     const changed = change(state);
     if (changed !== false) write(path, state);
     return state;
+  }
+
+  function advanceCursor(entry, sessionId) {
+    const path = pathFor(entry, sessionId);
+    const state = readSessionFile(path);
+    if (state === null) throw new Error('Research session does not exist');
+    if (state.state === undefined) state.updatedAt ??= statSync(path).mtime.toISOString();
+    state.cursor = (state.cursor ?? 0) + 1;
+    writeSessionFile(path, state);
+    return state.cursor;
   }
 
   function requireRevision(state, revision) {
@@ -207,5 +205,5 @@ export function createSessions(directory) {
     });
   }
 
-  return { create, get, list, edit, setPreparation, confirm, stop, finishRun, appendMessage, recordValidation };
+  return { create, get, list, edit, setPreparation, confirm, stop, finishRun, appendMessage, recordValidation, advanceCursor };
 }

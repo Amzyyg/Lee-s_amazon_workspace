@@ -15,7 +15,7 @@
 - 首版只读调查与建议，不授予模型任意 Shell、任意 SQL、文件系统或广告/价格写权限。
 - 私有设置仅放项目根 `private/agent/`（需要时才创建）；不在本目录放 `.env` 或密钥。其他模块的模型配置不得未经确认复用。
 - 真实模型、收费 MCP、新采集与服务器操作均按本次明确授权执行；既有采集加工链继续走青龙，不另建采集链。
-- 固定Pi SDK1.5.0，宿主权限none/asin/workspace：普通会话无经营工具；ASIN会话原四工具且scope不可由模型更改；显式工作台授权后仅workbench_catalog/query访问固定白名单。旧普通会话须明确确认才扩权，角色/知识/Skills不授予权限。详见../docs/agent/WORKBENCH-DATA-CONTRACT.md；禁止将会对账写状态的GET当纯只读。压缩/历史/证据按会话隔离，不加载个人资源或编码工具；MCP仍预留、巡查未接。
+- 固定 `@earendil-works/pi-ai` 1.11.0，不用完整会话层，宿主权限none/asin/workspace：普通会话无经营工具；ASIN会话原四工具且scope不可由模型更改；显式工作台授权后仅workbench_catalog/query访问固定白名单。旧普通会话须明确确认才扩权，角色/知识/Skills不授予权限。详见../docs/agent/WORKBENCH-DATA-CONTRACT.md；禁止将会对账写状态的GET当纯只读。压缩/历史/证据按会话隔离，不加载个人资源或编码工具；MCP仍预留、巡查未接。
 
 ## 验证与进度
 

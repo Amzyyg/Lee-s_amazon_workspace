@@ -1,29 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { markInterrupted, readSessionFile, writeSessionFile } from '../session-files.mjs';
 
 export function createSessions(directory) {
   const root = resolve(directory);
   const pathFor = id => join(root, 'session-' + id + '.json');
 
   function get(id) {
-    const path = pathFor(id);
-    return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+    return readSessionFile(pathFor(id));
   }
 
   function save(current, change, events = 1) {
     const session = {
       ...current, ...change, report: null, cursor: current.cursor + events, updatedAt: new Date().toISOString(),
     };
-    mkdirSync(root, { recursive: true });
-    const path = pathFor(session.id);
-    const temporary = path + '.' + randomUUID() + '.tmp';
-    try {
-      writeFileSync(temporary, JSON.stringify(session), { flag: 'wx' });
-      renameSync(temporary, path);
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    writeSessionFile(pathFor(session.id), session);
     return session;
   }
 
@@ -34,7 +26,7 @@ export function createSessions(directory) {
   }
 
   for (const session of all()) {
-    if (session.state === 'running') save(session, { state: 'interrupted' });
+    markInterrupted(session, current => current.state === 'running', current => save(current, { state: 'interrupted' }));
   }
 
   function list() {

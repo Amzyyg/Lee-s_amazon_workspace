@@ -254,6 +254,111 @@ test('reload interrupts a running session and advances the cursor', async t => {
   assert.equal((await f.request(f.path)).json.state, 'interrupted');
 });
 
+test('VOC replay hydrates the report and idle-cap eviction leaves another stream active', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t, 1);
+  await f.create();
+  const finishedPath = f.path + '/events';
+  assert.equal((await f.confirm()).status, 202);
+  const finished = await f.wait('reported');
+
+  const frames = response => Array.from(response.text.matchAll(/^id: (\d+)\nevent: (\w+)\ndata: (.+)$/gm),
+    ([, id, event, payload]) => ({ id: Number(id), event, payload: JSON.parse(payload) }));
+  const report = f.handlers.report;
+  f.handlers.report = () => ({ ...report(), tags: tags.map(tag => ({ ...tag, name: tag.name + '（更新）' })) });
+  const recent = frames(await f.request(finishedPath + '?cursor=' + (finished.cursor - 1)));
+  assert.deepEqual(recent, [{
+    id: finished.cursor, event: 'end', payload: { ...finished, report: f.handlers.report() },
+  }]);
+
+  const pending = Promise.withResolvers();
+  t.after(() => pending.resolve());
+  const texts = f.handlers.texts;
+  f.handlers.texts = async body => { await pending.promise; return texts(body); };
+  await f.create();
+  const running = (await f.confirm()).json;
+  const activePath = f.path + '/events';
+  const live = await f.request(activePath);
+  t.after(() => { if (!live.writableEnded) live.end(); });
+  assert.deepEqual(frames(live).map(({ id, event }) => [id, event]), [[running.cursor, 'reset']]);
+
+  for (let i = 0; i < 128; i++) assert.equal((await f.request('', request)).status, 201);
+  const reset = frames(await f.request(finishedPath + '?cursor=' + finished.cursor));
+  assert.deepEqual(reset, [{
+    id: finished.cursor, event: 'reset', payload: { ...finished, report: f.handlers.report() },
+  }]);
+  assert.equal(live.writableEnded, undefined);
+  const activeReplay = await f.request(activePath + '?cursor=' + (running.cursor - 1));
+  t.after(() => { if (!activeReplay.writableEnded) activeReplay.end(); });
+  assert.deepEqual(frames(activeReplay).map(({ id, event }) => [id, event]), [[running.cursor, 'state']]);
+
+  pending.resolve();
+  const reported = await f.wait('reported');
+  assert.deepEqual(frames(live).map(({ id, event }) => [id, event]), [
+    [running.cursor, 'reset'], [reported.cursor - 1, 'state'], [reported.cursor, 'end'],
+  ]);
+  assert.deepEqual(frames(live).slice(1), frames(activeReplay).slice(1));
+  assert.deepEqual(frames(live).at(-1).payload, reported);
+  assert.ok(live.writableEnded);
+  assert.ok(activeReplay.writableEnded);
+  assert.equal(f.releases, 2);
+});
+
+test('VOC reconnect replays the running state when a retry advances the cursor during report reconstruction', async t => {
+  const f = fixture(t, 1);
+  const advise = f.advise;
+  f.advise = () => { throw new Error('advice failure'); };
+  await f.create();
+  assert.equal((await f.confirm()).status, 202);
+  const previous = await f.wait('reported');
+  assert.equal(previous.error.code, 'adviceFailed');
+  f.advise = advise;
+
+  const reportStarted = Promise.withResolvers();
+  const releaseReport = Promise.withResolvers();
+  const releaseRetry = Promise.withResolvers();
+  t.after(() => {
+    releaseReport.resolve();
+    releaseRetry.resolve();
+  });
+  const report = f.handlers.report;
+  f.handlers.report = async body => {
+    reportStarted.resolve();
+    await releaseReport.promise;
+    return report(body);
+  };
+  const texts = f.handlers.texts;
+  f.handlers.texts = async body => {
+    await releaseRetry.promise;
+    return texts(body);
+  };
+  const priorReports = f.calls.filter(call => call.path === 'report').length;
+  const reconnect = f.request(f.path + '/events?cursor=' + previous.cursor);
+  await reportStarted.promise;
+  const retry = await f.confirm();
+  releaseReport.resolve();
+  const stream = await reconnect;
+  t.after(() => { if (!stream.writableEnded) stream.end(); });
+  const beforeRetryFinished = stream.text;
+  const reconnectReports = f.calls.filter(call => call.path === 'report').length - priorReports;
+  releaseRetry.resolve();
+  const finished = await f.wait('reported');
+
+  const frames = text => Array.from(text.matchAll(/^id: (\d+)\nevent: (\w+)\ndata: (.+)$/gm),
+    ([, id, event, payload]) => ({ id: Number(id), event, payload: JSON.parse(payload) }));
+  assert.equal(retry.status, 202);
+  assert.equal(retry.json.state, 'running');
+  assert.notEqual(retry.json.runId, previous.runId);
+  assert.equal(reconnectReports, 1);
+  assert.deepEqual(frames(beforeRetryFinished), [{ id: previous.cursor + 1, event: 'state', payload: retry.json }]);
+  const events = frames(stream.text);
+  assert.deepEqual(events.map(({ id, event }) => [id, event]), [
+    [retry.json.cursor, 'state'], [retry.json.cursor + 1, 'state'], [retry.json.cursor + 2, 'end'],
+  ]);
+  assert.deepEqual(events.at(-1).payload, finished);
+  assert.ok(stream.writableEnded);
+});
+
 test('a failed batch continues, with fresh tags after each successful save', async t => {
   const f = fixture(t, 18);
   f.items[0].status = 'complete';

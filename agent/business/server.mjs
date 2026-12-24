@@ -1,146 +1,21 @@
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { createAgentHandler, startAgentServer } from '../server.mjs';
 import { createSessions } from './sessions.mjs';
-import { createResearchHandler } from '../research/handler.mjs';
-import { createVocHandler } from '../voc/handler.mjs';
 
 const prefix = '/api/agent/v2';
-const verifyUrl = 'http://127.0.0.1:5080/api/auth/verify';
-
-function configured({ localKey, origin, channels, port }) {
-  const valid = value => typeof value === 'string' && value.trim().length > 0;
-  return valid(localKey) && /^[!-~]+$/.test(localKey) &&
-    Number.isInteger(port) && port > 0 && port <= 65535 &&
-    valid(origin) && /^https?:\/\//.test(origin) && new URL(origin).origin === origin &&
-    Array.isArray(channels) && channels.length > 0 &&
-    channels.every(({ id, api, baseUrl, apiKey, models }) =>
-      valid(id) && valid(api) && valid(apiKey) && valid(baseUrl) &&
-      ['http:', 'https:'].includes(new URL(baseUrl).protocol) &&
-      Array.isArray(models) && models.length > 0 &&
-      models.every(model => valid(model.id) &&
-        (model.reasoning === undefined || typeof model.reasoning === 'boolean')));
-}
-
-function sessionCookie(header = '') {
-  if (header.length > 8192) return;
-  const pairs = header.split(';').map(part => part.trim())
-    .filter(part => part.startsWith('yfn_admin_session='));
-  if (pairs.length === 1 && /^yfn_admin_session=[a-f0-9]{64}$/i.test(pairs[0])) return pairs[0];
-}
-
-function json(res, status, value) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(value));
-}
-
-async function bodyOf(req) {
-  if (Number(req.headers['content-length']) > 16384) return 413;
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > 16384) return 413;
-    chunks.push(chunk);
-  }
-  if (!size) return {};
-  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return 415;
-  try {
-    const body = JSON.parse(Buffer.concat(chunks).toString());
-    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
-  } catch {
-    return 400;
-  }
-  return 400;
-}
 
 export function createHandler(config, { listModels, runTurn, probe, tools, callTool, fetchImpl = fetch, getResearchSnapshot }) {
-  if (!configured(config)) throw new Error('Invalid service configuration');
-  const { localKey, channels, origin } = config;
-  const sessions = createSessions();
-  const models = listModels(channels).map(({ channel, model, ready }) => {
-    const source = channels.find(item => item.id === channel);
-    const api = ['openai-completions', 'openai-responses', 'anthropic-messages'].includes(source.api)
-      ? source.api : undefined;
-    const reasoning = source.models.find(item => item.id === model)?.reasoning;
-    return { channel, model, ready, api, reasoning };
+  return createAgentHandler(config, {
+    listModels, runTurn, fetchImpl, getResearchSnapshot,
+    createLegacyHandler: ({ runtime, json }) =>
+      createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, callTool, fetchImpl }),
   });
+}
+
+function createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, callTool, fetchImpl }) {
+  const { localKey, channels } = config;
+  const { models, watch, reserve, secretsFor, redact } = runtime;
+  const sessions = createSessions();
   const catalog = tools.map(({ name, description }) => ({ name, description }));
-  let active = 0;
-  const researchModel = models.find(item => item.ready);
-  const research = typeof config.researchDirectory === 'string' && config.researchDirectory.trim()
-    ? createResearchHandler({
-        directory: config.researchDirectory,
-        getSnapshot: getResearchSnapshot,
-        turn: ({ systemPrompt, input, maxTokens }, signal) => runTurn({
-          channels, channel: researchModel.channel, model: researchModel.model, systemPrompt, maxTokens,
-          messages: [{ role: 'user', content: input }], signal, tools: [], onDelta() {}, onTool() {},
-          callTool() { throw new Error('Research tools are disabled'); },
-        }),
-      })
-    : null;
-
-  async function api(path, body, { cookie, signal }) {
-    const response = await fetchImpl(new URL('/api/operations/voc/' + path, 'http://127.0.0.1:5080').href, {
-      method: 'POST', redirect: 'error', signal,
-      headers: { Cookie: cookie, 'X-Yfn-Local-Key': localKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (response.ok) return response.json();
-    const error = new Error('VOC API request failed');
-    error.status = response.status;
-    try {
-      const payload = await response.json();
-      if (payload.code !== undefined) error.code = payload.code;
-      error.reason = payload.reason ?? payload.message;
-    } catch {}
-    if (response.status === 401) error.code = 'loginRequired';
-    throw error;
-  }
-
-  async function complete({ system, prompt, signal }) {
-    const { text } = await runTurn({
-      channels, channel: researchModel.channel, model: researchModel.model, systemPrompt: system, maxTokens: 16384,
-      messages: [{ role: 'user', content: prompt }], signal, tools: [], onDelta() {}, onTool() {},
-      callTool() { throw new Error('VOC tools are disabled'); },
-    });
-    return text;
-  }
-
-  const voc = typeof config.vocDirectory === 'string' && config.vocDirectory.trim()
-    ? createVocHandler({
-        directory: config.vocDirectory, api, complete, modelName: researchModel?.model,
-      })
-    : null;
-
-  async function verify(cookie) {
-    try {
-      const response = await fetchImpl(verifyUrl, {
-        headers: { Cookie: cookie, 'X-Yfn-Local-Key': localKey },
-        redirect: 'error', signal: AbortSignal.timeout(5000)
-      });
-      if (response.status === 204) return 204;
-      await response.body?.cancel();
-      if (response.status === 401) return 401;
-    } catch {
-      return 503;
-    }
-    return 503;
-  }
-
-  function watch(cookie, cancel, heartbeat) {
-    let closed = false;
-    const timer = setInterval(async () => {
-      const status = await verify(cookie);
-      if (closed) return;
-      if (status !== 204) cancel(status === 401 ? 'revoked' : 'authUnavailable');
-      else heartbeat?.();
-    }, 10000);
-    return () => {
-      closed = true;
-      clearInterval(timer);
-    };
-  }
-
   function stream(res, session, cursor, cookie) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no'
@@ -166,59 +41,12 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
     });
   }
 
-  async function handle(req, res) {
-    res.setHeader('Cache-Control', 'no-store');
-    const researchRoute = req.url.startsWith(prefix + '/research/');
-    const vocRoute = req.url.startsWith(prefix + '/voc/');
-    const researchErrors = {
-      loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
-      originRejected: '请求来源不符合要求。', invalidRequest: '请求格式无效。',
-      researchUnavailable: '调研服务暂不可用。', vocUnavailable: '分析服务暂不可用。',
-    };
-    const fail = (status, code) => json(res, status, researchRoute || vocRoute
-      ? { error: { code, message: researchErrors[code] } } : { code });
-    const cookie = sessionCookie(req.headers.cookie);
-    const auth = cookie ? await verify(cookie) : 401;
-    if (auth === 401) return fail(401, 'loginRequired');
-    if (auth !== 204) return fail(503, 'authUnavailable');
-
-    const write = req.method === 'POST';
-    if (write && (req.headers.origin !== origin ||
-        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))) {
-      return fail(403, 'originRejected');
-    }
-    if (researchRoute || vocRoute) {
-      const handler = researchRoute ? research : voc;
-      if (!handler) return fail(503, researchRoute ? 'researchUnavailable' : 'vocUnavailable');
-      const body = write ? await bodyOf(req) : {};
-      if (typeof body === 'number') return fail(body, 'invalidRequest');
-      if (write) {
-        const status = await verify(cookie);
-        if (status === 401) return fail(401, 'loginRequired');
-        if (status !== 204) return fail(503, 'authUnavailable');
-      }
-      const secrets = [cookie.slice('yfn_admin_session='.length), localKey, ...channels.map(item => item.apiKey)];
-      const redact = text => {
-        let value = text.replace(/(?:yfn_admin_session=|x-yfn-local-key\s*:\s*|bearer\s+)[^\s;]+/gi, '…');
-        for (const secret of secrets) value = value.replaceAll(secret, '…');
-        return value;
-      };
-      return handler({
-        req, res, body, redact, hasModel: Boolean(researchModel), cookie,
-        watch: (cancel, heartbeat) => watch(cookie, cancel, heartbeat),
-        reserve() {
-          if (active >= 2) return null;
-          active++;
-          return () => { active--; };
-        },
-      });
-    }
+  return async function handle({ req, res, cookie, write, readWriteBody, fail }) {
     const match = /^\/api\/agent\/v2\/sessions\/([a-f0-9-]+)(?:\/(send|stop|events))?(?:\?cursor=(\d+))?$/.exec(req.url);
     const session = match && sessions.get(match[1]);
     const action = match?.[2];
     if (match && (!session || (match[3] && action !== 'events'))) return fail(404, 'notFound');
     if (req.method === 'GET') {
-      if (req.url === prefix + '/models') return json(res, 200, { models });
       if (req.url === prefix + '/tools') return json(res, 200, { tools: catalog });
       if (req.url === prefix + '/sessions') return json(res, 200, { sessions: sessions.list() });
       if (session && !action) return json(res, 200, sessions.snapshot(session));
@@ -234,11 +62,8 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
     if (!write || !(creating || probing || action === 'stop' || action === 'send')) {
       return fail(404, 'notFound');
     }
-    const body = await bodyOf(req);
-    if (typeof body === 'number') return fail(body, 'invalidRequest');
-    const currentAuth = await verify(cookie);
-    if (currentAuth === 401) return fail(401, 'loginRequired');
-    if (currentAuth !== 204) return fail(503, 'authUnavailable');
+    const body = await readWriteBody();
+    if (!body) return;
     if (session && sessions.get(session.id) !== session) return fail(404, 'notFound');
     if (creating || action === 'stop') {
       if (Object.keys(body).length) return fail(400, 'invalidRequest');
@@ -255,16 +80,16 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
       return fail(400, 'invalidRequest');
     }
     if (session?.turn) return fail(409, 'running');
-    if (active >= 2) return fail(429, 'turnLimit');
+    const releaseSlot = reserve();
+    if (!releaseSlot) return fail(429, 'turnLimit');
 
     const controller = new AbortController();
     const { signal } = controller;
     const clear = watch(cookie, status => controller.abort(status));
     signal.addEventListener('abort', clear, { once: true });
-    active++;
     function release() {
       clear();
-      active--;
+      releaseSlot();
     }
     if (probing) {
       const disconnect = () => controller.abort('disconnected');
@@ -283,9 +108,8 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
       return signal.reason === 'revoked' ? fail(401, 'loginRequired') : fail(503, 'authUnavailable');
     }
 
-    const secrets = [cookie.slice('yfn_admin_session='.length), localKey, ...channels.map(item => item.apiKey)];
-    let safeContent = content.replace(/(?:yfn_admin_session=|x-yfn-local-key\s*:\s*|bearer\s+)[^\s;]+/gi, '…');
-    for (const secret of secrets) safeContent = safeContent.replaceAll(secret, '…');
+    const secrets = secretsFor(cookie);
+    const safeContent = redact(cookie, content);
     let evidence;
     sessions.start(session, { channel, model, content: safeContent }, controller, async callbacks => runTurn({
       channels, channel, model, tools, ...callbacks,
@@ -316,29 +140,15 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
       }
     })).finally(release);
     return json(res, 202, sessions.snapshot(session));
-  }
-
-  return (req, res) => handle(req, res).catch(() => {
-    if (res.headersSent) res.end();
-    else if (req.url.startsWith(prefix + '/research/')) json(res, 500, {
-      error: { code: 'serviceError', message: '调研服务暂不可用。' },
-    });
-    else if (req.url.startsWith(prefix + '/voc/')) json(res, 500, {
-      error: { code: 'serviceError', message: '分析服务暂不可用。' },
-    });
-    else json(res, 500, { code: 'serviceError' });
-  });
+  };
 }
 
 if (import.meta.main) {
   try {
-    const config = JSON.parse(await readFile(process.argv[2], 'utf8'));
-    const { listModels, runTurn, probe } = await import('./pi.mjs');
-    const { tools, callTool } = await import('./data.mjs');
-    const handler = createHandler(config, { listModels, runTurn, probe, tools, callTool });
-    const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, handler);
-    server.once('error', () => { process.exitCode = 1; });
-    server.listen(config.port, '127.0.0.1');
+    await startAgentServer(process.argv[2], async (config, modelLoop) => {
+      const { tools, callTool } = await import('./data.mjs');
+      return createHandler(config, { ...modelLoop, tools, callTool });
+    });
   } catch {
     process.exitCode = 1;
   }
