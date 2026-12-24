@@ -180,3 +180,23 @@ test('Pi parses Anthropic Messages streams with operator auth', async () => {
   assert.equal(requests[0].headers.get('x-api-key'), channel.apiKey);
   assert.match(requests[0].url, /^https:\/\/relay\.invalid\/v1\/messages/);
 });
+
+test('thinking payloads preserve low and add headroom for higher levels', async () => {
+  const maxTokens = 4096;
+  for (const [api, cap, readThinking, budgeted] of [
+    [channel.api, 'max_completion_tokens', body => body.reasoning_effort, false],
+    ['openai-responses', 'max_output_tokens', body => body.reasoning?.effort, false],
+    ['anthropic-messages', 'max_tokens', body => body.thinking?.budget_tokens, true],
+  ]) {
+    const channels = [{ ...channel, api }];
+    for (const [thinking, addition] of [[undefined, 0], ['low', 0], ['medium', 8192], ['high', 16384], [null, 0]]) {
+      replies.push(new Response('offline fixture', { status: 400 }));
+      await assert.rejects(runTurn({ ...turn, channels, maxTokens, thinking }), { code: 'streamFailed' });
+      const { body } = requests.at(-1);
+      assert.equal(body[cap], maxTokens + addition);
+      const expected = thinking === null ? undefined : budgeted ? addition || 2048 : thinking ?? 'low';
+      assert.equal(readThinking(body), expected);
+    }
+    assert.deepEqual(requests.at(-5).body, requests.at(-4).body);
+  }
+});

@@ -14,6 +14,23 @@ export type ResearchState =
   | 'interrupted'
   | 'failed'
 export type ResearchDepth = 'basic' | 'standard' | 'advanced'
+export type ResearchThinkingLevel = 'low' | 'medium' | 'high'
+
+export interface ResearchRunModelChoice {
+  channel: string
+  model: string
+}
+
+export interface ResearchRunOverride {
+  model?: ResearchRunModelChoice
+  thinking?: ResearchThinkingLevel
+}
+
+export interface ResearchSessionRun {
+  channel: string
+  model: string
+  thinking: ResearchThinkingLevel | null
+}
 
 export interface ResearchCategoryNode {
   id: string
@@ -171,6 +188,7 @@ export interface ResearchSession {
   estimate: ResearchEstimate | null
   gaps: ResearchGap[]
   runId: string | null
+  run: ResearchSessionRun | null
   report: ResearchReport | null
   messages: ResearchMessage[]
   cursor: number
@@ -217,6 +235,8 @@ export function describeResearchError(err: unknown, fallback = '请求失败，�
         return '当前调研正在运行中，请等待完成或先点击停止'
       case 'snapshotGap':
         return '存在数据缺口，仅可选择「仅用已有数据生成报告」'
+      case 'modelUnavailable':
+        return '所选模型当前不可用，请更换其他模型后重试'
       case 'invalidRequest':
         return err.message || '请求参数无效，请检查后重试'
     }
@@ -432,6 +452,14 @@ function parseMessages(raw: unknown): ResearchMessage[] {
   return out
 }
 
+function parseSessionRun(raw: unknown): ResearchSessionRun | null {
+  const r = asObj(raw)
+  if (!r || typeof r.channel !== 'string' || typeof r.model !== 'string') return null
+  const thinking: ResearchThinkingLevel | null =
+    r.thinking === 'low' || r.thinking === 'medium' || r.thinking === 'high' ? r.thinking : null
+  return { channel: r.channel, model: r.model, thinking }
+}
+
 function parseSession(raw: unknown): ResearchSession {
   const s = asObj(raw)
   if (!s || typeof s.id !== 'string' || typeof s.state !== 'string' || typeof s.revision !== 'number') {
@@ -458,6 +486,7 @@ function parseSession(raw: unknown): ResearchSession {
     ...(s as unknown as ResearchSession),
     entry,
     draft: normalizeDraft(s.draft, entry),
+    run: parseSessionRun(s.run),
     report,
     gaps: Array.isArray(s.gaps) ? (s.gaps as ResearchGap[]) : [],
     messages: parseMessages(s.messages),
@@ -657,6 +686,21 @@ export function useResearchAgent(entry: ResearchEntry) {
     detailController?.abort()
     actionController?.abort()
     stopController?.abort()
+  }
+
+  function resetToNew(): void {
+    detachStream()
+    detailController?.abort()
+    actionController?.abort()
+    activeSessionId = null
+    mutationSeq += 1
+    currentSession.value = null
+    pendingUserMessage.value = null
+    liveDelta.value = ''
+    streamResumed.value = false
+    streamDisconnected.value = false
+    sessionError.value = ''
+    actionError.value = ''
   }
 
   function applySseFrame(sessionId: string, frame: SseFrame): boolean {
@@ -906,7 +950,7 @@ export function useResearchAgent(entry: ResearchEntry) {
     }
   }
 
-  async function sendMessage(content: string): Promise<ResearchSession | null> {
+  async function sendMessage(content: string, run?: ResearchRunOverride): Promise<ResearchSession | null> {
     const trimmed = content.trim()
     if (!trimmed || pending.value) return null
     actionError.value = ''
@@ -938,13 +982,15 @@ export function useResearchAgent(entry: ResearchEntry) {
     actionController = controller
     sending.value = true
     try {
+      const body: Record<string, unknown> = { content: trimmed }
+      if (run && (run.model || run.thinking)) body.run = run
       const snap = await researchFetchJson(
         entry,
         'POST',
         `/${encodeURIComponent(targetId)}/send`,
         controller.signal,
         parseSession,
-        { body: { content: trimmed } },
+        { body },
       )
       if (controller.signal.aborted) return null
       pendingUserMessage.value = null
@@ -1002,7 +1048,10 @@ export function useResearchAgent(entry: ResearchEntry) {
     }
   }
 
-  async function confirmRun(useExistingOnly: boolean): Promise<ResearchSession | null> {
+  async function confirmRun(
+    useExistingOnly: boolean,
+    run?: ResearchRunOverride,
+  ): Promise<ResearchSession | null> {
     const sess = currentSession.value
     if (!sess || pending.value) return null
     const targetId = sess.id
@@ -1014,13 +1063,15 @@ export function useResearchAgent(entry: ResearchEntry) {
     actionController = controller
     confirming.value = true
     try {
+      const body: Record<string, unknown> = { revision, useExistingOnly }
+      if (run && (run.model || run.thinking)) body.run = run
       const snap = await researchFetchJson(
         entry,
         'POST',
         `/${encodeURIComponent(targetId)}/confirm`,
         controller.signal,
         parseSession,
-        { body: { revision, useExistingOnly } },
+        { body },
       )
       if (controller.signal.aborted) return null
       if (!applySession(snap, { expectSessionId: targetId, minRevision: revision, expectMutationSeq: seq })) return null
@@ -1145,6 +1196,7 @@ export function useResearchAgent(entry: ResearchEntry) {
     confirmRun,
     stopRun,
     reconnectStream,
+    resetToNew,
     abortAll,
   }
 }

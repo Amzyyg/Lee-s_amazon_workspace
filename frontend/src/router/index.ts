@@ -1,6 +1,6 @@
 // ERP routes: URLs and defaults stay stable; section metadata follows the business-domain sidebar.
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { defineComponent, h, type Component } from 'vue'
+import type { Component } from 'vue'
 import { installAuthGuard, routeComponent, setRoutePrefetcher } from '../auth/guard'
 import { isAuthenticated } from '../auth/session'
 import { t, type MessageFamily, type MessageKey } from '../i18n'
@@ -20,22 +20,6 @@ declare module 'vue-router' {
     /** Query names that join the path params in the shell tab identity of a detail route (e.g. the exact shop of an ASIN page). */
     tabQuery?: readonly string[]
   }
-}
-
-/**
- * The research workspace reads `entry` only at setup, so each entry gets its own lazy wrapper component instance:
- * navigating between the two research routes remounts the page instead of reusing it with the old entry.
- */
-function researchEntryComponent(entry: 'category' | 'product'): () => Promise<Component> {
-  return () =>
-    import('../views/agent/research/ResearchWorkspace.vue').then(({ default: ResearchWorkspace }) =>
-      defineComponent({
-        name: entry === 'category' ? 'CategoryResearchWorkspace' : 'ProductResearchWorkspace',
-        setup() {
-          return () => h(ResearchWorkspace, { entry })
-        },
-      }),
-    )
 }
 
 const routes: RouteRecordRaw[] = [
@@ -260,25 +244,33 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'agent.chat.title', sectionKey: 'nav.group.operations', standalone: true },
   },
   {
-    // Category market research standalone workspace (/api/agent/v2/research/*): own wrapper so switching from product research remounts it.
+    // Unified Agent workbench console (/api/agent/v2/console, research/*, voc/*): signed-in standalone view.
+    path: '/agent/console/:agent?',
+    name: 'agent-console',
+    component: () => import('../views/agent/console/AgentConsoleView.vue'),
+    meta: { titleKey: 'agent.console.title', sectionKey: 'nav.group.operations', standalone: true },
+    beforeEnter: (to) => {
+      const agent = to.params.agent
+      if (agent === undefined || agent === '' || agent === 'category' || agent === 'product' || agent === 'voc') {
+        return true
+      }
+      return { name: 'agent-console', params: { agent: 'category' }, query: to.query, replace: true }
+    },
+  },
+  {
     path: '/agent/category-research',
     name: 'category-research',
-    component: researchEntryComponent('category'),
-    meta: { titleKey: 'agent.categoryResearch.title', sectionKey: 'nav.group.operations', standalone: true },
+    redirect: (to) => ({ name: 'agent-console', params: { agent: 'category' }, query: to.query, replace: true }),
   },
   {
-    // Product research standalone workspace (/api/agent/v2/research/*): own wrapper so switching from category research remounts it.
     path: '/agent/product-research',
     name: 'product-research',
-    component: researchEntryComponent('product'),
-    meta: { titleKey: 'agent.productResearch.title', sectionKey: 'nav.group.operations', standalone: true },
+    redirect: (to) => ({ name: 'agent-console', params: { agent: 'product' }, query: to.query, replace: true }),
   },
   {
-    // Operations VOC analysis standalone workspace (/api/agent/v2/voc/*).
     path: '/agent/voc-analysis',
     name: 'voc-analysis',
-    component: () => import('../views/agent/voc/VocWorkspace.vue'),
-    meta: { titleKey: 'agent.vocAnalysis.title', sectionKey: 'nav.group.operations', standalone: true },
+    redirect: (to) => ({ name: 'agent-console', params: { agent: 'voc' }, query: to.query, replace: true }),
   },
   {
     // Single-admin login (docs/admin-login.md). Every other route is behind the auth gate (src/auth/guard.ts).

@@ -539,7 +539,7 @@ describe('daily review navigation and localization', () => {
     const routes = operations.entries.flatMap((entry) => ('items' in entry ? entry.items : [entry])).map((item) => item.routeName)
     // Exact current order: sales and sales-order-time sit in the sales subgroup before adv-campaigns; the browser-collected
     // Amazon monitor (its own /operations/amazon-monitor route) sits between the promotion calendar and after-sales.
-    assert.deepEqual(routes, ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'category-research', 'product-research', 'voc-analysis', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'])
+    assert.deepEqual(routes, ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'agent-console', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'])
     const salesGroup = operations.entries.find((entry) => 'items' in entry && entry.labelKey === 'nav.salesGroup')
     assert.ok(salesGroup && 'items' in salesGroup, 'sales subgroup exists under operations')
     assert.deepEqual(salesGroup.items.map((item) => item.routeName), ['sales', 'sales-order-time'])

@@ -2,7 +2,7 @@
 // "return to workbench" coherent with the browser history instead of stacking duplicate entries.
 
 /** Route names rendered without the ERP shell. Keep in sync with `meta.standalone` in the router. */
-export const AGENT_ROUTE_NAMES = ['business-agent', 'category-research', 'product-research', 'voc-analysis'] as const
+export const AGENT_ROUTE_NAMES = ['business-agent', 'agent-console'] as const
 
 export const WORKBENCH_PATH = '/'
 

@@ -1,4 +1,6 @@
 const verifyUrl = 'http://127.0.0.1:5080/api/auth/verify';
+const limit = 2;
+export const thinkingLevels = ['low', 'medium', 'high'];
 
 function sessionCookie(header = '') {
   if (header.length > 8192) return;
@@ -13,10 +15,13 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
     const source = channels.find(item => item.id === channel);
     const api = ['openai-completions', 'openai-responses', 'anthropic-messages'].includes(source.api)
       ? source.api : undefined;
-    const reasoning = source.models.find(item => item.id === model)?.reasoning;
-    return { channel, model, ready, api, reasoning };
+    const configuredModel = source.models.find(item => item.id === model);
+    const reasoning = configuredModel?.reasoning;
+    const thinking = reasoning === true
+      ? thinkingLevels.filter(level => (configuredModel.thinking ?? ['low']).includes(level))
+      : [];
+    return { channel, model, ready, api, reasoning, thinking };
   });
-  const readyModel = models.find(item => item.ready);
   let active = 0;
 
   async function verify(cookie) {
@@ -59,7 +64,7 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
   }
 
   function reserve() {
-    if (active >= 2) return null;
+    if (active >= limit) return null;
     active++;
     return () => { active--; };
   }
@@ -74,13 +79,17 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
     return value;
   }
 
-  function complete({ systemPrompt, input, maxTokens }, signal) {
+  function complete({ systemPrompt, input, maxTokens, selection }, signal) {
+    const { channel, model, thinking } = selection;
     return runTurn({
-      channels, channel: readyModel.channel, model: readyModel.model, systemPrompt, maxTokens,
+      channels, channel, model, thinking, systemPrompt, maxTokens,
       messages: [{ role: 'user', content: input }], signal, tools: [], onDelta() {}, onTool() {},
       callTool() { throw new Error('Agent tools are disabled'); },
     });
   }
 
-  return { models, hasModel: Boolean(readyModel), authenticate, acceptsOrigin, verify, watch, reserve, secretsFor, redact, complete };
+  return {
+    models, get running() { return { active, limit }; },
+    authenticate, acceptsOrigin, verify, watch, reserve, secretsFor, redact, complete,
+  };
 }

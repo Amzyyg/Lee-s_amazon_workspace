@@ -102,7 +102,7 @@ describe('navGroups helpers (pure)', () => {
     assert.deepEqual(NAVIGATION.map((group) => groupItems(group).map((item) => item.routeName)), [
       // The Amazon-reference redesign added the product workspace (/overview/products) between Overview and Anomalies.
       ['overview', 'products', 'overview-anomalies'],
-      ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'category-research', 'product-research', 'voc-analysis', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'],
+      ['operations', 'sales', 'sales-order-time', 'adv-campaigns', 'domestic-inventory', 'fba-inventory', 'inventory-aging', 'fba-transit', 'daily-review', 'business-diagnostics', 'business-analysis', 'business-agent', 'agent-console', 'overview-anomalies', 'promotion-calendar', 'amazon-monitor', 'product-reviews'],
       ['performance-goals'],
       ['listings', 'shops', 'sales-personnel'],
       ['tools-word-repeater'],
@@ -110,7 +110,7 @@ describe('navGroups helpers (pure)', () => {
     ])
     const routes = NAVIGATION.flatMap((group) => groupItems(group).map((item) => item.routeName))
     assert.deepEqual([...new Set(routes.filter((name, at) => routes.indexOf(name) !== at))], ['overview-anomalies'], 'the anomaly shortcut is the only duplicated route')
-    assert.deepEqual(routes.filter((name) => name.includes('agent')), ['business-agent'], 'the workbench rail has exactly one Agent entry, the business Agent')
+    assert.deepEqual(routes.filter((name) => name.includes('agent')), ['business-agent', 'agent-console'], 'the workbench rail has business-agent and agent-console')
     const operations = NAVIGATION[1]!
     assert.deepEqual(operations.entries.filter(isNavSubgroup).map((entry) => entry.labelKey), ['nav.salesGroup', 'nav.group.inventory'], 'sales and inventory are nested inside the operations group')
     assert.equal(t('nav.salesGroup'), '销售')

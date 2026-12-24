@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createVocHandler } from './handler.mjs';
@@ -30,7 +30,9 @@ function fixture(t, count) {
     market: 'DE', date: scope.to, star: 1, reasonCode: null, productTitle: scope.title,
     text: 'masked text ' + n + ' broken grip', status: 'new', analysis: null,
   }));
-  const f = { directory, items, calls: [], inputs: [], releases: 0 };
+  const f = { directory, items, calls: [], inputs: [], resolves: [], selections: [], reservations: 0, releases: 0 };
+  f.selection = { channel: 'fixture-channel', model: 'fixture', thinking: 'low' };
+  f.resolve = () => f.selection;
   const handlers = {
     preview({ input }) {
       if (input === 'many') return {
@@ -53,8 +55,20 @@ function fixture(t, count) {
     },
     report() {
       const pairs = [{ partId: 'p', issueId: 'i', textCount: count }];
-      const fixFirst = items.some(item => item.analysis) ? [{ themeId: 't', pairs }] : [];
-      return { scope, items, tags, selected: { fixFirst: [] }, europe: { fixFirst } };
+      const completed = items.filter(item => item.analysis);
+      const fixFirst = completed.length ? [{
+        themeId: 't', pairs, reviewCount: completed.length, commentCount: 0, maxSeverity: 'severe',
+        byMarket: [{ market: 'DE', reviewCount: completed.length, commentCount: 0 }],
+        itemRefs: completed.map(item => item.itemRef),
+      }] : [];
+      const block = {
+        textCount: count, percentAllowed: false, partReputation: [], praise: [], scenes: [],
+        returns: { byMarket: [], mismatches: [] }, timing: { stages: [], months: [] }, hiddenInGoodReviews: [],
+      };
+      return {
+        scope, items, tags, coverage: { markets: [], europe: null }, amazonHealth: null,
+        selected: { ...block, textCount: 0, fixFirst: [] }, europe: { ...block, fixFirst },
+      };
     },
   };
   f.handlers = handlers;
@@ -71,14 +85,19 @@ function fixture(t, count) {
     })),
   });
   const dependencies = {
-    directory, modelName: 'fixture',
+    directory,
+    resolveRun(agentId, override) {
+      f.resolves.push({ agentId, override });
+      return f.resolve(agentId, override);
+    },
     async api(path, body, options) {
       f.calls.push({ path, body, options });
       return handlers[path](body);
     },
-    async complete({ prompt, signal }) {
+    async complete({ prompt, selection, signal }) {
       const input = JSON.parse(prompt);
       f.inputs.push(input);
+      f.selections.push(selection);
       if (input.themes) return f.advise(input.themes);
       return f.label(input, signal);
     },
@@ -88,16 +107,22 @@ function fixture(t, count) {
   f.request = async (path, body) => {
     const req = { url: base + path, method: body === undefined ? 'GET' : 'POST', headers: {} };
     const res = Object.assign(new EventEmitter(), {
-      text: '', writableLength: 0,
+      text: '', writableLength: 0, headers: {},
+      setHeader(name, value) { this.headers[name] = value; },
       writeHead(status, headers) { this.status = status; this.headers = headers; },
       flushHeaders() { this.headersSent = true; },
       write(text) { this.text += text; },
       end(text = '') { this.write(text); this.writableEnded = true; this.emit('close'); },
     });
     await f.handle({
-      req, res, body, cookie: 'fixture-cookie', redact: value => value, hasModel: true,
-      watch: () => () => { res.unwatched = true; }, reserve: () => () => { f.releases++; },
+      req, res, body, cookie: 'fixture-cookie', redact: value => value,
+      watch: () => () => { res.unwatched = true; },
+      reserve: () => {
+        f.reservations++;
+        return () => { f.releases++; };
+      },
     });
+    res.status ??= res.statusCode;
     if (res.headers['Content-Type'].startsWith('application/json')) res.json = JSON.parse(res.text);
     return res;
   };
@@ -128,11 +153,13 @@ test('multiple variants require editing, and an edit invalidates confirmation', 
   const draft = (await f.request(f.path + '/edit', { revision: 1, ...request })).json;
   assert.equal(draft.state, 'draft');
   assert.equal(draft.revision, 2);
+  assert.equal(draft.run, null);
   await f.confirm(2);
   const report = await f.wait('reported');
   const edit = (await f.request(f.path + '/edit', { revision: 2, ...request, from: scope.from })).json;
   assert.equal(edit.confirmedRevision, null);
   assert.equal(edit.runId, null);
+  assert.equal(edit.run, null);
   assert.equal(edit.report, null);
   assert.deepEqual(edit.advice, {});
   assert.ok(edit.cursor > report.cursor);
@@ -157,6 +184,7 @@ test('repeat confirmation shares a run, advice uses reviewed European quotes, re
   assert.equal(first.status, 202);
   assert.equal(repeated.status, 200);
   assert.equal(first.json.runId, repeated.json.runId);
+  assert.equal(f.resolves.length, 1);
   const stream = await f.request(f.path + '/events?cursor=0');
   assert.match(stream.text, /event: reset/);
   pending.resolve();
@@ -407,4 +435,105 @@ test('an uncertain analyses submission stops before the next batch without retry
   assert.equal(f.inputs.length, 1);
   assert.equal(f.calls.filter(call => call.path === 'analyses').length, 1);
   assert.ok(!f.calls.some(call => call.path === 'report'));
+});
+
+test('confirmation captures one selection for all label batches, storage and advice', async t => {
+  const f = fixture(t, 9);
+  const started = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  t.after(() => pending.resolve());
+  const label = f.label;
+  f.label = async (input, signal) => {
+    started.resolve();
+    await pending.promise;
+    return label(input, signal);
+  };
+  const draft = await f.create();
+  const selection = f.selection;
+  const run = { model: { channel: selection.channel, model: selection.model }, thinking: selection.thinking };
+  const confirmed = await f.request(f.path + '/confirm', { revision: draft.revision, run });
+  assert.equal(confirmed.status, 202);
+  assert.deepEqual(confirmed.json.run, selection);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.directory, 'session-' + draft.id + '.json'), 'utf8')).runSettings, selection);
+  await started.promise;
+  f.selection = { channel: 'changed-channel', model: 'changed-model', thinking: 'high' };
+  const repeated = await f.confirm();
+  assert.equal(repeated.json.runId, confirmed.json.runId);
+  pending.resolve();
+  const reported = await f.wait('reported');
+  assert.deepEqual(reported.run, selection);
+  assert.deepEqual(f.resolves, [{ agentId: 'voc', override: run }]);
+  assert.equal(f.selections.length, 3);
+  assert.ok(f.selections.every(current => current === selection));
+  assert.deepEqual(f.calls.filter(call => call.path === 'analyses').map(call => call.body.model), ['fixture', 'fixture']);
+});
+
+test('selection errors leave the session file and slots untouched', async t => {
+  const f = fixture(t, 1);
+  const draft = await f.create();
+  const file = join(f.directory, 'session-' + draft.id + '.json');
+  const before = readFileSync(file, 'utf8');
+  f.resolve = (_agentId, override) => {
+    if (override === null) throw Object.assign(new Error(), { status: 400, code: 'invalidRequest' });
+    throw Object.assign(new Error(), { status: 422, code: 'modelUnavailable' });
+  };
+  const unavailable = await f.confirm();
+  assert.equal(unavailable.status, 422);
+  assert.equal(unavailable.json.error.code, 'modelUnavailable');
+  const invalid = await f.request(f.path + '/confirm', { revision: draft.revision, run: null });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.json.error.code, 'invalidRequest');
+  assert.equal(readFileSync(file, 'utf8'), before);
+  assert.equal(f.reservations, 0);
+  assert.equal(f.inputs.length, 0);
+});
+
+test('an older session without saved settings exposes a null run', async t => {
+  const f = fixture(t, 1);
+  const draft = await f.create();
+  const file = join(f.directory, 'session-' + draft.id + '.json');
+  const legacy = JSON.parse(readFileSync(file, 'utf8'));
+  delete legacy.runSettings;
+  writeFileSync(file, JSON.stringify(legacy), 'utf8');
+  f.restart();
+  assert.equal((await f.request(f.path)).json.run, null);
+});
+
+test('exports both formats from current report data and saved advice', async t => {
+  const f = fixture(t, 1);
+  await f.create();
+  assert.equal((await f.request('/missing/export/md')).status, 404);
+  const unready = await f.request(f.path + '/export/html');
+  assert.equal(unready.status, 409);
+  assert.equal(unready.json.error.code, 'reportNotReady');
+  await f.confirm();
+  await f.wait('reported');
+
+  const initialReport = f.handlers.report;
+  f.handlers.report = () => ({
+    ...initialReport(), tags: tags.map(tag => tag.id === 't' ? { ...tag, name: '更新后的问题' } : tag),
+  });
+  const markdown = await f.request(f.path + '/export/md');
+  const html = await f.request(f.path + '/export/html');
+  assert.equal(markdown.status, 200);
+  assert.equal(html.status, 200);
+  assert.match(markdown.headers['Content-Type'], /^text\/markdown/);
+  assert.match(html.headers['Content-Type'], /^text\/html/);
+  for (const exported of [markdown, html]) {
+    assert.match(exported.headers['Content-Disposition'], /^attachment/);
+    assert.equal(exported.headers['X-Content-Type-Options'], 'nosniff');
+    assert.match(exported.text, /更新后的问题/);
+    assert.match(exported.text, /后续复查：复查承重/);
+    assert.match(exported.text, /导出时间/);
+  }
+  assert.match(html.headers['Content-Security-Policy'], /sandbox/);
+  assert.match(markdown.text, /逐条明细/);
+  assert.doesNotMatch(html.text, /逐条明细/);
+  f.handlers.report = () => {
+    throw Object.assign(new Error(), { status: 401, code: 'loginRequired', reason: '请登录后继续。' });
+  };
+  const detail = await f.request(f.path);
+  const exportError = await f.request(f.path + '/export/md');
+  assert.equal(exportError.status, detail.status);
+  assert.deepEqual(exportError.json, detail.json);
 });

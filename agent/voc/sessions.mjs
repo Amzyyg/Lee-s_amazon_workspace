@@ -39,14 +39,14 @@ export function createSessions(directory) {
     const state = !scope && variants.length > 1 ? 'clarifying'
       : scope && textStatus.new + textStatus.complete > 0 ? 'draft' : 'blocked';
     return save(current ?? { id: randomUUID(), revision: 0, cursor: 0 }, {
-      state, revision: (current?.revision ?? 0) + 1, confirmedRevision: null, runId: null,
+      state, revision: (current?.revision ?? 0) + 1, confirmedRevision: null, runId: null, runSettings: null,
       request, scope, variants, coverage, textStatus, progress: null, advice: {}, error: null,
     });
   }
 
-  function confirm(current) {
+  function confirm(current, runSettings) {
     return save(current, {
-      state: 'running', confirmedRevision: current.revision, runId: randomUUID(), error: null,
+      state: 'running', confirmedRevision: current.revision, runId: randomUUID(), runSettings, error: null,
       progress: { total: current.textStatus.new, done: 0, failed: 0 },
     });
   }

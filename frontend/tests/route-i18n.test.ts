@@ -17,8 +17,8 @@ const ALL_SLICES: readonly MessageFamily[] = [
   'fbaDistribution', 'fbaWorkspace', 'domesticWorkspace', 'overviewWorkspace',
   'salesPersonnel', 'amazonMonitor', 'tools', 'products',
 ]
-/** Routes whose text is entirely eager: the business Agent workspace and the login page (auth table). */
-const EAGER_ONLY_ROUTES = ['business-agent', 'login']
+/** Routes whose text is entirely eager: the Agent workspaces (business-agent, agent-console) and the login page (auth table). */
+const EAGER_ONLY_ROUTES = ['business-agent', 'agent-console', 'login']
 
 const FAMILY_FILES: Record<MessageFamily, string> = {
   advertising: '../src/i18n/zh-CN.base.advertising.ts',
@@ -278,11 +278,28 @@ describe('route dictionaries', () => {
 
   it('covers every route a redirect can land on', () => {
     const families = routeFamilies()
-    const targets = [...routerSource().matchAll(/redirect:\s*\{?\s*name:\s*'([^']+)'/g)].map((m) => m[1]!)
-    const redirected = [...routerSource().matchAll(/name: '([^']+)',\s*redirect/g)].map((m) => m[1]!)
-    assert.deepEqual(redirected, ['adv-terms'])
+    const router = routerSource()
+    const targets = [...router.matchAll(/redirect:\s*\{?\s*name:\s*'([^']+)'/g)].map((m) => m[1]!)
+    const redirected = [...router.matchAll(/name: '([^']+)',\s*redirect/g)].map((m) => m[1]!)
+    assert.deepEqual(redirected, ['adv-terms', 'category-research', 'product-research', 'voc-analysis'])
     for (const target of new Set([...targets, 'domestic-inventory', 'tools-word-repeater', 'adv-campaigns'])) {
       assert.ok(families[target] !== undefined, `redirect target ${target} must load its dictionaries`)
     }
+    assert.ok(EAGER_ONLY_ROUTES.includes('agent-console'), 'legacy agent redirect target agent-console must stay eager')
+    const legacyAgents = [
+      ['category-research', 'category'],
+      ['product-research', 'product'],
+      ['voc-analysis', 'voc'],
+    ] as const
+    const seenAgents = new Set<string>()
+    for (const [legacyName, agentParam] of legacyAgents) {
+      const m = new RegExp(
+        `name: '${legacyName}',\\s*redirect: \\(to\\) => \\(\\{ name: 'agent-console', params: \\{ agent: '([^']+)' \\}, query: to\\.query, replace: true \\}\\)`,
+      ).exec(router)
+      assert.ok(m !== null, `${legacyName} must redirect to agent-console with query forwarding`)
+      assert.equal(m[1], agentParam)
+      seenAgents.add(m[1]!)
+    }
+    assert.equal(seenAgents.size, 3)
   })
 })

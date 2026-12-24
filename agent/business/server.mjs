@@ -5,13 +5,13 @@ const prefix = '/api/agent/v2';
 
 export function createHandler(config, { listModels, runTurn, probe, tools, callTool, fetchImpl = fetch, getResearchSnapshot }) {
   return createAgentHandler(config, {
-    listModels, runTurn, fetchImpl, getResearchSnapshot,
+    listModels, runTurn, probe, fetchImpl, getResearchSnapshot,
     createLegacyHandler: ({ runtime, json }) =>
-      createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, callTool, fetchImpl }),
+      createBusinessRoutes(config, { runtime, json, runTurn, tools, callTool, fetchImpl }),
   });
 }
 
-function createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, callTool, fetchImpl }) {
+function createBusinessRoutes(config, { runtime, json, runTurn, tools, callTool, fetchImpl }) {
   const { localKey, channels } = config;
   const { models, watch, reserve, secretsFor, redact } = runtime;
   const sessions = createSessions();
@@ -57,9 +57,8 @@ function createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, ca
         return stream(res, session, Number(raw), cookie);
       }
     }
-    const probing = req.url === prefix + '/probe';
     const creating = req.url === prefix + '/sessions';
-    if (!write || !(creating || probing || action === 'stop' || action === 'send')) {
+    if (!write || !(creating || action === 'stop' || action === 'send')) {
       return fail(404, 'notFound');
     }
     const body = await readWriteBody();
@@ -72,11 +71,10 @@ function createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, ca
       return json(res, 200, sessions.snapshot(session));
     }
 
-    const { channel, model, content, kind } = body;
+    const { channel, model, content } = body;
     if (Object.keys(body).length !== 3 ||
         !models.some(item => item.ready && item.channel === channel && item.model === model) ||
-        (probing ? !['stream', 'tool', 'thinking'].includes(kind)
-          : typeof content !== 'string' || !content.trim() || content.length > 8192)) {
+        typeof content !== 'string' || !content.trim() || content.length > 8192) {
       return fail(400, 'invalidRequest');
     }
     if (session?.turn) return fail(409, 'running');
@@ -91,23 +89,6 @@ function createBusinessRoutes(config, { runtime, json, runTurn, probe, tools, ca
       clear();
       releaseSlot();
     }
-    if (probing) {
-      const disconnect = () => controller.abort('disconnected');
-      res.once('close', disconnect);
-      try {
-        if (res.destroyed) return;
-        const result = await probe({ channels, channel, model, kind, signal });
-        if (!signal.aborted) return json(res, 200, { ok: result.ok, latencyMs: result.latencyMs, kind });
-      } catch {
-        if (!signal.aborted) return fail(502, 'probeFailed');
-      } finally {
-        res.off('close', disconnect);
-        release();
-      }
-      if (signal.reason === 'disconnected') return;
-      return signal.reason === 'revoked' ? fail(401, 'loginRequired') : fail(503, 'authUnavailable');
-    }
-
     const secrets = secretsFor(cookie);
     const safeContent = redact(cookie, content);
     let evidence;

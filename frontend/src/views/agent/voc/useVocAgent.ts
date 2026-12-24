@@ -75,12 +75,31 @@ export interface SessionSummary {
   updatedAt: number | string
 }
 
+export type VocThinkingLevel = 'low' | 'medium' | 'high'
+
+export interface VocRunModelChoice {
+  channel: string
+  model: string
+}
+
+export interface VocRunOverride {
+  model?: VocRunModelChoice
+  thinking?: VocThinkingLevel
+}
+
+export interface VocSessionRun {
+  channel: string
+  model: string
+  thinking: VocThinkingLevel | null
+}
+
 export interface Session {
   id: string
   state: VocState
   revision: number
   confirmedRevision: number | null
   runId: string | null
+  run: VocSessionRun | null
   request: VocRequest
   scope: VocScope | null
   variants: Variant[]
@@ -129,6 +148,8 @@ export function describeVocError(err: unknown, fallback = '请求失败，请稍
         return '当前分析范围已更新，请核对最新内容后再操作'
       case 'running':
         return '当前分析正在进行中，请等待完成或先点击停止'
+      case 'modelUnavailable':
+        return '所选模型当前不可用，请更换其他模型后重试'
       case 'invalidRequest':
         return err.message || '输入内容有误，请检查后重试'
     }
@@ -220,6 +241,14 @@ function parseSessionsResponse(raw: unknown): SessionSummary[] {
   })
 }
 
+function parseSessionRun(raw: unknown): VocSessionRun | null {
+  const r = asObj(raw)
+  if (!r || typeof r.channel !== 'string' || typeof r.model !== 'string') return null
+  const thinking: VocThinkingLevel | null =
+    r.thinking === 'low' || r.thinking === 'medium' || r.thinking === 'high' ? r.thinking : null
+  return { channel: r.channel, model: r.model, thinking }
+}
+
 function parseSession(raw: unknown): Session {
   const s = asObj(raw)
   if (!s || typeof s.id !== 'string' || typeof s.state !== 'string') {
@@ -231,6 +260,7 @@ function parseSession(raw: unknown): Session {
     revision: typeof s.revision === 'number' ? s.revision : 0,
     confirmedRevision: typeof s.confirmedRevision === 'number' ? s.confirmedRevision : null,
     runId: typeof s.runId === 'string' ? s.runId : null,
+    run: parseSessionRun(s.run),
     request: (asObj(s.request) as VocRequest | null) ?? { input: '', market: 'DE' },
     scope: (asObj(s.scope) as Scope | null) ?? null,
     variants: Array.isArray(s.variants) ? (s.variants as Variant[]) : [],
@@ -702,7 +732,7 @@ export function useVocAgent() {
     }
   }
 
-  async function confirmRun(): Promise<Session | null> {
+  async function confirmRun(run?: VocRunOverride | Event): Promise<Session | null> {
     const sess = currentSession.value
     if (!sess || pending.value) return null
     const targetId = sess.id
@@ -714,12 +744,16 @@ export function useVocAgent() {
     actionController = controller
     confirming.value = true
     try {
+      const body: Record<string, unknown> = { revision }
+      if (run && !(run instanceof Event) && (run.model || run.thinking)) {
+        body.run = run
+      }
       const snap = await vocFetchJson(
         'POST',
         `/${encodeURIComponent(targetId)}/confirm`,
         controller.signal,
         parseSession,
-        { body: { revision } },
+        { body },
       )
       if (controller.signal.aborted) return null
       if (!applySession(snap, { expectSessionId: targetId, minRevision: revision, expectMutationSeq: seq })) return null

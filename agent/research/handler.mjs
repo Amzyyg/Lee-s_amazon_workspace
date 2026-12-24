@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createEventFeeds, createTaskJobs } from '../task-events.mjs';
+import { sendReportExport } from '../report-document.mjs';
+import { buildResearchDocument } from './document.mjs';
 import { createSessions } from './sessions.mjs';
 import { loadSnapshot } from './snapshot.mjs';
 import { buildEvidence, latestCompleteMonth, monthsEndingAt, parseLengthSpecification, reviewLength } from './metrics.mjs';
 import { buildModelInput, fallbackFollowup, parseModelJson, projectEvidenceItem, resolveMessageEvidence, resolveNarrative, salvageFollowup } from './narrative.mjs';
 
-const route = /^\/api\/agent\/v2\/research\/(category|product)\/sessions(?:\/([a-z0-9][a-z0-9_-]{0,63})(?:\/(send|edit|confirm|stop|events))?)?(?:\?cursor=(\d+))?$/;
+const route = /^\/api\/agent\/v2\/research\/(category|product)\/sessions(?:\/([a-z0-9][a-z0-9_-]{0,63})(?:\/(send|edit|confirm|stop|events|export\/(md|html)))?)?(?:\?cursor=(\d+))?$/;
 const depths = ['basic', 'standard', 'advanced'];
 const reportMaxTokens = 16_000;
 const replyMaxTokens = 4_096;
@@ -308,6 +310,7 @@ const errors = {
   researchUnavailable: '调研服务暂不可用。', turnLimit: '当前正在处理的请求已达上限。',
   turnFailed: '调研回复暂不可用。', reportModelFailed: '模型服务调用失败，请重试。', streamLimit: '会话的连接数已达上限。',
   loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
+  modelUnavailable: '所选模型暂不可用。', reportNotReady: '调研报告尚未生成。',
 };
 
 function fail(res, status, code, gaps) {
@@ -382,7 +385,7 @@ function selectReportEvidence(report, messages) {
     .filter(id => Object.hasOwn(evidence, id)).map(id => [id, projectEvidenceItem(evidence[id])])) };
 }
 
-export function createResearchHandler({ directory, getSnapshot = loadSnapshot, turn }) {
+export function createResearchHandler({ directory, getSnapshot = loadSnapshot, turn, resolveRun }) {
   const sessions = createSessions(directory);
   const feeds = createEventFeeds();
   const jobs = createTaskJobs();
@@ -391,7 +394,8 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
   function view(session) {
     const { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId, messages, cursor, error } = session;
     const report = session.report && confirmedRevision === revision ? selectReportEvidence(session.report, messages) : null;
-    return { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId, report, messages, cursor, error };
+    return { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId,
+      run: session.runSettings ?? null, report, messages, cursor, error };
   }
 
   function publish(session, event, data) {
@@ -408,7 +412,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     });
   }
 
-  async function runReport(session, snapshot, job, redact) {
+  async function runReport(session, snapshot, job, redact, selection) {
     const { entry, id, gaps, runId, revision } = session;
     const { controller, done } = job;
     const { signal } = controller;
@@ -422,7 +426,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       const request = async correctionReasons => {
         const model = buildModelInput(entry, { ...context, correctionReasons });
         try {
-          const output = await turn({ ...model, maxTokens: reportMaxTokens }, signal);
+          const output = await turn({ ...model, maxTokens: reportMaxTokens, selection }, signal);
           signal.throwIfAborted();
           const parsed = readModelOutput(output, redact);
           return parsed === null && typeof output?.text === 'string' ? redact(output.text) : parsed;
@@ -465,7 +469,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     }
   }
 
-  async function send(session, content, snapshot, options, job, redact, res) {
+  async function send(session, content, snapshot, options, job, redact, res, selection) {
     const { entry, id, revision, draft, gaps } = session;
     const { controller, done } = job;
     const { signal } = controller;
@@ -473,12 +477,12 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     const context = { draft, gaps, evidence: followup ? session.evidence : [], content,
       purpose: followup ? 'followup' : 'request', report: followup ? session.report : undefined };
     try {
-      const withMessage = sessions.appendMessage(entry, id, message('user', [{ text: content }]));
+      const withMessage = sessions.appendMessage(entry, id, message('user', [{ text: content }]), selection);
       publish(withMessage, 'delta', '正在理解你的请求。');
       const request = async correctionReasons => {
         const model = sendModelInput(entry, { ...context, correctionReasons }, options, followup);
         try {
-          const output = await turn({ ...model, maxTokens: followup ? followupMaxTokens : replyMaxTokens }, signal);
+          const output = await turn({ ...model, maxTokens: followup ? followupMaxTokens : replyMaxTokens, selection }, signal);
           signal.throwIfAborted();
           return validateSendOutput(entry, readModelOutput(output, redact), context, followup, options);
         } catch (error) {
@@ -531,10 +535,10 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     }
   }
 
-  return async function handle({ req, res, body, watch, reserve, redact, hasModel }) {
+  return async function handle({ req, res, body, watch, reserve, redact }) {
     const match = route.exec(req.url);
     if (!match) return fail(res, 404, 'notFound');
-    const [, entry, id, action, cursor] = match;
+    const [, entry, id, action, format, cursor] = match;
     const key = entry + '/' + id;
     if (cursor && action !== 'events') return fail(res, 404, 'notFound');
     const session = id ? sessions.get(entry, id) : null;
@@ -542,6 +546,14 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     if (req.method === 'GET') {
       if (!id) return respond(res, 200, { sessions: sessions.list(entry) });
       if (!action) return respond(res, 200, view(session));
+      if (format) {
+        if (!session.report) return fail(res, 409, 'reportNotReady');
+        const document = buildResearchDocument(entry, session);
+        if (session.confirmedRevision !== session.revision) {
+          document.limits.push('报告生成后又改过条件，本报告对应修改前的条件。');
+        }
+        return sendReportExport(res, format, document);
+      }
       if (action === 'events') return feeds.stream({
         req, res, key, rawCursor: cursor, snapshot: view(session), live: jobs.has(key), watch, fail,
         authError(status) {
@@ -573,8 +585,9 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     }
     // Load the latest state after the awaited snapshot read before checking or changing revisions.
     const current = sessions.get(entry, id);
+    const runField = Object.hasOwn(body, 'run') ? ['run'] : [];
     if (action === 'confirm' || action === 'edit') {
-      const valid = action === 'confirm' ? exact(body, ['revision', 'useExistingOnly']) && typeof body.useExistingOnly === 'boolean'
+      const valid = action === 'confirm' ? exact(body, ['revision', 'useExistingOnly', ...runField]) && typeof body.useExistingOnly === 'boolean'
         : exact(body, ['revision', 'patch']) && validPatch(entry, body.patch);
       if (!valid || !Number.isSafeInteger(body.revision)) return fail(res, 400, 'invalidRequest');
       if (current.revision !== body.revision) return fail(res, 409, 'staleRevision');
@@ -592,7 +605,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       feeds.retire(key);
       return respond(res, 200, view(prepared));
     }
-    if (action === 'send' && (!exact(body, ['content']) || !text(body.content, 8192))) {
+    if (action === 'send' && (!exact(body, ['content', ...runField]) || !text(body.content, 8192))) {
       return fail(res, 400, 'invalidRequest');
     }
     if (action === 'confirm') {
@@ -601,7 +614,13 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
         return fail(res, 422, 'snapshotGap', current.gaps);
       }
     }
-    if (!hasModel) return fail(res, 503, 'researchUnavailable');
+    let selection;
+    try {
+      selection = resolveRun(entry, body.run);
+    } catch (error) {
+      if (error.code === 'modelUnavailable' || error.code === 'invalidRequest') return fail(res, error.status, error.code);
+      throw error;
+    }
     const job = jobs.begin(key, reserve, watch);
     if (!job) return fail(res, 429, 'turnLimit');
     const task = {
@@ -613,15 +632,15 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     };
     let running;
     try {
-      if (action === 'send') return send(current, redact(body.content.trim()), snapshot, options, task, redact, res);
-      sessions.confirm(entry, id, body.revision, body.useExistingOnly);
+      if (action === 'send') return send(current, redact(body.content.trim()), snapshot, options, task, redact, res, selection);
+      sessions.confirm(entry, id, body.revision, body.useExistingOnly, selection);
       running = sessions.get(entry, id);
       publish(running, 'state');
     } catch (error) {
       task.done();
       throw error;
     }
-    void runReport(running, snapshot, task, redact);
+    void runReport(running, snapshot, task, redact, selection);
     return respond(res, 202, view(running));
   };
 }

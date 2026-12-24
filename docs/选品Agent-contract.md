@@ -1,6 +1,6 @@
 # 选品 Agent 契约（①类目市场调研、②指定产品调研）
 
-页面 `/agent/category-research`、`/agent/product-research`，菜单在「经营 Agent」之后。两个入口的条件、历史、报告互不相通。首版只用英国站已有数据，不新增付费取数。
+「Agent 经营台」内的 `/agent/console/category`、`/agent/console/product` 分别承接旧地址 `/agent/category-research`、`/agent/product-research`。两者的条件、历史、报告独立。首版只用英国站已有数据，不新增付费取数。
 
 ## 组成
 | 部分 | 文件 | 说明 |
@@ -11,10 +11,10 @@
 | 文字分析 | `agent/research/narrative.mjs` | 模型只写文字、引用数字标识；没有出处的数字、百分比、ASIN 不显示 |
 | 记录 | `agent/research/sessions.mjs` | 按入口和会话存文件，重启后保留。进度编号也存在文件里 |
 | 数据 | `agent/research/uk-snapshot.json` | 只由 `build-snapshot.mjs` 从缓存生成，不手改 |
-| 页面 | `frontend/src/views/agent/research/` | 聊天在左、报告在右 |
+| 页面 | `frontend/src/views/agent/console/ResearchPane.vue` | 复用 `research/` 的会话逻辑和完整报告，可展开一页纸 |
 
 ## 配置
-经营 Agent 服务配置加 `researchDirectory`（持久目录，服务账号可写）。没有该项时选品接口返回 503 `researchUnavailable`，经营 Agent 不受影响。模型用第一个可用渠道的第一个模型。
+经营 Agent 服务配置加 `researchDirectory`（持久目录，服务账号可写）。没有该项时选品接口返回 503 `researchUnavailable`，经营 Agent 不受影响。模型选择、`send` 和 `confirm` 的可选 `run`、报告下载见[经营台契约](Agent经营台-contract.md)。
 
 ## 接口
 前缀 `/api/agent/v2/research/{category|product}/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/send {content}`、`/edit {revision,patch}`、`/confirm {revision,useExistingOnly}`、`/stop`、`GET /:id/events?cursor=n`。

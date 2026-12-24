@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
+import { createAgentHandler } from '../server.mjs';
 import { createHandler } from './server.mjs';
+import { listModels } from './pi.mjs';
 
 const cookie = 'yfn_admin_session=' + 'a'.repeat(64);
 const origin = 'https://work.example';
@@ -15,10 +20,11 @@ const config = {
     apiKey: 'provider', models: [{ id: 'model', reasoning: false }] }]
 };
 
-function fixture(overrides = {}) {
+function fixture(overrides = {}, create = createHandler) {
   const state = { auth: 204, checks: [], turns: [], calls: [], vocRequests: [] };
-  const handler = createHandler({ ...config, ...overrides }, {
-    listModels: () => [{ ...selection, ready: true }],
+  const handler = create({ ...config, ...overrides }, {
+    listModels,
+    getResearchSnapshot: async () => ({ market: 'UK', category: { demand: { sources: [] } } }),
     async fetchImpl(url, options) {
       state.checks.push({ url, headers: options.headers });
       if (String(url).startsWith('http://127.0.0.1:5080/api/operations/voc/')) {
@@ -94,6 +100,101 @@ test('authenticated tool catalog exposes only business names and descriptions', 
   assert.equal((await f.request('/tools')).status, 401);
 });
 
+test('settings routes check authentication and origin and report an unconfigured store', async () => {
+  const f = fixture();
+  const console = (await f.request('/console')).json;
+  assert.equal(console.settings.writable, false);
+  assert.deepEqual(console.running, { active: 0, limit: 2 });
+  assert.deepEqual(console.mcps, []);
+  const { revision, global, agents } = console.settings;
+  const payload = { revision, global, agents };
+  const anonymous = await f.request('/settings', payload, { cookie: '' });
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.json.error.code, 'loginRequired');
+  const wrongOrigin = await f.request('/settings', payload, { origin: origin + '.evil' });
+  assert.equal(wrongOrigin.status, 403);
+  assert.equal(wrongOrigin.json.error.code, 'originRejected');
+  async function* revokedBody() {
+    f.auth = 401;
+    yield Buffer.from(JSON.stringify(payload));
+  }
+  const revoked = await f.request('/settings', revokedBody());
+  assert.equal(revoked.status, 401);
+  assert.equal(revoked.json.error.code, 'loginRequired');
+  f.auth = 204;
+  const unavailable = await f.request('/settings', payload);
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.json.error.code, 'settingsUnavailable');
+});
+
+test('settings preserve their revision and apply the request selection to a research turn', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'shared-agent-routes-'));
+  let sessionId;
+  t.after(() => {
+    if (sessionId) {
+      rmSync(join(directory, 'category', 'session-' + sessionId + '.json'), { force: true });
+      rmdirSync(join(directory, 'category'));
+    }
+    rmSync(join(directory, 'settings.json'), { force: true });
+    rmdirSync(directory);
+  });
+  const f = fixture({
+    settingsDirectory: directory, researchDirectory: directory,
+    channels: [{ ...config.channels[0], models: [
+      { id: 'model', reasoning: false, thinking: ['high'] },
+      { id: 'global', reasoning: true },
+      { id: 'agent', reasoning: true, thinking: ['high', 'low', 'medium'] },
+      { id: 'override', reasoning: true, thinking: ['high'] },
+    ] }],
+  });
+  const model = id => ({ channel: 'one', model: id });
+  const first = (await f.request('/console')).json;
+  assert.deepEqual(first.models.map(item => item.thinking), [[], ['low'], ['low', 'medium', 'high'], ['high']]);
+  assert.deepEqual(first.agents, [
+    { id: 'category', available: true }, { id: 'product', available: true }, { id: 'voc', available: false },
+  ]);
+  const payload = {
+    revision: first.settings.revision, global: { model: model('global'), thinking: null },
+    agents: { ...first.settings.agents, category: { model: model('agent'), thinking: 'medium' } },
+  };
+  const saved = await f.request('/settings', payload);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.json.effective.category, { ...model('agent'), thinking: 'medium', ready: true });
+  assert.deepEqual(saved.json.effective.product, { ...model('global'), thinking: 'low', ready: true });
+  assert.deepEqual((await f.request('/console')).json, saved.json);
+  const stale = await f.request('/settings', payload);
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.error.code, 'settingsConflict');
+  const invalid = await f.request('/settings', {
+    ...payload, revision: saved.json.settings.revision, global: { model: model('missing'), thinking: null },
+  });
+  assert.equal(invalid.status, 422);
+  assert.equal(invalid.json.error.code, 'invalidSettings');
+
+  const route = '/research/category/sessions';
+  const created = await f.request(route, {});
+  assert.equal(created.status, 201);
+  sessionId = created.json.id;
+  const send = route + '/' + sessionId + '/send';
+  const malformed = await f.request(send, { content: '调研', run: { thinking: 'extra' } });
+  assert.equal(malformed.status, 400);
+  assert.equal(malformed.json.error.code, 'invalidRequest');
+  const missing = await f.request(send, { content: '调研', run: { model: model('missing') } });
+  assert.equal(missing.status, 422);
+  assert.equal(missing.json.error.code, 'modelUnavailable');
+  assert.equal(f.turns.length, 0);
+
+  for (const [run, expected] of [[undefined, model('agent')], [{ model: model('override') }, model('override')]]) {
+    const request = f.request(send, { content: '调研', run });
+    await setImmediate();
+    const turn = f.turns.at(-1);
+    if (turn) turn.finish({ text: '{"action":"patch","patch":{}}' });
+    assert.equal((await request).status, 200);
+    assert.deepEqual({ channel: turn.channel, model: turn.model }, expected);
+    assert.equal(turn.thinking, run ? 'high' : 'medium');
+  }
+});
+
 test('cookie revoked while reading a POST body cannot mutate a session', async () => {
   const f = fixture();
   const path = await f.create();
@@ -120,6 +221,17 @@ test('closing a probe response aborts the probe without writing a result', async
   const res = await f.request('/probe', { ...selection, kind: 'stream' });
   assert.equal(signal.aborted, true);
   assert.equal(res.text, '');
+});
+
+test('the shared handler serves all three probe kinds without business routes', async () => {
+  const f = fixture({}, createAgentHandler);
+  f.probe = async ({ kind }) => ({ ok: kind !== 'thinking', latencyMs: 1 });
+  for (const kind of ['stream', 'tool', 'thinking']) {
+    const res = await f.request('/probe', { ...selection, kind });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.json, { ok: kind !== 'thinking', latencyMs: 1, kind });
+  }
+  assert.deepEqual((await f.request('/probe', { ...selection, kind: 'other' })).json, { code: 'invalidRequest' });
 });
 
 test('body, per-session and global limits, stop releases capacity', async () => {

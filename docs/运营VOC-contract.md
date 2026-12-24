@@ -12,19 +12,19 @@
 | 接口 | `backend/Modules/VocEndpoints.cs`、`VocContracts.cs` | `POST /api/operations/voc/{preview,texts,tags,analyses,report}` |
 | 打标与建议 | `agent/voc/label.mjs` | 发给模型的字段、输出校验、原句核对 |
 | 会话 | `agent/voc/handler.mjs`、`sessions.mjs` | 由 `agent/server.mjs` 接入，与选品共用登录、来源检查、同时运行上限和断线重连 |
-| 页面 | `frontend/src/views/agent/voc/` | 输入、确认、进度、报告 |
+| 页面 | `frontend/src/views/agent/console/VocPane.vue` | `/agent/voc-analysis` 跳转到 `/agent/console/voc`，复用 `voc/` 会话与完整报告 |
 
 ## 启用条件（正式环境 2026-12-24 已满足，见[上线记录](release/voc-agent-20261224/RESULT.md)）
 1. 执行一次 0054 迁移（正式库 2026-12-24 已执行，不要重放）。没有这两张表时，后端返回 503 `vocStorageUnavailable`。
 2. 经营 Agent 服务配置加 `vocDirectory`（持久目录，服务账号可写）。没有该项时返回 503 `vocUnavailable`，其他 Agent 不受影响。
-3. 至少一个可用模型，用第一个可用渠道的第一个模型，与选品相同。
+3. 至少一个可用模型。模型选择、`confirm` 的可选 `run` 和报告下载见[经营台契约](Agent经营台-contract.md)。
 
 ## Agent 接口
 前缀 `/api/agent/v2/voc/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/edit {revision,input,market,from?,to?}`、`/confirm {revision}`、`/stop`、`GET /:id/events?cursor=n`。
 
 - 状态：`clarifying` 需选变体或没找到、`draft` 待确认、`running`、`reported`、`blocked` 没有可用文字、`stopped`、`interrupted` 重启中断、`failed`。
 - 改条件升 `revision` 并作废之前的确认。停止、中断或失败后再确认，只跑还没分析的留言。已出报告但有留言没分析成，或建议没生成时，同一版再确认也会接着跑。
-- 会话文件只存范围、状态和改进建议，不存留言正文，建议里可能引用打码后的原话。报告每次打开都重新生成，标签改名、合并后历史报告跟着变。
+- 会话文件保存范围、状态、本次模型选择和改进建议，不存留言正文，建议里可能引用打码后的原话。报告每次打开或导出都重新生成，标签改名、合并后历史报告跟着变。
 
 ## 口径
 - 正文先解码再打码：邮箱、网址、订单号、电话。买家写在正文里的姓名认不出来。

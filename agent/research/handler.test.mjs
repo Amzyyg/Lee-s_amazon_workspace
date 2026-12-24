@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { createHandler } from '../business/server.mjs';
+import { createResearchHandler } from './handler.mjs';
 import { loadSnapshot } from './snapshot.mjs';
 
 const origin = 'https://work.example';
@@ -32,10 +33,10 @@ function modelReport(input, extra = []) {
   }, issues: [] };
 }
 
-function fixture(t, { data = snapshot, enabled = true } = {}) {
+function fixture(t, { data = snapshot, enabled = true, resolveRun } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'research-api-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const state = { turns: [], queue: [], marketCalls: 0, auth: 204, directory };
+  const state = { turns: [], queue: [], marketCalls: 0, reservations: 0, auth: 204, directory };
   const dependencies = {
     listModels: () => [{ channel: 'relay', model: 'unready', ready: false }, { channel: 'relay', model: 'ready', ready: true }],
     tools: [],
@@ -57,7 +58,29 @@ function fixture(t, { data = snapshot, enabled = true } = {}) {
     },
   };
   const configured = enabled ? { ...config, researchDirectory: directory } : config;
-  state.restart = () => { state.handle = createHandler(configured, dependencies); };
+  state.restart = () => {
+    if (!resolveRun) {
+      state.handle = createHandler(configured, dependencies);
+      return;
+    }
+    const handle = createResearchHandler({
+      directory, getSnapshot: dependencies.getResearchSnapshot, resolveRun,
+      async turn(options) {
+        const input = JSON.parse(options.input);
+        state.turns.push({ input, options });
+        const reply = state.queue.shift();
+        const output = reply ? await reply(input) : modelReport(input);
+        return { text: typeof output === 'string' ? output : JSON.stringify(output) };
+      },
+    });
+    state.handle = (req, res, body) => handle({
+      req, res, body, redact: value => value, watch: () => undefined,
+      reserve() {
+        state.reservations++;
+        return () => {};
+      },
+    });
+  };
   state.restart();
   state.request = async (path, body, headers = {}) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
@@ -72,7 +95,8 @@ function fixture(t, { data = snapshot, enabled = true } = {}) {
       write(text) { this.text += text; },
       end(value = '') { this.write(value); this.writableEnded = true; this.emit('close'); },
     });
-    await state.handle(req, res);
+    await state.handle(req, res, body);
+    res.status ??= res.statusCode;
     if (res.headers['Content-Type']?.startsWith('application/json')) res.json = JSON.parse(res.text);
     assert.doesNotMatch(res.text, /raw-model-json|local-secret|channel-secret/);
     return res;
@@ -620,6 +644,119 @@ test('successful fenced report correction stores diagnostics without adding a us
   assert.deepEqual(record.validation.map(item => [item.operation, item.attempt]), [['report', 1], ['report', 2]]);
   assert.ok(record.validation[0].removed.some(item => item.text === '这里是报告：{}'));
   assert.deepEqual(record.validation[1].removed, []);
+});
+
+test('one model selection is persisted and reused across confirmation and correction', async t => {
+  const first = { channel: 'relay', model: 'ready', thinking: 'low' };
+  const next = { ...first, thinking: 'medium' };
+  let settings = first;
+  const resolutions = [];
+  const f = fixture(t, { resolveRun(entry, override) {
+    resolutions.push({ entry, override });
+    return settings;
+  } });
+  const session = await f.edit(await f.create('product'), productPatch);
+  const path = join(f.directory, 'product', 'session-' + session.id + '.json');
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  f.queue.push(async () => {
+    entered.resolve();
+    await release.promise;
+    return '这里是报告：{}';
+  }, input => fenced(modelReport(input)));
+  const run = { thinking: 'low' };
+  const request = { revision: session.revision, useExistingOnly: true, run };
+  const confirmed = await f.request(session.path + '/confirm', request);
+  assert.equal(confirmed.status, 202);
+  await entered.promise;
+  assert.deepEqual(confirmed.json.run, first);
+  const starting = JSON.parse(readFileSync(path, 'utf8'));
+  assert.deepEqual(starting.runSettings, first);
+  assert.equal(starting.run.status, 'running');
+  assert.equal(starting.reportGeneratedAt, undefined);
+  settings = next;
+  const duplicate = await f.request(session.path + '/confirm', request);
+  assert.equal(duplicate.status, 200);
+  assert.equal(duplicate.json.runId, confirmed.json.runId);
+  assert.equal(f.reservations, 1);
+  release.resolve();
+  await f.wait(session, 'reported');
+  assert.deepEqual(resolutions, [{ entry: 'product', override: run }]);
+  assert.equal(f.turns.length, 2);
+  for (const turn of f.turns) assert.strictEqual(turn.options.selection, first);
+  const generated = JSON.parse(readFileSync(path, 'utf8')).reportGeneratedAt;
+  assert.match(generated, /^\d{4}-\d{2}-\d{2}T/);
+  f.queue.push(() => {
+    const state = JSON.parse(readFileSync(path, 'utf8'));
+    assert.deepEqual(state.runSettings, next);
+    assert.equal(state.messages.at(-1).role, 'user');
+    return '{';
+  }, () => ({ action: 'patch', patch: {} }));
+  const followup = await f.request(session.path + '/send', { content: '再看一次', run: { thinking: 'medium' } });
+  assert.equal(followup.status, 200);
+  assert.deepEqual(followup.json.run, next);
+  assert.equal(f.turns.length, 4);
+  for (const turn of f.turns.slice(2)) assert.strictEqual(turn.options.selection, next);
+  assert.equal(JSON.parse(readFileSync(path, 'utf8')).reportGeneratedAt, generated);
+});
+
+test('unavailable model and malformed override leave the session and slots untouched', async t => {
+  const f = fixture(t, { resolveRun(_entry, override) {
+    const error = override === null ? { status: 400, code: 'invalidRequest' } : { status: 422, code: 'modelUnavailable' };
+    throw Object.assign(new Error(error.code), error);
+  } });
+  const session = await f.edit(await f.create('product'), productPatch);
+  const path = join(f.directory, 'product', 'session-' + session.id + '.json');
+  const before = readFileSync(path, 'utf8');
+  for (const [action, body] of [
+    ['confirm', { revision: session.revision, useExistingOnly: true }],
+    ['send', { content: '调研产品' }],
+  ]) {
+    const absent = await f.request(session.path + '/' + action, body);
+    assert.equal(absent.status, 422);
+    assert.equal(absent.json.error.code, 'modelUnavailable');
+    const malformed = await f.request(session.path + '/' + action, { ...body, run: null });
+    assert.equal(malformed.status, 400);
+    assert.equal(malformed.json.error.code, 'invalidRequest');
+  }
+  assert.equal(f.reservations, 0);
+  assert.equal(f.turns.length, 0);
+  assert.equal(readFileSync(path, 'utf8'), before);
+});
+
+test('exports read stored reports in both formats and retain outdated scope', async t => {
+  const f = fixture(t, { resolveRun: () => ({ channel: 'relay', model: 'ready', thinking: null }) });
+  const session = await f.edit(await f.create('product'), productPatch);
+  assert.equal((await f.request(base('product') + '/missing/export/md')).status, 404);
+  const absent = await f.request(session.path + '/export/html');
+  assert.equal(absent.status, 409);
+  assert.equal(absent.json.error.code, 'reportNotReady');
+  assert.equal((await f.request(session.path + '/confirm', { revision: session.revision, useExistingOnly: true })).status, 202);
+  const reported = await f.wait(session, 'reported');
+  const md = await f.request(session.path + '/export/md');
+  assert.equal(md.status, 200);
+  assert.match(md.headers['Content-Type'], /^text\/markdown/);
+  assert.match(md.headers['Content-Disposition'], /^attachment;.*filename\*=UTF-8''/);
+  assert.equal(md.headers['X-Content-Type-Options'], 'nosniff');
+  assert.match(md.text, /调研对象：伸缩水管/);
+  assert.doesNotMatch(md.text, /报告生成后又改过条件/);
+  const path = join(f.directory, 'product', 'session-' + session.id + '.json');
+  const old = JSON.parse(readFileSync(path, 'utf8'));
+  delete old.runSettings;
+  delete old.reportGeneratedAt;
+  writeFileSync(path, JSON.stringify(old));
+  assert.equal((await f.request(session.path)).json.run, null);
+  const changed = await f.edit({ path: session.path, ...reported }, { object: '新调研对象' });
+  assert.equal(changed.report, null);
+  const html = await f.request(session.path + '/export/html');
+  assert.equal(html.status, 200);
+  assert.match(html.headers['Content-Type'], /^text\/html/);
+  assert.match(html.headers['Content-Security-Policy'], /^sandbox;/);
+  assert.match(html.text, /报告生成后又改过条件，本报告对应修改前的条件。/);
+  assert.match(html.text, /报告生成时间[\s\S]*?未知/);
+  assert.match(html.text, /调研对象：伸缩水管/);
+  assert.doesNotMatch(html.text, /新调研对象/);
 });
 
 test('stop aborts a pending send and keeps the previous draft and revision', async t => {

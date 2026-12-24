@@ -26,7 +26,7 @@ const entries = [
   'diagnostics/AsinDiagnosticsView', 'products/ProductsView', 'business-analysis/BusinessAnalysisView',
 ]
 // Rendered on their own full-screen canvas (route meta `standalone`, see agent-workspace.test.ts), not inside PageFrame.
-const standaloneEntries = ['agent/BusinessAgentView', 'agent/research/ResearchWorkspace', 'agent/voc/VocWorkspace']
+const standaloneEntries = ['agent/BusinessAgentView', 'agent/console/AgentConsoleView']
 // The admin login page (route meta `public`, see auth-login.test.ts) renders before and outside every shell.
 const publicEntries = ['auth/LoginView']
 // Inside the AppShell but with its own board header instead of PageFrame (unchanged by the redesign; no PageFrame in the
@@ -36,7 +36,7 @@ const ownBoardEntries = ['operations/amazonMonitor/AmazonMonitorView']
 describe('all production route entries use the ERP frame', () => {
   it('covers every lazy route component, including the detail route and 404', () => {
     const paths = [...src('router/index.ts').matchAll(/import\('\.\.\/views\/([^']+)\.vue'\)/g)].map(match => match[1]!)
-    assert.equal(paths.length, 35)
+    assert.equal(paths.length, 34)
     assert.deepEqual(paths.sort(), [...entries, ...standaloneEntries, ...publicEntries, ...ownBoardEntries].sort())
   })
   for (const entry of entries) it(entry, () => {

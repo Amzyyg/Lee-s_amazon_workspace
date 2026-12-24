@@ -148,7 +148,7 @@ export function createSessions(directory) {
     });
   }
 
-  function confirm(entry, sessionId, revision, useExistingOnly = false) {
+  function confirm(entry, sessionId, revision, useExistingOnly = false, selection) {
     const state = update(entry, sessionId, current => {
       requireRevision(current, revision);
       if (current.confirmation !== null && ['running', 'reported'].includes(current.state)) return false;
@@ -160,6 +160,7 @@ export function createSessions(directory) {
       current.run = {
         id: randomUUID(), revision, status: 'running', owner: processRunOwner, draft: current.draft,
       };
+      current.runSettings = selection;
       current.confirmation = { revision, runId: current.run.id, useExistingOnly: useExistingOnly === true };
       current.confirmedRevision = revision;
       current.runId = current.run.id;
@@ -168,6 +169,7 @@ export function createSessions(directory) {
       current.error = null;
       current.evidence = null;
       current.report = null;
+      delete current.reportGeneratedAt;
     });
     return state.run;
   }
@@ -182,6 +184,7 @@ export function createSessions(directory) {
       state.state = stateName;
       state.evidence = evidence;
       state.report = report;
+      if (report) state.reportGeneratedAt ??= new Date().toISOString();
       state.error = error;
     });
   }
@@ -194,8 +197,11 @@ export function createSessions(directory) {
     });
   }
 
-  function appendMessage(entry, sessionId, message) {
-    return update(entry, sessionId, state => state.messages.push(message));
+  function appendMessage(entry, sessionId, message, selection) {
+    return update(entry, sessionId, state => {
+      state.messages.push(message);
+      if (selection !== undefined) state.runSettings = selection;
+    });
   }
 
   function recordValidation(entry, sessionId, validation) {
