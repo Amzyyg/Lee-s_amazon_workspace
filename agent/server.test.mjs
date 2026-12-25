@@ -33,7 +33,7 @@ function fixture(overrides = {}, create = createAgentHandler) {
         return state.vocApi ? state.vocApi(new URL(url).pathname.split('/').at(-1)) : state.vocResponse;
       }
       if (state.auth === 'offline') throw new Error('transport');
-      return { status: state.auth };
+      return { status: typeof state.auth === 'function' ? state.auth(options.headers.Cookie) : state.auth };
     },
     probe: options => state.probe(options),
     async runTurn(options) {
@@ -91,7 +91,7 @@ test('settings routes check authentication and origin and report an unconfigured
   const f = fixture();
   const console = (await f.request('/console')).json;
   assert.equal(console.settings.writable, false);
-  assert.deepEqual(console.running, { active: 0, limit: 2 });
+  assert.deepEqual(console.running, { active: 0, limit: 2, queued: 0 });
   assert.deepEqual(console.mcps.map(item => item.keyState), ['unavailable', 'unavailable']);
   const { revision, global, agents } = console.settings;
   const payload = { revision, global, agents };
@@ -188,6 +188,112 @@ test('offline console recovers and shares live policy with settings and a resear
   assert.equal(draft.json.plan.services[0].policyRevision, service.revision);
   assert.equal(draft.json.plan.services[0].plannedCalls, 2);
   assert.deepEqual(sent, Array.from({ length: 4 }, () => [socketPath, '/status']));
+});
+
+test('research and VOC confirmations share a FIFO queue and recheck paid consent on admission', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'shared-confirm-queue-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const service = { providerId: 'sellersprite', revision: 1, enabled: true, agents: ['product'],
+    tools: ['asin_list'], maxBillableCalls: 2, keyState: 'active' };
+  const broker = [];
+  const f = fixture({ researchDirectory: directory, vocDirectory: join(directory, 'voc'), mcpSocketPath: '/broker-fixture.sock' },
+    (config, dependencies) => createAgentHandler(config, {
+      ...dependencies, getResearchSnapshot: loadSnapshot,
+      mcpRequest({ path }) { broker.push(path); return { mcps: [service] }; },
+    }));
+  const slots = [Promise.withResolvers(), Promise.withResolvers()];
+  const read = Promise.withResolvers();
+  t.after(() => { slots.forEach(slot => slot.resolve({})); read.resolve(); });
+  let probes = 0;
+  f.probe = () => slots[probes++].promise;
+  const requests = slots.map(() => f.request('/probe', streamProbe));
+  await setImmediate();
+  assert.equal(probes, 2);
+
+  f.vocApi = async action => {
+    if (action === 'preview') return Response.json({ scope: { market: 'UK', from: '2026-01-01', to: '2026-02-01' },
+      variants: [], coverage: {}, textStatus: { new: 0, complete: 1 } });
+    if (action === 'texts') {
+      await read.promise;
+      return Response.json({ items: [], nextCursor: null });
+    }
+    return Response.json({ items: [] });
+  };
+  const vocRoute = '/voc/sessions';
+  const first = (await f.request(vocRoute, { input: 'CASE', market: 'UK' })).json;
+  const cancelled = (await f.request(vocRoute, { input: 'OTHER', market: 'UK' })).json;
+  const firstPath = `${vocRoute}/${first.id}`;
+  const cancelPath = `${vocRoute}/${cancelled.id}`;
+  const researchRoute = '/research/product/sessions';
+  const research = (await f.request(researchRoute, {})).json;
+  const researchPath = `${researchRoute}/${research.id}`;
+  const draft = (await f.request(researchPath + '/edit', {
+    revision: research.revision, patch: { market: 'UK', object: '伸缩水管' },
+  })).json;
+  const confirmation = { revision: draft.revision, useExistingOnly: false, consent: { planId: draft.plan.planId,
+    services: draft.plan.services.map(({ providerId, plannedCalls }) => ({ providerId, plannedCalls })) } };
+
+  const queued = await f.request(firstPath + '/confirm', { revision: first.revision });
+  assert.equal(queued.status, 202);
+  assert.equal(queued.json.state, 'queued');
+  assert.equal(queued.json.queuePosition, 1);
+  assert.equal((await f.request(researchPath + '/confirm', confirmation)).json.queuePosition, 2);
+  assert.equal((await f.request(cancelPath + '/confirm', { revision: cancelled.revision })).json.queuePosition, 3);
+  assert.deepEqual((await f.request('/console')).json.running, { active: 2, limit: 2, queued: 3 });
+  assert.equal(f.vocRequests.length, 2);
+  assert.deepEqual(f.turns, []);
+  assert.ok(broker.every(path => path === '/status'));
+  const stopped = await f.request(cancelPath + '/stop', {});
+  assert.equal(stopped.json.state, 'stopped');
+  assert.equal(stopped.json.queuePosition, null);
+  const stream = await f.request(researchPath + '/events');
+  t.after(() => { if (!stream.writableEnded) stream.end(); });
+  service.revision++;
+  slots[0].resolve({});
+  await requests[0];
+  assert.equal((await f.request(researchPath)).json.queuePosition, 1);
+  assert.equal((await f.request(firstPath)).json.state, 'running');
+  assert.match(stream.text, /event: state\ndata: [^\n]*"queuePosition":1/);
+  slots[1].resolve({});
+  await requests[1];
+  for (let i = 0; i < 10 && !stream.writableEnded; i++) await setImmediate();
+  assert.equal((await f.request(researchPath)).json.error.code, 'planChanged');
+  assert.ok(broker.every(path => path === '/status'));
+  assert.deepEqual(f.turns, []);
+  read.resolve();
+  await setImmediate();
+  assert.deepEqual((await f.request('/console')).json.running, { active: 0, limit: 2, queued: 0 });
+});
+
+test('revoking a queued login removes the run without using either active slot', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const directory = mkdtempSync(join(tmpdir(), 'revoked-confirm-queue-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const f = fixture({ vocDirectory: directory });
+  const keep = Promise.withResolvers();
+  t.after(() => keep.resolve({}));
+  f.probe = () => keep.promise;
+  const probes = [f.request('/probe', streamProbe), f.request('/probe', streamProbe)];
+  await setImmediate();
+  const guestCookie = 'yfn_admin_session=' + 'b'.repeat(64);
+  f.vocResponse = Response.json({ scope: { market: 'UK', from: '2026-01-01', to: '2026-02-01' },
+    variants: [], coverage: {}, textStatus: { new: 1, complete: 0 } });
+  const created = await f.request('/voc/sessions', { input: 'CASE', market: 'UK' }, { cookie: guestCookie });
+  const path = `/voc/sessions/${created.json.id}`;
+  const confirm = await f.request(path + '/confirm', { revision: created.json.revision }, { cookie: guestCookie });
+  assert.equal(confirm.json.queuePosition, 1);
+  f.auth = value => value === guestCookie ? 401 : 204;
+  t.mock.timers.tick(10000);
+  await setImmediate();
+  const saved = (await f.request(path)).json;
+  assert.equal(saved.error.code, 'loginRequired');
+  assert.equal(saved.queuePosition, null);
+  assert.deepEqual((await f.request('/console')).json.running, { active: 2, limit: 2, queued: 0 });
+  assert.equal(f.vocRequests.length, 1);
+  assert.deepEqual(f.turns, []);
+  keep.resolve({});
+  await Promise.all(probes);
+  assert.deepEqual((await f.request('/console')).json.running, { active: 0, limit: 2, queued: 0 });
 });
 
 test('settings preserve their revision and apply the request selection to a research turn', async t => {

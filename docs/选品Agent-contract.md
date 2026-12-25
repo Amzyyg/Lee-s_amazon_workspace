@@ -24,7 +24,10 @@
 - `estimate` 含 `total`、`reusable`、`estimatedNewCalls`、`authorizedCap`。`authorizedCap` 由服务端决定，没有取数计划时为 0。有缺口且不取数时须 `useExistingOnly: true`，否则 422 `snapshotGap`。
 - 可以取数时会话带 `plan {planId, revision, services[]}`，每项列出工具、次数和上限。付费确认带 `useExistingOnly: false` 和 `consent {planId, services: [{providerId, plannedCalls}]}`，与当前计划不一致返回 409 `planChanged`，用空改动 `/edit` 重新计算后再确认。
 - 类目不明时先确认一次类目搜索。找到多个类目时 `question.kind` 为 `node`，选中后用 `/edit` 提交 `node {id, path}`，之后的计划另行确认。
-- 某项取数失败或结果不明，保留已取得的数据并列入 `gaps`，不重发。停止后重新确认是新的一次运行，可能再次查询相同内容，次数会重新显示并确认。
+- 某项取数失败时运行暂停，仍占名额，会话带 `waiting {stepId, message, canRetry}`。`POST /:id/step {runId, stepId, action: 'retry'|'skip'}` 处理，步骤已变返回 409 `stepChanged`，不能重试返回 409 `retryUnavailable`。10 分钟没人处理自动跳过，列入 `gaps`。
+- 只有密钥缺失被拒、且没超过已确认次数时可重试一次。结果不明或已计次的失败不能重试，不重发。等待之后每次付费调用前都重新核对登录。
+- `canContinueWithReadData` 为真时，停止、中断或失败后可用 `/confirm {useExistingOnly: true}` 只用已读数据出报告，不调用 MCP。已读数据和默认快照都覆盖不了所选范围时返回 422 `snapshotGap`。
+- 页面上的“重新开始”只重算计划，要再次确认才会取数，可能再次查询相同内容。
 - 事件：`reset`、`state`、`delta {text}`、`end`。错误统一为 `{error:{code,message,gaps?}}`。
 - 数字用 `evidenceId` 引用，页面显示服务端给的 `display`；空值显示「未知」，不显示 0。追问的回答自带证据，之后改条件不会变。
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { buildHistoryGroups, type UnifiedHistoryItem } from './consoleHistory'
 import type { AgentId, ConsoleAgentItem, HistoryMark } from './useAgentConsole'
 
 export interface RailSessionItem {
@@ -14,6 +15,7 @@ const props = withDefaults(
     agents: readonly ConsoleAgentItem[]
     activeAgent: AgentId
     activeSessionId: string | null
+    inHome: boolean
     inSettings: boolean
     collapsed: boolean
     sessionsByAgent: Record<AgentId, readonly RailSessionItem[]>
@@ -34,11 +36,12 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  (e: 'select-agent', agent: AgentId): void
-  (e: 'new-session', agent: AgentId): void
+  (e: 'new-analysis'): void
   (e: 'select-session', agent: AgentId, sessionId: string): void
-  (e: 'open-global-settings'): void
+  (e: 'open-settings'): void
 }>()
+
+const AGENT_IDS: readonly AgentId[] = ['category', 'product', 'voc']
 
 const AGENT_LABELS: Record<AgentId, string> = {
   category: '类目市场调研',
@@ -46,22 +49,34 @@ const AGENT_LABELS: Record<AgentId, string> = {
   voc: 'VOC 分析',
 }
 
-const GROUPS: ReadonlyArray<{ label: string; ids: readonly AgentId[] }> = [
-  { label: '选品', ids: ['category', 'product'] },
-  { label: '运营', ids: ['voc'] },
-]
+const searchQuery = ref('')
 
-const availabilityMap = computed<Record<AgentId, boolean>>(() => {
-  const map: Record<AgentId, boolean> = { category: false, product: false, voc: false }
-  for (const item of props.agents) {
-    map[item.id] = item.available
+const allHistoryItems = computed<UnifiedHistoryItem[]>(() => {
+  const merged: UnifiedHistoryItem[] = []
+  for (const agent of AGENT_IDS) {
+    for (const item of props.sessionsByAgent[agent] ?? []) {
+      merged.push({
+        agent,
+        id: item.id,
+        title: item.title || '未命名记录',
+        state: item.state,
+        updatedAt: item.updatedAt,
+      })
+    }
   }
-  return map
+  return merged
 })
 
-function isAvailable(id: AgentId): boolean {
-  return availabilityMap.value[id]
-}
+const historyGroups = computed(() => buildHistoryGroups(allHistoryItems.value, searchQuery.value))
+
+const anyLoading = computed(() => AGENT_IDS.some((id) => Boolean(props.loadingByAgent[id])))
+
+const errorMessages = computed(() =>
+  AGENT_IDS.map((id) => {
+    const msg = props.errorByAgent[id]
+    return msg ? `${AGENT_LABELS[id]}：${msg}` : ''
+  }).filter(Boolean),
+)
 
 function markClass(mark: HistoryMark): string {
   if (mark.kind === 'waiting') return 'hist-mark--wait'
@@ -78,7 +93,22 @@ function dotClass(mark: HistoryMark): string {
 }
 
 function isCurrentRow(agentId: AgentId, sessionId: string): boolean {
-  return !props.inSettings && props.activeAgent === agentId && props.activeSessionId === sessionId
+  return (
+    !props.inSettings &&
+    !props.inHome &&
+    props.activeAgent === agentId &&
+    props.activeSessionId === sessionId
+  )
+}
+
+function getRowMark(item: UnifiedHistoryItem): HistoryMark | null {
+  return props.resolveMark(
+    item.agent,
+    item.id,
+    item.state,
+    isCurrentRow(item.agent, item.id),
+    item.updatedAt ?? undefined,
+  )
 }
 </script>
 
@@ -86,99 +116,97 @@ function isCurrentRow(agentId: AgentId, sessionId: string): boolean {
   <aside
     class="left-rail"
     :aria-hidden="collapsed ? 'true' : undefined"
-    aria-label="智能体与历史记录列表"
+    aria-label="导航与历史记录"
   >
-    <div class="rail-scroll">
-      <div v-for="group in GROUPS" :key="group.label" class="rail-group">
-        <div class="rail-group-hd">
-          <span>{{ group.label }}</span>
-        </div>
+    <div class="rail-top">
+      <button
+        type="button"
+        class="rail-new"
+        :aria-current="inHome && !inSettings ? 'page' : undefined"
+        aria-label="新建分析"
+        @click="emit('new-analysis')"
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M8 3v10M3 8h10" />
+        </svg>
+        <span>新建分析</span>
+      </button>
 
-        <template v-for="id in group.ids" :key="id">
-          <div class="agent-row">
-            <button
-              type="button"
-              class="agent-btn"
-              :class="{ 'is-active': activeAgent === id && isAvailable(id) }"
-              :aria-disabled="isAvailable(id) ? undefined : 'true'"
-              :disabled="!isAvailable(id)"
-              @click="isAvailable(id) && emit('select-agent', id)"
-            >
-              <span>{{ AGENT_LABELS[id] }}</span>
-              <span v-if="!isAvailable(id)" class="tag tag-warn">未配置</span>
-            </button>
-            <button
-              v-if="isAvailable(id)"
-              type="button"
-              class="agent-new-btn"
-              :aria-label="`新建${AGENT_LABELS[id]}`"
-              :title="`新建${AGENT_LABELS[id]}`"
-              @click="emit('new-session', id)"
-            >
-              +
-            </button>
-          </div>
-
-          <div
-            v-if="activeAgent === id && isAvailable(id)"
-            class="hist-list-wrap"
-          >
-            <div v-if="errorByAgent[id]" class="rail-err" role="alert">
-              {{ errorByAgent[id] }}
-            </div>
-            <div
-              v-else-if="loadingByAgent[id] && sessionsByAgent[id].length === 0"
-              class="rail-empty"
-            >
-              正在加载历史记录…
-            </div>
-            <div v-else-if="sessionsByAgent[id].length === 0" class="rail-empty">
-              暂无历史记录
-            </div>
-            <ul
-              v-else
-              class="hist-list"
-              :aria-label="`${AGENT_LABELS[id]}历史记录`"
-            >
-              <li v-for="item in sessionsByAgent[id]" :key="item.id" class="hist-item">
-                <button
-                  type="button"
-                  class="hist-row"
-                  :class="{ 'is-active': isCurrentRow(id, item.id) }"
-                  @click="emit('select-session', id, item.id)"
-                >
-                  <span class="hist-name">{{ item.title || '未命名记录' }}</span>
-                  <span
-                    v-if="resolveMark(id, item.id, item.state, isCurrentRow(id, item.id), item.updatedAt)"
-                    class="hist-mark"
-                    :class="markClass(resolveMark(id, item.id, item.state, isCurrentRow(id, item.id), item.updatedAt)!)"
-                  >
-                    <span
-                      class="dot"
-                      :class="dotClass(resolveMark(id, item.id, item.state, isCurrentRow(id, item.id), item.updatedAt)!)"
-                      aria-hidden="true"
-                    ></span>
-                    <span>{{ resolveMark(id, item.id, item.state, isCurrentRow(id, item.id), item.updatedAt)!.text }}</span>
-                  </span>
-                </button>
-              </li>
-            </ul>
-          </div>
-        </template>
+      <div class="rail-search-wrap">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="M10.5 10.5L14 14" />
+        </svg>
+        <input
+          v-model="searchQuery"
+          type="search"
+          class="rail-search"
+          placeholder="搜索历史记录…"
+          aria-label="搜索历史记录"
+        />
       </div>
+    </div>
+
+    <div class="rail-hist" aria-label="历史分析记录">
+      <div v-for="(err, idx) in errorMessages" :key="idx" class="rail-err" role="alert">
+        {{ err }}
+      </div>
+
+      <div v-if="anyLoading && allHistoryItems.length === 0" class="hist-empty">
+        正在加载历史记录…
+      </div>
+      <div v-else-if="allHistoryItems.length === 0" class="hist-empty">
+        暂无历史记录
+      </div>
+      <div v-else-if="historyGroups.length === 0" class="hist-empty">
+        没有匹配的历史记录
+      </div>
+
+      <template v-else>
+        <div v-for="group in historyGroups" :key="group.key" class="hist-group">
+          <div class="hist-grp-hd">{{ group.label }}</div>
+          <ul class="hist-group-list" :aria-label="`${group.label}历史记录`">
+            <li v-for="item in group.items" :key="`${item.agent}:${item.id}`" class="hist-item">
+              <button
+                type="button"
+                class="hist-btn"
+                :aria-current="isCurrentRow(item.agent, item.id) ? 'true' : undefined"
+                @click="emit('select-session', item.agent, item.id)"
+              >
+                <span class="hist-row-top">
+                  <span class="hist-name">{{ item.title }}</span>
+                  <span
+                    v-if="getRowMark(item)"
+                    class="hist-mark"
+                    :class="markClass(getRowMark(item)!)"
+                  >
+                    <span class="dot" :class="dotClass(getRowMark(item)!)" aria-hidden="true"></span>
+                    <span>{{ getRowMark(item)!.text }}</span>
+                  </span>
+                </span>
+                <span class="hist-mode">{{ AGENT_LABELS[item.agent] }}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </template>
     </div>
 
     <div class="rail-foot">
       <button
         type="button"
-        class="btn btn-ghost rail-foot-btn"
-        @click="emit('open-global-settings')"
+        class="rail-nav-btn"
+        :aria-current="inSettings ? 'page' : undefined"
+        aria-label="打开设置"
+        @click="emit('open-settings')"
       >
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <circle cx="8" cy="8" r="2.2" />
-          <path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
-        </svg>
-        <span>全局默认设置</span>
+        <span class="rail-nav-l">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.2" />
+            <path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
+          </svg>
+          <span>设置</span>
+        </span>
       </button>
     </div>
   </aside>

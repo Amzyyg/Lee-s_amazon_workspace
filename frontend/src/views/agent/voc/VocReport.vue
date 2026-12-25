@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { formatVocPartialNotice } from '../console/consoleSteps'
+import { activeVocConfirming, continueActiveVocSession, type VocPartial } from './useVocAgent'
 import {
   amazonHealthLabel,
   buildHighlightSegments,
@@ -37,8 +39,15 @@ import {
 import './vocReport.css'
 
 const props = defineProps<{
-  session: VocReportSession
+  session: VocReportSession & { partial?: VocPartial | null }
 }>()
+
+const partialInfo = computed<VocPartial | null>(() => props.session.partial ?? null)
+const continuing = activeVocConfirming
+
+function handleContinueRemaining(): void {
+  void continueActiveVocSession()
+}
 
 const report = computed(() => props.session.report)
 const scope = computed(() => report.value?.scope ?? props.session.scope)
@@ -82,7 +91,47 @@ const activeCoverage = computed<VocMarketCoverage | null>(() =>
 const activeScopeLabel = computed(() =>
   activeScope.value === 'europe' && hasEurope.value
     ? `泛欧 ${europeMarketCount.value} 站合计（含 ${selectedMarket.value}）`
-    : `仅所选站点 ${selectedMarket.value}`,
+    : selectedMarket.value
+      ? `仅所选站点 ${selectedMarket.value}`
+      : '未知',
+)
+
+function formatCutoff(date: string | null | undefined): string {
+  if (!date || typeof date !== 'string') return '未知'
+  const t = date.trim()
+  return t || '未知'
+}
+
+function latestCutoff(...dates: Array<string | null | undefined>): string {
+  let best = ''
+  for (const d of dates) {
+    if (!d || typeof d !== 'string') continue
+    const t = d.trim()
+    if (t && t > best) best = t
+  }
+  return best || '未知'
+}
+
+const scopeCutoff = computed(() => formatCutoff(scope.value?.to || scope.value?.asOf))
+const reviewCutoff = computed(() => formatCutoff(activeCoverage.value?.reviewTo ?? scope.value?.to))
+const textCutoff = computed(() =>
+  latestCutoff(
+    activeCoverage.value?.reviewTo,
+    activeCoverage.value?.commentTo,
+    scope.value?.to,
+    scope.value?.asOf,
+  ),
+)
+const trustTextCutoff = computed(() => {
+  const cov = europeCoverage.value ?? selectedCoverage.value
+  return latestCutoff(cov?.reviewTo, cov?.commentTo, scope.value?.to, scope.value?.asOf)
+})
+const trustReviewCutoff = computed(() => {
+  const cov = europeCoverage.value ?? selectedCoverage.value
+  return formatCutoff(cov?.reviewTo ?? scope.value?.to)
+})
+const trustMatchCutoff = computed(() =>
+  latestCutoff(report.value?.amazonHealth?.asOf, scope.value?.asOf, scope.value?.to),
 )
 
 const matureDays = computed(
@@ -551,6 +600,20 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
 
 <template>
   <article v-if="report && scope && activeBlock" class="voc-report" aria-label="VOC 分析报告">
+    <div v-if="partialInfo" class="voc-partial-banner" role="status">
+      <span class="voc-partial-text voc-num">
+        {{ formatVocPartialNotice(partialInfo) }}
+      </span>
+      <button
+        type="button"
+        class="voc-btn voc-btn-primary"
+        :disabled="continuing"
+        @click="handleContinueRemaining"
+      >
+        {{ continuing ? '正在启动…' : '继续分析剩余留言' }}
+      </button>
+    </div>
+
     <!-- Report Header & Verdict -->
     <section id="voc-sec-header" class="voc-sec voc-report-header" aria-label="产品概览与结论">
       <div class="voc-rh-top">
@@ -605,18 +668,26 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
       </div>
       <div class="voc-rh-verdict">
         <span class="voc-rh-verdict-label">核心结论（{{ activeScopeLabel }}）</span>
-        <div class="voc-rh-verdict-text">
-          <template v-if="topProblemsText || topPraiseText">
-            <template v-if="topProblemsText">
-              优先排查 <span class="voc-verdict-bad">{{ topProblemsText }}</span> 等问题
-            </template>
-            <template v-if="topProblemsText && topPraiseText">；</template>
-            <template v-if="topPraiseText">
-              买家主要认可 <span class="voc-verdict-good">{{ topPraiseText }}</span>
-            </template>
-            。
-          </template>
-          <template v-else>当前口径下暂无归纳的问题与好评亮点。</template>
+        <div class="voc-rh-verdict-cols">
+          <div class="voc-verdict-col is-pro">
+            <span class="voc-verdict-col-lbl">买家认可依据</span>
+            <p class="voc-verdict-col-txt">
+              <template v-if="topPraiseText">
+                买家主要认可 <span class="voc-verdict-good">{{ topPraiseText }}</span>。
+              </template>
+              <template v-else>当前口径下暂无归纳的好评亮点。</template>
+            </p>
+          </div>
+          <div class="voc-verdict-col is-con">
+            <span class="voc-verdict-col-lbl">主要问题与反证</span>
+            <p class="voc-verdict-col-txt">
+              <template v-if="topProblemsText">
+                优先排查 <span class="voc-verdict-bad">{{ topProblemsText }}</span> 等问题<template v-if="!activeBlock.percentAllowed">（文字不足 30 条，仅报条数不报百分比）</template>。
+              </template>
+              <template v-else-if="!activeBlock.percentAllowed">当前口径下暂无归纳问题（文字不足 30 条，仅报条数）。</template>
+              <template v-else>当前口径下暂无归纳的问题。</template>
+            </p>
+          </div>
         </div>
       </div>
     </section>
@@ -690,6 +761,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             <div>评论期 {{ formatDateRange((europeCoverage ?? selectedCoverage)?.reviewFrom, (europeCoverage ?? selectedCoverage)?.reviewTo) }}</div>
             <div>留言期 {{ formatDateRange((europeCoverage ?? selectedCoverage)?.commentFrom, (europeCoverage ?? selectedCoverage)?.commentTo) }}</div>
           </div>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 评论与退货留言</span>
+            <span>截止：{{ trustTextCutoff }}</span>
+          </div>
         </div>
 
         <div class="voc-trust-cell">
@@ -719,6 +794,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             <span>3星 {{ formatNumber(starCount(europeCoverage, '3')) }}</span>
             <span>2星 {{ formatNumber(starCount(europeCoverage, '2')) }}</span>
             <span>1星 {{ formatNumber(starCount(europeCoverage, '1')) }}</span>
+          </div>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 评论（{{ hasEurope ? '所选站点与泛欧' : (selectedMarket || '未知') }}）</span>
+            <span>截止：{{ trustReviewCutoff }}</span>
           </div>
         </div>
 
@@ -756,6 +835,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             <div v-if="formatUnitsPair(selectedCoverage?.returnedUnits, selectedCoverage?.orderedUnits) || (hasEurope && formatUnitsPair(europeCoverage?.returnedUnits, europeCoverage?.orderedUnits))">
               全期退货：<template v-if="formatUnitsPair(selectedCoverage?.returnedUnits, selectedCoverage?.orderedUnits)">{{ selectedMarket }} {{ formatUnitsPair(selectedCoverage?.returnedUnits, selectedCoverage?.orderedUnits) }}</template><template v-if="formatUnitsPair(selectedCoverage?.returnedUnits, selectedCoverage?.orderedUnits) && hasEurope && formatUnitsPair(europeCoverage?.returnedUnits, europeCoverage?.orderedUnits)"> · </template><template v-if="hasEurope && formatUnitsPair(europeCoverage?.returnedUnits, europeCoverage?.orderedUnits)">泛欧 {{ formatUnitsPair(europeCoverage?.returnedUnits, europeCoverage?.orderedUnits) }}</template>
             </div>
+          </div>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 订单与退货记录</span>
+            <span>截止：{{ scopeCutoff }}</span>
           </div>
         </div>
 
@@ -797,6 +880,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             </div>
             <div v-else>亚马逊买家体验快照（{{ selectedMarket }}）：暂无快照</div>
             <div>规则：匹配率低于 98% 或满期下单不足 100 件时，仅列件数不报率。</div>
+          </div>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 退货匹配与平台快照</span>
+            <span>截止：{{ trustMatchCutoff }}</span>
           </div>
         </div>
       </div>
@@ -1028,6 +1115,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
           </span>
         </button>
       </div>
+      <div class="voc-provenance voc-provenance--bar voc-num">
+        <span>来源：ERP 评论与退货留言（{{ activeScopeLabel }}）</span>
+        <span>截止：{{ textCutoff }}</span>
+      </div>
     </section>
 
     <!-- Block 4: Returns & Reason Mismatch -->
@@ -1081,6 +1172,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             </div>
           </div>
           <span v-else class="voc-sec-sub">暂无退货原因</span>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 退货记录（{{ currentReturnMarket?.market || selectedMarket || '未知' }}）</span>
+            <span>截止：{{ scopeCutoff }}</span>
+          </div>
         </div>
 
         <div class="voc-sub-pane">
@@ -1088,7 +1183,7 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             <h3 class="voc-sub-title">分站点退货与文字对比</h3>
             <span class="voc-sub-hint">满期下单不足 100 件或匹配率低于 98% 不报率并写明原因</span>
           </div>
-          <div class="voc-table-scroll">
+          <div class="voc-table-scroll" tabindex="0" role="region" aria-label="分站点退货与文字对比表">
             <table class="voc-data-table voc-returns-table">
               <thead>
                 <tr>
@@ -1144,6 +1239,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
                 </tr>
               </tbody>
             </table>
+          </div>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 订单、退货、评论与留言（{{ activeScopeLabel }}）</span>
+            <span>截止：{{ textCutoff }}</span>
           </div>
         </div>
       </div>
@@ -1240,6 +1339,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             </div>
           </div>
           <span v-else class="voc-sec-sub">暂无阶段记录</span>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 评论与退货留言（{{ activeScopeLabel }}）</span>
+            <span>截止：{{ textCutoff }}</span>
+          </div>
         </div>
 
         <div class="voc-sub-pane">
@@ -1307,6 +1410,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             </svg>
           </div>
           <span v-else class="voc-sec-sub">暂无月度分布数据</span>
+          <div class="voc-provenance voc-num">
+            <span>来源：ERP 评论与退货留言（{{ activeScopeLabel }}）</span>
+            <span>截止：{{ textCutoff }}</span>
+          </div>
         </div>
       </div>
     </section>
@@ -1412,13 +1519,13 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
           共 {{ activeBlock.hiddenInGoodReviews.length }} 条
         </span>
       </div>
-      <div class="voc-table-scroll">
+      <div class="voc-table-scroll" tabindex="0" role="region" aria-label="好评里藏着的问题表">
         <table class="voc-data-table">
           <thead>
             <tr>
-              <th style="width: 68px">序号</th>
+              <th class="num-col" style="width: 68px">序号</th>
               <th style="width: 52px">站点</th>
-              <th style="width: 62px">星级</th>
+              <th class="num-col" style="width: 62px">星级</th>
               <th style="width: 200px">点出的问题</th>
               <th>原文证据与译文</th>
             </tr>
@@ -1428,7 +1535,7 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
               <td colspan="5">当前口径下暂无好评隐患记录。</td>
             </tr>
             <tr v-for="(h, hIdx) in activeBlock.hiddenInGoodReviews" :key="hIdx">
-              <td>
+              <td class="num-col">
                 <button
                   v-if="lookupItem(h.itemRef)"
                   type="button"
@@ -1449,7 +1556,7 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
                 </span>
                 <span v-else>未知</span>
               </td>
-              <td class="voc-num">
+              <td class="num-col voc-num">
                 <span class="voc-badge voc-badge-praise">{{ formatNumber(h.star) }} 星</span>
               </td>
               <td>
@@ -1477,6 +1584,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             </tr>
           </tbody>
         </table>
+      </div>
+      <div class="voc-provenance voc-provenance--bar voc-num">
+        <span>来源：ERP 4–5 星评论（{{ activeScopeLabel }}）</span>
+        <span>截止：{{ reviewCutoff }}</span>
       </div>
     </section>
 
@@ -1546,7 +1657,7 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
         </div>
       </div>
 
-      <div class="voc-table-scroll">
+      <div class="voc-table-scroll" tabindex="0" role="region" aria-label="逐条明细表">
         <table class="voc-data-table">
           <thead>
             <tr>
@@ -1687,6 +1798,10 @@ async function jumpToItemRef(ref: VocItemRef): Promise<void> {
             </template>
           </tbody>
         </table>
+      </div>
+      <div class="voc-provenance voc-provenance--bar voc-num">
+        <span>来源：ERP 评论与退货留言（{{ selectedMarket || '未知' }}<template v-if="hasEurope"> 及泛欧 {{ otherMarkets.length }} 站</template>）</span>
+        <span>截止：{{ textCutoff }}</span>
       </div>
     </section>
 

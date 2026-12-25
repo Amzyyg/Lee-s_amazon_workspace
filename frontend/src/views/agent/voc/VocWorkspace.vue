@@ -60,6 +60,7 @@ const MARKET_OPTIONS: ReadonlyArray<{ code: string; label: string }> = [
 const STATE_LABELS: Record<VocState, string> = {
   clarifying: '待选变体',
   draft: '待确认',
+  queued: '排队中',
   running: '分析中',
   reported: '已出报告',
   blocked: '无可用文字',

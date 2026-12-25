@@ -2,6 +2,13 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { buildUrl, noteFirstPageRequestDispatched, type QueryParams } from '../../../api/http'
 import { reportUnauthorized } from '../../../auth/authEvents'
 import { registerRunningWork } from '../../../auth/session'
+import {
+  canPerformSessionAction,
+  shouldAcceptSessionUpdate,
+  type ActionSnapshot,
+  type AgentStep,
+  type StepState,
+} from '../console/consoleSteps'
 import type {
   VocAdviceMap,
   VocCohort,
@@ -30,12 +37,14 @@ export type Report = VocReport
 export type VocState =
   | 'clarifying'
   | 'draft'
+  | 'queued'
   | 'running'
   | 'reported'
   | 'blocked'
   | 'stopped'
   | 'interrupted'
   | 'failed'
+export type VocActivePhase = 'texts' | 'label' | 'advice' | null
 
 export interface Variant {
   asin: string
@@ -93,6 +102,12 @@ export interface VocSessionRun {
   thinking: VocThinkingLevel | null
 }
 
+export interface VocPartial {
+  analyzed: number
+  remaining: number
+  adviceAnalyzed: number
+}
+
 export interface Session {
   id: string
   state: VocState
@@ -111,6 +126,11 @@ export interface Session {
   cursor: number
   error: VocErrorPayload | null
   updatedAt: number | string
+  steps: AgentStep[]
+  activePhase: VocActivePhase
+  queuePosition: number | null
+  canReportPartial: boolean
+  partial: VocPartial | null
 }
 
 export class VocApiError extends Error {
@@ -150,6 +170,10 @@ export function describeVocError(err: unknown, fallback = '请求失败，请稍
         return '当前分析正在进行中，请等待完成或先点击停止'
       case 'modelUnavailable':
         return '所选模型当前不可用，请更换其他模型后重试'
+      case 'turnLimit':
+        return '当前同时运行已达上限，请稍后再试'
+      case 'partialUnavailable':
+        return '当前状态暂时无法直接用已分析部分出报告，已为你刷新最新进度'
       case 'invalidRequest':
         return err.message || '输入内容有误，请检查后重试'
     }
@@ -251,11 +275,72 @@ function parseSessionRun(raw: unknown): VocSessionRun | null {
   return { channel: r.channel, model: r.model, thinking }
 }
 
+const VALID_STEP_STATES: ReadonlySet<string> = new Set([
+  'pending',
+  'running',
+  'done',
+  'failed',
+  'skipped',
+  'stopped',
+])
+
+function parseSteps(raw: unknown): AgentStep[] {
+  if (!Array.isArray(raw)) return []
+  const out: AgentStep[] = []
+  for (const item of raw) {
+    const o = asObj(item)
+    if (!o || typeof o.id !== 'string' || !VALID_STEP_STATES.has(String(o.state))) continue
+    const errObj = asObj(o.error)
+    out.push({
+      id: o.id,
+      title: typeof o.title === 'string' && o.title.trim() !== '' ? o.title : null,
+      state: o.state as StepState,
+      paid: Boolean(o.paid),
+      startedAt: typeof o.startedAt === 'number' || typeof o.startedAt === 'string' ? o.startedAt : null,
+      elapsedMs: typeof o.elapsedMs === 'number' && Number.isFinite(o.elapsedMs) ? o.elapsedMs : null,
+      condition: typeof o.condition === 'string' && o.condition.trim() !== '' ? o.condition : null,
+      rule: typeof o.rule === 'string' && o.rule.trim() !== '' ? o.rule : null,
+      truncated: typeof o.truncated === 'boolean' ? o.truncated : null,
+      done: typeof o.done === 'number' && Number.isFinite(o.done) ? o.done : null,
+      total: typeof o.total === 'number' && Number.isFinite(o.total) ? o.total : null,
+      error:
+        errObj && typeof errObj.message === 'string'
+          ? { code: typeof errObj.code === 'string' ? errObj.code : '', message: errObj.message }
+          : null,
+    })
+  }
+  return out
+}
+
+export function parseVocPartial(raw: unknown): VocPartial | null {
+  const o = asObj(raw)
+  if (!o) return null
+  if (
+    typeof o.analyzed !== 'number' ||
+    !Number.isFinite(o.analyzed) ||
+    o.analyzed < 0 ||
+    typeof o.remaining !== 'number' ||
+    !Number.isFinite(o.remaining) ||
+    o.remaining < 0
+  ) {
+    return null
+  }
+  const adviceAnalyzed =
+    typeof o.adviceAnalyzed === 'number' && Number.isFinite(o.adviceAnalyzed) && o.adviceAnalyzed >= 0
+      ? o.adviceAnalyzed
+      : o.analyzed
+  return { analyzed: o.analyzed, remaining: o.remaining, adviceAnalyzed }
+}
+
 function parseSession(raw: unknown): Session {
   const s = asObj(raw)
   if (!s || typeof s.id !== 'string' || typeof s.state !== 'string') {
     throw new VocApiError('Invalid session response')
   }
+  const activePhase: VocActivePhase =
+    s.activePhase === 'texts' || s.activePhase === 'label' || s.activePhase === 'advice'
+      ? s.activePhase
+      : null
   return {
     id: s.id,
     state: s.state as VocState,
@@ -274,6 +359,14 @@ function parseSession(raw: unknown): Session {
     cursor: typeof s.cursor === 'number' ? s.cursor : 0,
     error: (asObj(s.error) as VocErrorPayload | null) ?? null,
     updatedAt: typeof s.updatedAt === 'number' || typeof s.updatedAt === 'string' ? s.updatedAt : '',
+    steps: parseSteps(s.steps),
+    activePhase,
+    queuePosition:
+      s.state === 'queued' && typeof s.queuePosition === 'number' && Number.isFinite(s.queuePosition)
+        ? s.queuePosition
+        : null,
+    canReportPartial: s.canReportPartial === true,
+    partial: parseVocPartial(s.partial),
   }
 }
 
@@ -384,6 +477,24 @@ function deriveTitle(sess: Session): string {
   return '未命名分析'
 }
 
+let activeVocContinueHandler: (() => Promise<Session | null>) | null = null
+let activeVocFallbackConfirm: (() => Promise<Session | null>) | null = null
+const activeVocBusyRef = ref(false)
+
+export const activeVocConfirming = computed(() => activeVocBusyRef.value)
+
+export function registerVocContinueHandler(fn: () => Promise<Session | null>): () => void {
+  activeVocContinueHandler = fn
+  return () => {
+    if (activeVocContinueHandler === fn) activeVocContinueHandler = null
+  }
+}
+
+export async function continueActiveVocSession(): Promise<Session | null> {
+  const fn = activeVocContinueHandler ?? activeVocFallbackConfirm
+  return fn ? fn() : null
+}
+
 export function useVocAgent() {
   const sessions = shallowRef<SessionSummary[]>([])
   const sessionsLoading = ref(false)
@@ -400,12 +511,19 @@ export function useVocAgent() {
 
   const streaming = ref(false)
   const streamDisconnected = ref(false)
+  const streamReconnectAttempt = ref(0)
+  const streamRecovered = ref(false)
   const actionError = ref('')
 
   const pending = computed(
     () => creating.value || editing.value || confirming.value || stopping.value,
   )
   const isRunning = computed(() => currentSession.value?.state === 'running')
+  const isQueued = computed(() => currentSession.value?.state === 'queued')
+
+  function isLiveState(state: VocState | null | undefined): boolean {
+    return state === 'running' || state === 'queued'
+  }
 
   let activeSessionId: string | null = null
   let mutationSeq = 0
@@ -435,6 +553,12 @@ export function useVocAgent() {
     }
   }
 
+  function currentSnapshot(): ActionSnapshot | null {
+    const sess = currentSession.value
+    if (!sess) return null
+    return { sessionId: sess.id, revision: sess.revision }
+  }
+
   function applySession(
     next: Session,
     opts?: { expectSessionId?: string; minRevision?: number; expectMutationSeq?: number },
@@ -442,7 +566,7 @@ export function useVocAgent() {
     if (opts?.expectSessionId && activeSessionId !== opts.expectSessionId) return false
     if (opts?.expectMutationSeq !== undefined && opts.expectMutationSeq !== mutationSeq) return false
     const cur = currentSession.value
-    if (cur && cur.id === next.id && next.revision < cur.revision) return false
+    if (!shouldAcceptSessionUpdate(cur, next)) return false
     if (opts?.minRevision !== undefined && next.revision < opts.minRevision) return false
     activeSessionId = next.id
     currentSession.value = next
@@ -475,12 +599,15 @@ export function useVocAgent() {
     sessionError.value = ''
     actionError.value = ''
     streamDisconnected.value = false
+    streamReconnectAttempt.value = 0
+    streamRecovered.value = false
   }
 
   function applySseFrame(sessionId: string, frame: SseFrame): boolean {
     const sess = currentSession.value
     if (!sess || sess.id !== sessionId || activeSessionId !== sessionId) return false
-    const nextCursor = frame.id !== null ? Math.max(frame.id, sess.cursor) : sess.cursor
+    if (frame.id !== null && frame.id < sess.cursor) return false
+    const nextCursor = frame.id !== null ? frame.id : sess.cursor
 
     if (frame.event === 'auth') {
       const d = asObj(frame.data)
@@ -494,12 +621,17 @@ export function useVocAgent() {
       return true
     }
 
+    if (streamReconnectAttempt.value > 0 || streamDisconnected.value) {
+      streamRecovered.value = true
+      streamDisconnected.value = false
+    }
+
     if (frame.event === 'reset') {
       const snap = parseSession(frame.data)
-      if (snap.revision < sess.revision) return false
-      const merged = { ...snap, cursor: Math.max(snap.cursor, nextCursor) }
+      const effectiveCursor = frame.id !== null ? Math.max(snap.cursor, frame.id) : snap.cursor
+      const merged = { ...snap, cursor: effectiveCursor }
       if (!applySession(merged, { expectSessionId: sessionId })) return false
-      return merged.state !== 'running'
+      return !isLiveState(merged.state)
     }
 
     if (frame.event === 'state') {
@@ -507,28 +639,34 @@ export function useVocAgent() {
       if (!d) return false
       if (typeof d.id === 'string' && typeof d.revision === 'number' && typeof d.state === 'string') {
         const snap = parseSession(d)
-        if (snap.revision < sess.revision) return false
-        const merged = { ...snap, cursor: Math.max(snap.cursor, nextCursor) }
-        applySession(merged, { expectSessionId: sessionId })
-        return merged.state !== 'running'
+        const effectiveCursor = frame.id !== null ? Math.max(snap.cursor, frame.id) : snap.cursor
+        const merged = { ...snap, cursor: effectiveCursor }
+        if (!applySession(merged, { expectSessionId: sessionId })) return false
+        return !isLiveState(merged.state)
       }
       const nextRev = typeof d.revision === 'number' ? d.revision : sess.revision
-      if (nextRev < sess.revision) return false
+      const patchCursor =
+        typeof d.cursor === 'number' && Number.isFinite(d.cursor) ? d.cursor : nextCursor
       const updated: Session = {
         ...sess,
         ...(d as Partial<Session>),
         revision: nextRev,
-        cursor: nextCursor,
+        cursor: patchCursor,
+        steps: Array.isArray(d.steps) ? parseSteps(d.steps) : sess.steps,
+        canReportPartial:
+          'canReportPartial' in d ? d.canReportPartial === true : sess.canReportPartial,
+        partial: 'partial' in d ? parseVocPartial(d.partial) : sess.partial,
       }
-      applySession(updated, { expectSessionId: sessionId })
-      return updated.state !== 'running'
+      if (!applySession(updated, { expectSessionId: sessionId })) return false
+      return !isLiveState(updated.state)
     }
 
     if (frame.event === 'end') {
       const d = asObj(frame.data)
       if (d && typeof d.id === 'string' && typeof d.revision === 'number' && typeof d.state === 'string') {
         const snap = parseSession(d)
-        const merged = { ...snap, cursor: Math.max(snap.cursor, nextCursor) }
+        const effectiveCursor = frame.id !== null ? Math.max(snap.cursor, frame.id) : snap.cursor
+        const merged = { ...snap, cursor: effectiveCursor }
         applySession(merged, { expectSessionId: sessionId })
       } else {
         currentSession.value = { ...sess, cursor: nextCursor }
@@ -546,6 +684,8 @@ export function useVocAgent() {
         }
       }
       streamDisconnected.value = false
+      streamReconnectAttempt.value = 0
+      streamRecovered.value = false
       return true
     }
 
@@ -579,28 +719,36 @@ export function useVocAgent() {
         void listSessions()
         return
       }
-      if (currentSession.value?.id === sessionId && currentSession.value.state === 'running') {
+      if (currentSession.value?.id === sessionId && isLiveState(currentSession.value.state)) {
         const snap = await vocFetchJson('GET', `/${encodeURIComponent(sessionId)}`, controller.signal, parseSession)
         if (controller.signal.aborted || token !== streamToken) return
         applySession(snap, { expectSessionId: sessionId })
-        if (currentSession.value?.state === 'running') {
+        if (isLiveState(currentSession.value?.state)) {
           if (retryLeft > 0) {
-            void connectStream(sessionId, currentSession.value.cursor, { retryLeft: retryLeft - 1 })
+            streamReconnectAttempt.value += 1
+            streamRecovered.value = false
+            void connectStream(sessionId, currentSession.value!.cursor, { retryLeft: retryLeft - 1 })
             return
           }
           streamDisconnected.value = true
+          streamRecovered.value = false
         } else {
+          streamReconnectAttempt.value = 0
+          streamRecovered.value = false
           void listSessions()
         }
       }
     } catch (err) {
       if (controller.signal.aborted || token !== streamToken) return
       const retryable = !(err instanceof VocApiError && err.status !== null && err.status >= 400 && err.status < 500)
-      if (retryLeft > 0 && retryable && currentSession.value?.id === sessionId && currentSession.value.state === 'running') {
+      if (retryLeft > 0 && retryable && currentSession.value?.id === sessionId && isLiveState(currentSession.value.state)) {
+        streamReconnectAttempt.value += 1
+        streamRecovered.value = false
         void connectStream(sessionId, currentSession.value.cursor, { retryLeft: retryLeft - 1 })
         return
       }
       streamDisconnected.value = true
+      streamRecovered.value = false
       const msg = describeVocError(err, '进度连接已断开，可点击重新连接')
       if (msg) actionError.value = msg
     } finally {
@@ -615,6 +763,8 @@ export function useVocAgent() {
     const sess = currentSession.value
     if (!sess) return
     actionError.value = ''
+    streamReconnectAttempt.value += 1
+    streamRecovered.value = false
     void connectStream(sess.id, sess.cursor, { retryLeft: 1 })
   }
 
@@ -669,7 +819,10 @@ export function useVocAgent() {
     }
   }
 
-  async function openSession(id: string, opts?: { force?: boolean }): Promise<Session | null> {
+  async function openSession(
+    id: string,
+    opts?: { force?: boolean; preserveActionError?: boolean },
+  ): Promise<Session | null> {
     if (!opts?.force && currentSession.value?.id === id && !sessionError.value && !streamDisconnected.value) {
       return currentSession.value
     }
@@ -682,14 +835,17 @@ export function useVocAgent() {
     detailController = controller
     sessionLoading.value = true
     sessionError.value = ''
-    actionError.value = ''
+    if (!opts?.preserveActionError) actionError.value = ''
     streamDisconnected.value = false
     try {
       const snap = await vocFetchJson('GET', `/${encodeURIComponent(id)}`, controller.signal, parseSession)
       if (controller.signal.aborted || activeSessionId !== id || seq !== mutationSeq) return null
+      if (!shouldAcceptSessionUpdate(currentSession.value, snap)) {
+        return currentSession.value
+      }
       currentSession.value = snap
       syncSummary(snap)
-      if (snap.state === 'running') {
+      if (isLiveState(snap.state)) {
         void connectStream(snap.id, snap.cursor, { retryLeft: 1 })
       }
       return snap
@@ -702,9 +858,15 @@ export function useVocAgent() {
       if (detailController === controller) sessionLoading.value = false
     }
   }
-  async function editSession(req: VocRequest): Promise<Session | null> {
+  async function editSession(req: VocRequest, expected?: ActionSnapshot): Promise<Session | null> {
     const sess = currentSession.value
-    if (!sess || pending.value) return null
+    if (
+      !sess ||
+      pending.value ||
+      !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected })
+    ) {
+      return null
+    }
     const targetId = sess.id
     const revision = sess.revision
     const seq = ++mutationSeq
@@ -734,9 +896,22 @@ export function useVocAgent() {
     }
   }
 
-  async function confirmRun(run?: VocRunOverride | Event): Promise<Session | null> {
+  async function confirmRun(
+    run?: VocRunOverride | Event,
+    options?: { useExistingOnly?: boolean; expected?: ActionSnapshot },
+  ): Promise<Session | null> {
     const sess = currentSession.value
-    if (!sess || pending.value) return null
+    if (
+      !sess ||
+      pending.value ||
+      !canPerformSessionAction({
+        sessionLoading: sessionLoading.value,
+        shown: currentSnapshot(),
+        expected: options?.expected,
+      })
+    ) {
+      return null
+    }
     const targetId = sess.id
     const revision = sess.revision
     const seq = ++mutationSeq
@@ -745,8 +920,12 @@ export function useVocAgent() {
     const controller = new AbortController()
     actionController = controller
     confirming.value = true
+    activeVocBusyRef.value = true
     try {
       const body: Record<string, unknown> = { revision }
+      if (options?.useExistingOnly === true) {
+        body.useExistingOnly = true
+      }
       if (run && !(run instanceof Event) && (run.model || run.thinking)) {
         body.run = run
       }
@@ -759,7 +938,7 @@ export function useVocAgent() {
       )
       if (controller.signal.aborted) return null
       if (!applySession(snap, { expectSessionId: targetId, minRevision: revision, expectMutationSeq: seq })) return null
-      if (snap.state === 'running') {
+      if (isLiveState(snap.state)) {
         void connectStream(snap.id, snap.cursor, { retryLeft: 1 })
       }
       return snap
@@ -767,20 +946,27 @@ export function useVocAgent() {
       if (controller.signal.aborted) return null
       const msg = describeVocError(err, '开始分析失败')
       if (msg) actionError.value = msg
-      if (err instanceof VocApiError && err.code === 'staleRevision') {
-        void openSession(targetId, { force: true })
+      if (err instanceof VocApiError && (err.code === 'staleRevision' || err.code === 'partialUnavailable')) {
+        void openSession(targetId, { force: true, preserveActionError: true })
       }
       return null
     } finally {
-      if (actionController === controller) confirming.value = false
+      if (actionController === controller) {
+        confirming.value = false
+        activeVocBusyRef.value = false
+      }
     }
   }
 
-  async function stopRun(): Promise<Session | null> {
-    if (stopping.value) return null
+  async function stopRun(expected?: ActionSnapshot | Event): Promise<Session | null> {
+    if (stopping.value || sessionLoading.value) return null
     const sess = currentSession.value
     if (!sess) {
       detachStream()
+      return null
+    }
+    const expectedSnap = expected && !(expected instanceof Event) ? expected : undefined
+    if (!canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected: expectedSnap })) {
       return null
     }
     const targetId = sess.id
@@ -818,7 +1004,10 @@ export function useVocAgent() {
     detachStream()
   }
 
+  const fallbackConfirm = () => confirmRun()
+
   onMounted(() => {
+    activeVocFallbackConfirm = fallbackConfirm
     releaseWork = registerRunningWork({
       isRunning: () => isRunning.value || pending.value,
       stop: stopRunningForLogout,
@@ -826,6 +1015,10 @@ export function useVocAgent() {
   })
 
   onBeforeUnmount(() => {
+    if (activeVocFallbackConfirm === fallbackConfirm) {
+      activeVocFallbackConfirm = null
+      activeVocBusyRef.value = false
+    }
     releaseWork?.()
     releaseWork = null
     abortAll()
@@ -845,8 +1038,11 @@ export function useVocAgent() {
     pending,
     streaming,
     streamDisconnected,
+    streamReconnectAttempt,
+    streamRecovered,
     actionError,
     isRunning,
+    isQueued,
     listSessions,
     createSession,
     openSession,

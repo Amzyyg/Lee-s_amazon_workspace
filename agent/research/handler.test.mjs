@@ -496,6 +496,7 @@ test('research reconnects during a run and resets from the saved cursor after ev
   f.queue.push(input => pending.promise.then(() => modelReport(input)));
   const start = await f.request(session.path + '/confirm', { revision: session.revision, useExistingOnly: true });
   assert.equal(start.status, 202);
+  assert.equal(start.json.activePhase, 'model');
 
   const path = session.path + '/events';
   const frames = response => Array.from(response.text.matchAll(/^id: (\d+)\nevent: (\w+)\ndata: (.+)$/gm),
@@ -513,7 +514,11 @@ test('research reconnects during a run and resets from the saved cursor after ev
   pending.resolve();
   const reported = await f.wait(session, 'reported');
   const terminal = await f.request(path + '?cursor=' + cursor);
-  assert.deepEqual(frames(terminal).map(({ id, event }) => [id, event]), [[cursor + 1, 'state'], [cursor + 2, 'end']]);
+  assert.deepEqual(frames(terminal).map(({ id, event }) => [id, event]), [
+    [cursor + 1, 'state'], [cursor + 2, 'state'], [cursor + 3, 'state'], [cursor + 4, 'state'], [cursor + 5, 'end'],
+  ]);
+  assert.deepEqual(reported.steps.map(({ id, state }) => [id, state]), [['model', 'done'], ['evidence', 'done']]);
+  assert.equal(reported.activePhase, null);
   assert.deepEqual(frames(live).slice(1), frames(terminal));
   assert.ok(live.writableEnded);
 

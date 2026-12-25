@@ -2,17 +2,27 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { buildUrl, noteFirstPageRequestDispatched, type QueryParams } from '../../../api/http'
 import { reportUnauthorized } from '../../../auth/authEvents'
 import { registerRunningWork } from '../../../auth/session'
+import {
+  canPerformSessionAction,
+  shouldAcceptSessionUpdate,
+  type ActionSnapshot,
+  type AgentStep,
+  type StepState,
+  type StepWaiting,
+} from '../console/consoleSteps'
 
 export type ResearchEntry = 'category' | 'product'
 export type ResearchState =
   | 'clarifying'
   | 'draft'
+  | 'queued'
   | 'running'
   | 'reported'
   | 'blocked'
   | 'stopped'
   | 'interrupted'
   | 'failed'
+export type ResearchActivePhase = 'collect' | 'model' | null
 export type ResearchDepth = 'basic' | 'standard' | 'advanced'
 export type ResearchThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh'
 
@@ -220,6 +230,11 @@ export interface ResearchSession {
   messages: ResearchMessage[]
   cursor: number
   error: ResearchErrorPayload | null
+  steps: AgentStep[]
+  activePhase: ResearchActivePhase
+  canContinueWithReadData: boolean
+  queuePosition: number | null
+  waiting: StepWaiting | null
 }
 
 export class ResearchApiError extends Error {
@@ -266,6 +281,12 @@ export function describeResearchError(err: unknown, fallback = '请求失败，�
         return '存在数据缺口，仅可选择「仅用已有数据生成报告」'
       case 'modelUnavailable':
         return '所选模型当前不可用，请更换其他模型后重试'
+      case 'turnLimit':
+        return '当前同时运行已达上限，请稍后再试'
+      case 'stepChanged':
+        return '当前步骤状态已变化，已刷新最新进度'
+      case 'retryUnavailable':
+        return '该步骤当前不可重试（结果不明或已达调用上限），请选择跳过'
       case 'invalidRequest':
         return err.message || '请求参数无效，请检查后重试'
     }
@@ -523,6 +544,49 @@ function parsePlan(raw: unknown): ResearchPlan | null {
   return { planId: p.planId, revision: p.revision, services }
 }
 
+const VALID_STEP_STATES: ReadonlySet<string> = new Set([
+  'pending',
+  'running',
+  'done',
+  'failed',
+  'skipped',
+  'stopped',
+])
+
+function parseSteps(raw: unknown): AgentStep[] {
+  if (!Array.isArray(raw)) return []
+  const out: AgentStep[] = []
+  for (const item of raw) {
+    const o = asObj(item)
+    if (!o || typeof o.id !== 'string' || !VALID_STEP_STATES.has(String(o.state))) continue
+    const errObj = asObj(o.error)
+    out.push({
+      id: o.id,
+      title: typeof o.title === 'string' && o.title.trim() !== '' ? o.title : null,
+      state: o.state as StepState,
+      paid: Boolean(o.paid),
+      startedAt: typeof o.startedAt === 'number' || typeof o.startedAt === 'string' ? o.startedAt : null,
+      elapsedMs: typeof o.elapsedMs === 'number' && Number.isFinite(o.elapsedMs) ? o.elapsedMs : null,
+      condition: typeof o.condition === 'string' && o.condition.trim() !== '' ? o.condition : null,
+      rule: typeof o.rule === 'string' && o.rule.trim() !== '' ? o.rule : null,
+      truncated: typeof o.truncated === 'boolean' ? o.truncated : null,
+      done: typeof o.done === 'number' && Number.isFinite(o.done) ? o.done : null,
+      total: typeof o.total === 'number' && Number.isFinite(o.total) ? o.total : null,
+      error:
+        errObj && typeof errObj.message === 'string'
+          ? { code: typeof errObj.code === 'string' ? errObj.code : '', message: errObj.message }
+          : null,
+    })
+  }
+  return out
+}
+
+function parseWaiting(raw: unknown): StepWaiting | null {
+  const w = asObj(raw)
+  if (!w || typeof w.stepId !== 'string' || typeof w.message !== 'string') return null
+  return { stepId: w.stepId, message: w.message, canRetry: Boolean(w.canRetry) }
+}
+
 function parseSession(raw: unknown): ResearchSession {
   const s = asObj(raw)
   if (!s || typeof s.id !== 'string' || typeof s.state !== 'string' || typeof s.revision !== 'number') {
@@ -545,6 +609,8 @@ function parseSession(raw: unknown): ResearchSession {
         evidence: parseEvidenceMap(rawReport.evidence),
       }
     : null
+  const activePhase: ResearchActivePhase =
+    s.activePhase === 'collect' || s.activePhase === 'model' ? s.activePhase : null
   return {
     ...(s as unknown as ResearchSession),
     entry,
@@ -555,6 +621,14 @@ function parseSession(raw: unknown): ResearchSession {
     gaps: Array.isArray(s.gaps) ? (s.gaps as ResearchGap[]) : [],
     messages: parseMessages(s.messages),
     cursor: typeof s.cursor === 'number' ? s.cursor : 0,
+    steps: parseSteps(s.steps),
+    activePhase,
+    canContinueWithReadData: Boolean(s.canContinueWithReadData),
+    queuePosition:
+      s.state === 'queued' && typeof s.queuePosition === 'number' && Number.isFinite(s.queuePosition)
+        ? s.queuePosition
+        : null,
+    waiting: parseWaiting(s.waiting),
   }
 }
 
@@ -687,13 +761,27 @@ export function useResearchAgent(entry: ResearchEntry) {
   const streaming = ref(false)
   const streamResumed = ref(false)
   const streamDisconnected = ref(false)
+  const streamReconnectAttempt = ref(0)
+  const streamRecovered = ref(false)
+  const stepActionPending = ref(false)
   const liveDelta = ref('')
   const actionError = ref('')
 
   const pending = computed(
-    () => creating.value || sending.value || editing.value || confirming.value || stopping.value,
+    () =>
+      creating.value ||
+      sending.value ||
+      editing.value ||
+      confirming.value ||
+      stopping.value ||
+      stepActionPending.value,
   )
   const isRunning = computed(() => currentSession.value?.state === 'running')
+  const isQueued = computed(() => currentSession.value?.state === 'queued')
+
+  function isLiveState(state: ResearchState | null | undefined): boolean {
+    return state === 'running' || state === 'queued'
+  }
 
   let activeSessionId: string | null = null
   let mutationSeq = 0
@@ -722,6 +810,17 @@ export function useResearchAgent(entry: ResearchEntry) {
     }
   }
 
+  function currentSnapshot(): ActionSnapshot | null {
+    const sess = currentSession.value
+    if (!sess) return null
+    return {
+      sessionId: sess.id,
+      revision: sess.revision,
+      planId: sess.plan?.planId ?? null,
+      planRevision: sess.plan?.revision ?? null,
+    }
+  }
+
   function applySession(
     next: ResearchSession,
     opts?: { expectSessionId?: string; minRevision?: number; expectMutationSeq?: number },
@@ -729,7 +828,7 @@ export function useResearchAgent(entry: ResearchEntry) {
     if (opts?.expectSessionId && activeSessionId !== opts.expectSessionId) return false
     if (opts?.expectMutationSeq !== undefined && opts.expectMutationSeq !== mutationSeq) return false
     const cur = currentSession.value
-    if (cur && cur.id === next.id && next.revision < cur.revision) return false
+    if (!shouldAcceptSessionUpdate(cur, next)) return false
     if (opts?.minRevision !== undefined && next.revision < opts.minRevision) return false
     activeSessionId = next.id
     currentSession.value = next
@@ -763,6 +862,8 @@ export function useResearchAgent(entry: ResearchEntry) {
     liveDelta.value = ''
     streamResumed.value = false
     streamDisconnected.value = false
+    streamReconnectAttempt.value = 0
+    streamRecovered.value = false
     sessionError.value = ''
     actionError.value = ''
   }
@@ -770,7 +871,8 @@ export function useResearchAgent(entry: ResearchEntry) {
   function applySseFrame(sessionId: string, frame: SseFrame): boolean {
     const sess = currentSession.value
     if (!sess || sess.id !== sessionId || activeSessionId !== sessionId) return false
-    const nextCursor = frame.id !== null ? Math.max(frame.id, sess.cursor) : sess.cursor
+    if (frame.id !== null && frame.id < sess.cursor) return false
+    const nextCursor = frame.id !== null ? frame.id : sess.cursor
 
     if (frame.event === 'auth') {
       const d = asObj(frame.data)
@@ -784,13 +886,18 @@ export function useResearchAgent(entry: ResearchEntry) {
       return true
     }
 
+    if (streamReconnectAttempt.value > 0 || streamDisconnected.value) {
+      streamRecovered.value = true
+      streamDisconnected.value = false
+    }
+
     if (frame.event === 'reset') {
       const snap = parseSession(frame.data)
-      if (snap.revision < sess.revision) return false
-      const merged = { ...snap, cursor: Math.max(snap.cursor, nextCursor) }
+      const effectiveCursor = frame.id !== null ? Math.max(snap.cursor, frame.id) : snap.cursor
+      const merged = { ...snap, cursor: effectiveCursor }
       if (!applySession(merged, { expectSessionId: sessionId })) return false
-      if (merged.state !== 'running') liveDelta.value = ''
-      return merged.state !== 'running'
+      if (!isLiveState(merged.state)) liveDelta.value = ''
+      return !isLiveState(merged.state)
     }
 
     if (frame.event === 'state') {
@@ -798,21 +905,24 @@ export function useResearchAgent(entry: ResearchEntry) {
       if (!d) return false
       if (typeof d.id === 'string' && typeof d.revision === 'number' && typeof d.state === 'string') {
         const snap = parseSession(d)
-        if (snap.revision < sess.revision) return false
-        const merged = { ...snap, cursor: Math.max(snap.cursor, nextCursor) }
-        applySession(merged, { expectSessionId: sessionId })
-        return merged.state !== 'running'
+        const effectiveCursor = frame.id !== null ? Math.max(snap.cursor, frame.id) : snap.cursor
+        const merged = { ...snap, cursor: effectiveCursor }
+        if (!applySession(merged, { expectSessionId: sessionId })) return false
+        return !isLiveState(merged.state)
       }
       const nextRev = typeof d.revision === 'number' ? d.revision : sess.revision
-      if (nextRev < sess.revision) return false
+      const patchCursor =
+        typeof d.cursor === 'number' && Number.isFinite(d.cursor) ? d.cursor : nextCursor
       const updated: ResearchSession = {
         ...sess,
         ...(d as Partial<ResearchSession>),
         revision: nextRev,
-        cursor: nextCursor,
+        cursor: patchCursor,
+        steps: Array.isArray(d.steps) ? parseSteps(d.steps) : sess.steps,
+        waiting: 'waiting' in d ? parseWaiting(d.waiting) : sess.waiting,
       }
-      applySession(updated, { expectSessionId: sessionId })
-      return updated.state !== 'running'
+      if (!applySession(updated, { expectSessionId: sessionId })) return false
+      return !isLiveState(updated.state)
     }
 
     if (frame.event === 'delta') {
@@ -827,7 +937,8 @@ export function useResearchAgent(entry: ResearchEntry) {
       const d = asObj(frame.data)
       if (d && typeof d.id === 'string' && typeof d.revision === 'number' && typeof d.state === 'string') {
         const snap = parseSession(d)
-        const merged = { ...snap, cursor: Math.max(snap.cursor, nextCursor) }
+        const effectiveCursor = frame.id !== null ? Math.max(snap.cursor, frame.id) : snap.cursor
+        const merged = { ...snap, cursor: effectiveCursor }
         applySession(merged, { expectSessionId: sessionId })
       } else {
         currentSession.value = { ...sess, cursor: nextCursor }
@@ -847,6 +958,8 @@ export function useResearchAgent(entry: ResearchEntry) {
       liveDelta.value = ''
       streamResumed.value = false
       streamDisconnected.value = false
+      streamReconnectAttempt.value = 0
+      streamRecovered.value = false
       return true
     }
 
@@ -879,7 +992,7 @@ export function useResearchAgent(entry: ResearchEntry) {
         void listSessions()
         return
       }
-      if (currentSession.value?.id === sessionId && currentSession.value.state === 'running') {
+      if (currentSession.value?.id === sessionId && isLiveState(currentSession.value.state)) {
         const snap = await researchFetchJson(
           entry,
           'GET',
@@ -889,26 +1002,34 @@ export function useResearchAgent(entry: ResearchEntry) {
         )
         if (controller.signal.aborted || token !== streamToken) return
         applySession(snap, { expectSessionId: sessionId })
-        if (currentSession.value?.state === 'running') {
+        if (isLiveState(currentSession.value?.state)) {
           if (retryLeft > 0) {
-            void connectStream(sessionId, currentSession.value.cursor, { resumed: true, retryLeft: retryLeft - 1 })
+            streamReconnectAttempt.value += 1
+            streamRecovered.value = false
+            void connectStream(sessionId, currentSession.value!.cursor, { resumed: true, retryLeft: retryLeft - 1 })
             return
           }
           streamDisconnected.value = true
+          streamRecovered.value = false
         } else {
           liveDelta.value = ''
           streamResumed.value = false
+          streamReconnectAttempt.value = 0
+          streamRecovered.value = false
           void listSessions()
         }
       }
     } catch (err) {
       if (controller.signal.aborted || token !== streamToken) return
       const retryable = !(err instanceof ResearchApiError && err.status !== null && err.status >= 400 && err.status < 500)
-      if (retryLeft > 0 && retryable && currentSession.value?.id === sessionId && currentSession.value.state === 'running') {
+      if (retryLeft > 0 && retryable && currentSession.value?.id === sessionId && isLiveState(currentSession.value.state)) {
+        streamReconnectAttempt.value += 1
+        streamRecovered.value = false
         void connectStream(sessionId, currentSession.value.cursor, { resumed: true, retryLeft: retryLeft - 1 })
         return
       }
       streamDisconnected.value = true
+      streamRecovered.value = false
       const msg = describeResearchError(err, '流式连接已断开，可点击重新连接')
       if (msg) actionError.value = msg
     } finally {
@@ -923,6 +1044,8 @@ export function useResearchAgent(entry: ResearchEntry) {
     const sess = currentSession.value
     if (!sess) return
     actionError.value = ''
+    streamReconnectAttempt.value += 1
+    streamRecovered.value = false
     void connectStream(sess.id, sess.cursor, { resumed: true, retryLeft: 1 })
   }
 
@@ -998,9 +1121,12 @@ export function useResearchAgent(entry: ResearchEntry) {
     try {
       const snap = await researchFetchJson(entry, 'GET', `/${encodeURIComponent(id)}`, controller.signal, parseSession)
       if (controller.signal.aborted || activeSessionId !== id || seq !== mutationSeq) return null
+      if (!shouldAcceptSessionUpdate(currentSession.value, snap)) {
+        return currentSession.value
+      }
       currentSession.value = snap
       syncSummary(snap)
-      if (snap.state === 'running') {
+      if (isLiveState(snap.state)) {
         void connectStream(snap.id, snap.cursor, { resumed: true, retryLeft: 1 })
       }
       return snap
@@ -1076,9 +1202,18 @@ export function useResearchAgent(entry: ResearchEntry) {
     }
   }
 
-  async function editDraft(patch: ResearchDraftPatch): Promise<ResearchSession | null> {
+  async function editDraft(
+    patch: ResearchDraftPatch,
+    expected?: ActionSnapshot,
+  ): Promise<ResearchSession | null> {
     const sess = currentSession.value
-    if (!sess || pending.value) return null
+    if (
+      !sess ||
+      pending.value ||
+      !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected })
+    ) {
+      return null
+    }
     const targetId = sess.id
     const revision = sess.revision
     const seq = ++mutationSeq
@@ -1116,9 +1251,16 @@ export function useResearchAgent(entry: ResearchEntry) {
     useExistingOnly: boolean,
     run?: ResearchRunOverride,
     consent?: ResearchConfirmConsent,
+    expected?: ActionSnapshot,
   ): Promise<ResearchSession | null> {
     const sess = currentSession.value
-    if (!sess || pending.value) return null
+    if (
+      !sess ||
+      pending.value ||
+      !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected })
+    ) {
+      return null
+    }
     const targetId = sess.id
     const revision = sess.revision
     const seq = ++mutationSeq
@@ -1143,7 +1285,7 @@ export function useResearchAgent(entry: ResearchEntry) {
       )
       if (controller.signal.aborted) return null
       if (!applySession(snap, { expectSessionId: targetId, minRevision: revision, expectMutationSeq: seq })) return null
-      if (snap.state === 'running') {
+      if (isLiveState(snap.state)) {
         void connectStream(snap.id, snap.cursor, { resumed: false, retryLeft: 1 })
       }
       return snap
@@ -1169,8 +1311,57 @@ export function useResearchAgent(entry: ResearchEntry) {
     }
   }
 
-  async function stopRun(): Promise<ResearchSession | null> {
-    if (stopping.value) return null
+  async function stepAction(
+    stepId: string,
+    action: 'retry' | 'skip',
+    expected?: ActionSnapshot,
+  ): Promise<ResearchSession | null> {
+    const sess = currentSession.value
+    if (
+      !sess ||
+      !sess.runId ||
+      stepActionPending.value ||
+      !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected })
+    ) {
+      return null
+    }
+    const targetId = sess.id
+    const seq = ++mutationSeq
+    actionError.value = ''
+    actionController?.abort()
+    const controller = new AbortController()
+    actionController = controller
+    stepActionPending.value = true
+    try {
+      const snap = await researchFetchJson(
+        entry,
+        'POST',
+        `/${encodeURIComponent(targetId)}/step`,
+        controller.signal,
+        parseSession,
+        { body: { runId: sess.runId, stepId, action } },
+      )
+      if (controller.signal.aborted) return null
+      if (!applySession(snap, { expectSessionId: targetId, expectMutationSeq: seq })) return null
+      if (isLiveState(snap.state) && !streaming.value) {
+        void connectStream(snap.id, snap.cursor, { resumed: true, retryLeft: 1 })
+      }
+      return snap
+    } catch (err) {
+      if (controller.signal.aborted) return null
+      const msg = describeResearchError(err, action === 'retry' ? '重试步骤失败' : '跳过步骤失败')
+      if (msg) actionError.value = msg
+      if (err instanceof ResearchApiError && err.code === 'stepChanged') {
+        void openSession(targetId, { force: true })
+      }
+      return null
+    } finally {
+      if (actionController === controller) stepActionPending.value = false
+    }
+  }
+
+  async function stopRun(expected?: ActionSnapshot | Event): Promise<ResearchSession | null> {
+    if (stopping.value || sessionLoading.value) return null
     if (sending.value || creating.value) {
       actionController?.abort()
       sending.value = false
@@ -1180,6 +1371,10 @@ export function useResearchAgent(entry: ResearchEntry) {
     const sess = currentSession.value
     if (!sess) {
       detachStream()
+      return null
+    }
+    const expectedSnap = expected && !(expected instanceof Event) ? expected : undefined
+    if (!canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected: expectedSnap })) {
       return null
     }
     const targetId = sess.id
@@ -1262,15 +1457,20 @@ export function useResearchAgent(entry: ResearchEntry) {
     streaming,
     streamResumed,
     streamDisconnected,
+    streamReconnectAttempt,
+    streamRecovered,
+    stepActionPending,
     liveDelta,
     actionError,
     isRunning,
+    isQueued,
     listSessions,
     createSession,
     openSession,
     sendMessage,
     editDraft,
     confirmRun,
+    stepAction,
     stopRun,
     reconnectStream,
     resetToNew,

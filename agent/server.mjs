@@ -69,7 +69,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
   const { getChannels } = settingsStore;
   const mcp = createMcpClient({ socketPath: config.mcpSocketPath, request: mcpRequest });
   const runtime = createAgentRuntime(config, { listModels, runTurn, fetchImpl, getChannels });
-  const { describeModels, bindSelection, authenticate, acceptsOrigin, verify, watch, reserve,
+  const { describeModels, bindSelection, authenticate, acceptsOrigin, verify, watch, reserve, enqueue,
     redact, complete: completeTurn } = runtime;
 
   function resolveRun(agentId, override) {
@@ -236,7 +236,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
       const body = write ? await readWriteBody() : {};
       if (!body) return;
       return handler({
-        req, res, body, cookie, reserve,
+        req, res, body, cookie, reserve, enqueue, verifyQueued: () => verify(cookie),
         watch: (cancel, heartbeat) => watch(cookie, cancel, heartbeat),
         redact: text => redact(cookie, text),
       });

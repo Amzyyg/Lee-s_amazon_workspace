@@ -5,12 +5,17 @@ import SessionControl from '../../../components/auth/SessionControl.vue'
 import { planWorkbenchReturn, WORKBENCH_PATH } from '../agentWorkspace'
 import { useResearchAgent } from '../research/useResearchAgent'
 import { useVocAgent } from '../voc/useVocAgent'
+import ConsoleHome from './ConsoleHome.vue'
 import ConsoleLeftRail, { type RailSessionItem } from './ConsoleLeftRail.vue'
 import ConsoleReportPanel from './ConsoleReportPanel.vue'
 import ConsoleSettingsPane from './ConsoleSettingsPane.vue'
 import ResearchPane from './ResearchPane.vue'
 import VocPane from './VocPane.vue'
 import {
+  loadLastUsedAgent,
+  loadRailCollapsed,
+  saveLastUsedAgent,
+  saveRailCollapsed,
   useAgentConsole,
   type AgentId,
   type AgentSettingsEntry,
@@ -26,9 +31,9 @@ const AGENT_LABELS: Record<AgentId, string> = {
   voc: 'VOC 分析',
 }
 
-function parseAgentParam(raw: unknown): AgentId {
+function parseExplicitAgentParam(raw: unknown): AgentId | null {
   if (raw === 'product' || raw === 'voc' || raw === 'category') return raw
-  return 'category'
+  return null
 }
 
 const route = useRoute()
@@ -39,10 +44,19 @@ const categoryAgent = useResearchAgent('category')
 const productAgent = useResearchAgent('product')
 const vocAgent = useVocAgent()
 
-const activeAgent = ref<AgentId>(parseAgentParam(route.params.agent))
+const initialRouteAgent = parseExplicitAgentParam(route.params.agent)
+const activeAgent = ref<AgentId>(initialRouteAgent ?? loadLastUsedAgent() ?? 'category')
+const inHome = ref<boolean>(true)
 const inSettings = ref(false)
-const settingsTab = ref<'agent' | 'global'>('agent')
-const leftCollapsed = ref(typeof window !== 'undefined' && window.innerWidth <= 960)
+const settingsTab = ref<'agent' | 'global'>('global')
+const storedRailCollapsed = loadRailCollapsed()
+const leftCollapsed = ref<boolean>(
+  storedRailCollapsed !== null
+    ? storedRailCollapsed
+    : typeof window !== 'undefined' && window.innerWidth <= 960,
+)
+const homeSubmitting = ref(false)
+const homeError = ref('')
 
 const reportOpen = ref(false)
 const reportFull = ref(false)
@@ -96,25 +110,71 @@ const hasActiveReport = computed(() => {
   return Boolean(activeResearchSession.value?.report)
 })
 
-const showReportPanel = computed(() => reportOpen.value && hasActiveReport.value)
+const showTopReportBtn = computed(
+  () => !inSettings.value && !inHome.value && hasActiveReport.value,
+)
 
-const convTitle = computed(() => {
+const showReportPanel = computed(
+  () => reportOpen.value && showTopReportBtn.value,
+)
+
+const topTitle = computed(() => {
   if (inSettings.value) {
-    return settingsTab.value === 'global' ? '全局默认设置' : `${activeAgentName.value} · 智能体设置`
+    return settingsTab.value === 'global' ? '设置 · 全局默认' : `设置 · ${activeAgentName.value}`
   }
+  if (inHome.value) return '开始分析'
   if (activeAgent.value === 'voc') {
     const s = vocAgent.currentSession.value
-    if (!s) return 'VOC 分析 · 新分析'
+    if (!s) return 'VOC 分析'
     return s.scope?.sku ? `${s.scope.sku} · ${s.scope.market}` : s.request.input || 'VOC 分析'
   }
   const s = activeResearchSession.value
-  return s ? s.title || activeAgentName.value : `${activeAgentName.value} · 新调研`
+  return s ? s.title || activeAgentName.value : activeAgentName.value
+})
+
+const topStatusChip = computed<{ text: string; cls: string } | null>(() => {
+  if (inSettings.value || inHome.value) return null
+  if (activeAgent.value !== 'voc' && activeResearchSession.value?.waiting) {
+    return { text: '待处理', cls: 'chip-warn' }
+  }
+  const st =
+    activeAgent.value === 'voc'
+      ? vocAgent.currentSession.value?.state
+      : activeResearchSession.value?.state
+  if (!st) return null
+  if (st === 'running') return { text: '运行中', cls: 'chip-brand' }
+  if (st === 'queued') return { text: '排队中', cls: 'chip-warn' }
+  if (st === 'draft') return { text: '待确认', cls: 'chip-warn' }
+  if (st === 'clarifying') {
+    return { text: activeAgent.value === 'voc' ? '待选变体' : '待补充', cls: 'chip-warn' }
+  }
+  if (st === 'blocked') return { text: '无可用数据', cls: 'chip-warn' }
+  if (st === 'failed') return { text: '出错', cls: 'chip-danger' }
+  if (st === 'interrupted') return { text: '已中断', cls: 'chip-danger' }
+  if (st === 'stopped') return { text: '已停止', cls: '' }
+  if (st === 'reported') return { text: '✓ 已完成', cls: '' }
+  return null
 })
 
 const runningSlotText = computed(() => {
   if (!consoleStore.bootstrap.value) return '未知'
   const r = consoleStore.running.value
-  return `${r.active} / ${r.limit} 运行`
+  const base = `${r.active} / ${r.limit} 运行`
+  return r.queued > 0 ? `${base} · ${r.queued} 排队` : base
+})
+
+const isRunningFull = computed(
+  () =>
+    Boolean(consoleStore.bootstrap.value) &&
+    ((consoleStore.running.value.limit > 0 &&
+      consoleStore.running.value.active >= consoleStore.running.value.limit) ||
+      consoleStore.running.value.queued > 0),
+)
+
+const runningDotClass = computed(() => {
+  if (isRunningFull.value) return 'dot-wait'
+  if (consoleStore.bootstrap.value && consoleStore.running.value.active > 0) return 'dot-live'
+  return ''
 })
 
 const sessionsByAgent = computed<Record<AgentId, readonly RailSessionItem[]>>(() => ({
@@ -227,36 +287,129 @@ async function handleDownload(format: ExportFormat): Promise<void> {
   if (!res.ok && res.error) downloadError.value = res.error
 }
 
+function toggleLeftRail(): void {
+  leftCollapsed.value = !leftCollapsed.value
+  saveRailCollapsed(leftCollapsed.value)
+}
+
 function selectAgent(id: AgentId): void {
+  saveLastUsedAgent(id)
   if (activeAgent.value !== id) {
     activeAgent.value = id
     closeReportPanel(false)
     onePageHtml.value = ''
     onePageError.value = ''
     loadedOnePageKey.value = ''
-    if (route.params.agent !== id) {
-      void router.replace({ name: 'agent-console', params: { agent: id }, query: route.query })
-    }
   }
+  inHome.value = false
   inSettings.value = false
+  if (route.params.agent !== id) {
+    void router.replace({ name: 'agent-console', params: { agent: id }, query: route.query })
+  }
   ensureAgentListLoaded(id)
   if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
 }
 
-function handleNewSession(id: AgentId): void {
-  selectAgent(id)
+function hasAgentContent(id: AgentId): boolean {
+  if (id === 'category') {
+    return Boolean(
+      categoryAgent.currentSession.value ||
+        categoryAgent.sessionLoading.value ||
+        categoryAgent.pendingUserMessage.value ||
+        categoryAgent.creating.value ||
+        categoryAgent.sending.value,
+    )
+  }
+  if (id === 'product') {
+    return Boolean(
+      productAgent.currentSession.value ||
+        productAgent.sessionLoading.value ||
+        productAgent.pendingUserMessage.value ||
+        productAgent.creating.value ||
+        productAgent.sending.value,
+    )
+  }
+  return Boolean(
+    vocAgent.currentSession.value ||
+      vocAgent.sessionLoading.value ||
+      vocAgent.creating.value,
+  )
+}
+
+function handleSelectHomeAgent(id: AgentId): void {
+  activeAgent.value = id
+  saveLastUsedAgent(id)
+  homeError.value = ''
+  if (route.params.agent && route.params.agent !== id) {
+    void router.replace({ name: 'agent-console', params: { agent: id }, query: route.query })
+  }
+}
+
+function handleNewAnalysis(): void {
+  inHome.value = true
+  inSettings.value = false
+  homeError.value = ''
   closeReportPanel(false)
-  onePageHtml.value = ''
-  onePageError.value = ''
-  loadedOnePageKey.value = ''
-  if (id === 'category') categoryAgent.resetToNew()
-  else if (id === 'product') productAgent.resetToNew()
-  else vocAgent.resetToStart()
+  if (route.params.agent) {
+    void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
+  }
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+}
+
+async function handleHomeSubmit(payload: {
+  agent: AgentId
+  text: string
+  vocMarket: string
+}): Promise<void> {
+  if (homeSubmitting.value) return
+  const { agent, text, vocMarket } = payload
+  if (!isAgentAvailable(agent)) return
+  homeSubmitting.value = true
+  homeError.value = ''
+  try {
+    if (agent === 'voc') {
+      vocAgent.resetToStart()
+      const res = await vocAgent.createSession({
+        input: text,
+        market: vocMarket || 'DE',
+        from: null,
+        to: null,
+      })
+      if (!res) {
+        homeError.value = vocAgent.actionError.value || '查询可用数据失败，请稍后重试'
+        return
+      }
+      selectAgent('voc')
+      closeReportPanel(false)
+      onePageHtml.value = ''
+      onePageError.value = ''
+      loadedOnePageKey.value = ''
+      return
+    }
+
+    selectAgent(agent)
+    closeReportPanel(false)
+    onePageHtml.value = ''
+    onePageError.value = ''
+    loadedOnePageKey.value = ''
+    const target = agent === 'category' ? categoryAgent : productAgent
+    const ov = consoleStore.runOverrides.value[agent] ?? undefined
+    target.resetToNew()
+    const res = await target.sendMessage(text, ov)
+    if (res) {
+      if (ov) consoleStore.clearRunOverride(agent)
+      if (res.state === 'running' || res.state === 'queued') handleRunStarted()
+    } else if (!target.currentSession.value) {
+      homeError.value = target.actionError.value || '启动分析失败，请稍后重试'
+      inHome.value = true
+    }
+  } finally {
+    homeSubmitting.value = false
+  }
 }
 
 async function handleSelectSession(id: AgentId, sessionId: string): Promise<void> {
-  if (activeAgent.value !== id) selectAgent(id)
-  else inSettings.value = false
+  if (activeAgent.value !== id || inHome.value || inSettings.value) selectAgent(id)
   if (activeSessionId.value !== sessionId) {
     closeReportPanel(false)
     onePageHtml.value = ''
@@ -276,7 +429,7 @@ function openSettings(tab: 'agent' | 'global'): void {
     settingsTriggerEl.value = document.activeElement
   }
   const curId = activeSessionId.value
-  if (curId && !inSettings.value) {
+  if (curId && !inSettings.value && !inHome.value) {
     const summary = sessionsByAgent.value[activeAgent.value].find((s) => s.id === curId)
     consoleStore.markSessionSeen(activeAgent.value, curId, summary?.updatedAt)
   }
@@ -335,9 +488,18 @@ function watchAgentRunOutcome(
     },
     async ([sessId, nextState, hasRep], [prevId, prevState]) => {
       if (!sessId || prevId !== sessId) return
-      if (prevState === 'running' && nextState && nextState !== 'running') {
+      const wasLive = prevState === 'running' || prevState === 'queued'
+      const nowLive = nextState === 'running' || nextState === 'queued'
+      if (prevState !== nextState && (wasLive || nowLive)) {
         void consoleStore.loadConsole()
-        const watching = !inSettings.value && activeAgent.value === id && activeSessionId.value === sessId
+      }
+      if (wasLive && nextState && !nowLive) {
+        if (prevState === 'queued') {
+          void refreshList()
+          return
+        }
+        const watching =
+          !inSettings.value && !inHome.value && activeAgent.value === id && activeSessionId.value === sessId
         if (watching) {
           const s = getSess()
           const preSummary = sessionsByAgent.value[id].find((item) => item.id === sessId)
@@ -370,15 +532,24 @@ watchAgentRunOutcome('voc', () => vocAgent.currentSession.value, () => vocAgent.
 watch(
   () => route.params.agent,
   (raw) => {
-    const next = parseAgentParam(raw)
+    const next = parseExplicitAgentParam(raw)
+    if (next === null) {
+      inHome.value = true
+      inSettings.value = false
+      closeReportPanel(false)
+      return
+    }
+    inSettings.value = false
     if (next !== activeAgent.value) {
       activeAgent.value = next
-      inSettings.value = false
       closeReportPanel(false)
       onePageHtml.value = ''
       onePageError.value = ''
       loadedOnePageKey.value = ''
       ensureAgentListLoaded(next)
+    }
+    if (!homeSubmitting.value && !hasAgentContent(next)) {
+      inHome.value = true
     }
   },
 )
@@ -419,6 +590,10 @@ function onDocumentKeydown(e: KeyboardEvent): void {
 async function initConsole(): Promise<void> {
   const boot = await consoleStore.loadConsole()
   if (!boot) return
+  if (inHome.value && initialRouteAgent === null && !isAgentAvailable(activeAgent.value)) {
+    const fallback = boot.agents.find((a) => a.available)
+    if (fallback) activeAgent.value = fallback.id
+  }
   ensureAgentListLoaded(activeAgent.value)
   for (const item of boot.agents) {
     if (item.available && item.id !== activeAgent.value) ensureAgentListLoaded(item.id)
@@ -445,10 +620,10 @@ onBeforeUnmount(() => {
           ref="toggleRailBtnEl"
           type="button"
           class="btn btn-icon"
-          :aria-label="leftCollapsed ? '展开左侧智能体与历史栏' : '收起左侧智能体与历史栏'"
+          :aria-label="leftCollapsed ? '展开左侧栏' : '收起左侧栏'"
           :aria-expanded="leftCollapsed ? 'false' : 'true'"
-          title="收起或展开左栏"
-          @click="leftCollapsed = !leftCollapsed"
+          title="收起或展开左侧栏"
+          @click="toggleLeftRail"
         >
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
@@ -466,19 +641,31 @@ onBeforeUnmount(() => {
           <span>← 工作台</span>
         </a>
 
-        <span class="topbar-title">Agent 经营台</span>
-        <span class="topbar-crumb hide-sm">/ {{ activeAgentName }}</span>
+        <h1 class="topbar-title">{{ topTitle }}</h1>
+        <span v-if="topStatusChip" class="chip" :class="topStatusChip.cls">{{ topStatusChip.text }}</span>
 
-        <span class="slot-pill" aria-label="并发运行状态">
-          <span
-            class="dot"
-            :class="{ 'dot-live': consoleStore.bootstrap.value && consoleStore.running.value.active > 0 }"
-            aria-hidden="true"
-          ></span>
+        <div class="spacer"></div>
+
+        <span
+          class="slot-pill"
+          :class="{ 'is-full': isRunningFull }"
+          aria-label="并发运行状态"
+        >
+          <span class="dot" :class="runningDotClass" aria-hidden="true"></span>
           <span class="num">{{ runningSlotText }}</span>
         </span>
 
-        <div class="spacer"></div>
+        <button
+          v-if="showTopReportBtn"
+          type="button"
+          class="btn"
+          :class="{ 'btn-primary': showReportPanel }"
+          :aria-expanded="showReportPanel ? 'true' : 'false'"
+          :aria-label="showReportPanel ? '收起报告面板' : '查看报告面板'"
+          @click="handleToggleReport"
+        >
+          {{ showReportPanel ? '收起报告' : '查看报告' }}
+        </button>
 
         <SessionControl variant="agent" />
       </header>
@@ -489,16 +676,16 @@ onBeforeUnmount(() => {
             :agents="consoleStore.agents.value"
             :active-agent="activeAgent"
             :active-session-id="activeSessionId"
+            :in-home="inHome"
             :in-settings="inSettings"
             :collapsed="leftCollapsed"
             :sessions-by-agent="sessionsByAgent"
             :loading-by-agent="loadingByAgent"
             :error-by-agent="errorByAgent"
             :resolve-mark="consoleStore.resolveHistoryMark"
-            @select-agent="selectAgent"
-            @new-session="handleNewSession"
+            @new-analysis="handleNewAnalysis"
             @select-session="handleSelectSession"
-            @open-global-settings="openSettings('global')"
+            @open-settings="openSettings('global')"
           />
         </div>
 
@@ -510,21 +697,6 @@ onBeforeUnmount(() => {
           }"
         >
           <section class="conv-area" aria-label="智能体对话与工作区">
-            <div class="conv-head">
-              <h1 class="conv-head-title">{{ convTitle }}</h1>
-              <div class="ctl-grp">
-                <button
-                  v-if="!inSettings"
-                  type="button"
-                  class="btn btn-ghost"
-                  aria-label="打开当前智能体设置"
-                  @click="openSettings('agent')"
-                >
-                  智能体设置
-                </button>
-              </div>
-            </div>
-
             <div
               v-if="consoleStore.consoleError.value && !consoleStore.bootstrap.value"
               class="conv-scroll"
@@ -565,6 +737,22 @@ onBeforeUnmount(() => {
               @close="closeSettings"
             />
 
+            <ConsoleHome
+              v-else-if="inHome"
+              :agents="consoleStore.agents.value"
+              :selected-agent="activeAgent"
+              :models="consoleStore.models.value"
+              :effective-run="consoleStore.resolveEffectiveRun(activeAgent)"
+              :run-override="consoleStore.runOverrides.value[activeAgent]"
+              :submitting="homeSubmitting"
+              :error="homeError"
+              @select-agent="handleSelectHomeAgent"
+              @submit="handleHomeSubmit"
+              @update:run-override="consoleStore.setRunOverride(activeAgent, $event)"
+              @clear-run-override="consoleStore.clearRunOverride(activeAgent)"
+              @go-settings="openSettings"
+            />
+
             <div
               v-else-if="consoleStore.bootstrap.value && !activeAvailable"
               class="conv-scroll"
@@ -580,6 +768,7 @@ onBeforeUnmount(() => {
               v-show="
                 !(consoleStore.consoleError.value && !consoleStore.bootstrap.value) &&
                 !inSettings &&
+                !inHome &&
                 activeAgent === 'category' &&
                 isAgentAvailable('category')
               "
@@ -592,7 +781,7 @@ onBeforeUnmount(() => {
                 :effective-run="consoleStore.resolveEffectiveRun('category')"
                 :run-override="consoleStore.runOverrides.value.category"
                 :report-open="showReportPanel && activeAgent === 'category'"
-                :active="!inSettings && activeAgent === 'category' && isAgentAvailable('category')"
+                :active="!inSettings && !inHome && activeAgent === 'category' && isAgentAvailable('category')"
                 @toggle-report="handleToggleReport"
                 @update:run-override="consoleStore.setRunOverride('category', $event)"
                 @clear-run-override="consoleStore.clearRunOverride('category')"
@@ -605,6 +794,7 @@ onBeforeUnmount(() => {
               v-show="
                 !(consoleStore.consoleError.value && !consoleStore.bootstrap.value) &&
                 !inSettings &&
+                !inHome &&
                 activeAgent === 'product' &&
                 isAgentAvailable('product')
               "
@@ -617,7 +807,7 @@ onBeforeUnmount(() => {
                 :effective-run="consoleStore.resolveEffectiveRun('product')"
                 :run-override="consoleStore.runOverrides.value.product"
                 :report-open="showReportPanel && activeAgent === 'product'"
-                :active="!inSettings && activeAgent === 'product' && isAgentAvailable('product')"
+                :active="!inSettings && !inHome && activeAgent === 'product' && isAgentAvailable('product')"
                 @toggle-report="handleToggleReport"
                 @update:run-override="consoleStore.setRunOverride('product', $event)"
                 @clear-run-override="consoleStore.clearRunOverride('product')"
@@ -630,6 +820,7 @@ onBeforeUnmount(() => {
               v-show="
                 !(consoleStore.consoleError.value && !consoleStore.bootstrap.value) &&
                 !inSettings &&
+                !inHome &&
                 activeAgent === 'voc' &&
                 isAgentAvailable('voc')
               "
@@ -641,7 +832,7 @@ onBeforeUnmount(() => {
                 :effective-run="consoleStore.resolveEffectiveRun('voc')"
                 :run-override="consoleStore.runOverrides.value.voc"
                 :report-open="showReportPanel && activeAgent === 'voc'"
-                :active="!inSettings && activeAgent === 'voc' && isAgentAvailable('voc')"
+                :active="!inSettings && !inHome && activeAgent === 'voc' && isAgentAvailable('voc')"
                 @toggle-report="handleToggleReport"
                 @update:run-override="consoleStore.setRunOverride('voc', $event)"
                 @clear-run-override="consoleStore.clearRunOverride('voc')"

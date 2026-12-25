@@ -455,12 +455,23 @@ test('a later process reads a running session as interrupted', t => {
   const program = `import { createSessions } from ${JSON.stringify(moduleUrl)};
 const store = createSessions(process.argv[1]);
 const { revision } = store.create('product', 'restart', {});
-console.log(JSON.stringify(store.confirm('product', 'restart', revision)));`;
+const run = store.confirm('product', 'restart', revision, true, null, null, null, [
+  { id: 'model', state: 'pending', startedAt: null, elapsedMs: null, error: null },
+]);
+store.updateStep('product', 'restart', run.id, 'model', { state: 'running' }, 'model');
+const queued = store.create('product', 'queued', {});
+store.confirm('product', 'queued', queued.revision, true, null, null, null, [], 1);
+console.log(JSON.stringify(run));`;
   const run = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', program, directory], { encoding: 'utf8' }));
   const reopened = sessions.get('product', 'restart');
   assert.equal(reopened.run.id, run.id);
   assert.equal(reopened.run.status, 'interrupted');
   assert.equal(reopened.state, 'interrupted');
+  assert.equal(reopened.steps[0].state, 'stopped');
+  assert.equal(reopened.activePhase, null);
+  const queued = sessions.get('product', 'queued');
+  assert.equal(queued.state, 'interrupted');
+  assert.equal(queued.queuePosition, null);
   const retry = sessions.confirm('product', 'restart', reopened.revision);
   assert.notEqual(retry.id, run.id);
   assert.equal(retry.status, 'running');

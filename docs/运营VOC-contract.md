@@ -20,10 +20,12 @@
 3. 至少一个可用模型。模型选择、`confirm` 的可选 `run` 和报告下载见[经营台契约](Agent经营台-contract.md)。
 
 ## Agent 接口
-前缀 `/api/agent/v2/voc/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/edit {revision,input,market,from?,to?}`、`/confirm {revision}`、`/stop`、`GET /:id/events?cursor=n`。
+前缀 `/api/agent/v2/voc/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/edit {revision,input,market,from?,to?}`、`/confirm {revision,useExistingOnly?}`、`/stop`、`GET /:id/events?cursor=n`。
 
 - 状态：`clarifying` 需选变体或没找到、`draft` 待确认、`running`、`reported`、`blocked` 没有可用文字、`stopped`、`interrupted` 重启中断、`failed`。
 - 改条件升 `revision` 并作废之前的确认。停止、中断或失败后再确认，只跑还没分析的留言。已出报告但有留言没分析成，或建议没生成时，同一版再确认也会接着跑。
+- 部分报告：`canReportPartial` 为真时，`/confirm` 带 `useExistingOnly: true` 只用已分析的留言出报告，不再打标，只调用一次模型写建议。数不清条数时返回 409 `partialUnavailable`。
+- `partial {analyzed, remaining, adviceAnalyzed}`：前两项随报告数据更新，`adviceAnalyzed` 是写建议时的条数，两者不同会注明。页面和导出开头都写“部分报告：已分析 X 条，未分析 Y 条，结论可能不全。”再次确认不带该参数，会接着分析剩余留言。
 - 会话文件保存范围、状态、本次模型选择和改进建议，不存留言正文，建议里可能引用打码后的原话。报告每次打开或导出都重新生成，标签改名、合并后历史报告跟着变。
 
 ## 口径
@@ -42,6 +44,6 @@
 - 编号不对或类别不对，整批不写。
 
 ## 检查
-- `agent/`：`node --test business/*.test.mjs research/*.test.mjs voc/*.test.mjs`
+- `agent/`：`npm test`
 - 样本对账：检查项目加 `--only voc-report`，期望值取自样本报告，不含留言原文。
 - 真实数据只读核对：`tools/voc/voc_coverage.py` 加 `--api-sql`，直接跑后端里的同一份查询。

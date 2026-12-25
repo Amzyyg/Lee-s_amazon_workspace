@@ -187,9 +187,13 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
         </div>
       </div>
 
-      <div v-else-if="onePageHtml" class="rep-iframe-wrap">
+      <div v-else-if="onePageHtml" class="rep-iframe-wrap rep-paper-stage">
+        <div class="rep-paper-bar">
+          <span>一页纸摘要（与导出 HTML 同版）</span>
+          <span class="tag">浅色打印版</span>
+        </div>
         <iframe
-          class="rep-iframe"
+          class="rep-iframe rep-paper-sheet"
           sandbox=""
           :srcdoc="onePageHtml"
           :title="iframeTitle"
@@ -235,8 +239,27 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
   flex-direction: column;
 }
 
-.rep-iframe {
+.rep-paper-stage {
+  background: var(--yfn-surface-sunken);
+  gap: 8px;
+}
+
+.rep-paper-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-secondary);
+}
+
+.rep-iframe,
+.rep-paper-sheet {
   color-scheme: light;
+  background: var(--yfn-text-inverse);
+  border-top: 2px solid var(--yfn-brand-600);
+  box-shadow: var(--yfn-shadow-panel);
 }
 
 .rep-state-box {

@@ -9,6 +9,7 @@ import {
   type ResearchProductCard,
   type ResearchReport,
   type ResearchReportColumn,
+  type ResearchReportSection,
   type ResearchReportTable,
   type ResearchSegment,
 } from './useResearchAgent'
@@ -122,6 +123,13 @@ function safeAsinList(value: unknown): string[] {
   return value.map((v) => String(v).trim()).filter(Boolean)
 }
 
+const NUMERIC_VALUE_RE = /^[+-]?[$¥€£]?\d[\d,.]*(?:\s*(?:%|万|亿|件|条|天|元|个|次))?$/
+
+function isEmptyOrUnknownText(text: string): boolean {
+  const t = text.trim()
+  return t === '' || t === '未知' || t === '—' || t === '-' || t === 'N/A'
+}
+
 function isNumericColumn(table: ResearchReportTable, col: ResearchReportColumn): boolean {
   if (col.align === 'right') return true
   if (col.align === 'left' || col.align === 'center') return false
@@ -134,16 +142,116 @@ function isNumericColumn(table: ResearchReportTable, col: ResearchReportColumn):
     if ('evidenceId' in seg && typeof seg.evidenceId === 'string') {
       const ev = props.report.evidence?.[seg.evidenceId]
       if (ev && typeof ev.value === 'number' && Number.isFinite(ev.value)) sawNumeric = true
-      else if (ev && typeof ev.value === 'string' && /^[+-]?[$¥€£]?\d[\d,.]*(?:\s*%)?$/.test(ev.value.trim())) {
+      else if (ev && typeof ev.value === 'string' && NUMERIC_VALUE_RE.test(ev.value.trim())) {
         sawNumeric = true
       } else if (ev && ev.value !== null) {
         return false
       }
+    } else if ('text' in seg && typeof seg.text === 'string') {
+      if (isEmptyOrUnknownText(seg.text)) continue
+      if (NUMERIC_VALUE_RE.test(seg.text.trim())) sawNumeric = true
+      else return false
     } else {
       return false
     }
   }
   return sawNumeric
+}
+
+function collectEvidenceIds(segments: readonly ResearchSegment[] | null | undefined, out: Set<string>): void {
+  if (!Array.isArray(segments)) return
+  for (const seg of segments) {
+    if (seg && typeof seg === 'object' && 'evidenceId' in seg && typeof seg.evidenceId === 'string' && seg.evidenceId) {
+      out.add(seg.evidenceId)
+    }
+  }
+}
+
+const RESEARCH_SCOPE_LABELS: Record<string, string> = {
+  category: '类目市场调研',
+  product: '指定产品调研',
+  'category · Top 100': '类目市场调研 · Top 100',
+  'category · Top 200': '类目市场调研 · Top 200',
+  'category · 排名 101–200': '类目市场调研 · 排名 101–200',
+  'category · 排名 101-200': '类目市场调研 · 排名 101–200',
+}
+
+function formatEvidenceScope(raw: string | null | undefined): string {
+  if (typeof raw !== 'string') return '未知'
+  const key = raw.trim()
+  if (!key) return '未知'
+  return RESEARCH_SCOPE_LABELS[key] ?? '未知'
+}
+
+function buildProvenance(evidenceIds: Iterable<string>): { source: string; cutoff: string } {
+  const scopes: string[] = []
+  const seenScopes = new Set<string>()
+  let latestEnd = ''
+  let latestObserved = ''
+
+  for (const id of evidenceIds) {
+    const ev = props.report.evidence?.[id]
+    if (!ev) continue
+    const sc = formatEvidenceScope(ev.scope)
+    if (sc !== '未知' && !seenScopes.has(sc)) {
+      seenScopes.add(sc)
+      scopes.push(sc)
+    }
+    const end = formatIsoDate(ev.window?.end ?? null)
+    if (end && end > latestEnd) latestEnd = end
+    const obs = ev.window?.observedAt ? formatLocalDateTime(ev.window.observedAt) : ''
+    if (obs && obs !== '未知' && obs > latestObserved) latestObserved = obs
+  }
+
+  const source =
+    scopes.length === 0
+      ? '未知'
+      : scopes.length <= 2
+        ? scopes.join('、')
+        : `${scopes.slice(0, 2).join('、')} 等 ${scopes.length} 项口径`
+
+  const reportObserved = formatLocalDateTime(props.report.observedAt)
+  const cutoff = latestEnd || latestObserved || (reportObserved !== '未知' ? reportObserved : '未知')
+  return { source, cutoff }
+}
+
+const cardsProvenance = computed(() => {
+  const ids = new Set<string>()
+  if (isCategory.value) {
+    for (const c of categoryCards.value) {
+      collectEvidenceIds(c?.support, ids)
+      collectEvidenceIds(c?.counter, ids)
+      collectEvidenceIds(c?.changeCondition, ids)
+    }
+  } else {
+    for (const c of productCards.value) {
+      if (typeof c?.priceEvidenceId === 'string' && c.priceEvidenceId) ids.add(c.priceEvidenceId)
+      collectEvidenceIds(c?.name, ids)
+      collectEvidenceIds(c?.mainSpec, ids)
+      collectEvidenceIds(c?.backupSpec, ids)
+      collectEvidenceIds(c?.improvement, ids)
+      collectEvidenceIds(c?.support, ids)
+      collectEvidenceIds(c?.counter, ids)
+      collectEvidenceIds(c?.validation, ids)
+    }
+  }
+  return buildProvenance(ids)
+})
+
+function sectionTableProvenance(sec: ResearchReportSection): { source: string; cutoff: string } {
+  const ids = new Set<string>()
+  collectEvidenceIds(sec?.intro, ids)
+  if (sec?.table && Array.isArray(sec.table.rows)) {
+    for (const row of sec.table.rows) {
+      if (!row || typeof row !== 'object') continue
+      for (const seg of Object.values(row)) {
+        if (seg && typeof seg === 'object' && 'evidenceId' in seg && typeof seg.evidenceId === 'string' && seg.evidenceId) {
+          ids.add(seg.evidenceId)
+        }
+      }
+    }
+  }
+  return buildProvenance(ids)
 }
 
 function isSeparatorOnlyText(seg: ResearchSegment | undefined): boolean {
@@ -287,7 +395,7 @@ function scrollToSection(id: string): void {
         </div>
         <div>
           <dt>统计范围</dt>
-          <dd>{{ formatScalar(activeEvidence?.scope) }}</dd>
+          <dd>{{ formatEvidenceScope(activeEvidence?.scope) }}</dd>
         </div>
         <div class="ra-evi-detail__full">
           <dt>来源记录数</dt>
@@ -411,6 +519,10 @@ function scrollToSection(id: string): void {
             </div>
           </div>
         </div>
+        <div class="ra-provenance ra-num">
+          <span>来源：{{ cardsProvenance.source }}</span>
+          <span>截止：{{ cardsProvenance.cutoff }}</span>
+        </div>
       </section>
 
       <!-- Sections with Tables -->
@@ -502,6 +614,10 @@ function scrollToSection(id: string): void {
               }}
             </button>
           </div>
+          <div class="ra-provenance ra-num">
+            <span>来源：{{ sectionTableProvenance(sec).source }}</span>
+            <span>截止：{{ sectionTableProvenance(sec).cutoff }}</span>
+          </div>
         </div>
       </section>
 
@@ -517,3 +633,50 @@ function scrollToSection(id: string): void {
     </div>
   </article>
 </template>
+
+<style scoped>
+.ra-report {
+  container-type: inline-size;
+}
+
+.ra-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.ra-table th.is-num,
+.ra-table td.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ra-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 11.5px;
+  color: var(--ba-ink-3, var(--yfn-text-muted));
+}
+
+@container (max-width: 560px) {
+  .ra-evi-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ra-dec-specs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 380px) {
+  .ra-dec-specs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

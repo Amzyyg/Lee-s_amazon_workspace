@@ -1,11 +1,13 @@
 export function createTaskJobs() {
   const jobs = new Map();
 
-  function begin(key, reserve, watch) {
-    const release = reserve();
-    if (!release) return null;
+  function begin(key, reserve, watch, enqueue) {
+    let release = reserve();
+    if (!release && !enqueue) return null;
+    const queued = !release;
     const controller = new AbortController();
     let clear;
+    let cancelQueue;
     let settled = false;
     function unwatch() {
       const cleanup = clear;
@@ -20,7 +22,8 @@ export function createTaskJobs() {
       try {
         unwatch();
       } finally {
-        release();
+        cancelQueue?.();
+        release?.();
       }
     }
     try {
@@ -28,7 +31,29 @@ export function createTaskJobs() {
       if (controller.signal.aborted) unwatch();
       else controller.signal.addEventListener('abort', unwatch, { once: true });
       jobs.set(key, controller);
-      return { controller, done };
+      function park({ start, move, cancel }) {
+        function abort() {
+          try {
+            cancel(controller.signal.reason);
+          } finally {
+            done();
+          }
+        }
+        const entry = enqueue(slot => {
+          release = slot;
+          controller.signal.removeEventListener('abort', abort);
+          cancelQueue = undefined;
+          start();
+        }, move);
+        cancelQueue = () => {
+          controller.signal.removeEventListener('abort', abort);
+          entry.cancel();
+        };
+        if (controller.signal.aborted) queueMicrotask(abort);
+        else controller.signal.addEventListener('abort', abort, { once: true });
+        return entry.position;
+      }
+      return { controller, done, queued, park };
     } catch (error) {
       done();
       throw error;

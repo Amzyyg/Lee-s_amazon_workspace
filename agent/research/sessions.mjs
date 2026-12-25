@@ -7,6 +7,18 @@ import { resolveMessageEvidence } from './narrative.mjs';
 const processRunOwner = randomUUID();
 const emptyEstimate = { total: null, reusable: null, estimatedNewCalls: null, authorizedCap: 0 };
 
+function closeSteps(session, state, error = null, endedAt = Date.now()) {
+  session.activePhase = null;
+  session.queuePosition = null;
+  session.waiting = null;
+  session.steps = (session.steps ?? []).map(step => {
+    if (step.state === 'pending') return { ...step, state: 'skipped' };
+    if (step.state !== 'running') return step;
+    const elapsedMs = endedAt === null ? step.elapsedMs : endedAt - Date.parse(step.startedAt);
+    return { ...step, state, elapsedMs, error };
+  });
+}
+
 export function createSessions(directory) {
   const root = resolve(directory);
 
@@ -39,9 +51,12 @@ export function createSessions(directory) {
       state.updatedAt ??= statSync(path).mtime.toISOString();
       if (state.confirmation) state.confirmation.useExistingOnly = false;
     }
-    markInterrupted(state, current => current.run?.status === 'running' && current.run.owner !== processRunOwner, current => {
+    markInterrupted(state, current => ['running', 'queued'].includes(current.run?.status) &&
+      current.run.owner !== processRunOwner, current => {
       current.run.status = 'interrupted';
-      if (current.state === 'running') current.state = 'interrupted';
+      current.state = 'interrupted';
+      closeSteps(current, 'stopped', null, null);
+      write(path, current);
     });
     if (state.report?.evidence) {
       for (const message of state.messages) {
@@ -86,6 +101,7 @@ export function createSessions(directory) {
       confirmation: null, confirmedRevision: null, run: null, runId: null,
       question: null, estimate: { ...emptyEstimate },
       gaps: [], evidence: null, report: null, messages: [], cursor: 0, error: null,
+      steps: [], activePhase: null, queuePosition: null, waiting: null,
     };
     write(path, state);
     return state;
@@ -128,6 +144,8 @@ export function createSessions(directory) {
           ['market', 'object', 'keywords', 'asins'].some(key => Object.hasOwn(patch, key))) delete state.draft.node;
       if (!state.draft.node) delete state.resolvedNode;
       delete state.plan;
+      state.steps = [];
+      state.activePhase = null;
       state.revision += 1;
       state.confirmation = null;
       state.confirmedRevision = null;
@@ -157,10 +175,10 @@ export function createSessions(directory) {
     });
   }
 
-  function confirm(entry, sessionId, revision, useExistingOnly = false, selection, consent, existing) {
+  function confirm(entry, sessionId, revision, useExistingOnly = false, selection, consent, existing, steps = [], queuePosition = null) {
     const state = update(entry, sessionId, current => {
       requireRevision(current, revision);
-      if (current.confirmation !== null && ['running', 'reported'].includes(current.state)) return false;
+      if (current.confirmation !== null && ['queued', 'running', 'reported'].includes(current.state)) return false;
       if (existing) {
         current.gaps = existing.gaps;
         current.estimate = { ...existing.estimate, authorizedCap: 0 };
@@ -170,9 +188,8 @@ export function createSessions(directory) {
         error.gaps = current.gaps;
         throw error;
       }
-      current.run = {
-        id: randomUUID(), revision, status: 'running', owner: processRunOwner, draft: current.draft,
-      };
+      const state = queuePosition === null ? 'running' : 'queued';
+      current.run = { id: randomUUID(), revision, status: state, owner: processRunOwner, draft: current.draft };
       current.runSettings = selection;
       current.confirmation = { revision, runId: current.run.id, useExistingOnly: useExistingOnly === true };
       if (consent) {
@@ -182,7 +199,11 @@ export function createSessions(directory) {
       delete current.plan;
       current.confirmedRevision = revision;
       current.runId = current.run.id;
-      current.state = 'running';
+      current.state = state;
+      current.queuePosition = queuePosition;
+      current.waiting = null;
+      current.steps = steps;
+      current.activePhase = null;
       current.question = null;
       current.error = null;
       current.evidence = null;
@@ -190,6 +211,35 @@ export function createSessions(directory) {
       delete current.reportGeneratedAt;
     });
     return state.run;
+  }
+
+  function moveQueued(entry, sessionId, position) {
+    return update(entry, sessionId, state => {
+      if (state.state !== 'queued') return false;
+      state.queuePosition = position;
+      if (position === null) state.state = state.run.status = 'running';
+    });
+  }
+
+  function setWaiting(entry, sessionId, waiting) {
+    return update(entry, sessionId, state => {
+      state.waiting = waiting;
+    });
+  }
+
+  function updateStep(entry, sessionId, runId, id, patch, phase) {
+    return update(entry, sessionId, state => {
+      if (state.runId !== runId || state.state !== 'running') return false;
+      let step = state.steps.find(item => item.id === id);
+      if (!step) {
+        step = { id };
+        state.steps.push(step);
+      }
+      Object.assign(step, patch);
+      if (phase) state.activePhase = phase;
+      if (patch.state === 'running') step.startedAt ??= new Date().toISOString();
+      if (step.startedAt) step.elapsedMs = Date.now() - Date.parse(step.startedAt);
+    });
   }
 
   function recordData(entry, sessionId, runId, snapshot, usable, gaps) {
@@ -204,6 +254,7 @@ export function createSessions(directory) {
     return update(entry, sessionId, state => {
       if (state.runId !== runId || state.state !== 'running') return false;
       state.run.status = 'completed';
+      closeSteps(state, 'done');
       state.run.lookup = { choices, categoryId };
       state.revision += 1;
       state.confirmedRevision = null;
@@ -224,7 +275,7 @@ export function createSessions(directory) {
   function finishRun(entry, sessionId, runId, { status, evidence, report, error = null }) {
     return update(entry, sessionId, state => {
       if (state.run?.id === runId && state.run.status === 'stopped') return false;
-      if (state.run?.id !== runId || state.run.status !== 'running') throw new Error('Research run is inactive');
+      if (state.run?.id !== runId || !['queued', 'running'].includes(state.run.status)) throw new Error('Research run is inactive');
       const stateName = status === 'completed' ? 'reported' : status;
       if (!['reported', 'blocked', 'failed'].includes(stateName)) throw new TypeError('Invalid research finish state');
       state.run.status = status;
@@ -233,14 +284,16 @@ export function createSessions(directory) {
       state.report = report;
       if (report) state.reportGeneratedAt ??= new Date().toISOString();
       state.error = error;
+      closeSteps(state, error ? 'failed' : 'skipped', error);
     });
   }
 
   function stop(entry, sessionId) {
     return update(entry, sessionId, state => {
-      if (state.state !== 'running') return false;
+      if (!['queued', 'running'].includes(state.state)) return false;
       state.run.status = 'stopped';
       state.state = 'stopped';
+      closeSteps(state, 'stopped');
     });
   }
 
@@ -259,5 +312,5 @@ export function createSessions(directory) {
   }
 
   return { create, get, list, edit, setPreparation, confirm, recordData, finishLookup,
-    stop, finishRun, appendMessage, recordValidation, advanceCursor };
+    stop, finishRun, appendMessage, recordValidation, advanceCursor, updateStep, moveQueued, setWaiting };
 }

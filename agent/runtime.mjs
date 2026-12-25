@@ -35,6 +35,7 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
     return selection;
   }
   let active = 0;
+  const queue = [];
 
   async function verify(cookie) {
     try {
@@ -78,7 +79,35 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
   function reserve() {
     if (active >= limit) return null;
     active++;
-    return () => { active--; };
+    return () => {
+      active--;
+      if (!queue.length) return;
+      const next = queue.shift();
+      const release = reserve();
+      try {
+        publishPositions(0);
+      } finally {
+        next.start(release);
+      }
+    };
+  }
+
+  function publishPositions(first) {
+    for (let index = first; index < queue.length; index++) queue[index].move(index + 1);
+  }
+
+  function enqueue(start, move) {
+    const item = { start, move };
+    const position = queue.push(item);
+    return {
+      position,
+      cancel() {
+        const index = queue.indexOf(item);
+        if (index < 0) return;
+        queue.splice(index, 1);
+        publishPositions(index);
+      },
+    };
   }
 
   function secretsFor(cookie, channels = getChannels()) {
@@ -107,8 +136,8 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
 
   return {
     get models() { return describeModels(getChannels()); },
-    get running() { return { active, limit }; },
+    get running() { return { active, limit, queued: queue.length }; },
     describeModels, bindSelection,
-    authenticate, acceptsOrigin, verify, watch, reserve, redact, complete,
+    authenticate, acceptsOrigin, verify, watch, reserve, enqueue, redact, complete,
   };
 }

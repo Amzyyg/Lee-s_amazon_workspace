@@ -103,6 +103,7 @@ const showConfirmCard = computed(() => {
 const STATE_LABELS: Record<ResearchState, string> = {
   clarifying: '待补充',
   draft: '待确认',
+  queued: '排队中',
   running: '生成中',
   reported: '已生成报告',
   blocked: '需处理缺口',

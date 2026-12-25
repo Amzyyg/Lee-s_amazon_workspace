@@ -52,6 +52,7 @@
   max-width: 1180px;
   min-width: 0;
   margin: 0 auto;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -111,10 +112,50 @@
   white-space: nowrap;
 }
 
-.voc-report .voc-btn:hover {
+.voc-report .voc-btn:hover:not(:disabled) {
   background: var(--voc-bg-hover);
   border-color: var(--voc-accent);
   color: var(--voc-accent-strong);
+}
+
+.voc-report .voc-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.voc-report .voc-btn-primary {
+  background: var(--voc-accent);
+  border-color: var(--voc-accent);
+  color: var(--voc-text-inverse);
+}
+
+.voc-report .voc-btn-primary:hover:not(:disabled) {
+  background: var(--voc-accent-hover);
+  border-color: var(--voc-accent-hover);
+  color: var(--voc-text-inverse);
+}
+
+.voc-report .voc-partial-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: var(--voc-radius-panel);
+  border: 1px solid var(--voc-warning-border);
+  border-left: 3px solid var(--voc-warning);
+  background: var(--voc-warning-bg);
+  color: var(--voc-text-primary);
+  font-size: 12px;
+}
+
+.voc-report .voc-partial-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .voc-report .voc-btn-link {
@@ -350,17 +391,17 @@
 }
 
 .voc-report .voc-rh-verdict {
-  padding: 7px 12px;
+  padding: 8px 12px;
   background: var(--voc-bg-subtle);
   font-size: 12.5px;
   color: var(--voc-text-primary);
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
 .voc-report .voc-rh-verdict-label {
+  align-self: flex-start;
   font-size: 11px;
   font-weight: 700;
   color: var(--voc-accent-strong);
@@ -371,9 +412,67 @@
   flex: none;
 }
 
-.voc-report .voc-rh-verdict-text {
-  flex: 1 1 280px;
+.voc-report .voc-rh-verdict-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.voc-report .voc-verdict-col {
+  padding: 7px 10px;
+  border: 1px solid var(--voc-border-subtle);
+  border-left: 3px solid var(--voc-accent);
+  border-radius: var(--voc-radius-sm);
+  background: var(--voc-bg-pure);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
+}
+
+.voc-report .voc-verdict-col.is-con {
+  border-left-color: var(--voc-warning);
+}
+
+.voc-report .voc-verdict-col-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--voc-text-primary);
+}
+
+.voc-report .voc-verdict-col-txt {
+  margin: 0;
+  font-size: 12px;
+  color: var(--voc-text-body);
+  overflow-wrap: anywhere;
+}
+
+.voc-report .voc-provenance,
+.voc-report .voc-provenance.voc-num {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--voc-border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: 11px;
+  color: var(--voc-text-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.voc-report .voc-provenance > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.voc-report .voc-provenance--bar {
+  margin-top: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--voc-border-subtle);
+  background: var(--voc-bg-subtle);
 }
 
 .voc-report .voc-verdict-bad {
@@ -1132,12 +1231,14 @@
 /* ---------- Tables & Block 8 Filters ---------- */
 .voc-report .voc-table-scroll {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
 .voc-report table.voc-data-table {
   width: 100%;
+  min-width: 560px;
   border-collapse: collapse;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -1172,6 +1273,8 @@
 .voc-report table.voc-data-table th.num-col,
 .voc-report table.voc-data-table td.num-col {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .voc-report table.voc-returns-table th,
@@ -1425,7 +1528,14 @@
   }
 }
 
+@container (max-width: 560px) {
+  .voc-report .voc-rh-verdict-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 640px) {
+  .voc-report .voc-rh-verdict-cols,
   .voc-report .voc-trust-grid,
   .voc-report .voc-prob-plan,
   .voc-report .voc-mm-row,

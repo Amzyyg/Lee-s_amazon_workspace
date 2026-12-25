@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ConsolePaidBar from './ConsolePaidBar.vue'
+import ConsoleSteps from './ConsoleSteps.vue'
 import RunConfigPicker from './RunConfigPicker.vue'
 import {
+  buildPaidBarSummary,
+  canPerformSessionAction,
+  formatReconnectNotice,
+  hasPartialCompletion,
+  shouldWarnOnStop,
+  useResearchRunControls,
+  type ActionSnapshot,
+} from './consoleSteps'
+import {
+  sharedConsoleMcps,
   THINKING_LABELS,
   type ConsoleModel,
   type EffectiveRun,
@@ -111,6 +123,7 @@ const FIELD_META: Record<EditableField, { label: string; placeholder: string; hi
 const STATE_LABELS: Record<ResearchState, string> = {
   clarifying: '待补充',
   draft: '待确认',
+  queued: '排队中',
   running: '运行中',
   reported: '已完成',
   blocked: '无可用数据',
@@ -130,18 +143,87 @@ const confirmEnterWarn = ref(false)
 const editingField = ref<EditableField | null>(null)
 const fieldInput = ref('')
 const fieldError = ref('')
-const queuedText = ref('')
-const queuedSessionId = ref<string | null>(null)
 
 const isCategory = computed(() => props.entry === 'category')
-const pageTitle = computed(() => (isCategory.value ? '类目市场调研' : '指定产品调研'))
 const session = computed(() => props.agent.currentSession.value)
+const sessionLoading = computed(() => props.agent.sessionLoading.value)
 const pending = computed(() => props.agent.pending.value)
 const sending = computed(() => props.agent.sending.value)
 const stopping = computed(() => props.agent.stopping.value)
 const isRunning = computed(() => props.agent.isRunning.value)
+const isQueued = computed(() => props.agent.isQueued.value)
+const isLive = computed(() => isRunning.value || isQueued.value)
 const hasReport = computed(() => session.value?.report != null)
-const confirmDisabled = computed(() => pending.value || isRunning.value)
+const confirmDisabled = computed(() => pending.value || isLive.value || sessionLoading.value)
+const stopDisabled = computed(() => stopping.value || sessionLoading.value)
+const stepActionDisabled = computed(() => props.agent.stepActionPending.value || sessionLoading.value)
+const currentActionSnapshot = computed<ActionSnapshot | null>(() => {
+  const s = session.value
+  if (!s) return null
+  return {
+    sessionId: s.id,
+    revision: s.revision,
+    planId: s.plan?.planId ?? null,
+    planRevision: s.plan?.revision ?? null,
+  }
+})
+
+const {
+  queuedFollowUps,
+  stopConfirmOpen,
+  paidDeclinedRevision,
+  decisionLog,
+  decisionPlanKey,
+  currentPlanKey,
+  enqueueFollowUp,
+  startEditFollowUp,
+  saveEditFollowUp,
+  cancelEditFollowUp,
+  removeFollowUp,
+} = useResearchRunControls({
+  entry: () => props.entry,
+  session: () => session.value,
+  sessionLoading: () => sessionLoading.value,
+  pending: () => pending.value,
+  dispatchSend,
+  onSessionSwitch: (nextId) => {
+    editingField.value = null
+    fieldInput.value = ''
+    fieldError.value = ''
+    confirmEnterWarn.value = false
+    pickerOpen.value = false
+    if (!nextId && props.active) void nextTick(() => composerEl.value?.focus())
+  },
+  onRevisionChange: () => {
+    editingField.value = null
+    fieldInput.value = ''
+    fieldError.value = ''
+    confirmEnterWarn.value = false
+  },
+  onRestoreQueue: (joined) => {
+    if (!composerInput.value.trim()) composerInput.value = joined
+    else composerInput.value = `${composerInput.value}\n${joined}`
+  },
+})
+const hasSteps = computed(() => (session.value?.steps.length ?? 0) > 0)
+const isPartialReport = computed(() =>
+  hasPartialCompletion(session.value?.state, {
+    gapsCount: session.value?.gaps.length ?? 0,
+    steps: session.value?.steps ?? [],
+  }),
+)
+const reconnectNotice = computed(() =>
+  formatReconnectNotice({
+    attempt: props.agent.streamReconnectAttempt.value,
+    recovered: props.agent.streamRecovered.value,
+    disconnected: props.agent.streamDisconnected.value,
+  }),
+)
+const waitingStepNotInList = computed(() => {
+  const w = session.value?.waiting
+  if (!w) return false
+  return !(session.value?.steps ?? []).some((s) => s.id === w.stepId)
+})
 const isBlocked = computed(() => session.value?.state === 'blocked')
 const isRetryableTerminal = computed(() => {
   const st = session.value?.state
@@ -159,9 +241,6 @@ const confirmationVoid = computed(
 const authorizedCap = computed(() => session.value?.estimate?.authorizedCap ?? 0)
 const activePlan = computed(() => session.value?.plan ?? null)
 const hasPlan = computed(() => Boolean(activePlan.value && activePlan.value.services.length > 0))
-const planTotalCalls = computed(() =>
-  (activePlan.value?.services ?? []).reduce((sum, s) => sum + s.plannedCalls, 0),
-)
 const planHasXydc = computed(
   () => activePlan.value?.services.some((s) => s.providerId === 'xydc') ?? false,
 )
@@ -172,19 +251,20 @@ const showConfirmCard = computed(() => {
   const st = session.value?.state
   return st === 'draft' || st === 'blocked' || st === 'stopped' || st === 'interrupted' || st === 'failed'
 })
-
-const EXAMPLE_PROMPTS = computed<ReadonlyArray<{ title: string; text: string }>>(() =>
-  isCategory.value
-    ? [
-        { title: '类目结构与近一年变化', text: '帮我调研英国站 Garden Hoses 类目的市场结构和近一年变化' },
-        { title: '新品进入与头部格局', text: '分析英国站 Garden Hoses 类目各细分类型的新品进入机会和头部竞争格局' },
-        { title: '价格带与变体特征', text: '按标准深度调研英国站 Garden Hoses 类目，重点看价格带分布和主流变体特征' },
-      ]
-    : [
-        { title: '对比规格与改进方向', text: '帮我调研英国站伸缩水管，对比主流长度规格并给出改进方向' },
-        { title: '低星痛点与主推配置', text: '调研英国站伸缩水管，重点拆解低星评论里的核心痛点和主推配置' },
-        { title: '竞争格局与定位建议', text: '按标准深度调研英国站伸缩水管，分析子体表现、竞争格局和产品定位建议' },
-      ],
+const showPaidBar = computed(
+  () =>
+    Boolean(
+      session.value &&
+        showConfirmCard.value &&
+        hasPlan.value &&
+        activePlan.value &&
+        !isBlocked.value &&
+        !isLive.value &&
+        paidDeclinedRevision.value !== session.value.revision,
+    ),
+)
+const paidBarSummary = computed(() =>
+  buildPaidBarSummary(activePlan.value, session.value?.estimate ?? null, sharedConsoleMcps.value),
 )
 
 const displayedMessages = computed<ResearchMessage[]>(() => {
@@ -199,22 +279,10 @@ const displayedMessages = computed<ResearchMessage[]>(() => {
   return [...base, optimistic]
 })
 
-const showEmptyState = computed(() => {
-  if (displayedMessages.value.length > 0) return false
-  const s = session.value
-  if (!s) return true
-  return (
-    s.messages.length === 0 &&
-    s.state !== 'clarifying' &&
-    s.state !== 'draft' &&
-    s.state !== 'running' &&
-    s.report === null
-  )
-})
-
 const canSendOrQueue = computed(() => {
+  if (sessionLoading.value) return false
   if (composerInput.value.trim() === '') return false
-  if (isRunning.value) return queuedText.value === ''
+  if (isLive.value) return Boolean(session.value)
   return !pending.value
 })
 
@@ -237,64 +305,8 @@ function scrollChatToBottom(): void {
   })
 }
 
-function restoreQueueToInput(): void {
-  if (!queuedText.value) return
-  const text = queuedText.value
-  queuedText.value = ''
-  queuedSessionId.value = null
-  if (!composerInput.value.trim()) composerInput.value = text
-  else composerInput.value = `${composerInput.value}\n${text}`
-}
-
 watch(
-  () => [props.entry, session.value?.id ?? null],
-  ([nextEntry, nextId], [prevEntry, prevId]) => {
-    editingField.value = null
-    fieldInput.value = ''
-    fieldError.value = ''
-    confirmEnterWarn.value = false
-    pickerOpen.value = false
-    if (queuedText.value && (nextEntry !== prevEntry || nextId !== prevId)) {
-      restoreQueueToInput()
-    }
-    if (!nextId && props.active) void nextTick(() => composerEl.value?.focus())
-  },
-)
-
-watch(
-  () => session.value?.revision,
-  () => {
-    editingField.value = null
-    fieldInput.value = ''
-    fieldError.value = ''
-    confirmEnterWarn.value = false
-  },
-)
-
-watch(
-  () => [session.value?.id ?? null, session.value?.state ?? null] as const,
-  ([id, nextState], [_prevId, prevState]) => {
-    if (!queuedText.value || !queuedSessionId.value) return
-    if (id !== queuedSessionId.value) {
-      restoreQueueToInput()
-      return
-    }
-    if (prevState === 'running' && nextState && nextState !== 'running') {
-      if (nextState === 'reported' && session.value?.report) {
-        const text = queuedText.value
-        queuedText.value = ''
-        queuedSessionId.value = null
-        void dispatchSend(text)
-      } else {
-        restoreQueueToInput()
-        void nextTick(() => composerEl.value?.focus())
-      }
-    }
-  },
-)
-
-watch(
-  () => [displayedMessages.value.length, sending.value],
+  [() => displayedMessages.value.length, () => sending.value] as const,
   () => scrollChatToBottom(),
 )
 
@@ -373,11 +385,6 @@ function hasListItems(items: readonly (string | number)[] | undefined): boolean 
 
 function hasTextValue(value: string | null | undefined): boolean {
   return typeof value === 'string' && value.trim() !== ''
-}
-
-function fillExample(text: string): void {
-  composerInput.value = text
-  void nextTick(() => composerEl.value?.focus())
 }
 
 function selectDepth(depth: ResearchDepth): void {
@@ -461,32 +468,66 @@ function onConfirmEnterBlocked(): void {
 }
 
 async function handleConfirmRun(): Promise<void> {
-  if (confirmDisabled.value || isBlocked.value) return
+  const expected = currentActionSnapshot.value
+  if (
+    confirmDisabled.value ||
+    isBlocked.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
   confirmEnterWarn.value = false
   pickerOpen.value = false
-  const res = await props.agent.confirmRun(hasGaps.value, props.runOverride ?? undefined)
-  if (res?.state === 'running') {
+  const res = await props.agent.confirmRun(
+    hasGaps.value,
+    props.runOverride ?? undefined,
+    undefined,
+    expected ?? undefined,
+  )
+  if (res?.state === 'running' || res?.state === 'queued') {
     emit('clear-run-override')
     emit('run-started')
   }
 }
 
-async function handleConfirmExistingOnlyRun(): Promise<void> {
-  if (confirmDisabled.value || isBlocked.value) return
+async function handleConfirmExistingOnlyRun(expectedArg?: ActionSnapshot | null): Promise<void> {
+  const expected = expectedArg ?? currentActionSnapshot.value
+  if (
+    confirmDisabled.value ||
+    isBlocked.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
   confirmEnterWarn.value = false
   pickerOpen.value = false
-  const res = await props.agent.confirmRun(true, props.runOverride ?? undefined)
-  if (res?.state === 'running') {
+  const res = await props.agent.confirmRun(
+    true,
+    props.runOverride ?? undefined,
+    undefined,
+    expected ?? undefined,
+  )
+  if (res?.state === 'running' || res?.state === 'queued') {
     emit('clear-run-override')
     emit('run-started')
   }
 }
 
-async function handleConfirmPaidRun(): Promise<void> {
+async function handleConfirmPaidRun(expectedArg?: ActionSnapshot | null): Promise<void> {
   const plan = activePlan.value
-  if (confirmDisabled.value || !plan || plan.services.length === 0) return
+  const expected = expectedArg ?? currentActionSnapshot.value
+  if (
+    confirmDisabled.value ||
+    !plan ||
+    plan.services.length === 0 ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
   confirmEnterWarn.value = false
   pickerOpen.value = false
+  const summary = paidBarSummary.value
+  const planKey = `${plan.planId}:${plan.revision}`
   const consent: ResearchConfirmConsent = {
     planId: plan.planId,
     services: plan.services.map((s) => ({
@@ -494,17 +535,101 @@ async function handleConfirmPaidRun(): Promise<void> {
       plannedCalls: s.plannedCalls,
     })),
   }
-  const res = await props.agent.confirmRun(false, props.runOverride ?? undefined, consent)
-  if (res?.state === 'running') {
+  const res = await props.agent.confirmRun(
+    false,
+    props.runOverride ?? undefined,
+    consent,
+    expected ?? undefined,
+  )
+  if (res?.state === 'running' || res?.state === 'queued') {
+    decisionPlanKey.value = planKey
+    decisionLog.value = `付费确认记录：已确认查询（可复用 ${summary.reusableText}，最多新增 ${summary.maxNewCalls} 次）。`
     emit('clear-run-override')
     emit('run-started')
   }
 }
 
-async function handleRecalculatePlan(): Promise<void> {
-  if (confirmDisabled.value) return
+async function handleDeclinePaidRun(expectedArg?: ActionSnapshot | null): Promise<void> {
+  const expected = expectedArg ?? currentActionSnapshot.value
+  if (
+    confirmDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
   confirmEnterWarn.value = false
-  await props.agent.editDraft({})
+  decisionPlanKey.value = currentPlanKey.value
+  if (hasUsableSnapshot.value) {
+    decisionLog.value = '付费确认记录：你选择不查外部数据，本次仅用已有数据生成报告。'
+    await handleConfirmExistingOnlyRun(expected)
+    return
+  }
+  paidDeclinedRevision.value = session.value?.revision ?? null
+  decisionLog.value = '付费确认记录：你选择不查外部数据，未发起外部付费调用。'
+}
+
+function requestStop(): void {
+  const expected = currentActionSnapshot.value
+  if (
+    stopDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
+  if (isRunning.value && shouldWarnOnStop(session.value?.activePhase)) {
+    stopConfirmOpen.value = true
+    return
+  }
+  void props.agent.stopRun(expected ?? undefined)
+}
+
+function confirmStopNow(): void {
+  const expected = currentActionSnapshot.value
+  if (
+    stopDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
+  stopConfirmOpen.value = false
+  void props.agent.stopRun(expected ?? undefined)
+}
+
+function handleStepAction(payload: { stepId: string; action: 'retry' | 'skip' }): void {
+  const expected = currentActionSnapshot.value
+  if (
+    stepActionDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
+  void props.agent.stepAction(payload.stepId, payload.action, expected ?? undefined)
+}
+
+async function handleRestartAfterStop(): Promise<void> {
+  const expected = currentActionSnapshot.value
+  if (
+    confirmDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
+  confirmEnterWarn.value = false
+  paidDeclinedRevision.value = null
+  await props.agent.editDraft({}, expected ?? undefined)
+}
+
+async function handleRecalculatePlan(): Promise<void> {
+  const expected = currentActionSnapshot.value
+  if (
+    confirmDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
+  confirmEnterWarn.value = false
+  paidDeclinedRevision.value = null
+  await props.agent.editDraft({}, expected ?? undefined)
 }
 
 async function dispatchSend(text: string): Promise<boolean> {
@@ -512,7 +637,7 @@ async function dispatchSend(text: string): Promise<boolean> {
   const res = await props.agent.sendMessage(text, overrideToUse)
   if (res) {
     if (overrideToUse) emit('clear-run-override')
-    if (res.state === 'running') emit('run-started')
+    if (res.state === 'running' || res.state === 'queued') emit('run-started')
     return true
   }
   return false
@@ -522,20 +647,14 @@ async function handleSendOrQueue(): Promise<void> {
   if (!canSendOrQueue.value) return
   const text = composerInput.value.trim()
   pickerOpen.value = false
-  if (isRunning.value) {
-    if (!session.value || queuedText.value) return
-    queuedText.value = text
-    queuedSessionId.value = session.value.id
+  if (isLive.value) {
+    if (!session.value) return
+    enqueueFollowUp(text)
     composerInput.value = ''
     return
   }
   const ok = await dispatchSend(text)
   if (ok) composerInput.value = ''
-}
-
-function withdrawQueued(): void {
-  restoreQueueToInput()
-  void nextTick(() => composerEl.value?.focus())
 }
 
 function onComposerKeydown(e: KeyboardEvent): void {
@@ -641,32 +760,27 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
       <div v-if="agent.sessionError.value" class="inline-banner is-err" role="alert">
         <span>{{ agent.sessionError.value }}</span>
       </div>
-
-      <!-- 1. Empty State (UK Starters Only) -->
-      <div v-if="showEmptyState" class="empty-hero">
-        <h3>{{ pageTitle }}</h3>
-        <p>
-          {{
-            isCategory
-              ? '输入英国站类目方向，先在对话内核对调研范围与已有数据覆盖情况，生成后点击产出卡在右侧审阅报告。'
-              : '输入英国站目标产品，先在对话内核对规格、排除项与已有数据覆盖情况，生成后点击产出卡在右侧审阅报告。'
-          }}
-        </p>
-        <div class="starter-list">
+      <div
+        v-if="reconnectNotice.visible && (isLive || agent.streamDisconnected.value)"
+        class="inline-banner"
+        :class="reconnectNotice.recovered ? 'is-info' : ''"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="rp-run-bar-inline">
+          <span>{{ reconnectNotice.text }}</span>
           <button
-            v-for="(ex, idx) in EXAMPLE_PROMPTS"
-            :key="idx"
+            v-if="agent.streamDisconnected.value"
             type="button"
-            class="starter-row"
-            @click="fillExample(ex.text)"
+            class="btn btn-sm"
+            @click="agent.reconnectStream"
           >
-            <span>{{ ex.text }}</span>
-            <span class="rp-starter-cue">填入 →</span>
+            重新连接
           </button>
         </div>
       </div>
 
-      <!-- 2. Transcript Messages -->
+      <!-- 1. Transcript Messages -->
       <template v-for="msg in displayedMessages" :key="msg.id">
         <div v-if="msg.role === 'user'" class="turn-user">
           <template v-for="(seg, sIdx) in msg.segments" :key="sIdx">
@@ -862,7 +976,7 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
           </div>
         </div>
 
-        <div class="cf-sec">
+        <div v-if="!showPaidBar && session.state !== 'stopped'" class="cf-sec">
           <div class="cf-hd">
             <span>下一步</span>
             <span class="set-sub">回车键和空格键不会确认，需手动点击</span>
@@ -871,29 +985,15 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
             <span>为防误触，回车键和空格键不会确认生成，请直接点击下方按钮确认。</span>
           </div>
 
-          <div v-if="hasPlan" class="rp-actions">
+          <div v-if="hasPlan" class="rp-confirm-row">
+            <span class="set-sub">已暂不查询外部付费数据，可修改上方范围或重新打开付费确认。</span>
             <button
               type="button"
-              class="btn btn-primary"
+              class="btn btn-sm"
               :disabled="confirmDisabled"
-              @keydown.enter.prevent.stop="onConfirmEnterBlocked"
-              @keydown.space.prevent.stop="onConfirmEnterBlocked"
-              @keyup.space.prevent.stop
-              @click="handleConfirmPaidRun"
+              @click="paidDeclinedRevision = null"
             >
-              确认并查询（预计 {{ planTotalCalls }} 次）
-            </button>
-            <button
-              v-if="hasUsableSnapshot"
-              type="button"
-              class="btn"
-              :disabled="confirmDisabled"
-              @keydown.enter.prevent.stop="onConfirmEnterBlocked"
-              @keydown.space.prevent.stop="onConfirmEnterBlocked"
-              @keyup.space.prevent.stop
-              @click="handleConfirmExistingOnlyRun"
-            >
-              仅用已有数据生成报告
+              重新查看付费确认
             </button>
           </div>
 
@@ -929,20 +1029,64 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
         </div>
       </section>
 
-      <!-- 5. Sending / Running Status -->
+      <!-- 5. Sending / Queued / Running Status & Steps -->
       <div v-if="sending" class="turn-bot" role="status" aria-live="polite">
         <div class="rp-run-bar">
           <span class="rp-run-label">
             <span class="dot dot-live" aria-hidden="true"></span>
             <span>正在理解你的需求…</span>
           </span>
-          <button type="button" class="btn btn-danger btn-sm" :disabled="stopping" @click="agent.stopRun">
-            {{ stopping ? '正在停止…' : '停止' }}
+        </div>
+      </div>
+
+      <div v-if="session?.state === 'queued'" class="inline-banner" role="status" aria-live="polite">
+        <strong>当前同时运行已满，已进入排队</strong>
+        <span>
+          本次调研排在第 <strong class="num">{{ session.queuePosition ?? '未知' }}</strong> 位，前序任务结束后会自动开始，无需重复提交。
+        </span>
+        <div class="ctl-grp">
+          <button type="button" class="btn btn-sm" :disabled="stopDisabled" @click="requestStop">
+            {{ stopping ? '正在取消…' : '取消排队' }}
           </button>
         </div>
       </div>
 
-      <div v-if="session?.state === 'running'" class="turn-bot" role="status" aria-live="polite">
+      <ConsoleSteps
+        v-if="session && hasSteps"
+        :steps="session.steps"
+        :session-state="session.state"
+        :waiting="session.waiting"
+        :action-pending="stepActionDisabled"
+        @step-action="handleStepAction"
+      />
+
+      <div v-if="waitingStepNotInList && session?.waiting" class="inline-banner is-err" role="alert">
+        <strong>读取失败，等待处理</strong>
+        <span>{{ session.waiting.message }}</span>
+        <div class="ctl-grp">
+          <button
+            v-if="session.waiting.canRetry"
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="stepActionDisabled"
+            @click="handleStepAction({ stepId: session.waiting.stepId, action: 'retry' })"
+          >
+            重试
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="stepActionDisabled"
+            @click="handleStepAction({ stepId: session.waiting.stepId, action: 'skip' })"
+          >
+            跳过
+          </button>
+        </div>
+      </div>
+
+      <div v-if="decisionLog" class="rp-decision-log" role="status">{{ decisionLog }}</div>
+
+      <div v-if="session?.state === 'running' && !hasSteps" class="turn-bot" role="status" aria-live="polite">
         <details class="steps-line" :open="Boolean(agent.liveDelta.value)">
           <summary>
             <span class="steps-chevron" aria-hidden="true">▸</span>
@@ -959,25 +1103,21 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
             <span v-else>正在等待服务返回实时输出…</span>
           </div>
         </details>
+      </div>
 
-        <div class="rp-run-bar">
-          <span class="rp-run-label">
-            <span class="dot dot-live" aria-hidden="true"></span>
-            <span>正在生成调研报告…</span>
-          </span>
-          <div class="ctl-grp">
-            <button
-              v-if="agent.streamDisconnected.value"
-              type="button"
-              class="btn btn-sm"
-              @click="agent.reconnectStream"
-            >
-              重新连接
-            </button>
-            <button type="button" class="btn btn-danger btn-sm" :disabled="stopping" @click="agent.stopRun">
-              {{ stopping ? '正在停止…' : '停止生成' }}
-            </button>
-          </div>
+      <div v-if="session?.state === 'running'" class="rp-run-bar" role="status" aria-live="polite">
+        <span class="rp-run-label">
+          <span class="dot dot-live" aria-hidden="true"></span>
+          <span>{{ session.waiting ? '步骤读取失败，等待你选择重试或跳过…' : '正在生成调研报告…' }}</span>
+        </span>
+        <div v-if="agent.streamDisconnected.value" class="ctl-grp">
+          <button
+            type="button"
+            class="btn btn-sm"
+            @click="agent.reconnectStream"
+          >
+            重新连接
+          </button>
         </div>
       </div>
 
@@ -988,7 +1128,26 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
         </span>
       </div>
       <div v-if="session?.state === 'stopped'" class="inline-banner is-info" role="status">
-        <span>已停止本次调研，已保留当前范围，你可以修改范围或点击「重新生成报告」。</span>
+        <span>已停止本次调研，已保留当前范围与已读数据。</span>
+        <div class="ctl-grp">
+          <button
+            v-if="session.canContinueWithReadData"
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="confirmDisabled"
+            @click="handleConfirmExistingOnlyRun()"
+          >
+            用已读数据继续
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="confirmDisabled"
+            @click="handleRestartAfterStop"
+          >
+            重新开始
+          </button>
+        </div>
       </div>
       <div v-if="session?.state === 'interrupted'" class="inline-banner" role="status">
         <span>调研过程中断，已保留当前范围，你可以修改范围或点击「重新生成报告」。</span>
@@ -996,8 +1155,11 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
       <div v-if="session?.state === 'failed'" class="inline-banner is-err" role="alert">
         <span>{{ session.error?.message || '本次调研执行失败，你可以修改范围或点击「重新生成报告」。' }}</span>
       </div>
+      <div v-if="isPartialReport" class="inline-banner" role="status">
+        <span>报告部分完成：有未取到或已跳过的数据项，相关指标已在报告中标为“未知”。</span>
+      </div>
 
-      <details v-if="session && hasRunOutcome" class="steps-line">
+      <details v-if="session && hasRunOutcome && !hasSteps" class="steps-line">
         <summary>
           <span class="steps-chevron" aria-hidden="true">▸</span>
           <span>状态：{{ STATE_LABELS[session.state] }} · 本次使用：{{ runSummaryText }}</span>
@@ -1040,15 +1202,53 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
     </div>
   </div>
 
-  <!-- 8. Composer + Queued Follow-Up Strip + RunConfigPicker -->
+  <!-- 8. Composer + Pinned Paid Bar + Stop Confirm + Queued Follow-Up Strip + RunConfigPicker -->
   <div class="composer-wrap">
     <div v-if="agent.actionError.value" class="inline-banner is-err rp-composer-err" role="alert">
       <span>{{ agent.actionError.value }}</span>
     </div>
 
-    <div v-if="queuedText" class="queue-strip" role="status">
-      <span class="rp-queue-text">排队待发（报告完成后自动发送）：{{ queuedText }}</span>
-      <button type="button" class="btn btn-ghost btn-sm" @click="withdrawQueued">撤回</button>
+    <ConsolePaidBar
+      v-if="showPaidBar"
+      :summary="paidBarSummary"
+      :disabled="confirmDisabled"
+      :has-usable-snapshot="hasUsableSnapshot"
+      :snapshot="currentActionSnapshot"
+      @confirm-paid="handleConfirmPaidRun"
+      @decline-paid="handleDeclinePaidRun"
+    />
+
+    <div v-if="stopConfirmOpen && isRunning" class="rp-stop-confirm" role="alert">
+      <span>正在执行付费查询：停止后，已发出的请求可能已计费并计入本月次数。</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-danger-outline btn-sm" :disabled="stopDisabled" @click="confirmStopNow">
+        确认停止
+      </button>
+      <button type="button" class="btn btn-sm" @click="stopConfirmOpen = false">继续等待</button>
+    </div>
+
+    <div v-if="queuedFollowUps.length > 0" class="rp-queue-strip" role="status" aria-label="已排队的追问">
+      <div v-for="q in queuedFollowUps" :key="q.id" class="rp-queue-item">
+        <template v-if="q.editing">
+          <span class="tag tag-brand">修改追问</span>
+          <input
+            v-model="q.draft"
+            type="text"
+            class="rp-queue-input"
+            aria-label="编辑排队追问"
+            @keydown.enter.prevent="saveEditFollowUp(q.id)"
+            @keydown.esc.prevent.stop="cancelEditFollowUp(q.id)"
+          />
+          <button type="button" class="btn btn-primary btn-sm" @click="saveEditFollowUp(q.id)">保存</button>
+          <button type="button" class="btn btn-sm" @click="cancelEditFollowUp(q.id)">取消</button>
+        </template>
+        <template v-else>
+          <span class="tag">已排队</span>
+          <span class="rp-queue-text" :title="q.text">{{ q.text }}</span>
+          <button type="button" class="btn btn-sm" @click="startEditFollowUp(q.id)">修改</button>
+          <button type="button" class="btn btn-sm" @click="removeFollowUp(q.id)">取消</button>
+        </template>
+      </div>
     </div>
 
     <div class="composer-inner">
@@ -1058,13 +1258,13 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
         class="composer-ta"
         rows="2"
         :placeholder="
-          isRunning
-            ? queuedText
-              ? '已排队 1 条消息，等待当前报告完成…'
-              : '运行中可输入 1 条排队消息，报告完成后自动发送…'
-            : hasReport
-              ? '输入追问或修改调研范围（Enter 发送，Shift+Enter 换行）'
-              : '输入英国站调研需求或修改意见（Enter 发送，Shift+Enter 换行）'
+          showPaidBar
+            ? '请点击上方按钮确认或选择不查；也可继续输入修改意见（Enter 发送不会确认付费）'
+            : isLive
+              ? '运行中可继续发追问，将自动排在后面…'
+              : hasReport
+                ? '输入追问或修改调研范围（Enter 发送，Shift+Enter 换行）'
+                : '输入英国站调研需求或修改意见（Enter 发送，Shift+Enter 换行）'
         "
         aria-label="输入调研需求或追问"
         @compositionstart="isComposing = true"
@@ -1089,11 +1289,11 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
 
         <div class="ctl-grp">
           <button
-            v-if="isRunning || sending"
+            v-if="(isRunning || sending) && !showPaidBar"
             type="button"
-            class="btn btn-danger"
-            :disabled="stopping"
-            @click="agent.stopRun"
+            class="btn btn-danger-outline"
+            :disabled="stopDisabled"
+            @click="requestStop"
           >
             {{ stopping ? '停止中…' : '停止' }}
           </button>
@@ -1103,7 +1303,7 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
             :disabled="!canSendOrQueue"
             @click="handleSendOrQueue"
           >
-            {{ isRunning ? '排队发送' : sending ? '发送中…' : '发送' }}
+            {{ isLive ? '排队发送' : sending ? '发送中…' : '发送' }}
           </button>
         </div>
       </div>
@@ -1112,7 +1312,6 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
 </template>
 
 <style scoped>
-.rp-starter-cue { color: var(--yfn-brand-700); font-size: var(--yfn-fs-base); flex: none; }
 .rp-plain-p { margin: 0; font-size: var(--yfn-fs-base); color: var(--yfn-text-primary); }
 .rp-bullet { padding-left: 12px; position: relative; }
 .rp-bullet::before { content: '•'; position: absolute; left: 0; color: var(--yfn-text-muted); }
@@ -1126,14 +1325,37 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
   background: var(--yfn-surface-subtle); display: flex; flex-direction: column; gap: 3px;
 }
 .rp-svc-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: var(--yfn-fs-base); }
-.rp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rp-run-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 12px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-panel);
   background: var(--yfn-surface-pure);
 }
+.rp-run-bar-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .rp-run-label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--yfn-fs-base); }
 .rp-live-delta { margin: 0; white-space: pre-wrap; color: var(--yfn-text-body); }
 .rp-composer-err { max-width: 720px; margin: 0 auto 8px; }
-.rp-queue-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-decision-log {
+  font-size: var(--yfn-fs-xs); color: var(--yfn-text-secondary); padding: 5px 10px;
+  border-left: 2px solid var(--yfn-border-strong); background: var(--yfn-surface-head);
+  border-radius: 0 var(--yfn-radius-sm) var(--yfn-radius-sm) 0;
+}
+.rp-stop-confirm {
+  max-width: 720px; margin: 0 auto 8px; padding: 8px 11px;
+  border: 1px solid var(--yfn-danger-border); border-left: 3px solid var(--yfn-danger-600);
+  border-radius: var(--yfn-radius-md); background: var(--yfn-surface-pure);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  font-size: var(--yfn-fs-base); color: var(--yfn-text-primary);
+}
+.rp-queue-strip {
+  max-width: 720px; margin: 0 auto 8px; padding: 6px 10px;
+  border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-md);
+  background: var(--yfn-surface-head); display: flex; flex-direction: column; gap: 6px;
+}
+.rp-queue-item { display: flex; align-items: center; gap: 6px; font-size: var(--yfn-fs-base); color: var(--yfn-text-primary); }
+.rp-queue-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-queue-input {
+  flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 7px;
+  border: 1px solid var(--yfn-brand-600); border-radius: var(--yfn-radius-sm);
+  background: var(--yfn-surface-pure); color: var(--yfn-text-primary); font-size: var(--yfn-fs-base);
+}
 </style>

@@ -5,6 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createVocHandler } from './handler.mjs';
+import { createAgentRuntime } from '../runtime.mjs';
 
 const request = { input: 'CASE', market: 'UK' };
 const scope = {
@@ -18,6 +19,9 @@ const tags = [
 const mention = {
   polarity: 'negative', partId: 'p', issueId: 'i', themeId: 't', praiseId: null,
   severity: 'severe', quote: 'broken grip', needsReview: false,
+};
+const storedAnalysis = {
+  translationZh: '译文仅供测试', sentiment: 'negative', stage: 'firstUse', scenes: [], reasonMismatch: null, mentions: [mention],
 };
 const advice = { owner: '品质', action: '检查手柄', recheck: '复查承重' };
 const base = '/api/agent/v2/voc/sessions';
@@ -98,7 +102,7 @@ function fixture(t, count) {
       const input = JSON.parse(prompt);
       f.inputs.push(input);
       f.selections.push(selection);
-      if (input.themes) return f.advise(input.themes);
+      if (input.themes) return f.advise(input.themes, signal);
       return f.label(input, signal);
     },
   };
@@ -116,10 +120,13 @@ function fixture(t, count) {
     });
     await f.handle({
       req, res, body, cookie: 'fixture-cookie', redact: value => value,
-      watch: () => () => { res.unwatched = true; },
+      watch: f.watch ?? (() => () => { res.unwatched = true; }),
+      enqueue: f.pool?.enqueue, verifyQueued: async () => 204,
       reserve: () => {
+        const release = f.pool ? f.pool.reserve() : () => {};
+        if (!release) return null;
         f.reservations++;
-        return () => { f.releases++; };
+        return () => { f.releases++; release(); };
       },
     });
     res.status ??= res.statusCode;
@@ -142,6 +149,16 @@ function fixture(t, count) {
     assert.fail('Expected state ' + state);
   };
   return f;
+}
+
+async function seedInterrupted(f) {
+  const draft = await f.create();
+  const file = join(f.directory, 'session-' + draft.id + '.json');
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...saved, state: 'interrupted', confirmedRevision: draft.revision }), 'utf8');
+  f.items[0].status = 'complete';
+  f.items[0].analysis = storedAnalysis;
+  return draft;
 }
 
 test('multiple variants require editing, and an edit invalidates confirmation', async t => {
@@ -257,12 +274,45 @@ test('stop aborts the current batch, preserving stored work for a new confirmati
   const stopped = (await f.request(f.path + '/stop', {})).json;
   assert.equal(stopped.state, 'stopped');
   assert.equal(stopped.progress.done, 8);
+  assert.equal(stopped.activePhase, null);
+  assert.deepEqual(stopped.steps.map(({ state }) => state), ['done', 'stopped', 'skipped', 'skipped']);
+  assert.equal(stopped.canReportPartial, true);
   assert.ok(signal.aborted);
+
+  const calls = f.calls.length;
+  const inputs = f.inputs.length;
+  const partial = await f.request(f.path + '/confirm', { revision: stopped.revision, useExistingOnly: true });
+  assert.equal(partial.status, 202);
+  assert.equal(partial.json.canReportPartial, false);
+  assert.equal(partial.json.partial, null);
+  assert.notEqual(partial.json.runId, run.json.runId);
+  const reported = await f.wait('reported');
+  assert.deepEqual(reported.partial, { analyzed: 8, remaining: 1, adviceAnalyzed: 8 });
+  assert.deepEqual(reported.steps.map(({ id, state }) => [id, state]), [
+    ['label', 'skipped'], ['report', 'done'], ['advice', 'done'],
+  ]);
+  assert.match(reported.steps[0].rule, /已保存的分析结果/);
+  assert.deepEqual(f.inputs.slice(inputs).map(input => Boolean(input.themes)), [true]);
+  assert.ok(f.calls.slice(calls).every(call => call.path === 'report'));
+  assert.equal(f.reservations, f.releases);
+  const notice = '部分报告：已分析 8 条，未分析 1 条，结论可能不全。';
+  for (const [format, metrics] of [['md', '## 指标'], ['html', '<h2>指标</h2>']]) {
+    const exported = await f.request(f.path + '/export/' + format);
+    assert.ok(exported.text.includes(notice));
+    assert.ok(exported.text.indexOf(notice) < exported.text.indexOf(metrics));
+  }
+
+  f.restart();
+  assert.deepEqual((await f.request(f.path)).json.partial, { analyzed: 8, remaining: 1, adviceAnalyzed: 8 });
   f.label = label;
-  assert.notEqual((await f.confirm()).json.runId, run.json.runId);
+  const resumed = await f.confirm();
+  assert.notEqual(resumed.json.runId, reported.runId);
+  assert.equal(resumed.json.partial, null);
   const session = await f.wait('reported');
+  assert.equal(session.partial, null);
   assert.deepEqual(session.progress, { total: 1, done: 1, failed: 0 });
   assert.deepEqual(f.calls.filter(call => call.path === 'analyses').map(call => call.body.items.length), [8, 1]);
+  assert.doesNotMatch((await f.request(f.path + '/export/md')).text, /部分报告：/);
 });
 
 test('reload interrupts a running session and advances the cursor', async t => {
@@ -276,10 +326,111 @@ test('reload interrupts a running session and advances the cursor', async t => {
   f.restart();
   const restored = (await f.request(f.path)).json;
   assert.equal(restored.state, 'interrupted');
+  assert.equal(restored.activePhase, null);
+  assert.deepEqual(restored.steps.map(({ state }) => state), ['done', 'stopped', 'skipped', 'skipped']);
   assert.ok(restored.cursor > run.json.cursor);
   pending.reject(new Error('interrupted'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal((await f.request(f.path)).json.state, 'interrupted');
+});
+
+test('partial reports refuse unverifiable counts and revisions without a confirmed run', async t => {
+  const f = fixture(t, 3);
+  const draft = await seedInterrupted(f);
+  const body = { revision: draft.revision, useExistingOnly: true };
+  assert.equal((await f.request(f.path)).json.canReportPartial, true);
+  const report = f.handlers.report;
+  f.handlers.report = () => ({ ...report(), items: undefined });
+  assert.equal((await f.request(f.path)).json.canReportPartial, false);
+  const refusal = await f.request(f.path + '/confirm', body);
+  assert.equal(refusal.status, 409);
+  assert.equal(refusal.json.error.code, 'partialUnavailable');
+  assert.equal(f.reservations, 0);
+  assert.equal(f.inputs.length, 0);
+  f.handlers.report = report;
+  const changed = await f.request(f.path + '/edit', { ...request, revision: draft.revision });
+  assert.equal(changed.json.canReportPartial, false);
+  assert.equal((await f.request(f.path + '/confirm', { ...body, revision: changed.json.revision })).json.error.code,
+    'partialUnavailable');
+});
+
+test('a queued partial report checks the actual stored counts when it starts', async t => {
+  const f = fixture(t, 3);
+  const draft = await seedInterrupted(f);
+  f.pool = createAgentRuntime({}, {});
+  const free = f.pool.reserve();
+  const other = f.pool.reserve();
+  const confirmed = await f.request(f.path + '/confirm', { revision: draft.revision, useExistingOnly: true });
+  assert.equal(confirmed.status, 202);
+  assert.equal(confirmed.json.state, 'queued');
+  assert.equal(confirmed.json.queuePosition, 1);
+  assert.equal(confirmed.json.partial, null);
+  assert.deepEqual(f.pool.running, { active: 2, limit: 2, queued: 1 });
+  assert.equal(f.inputs.length, 0);
+
+  f.items[1].status = 'complete';
+  f.items[1].analysis = storedAnalysis;
+  free();
+  const reported = await f.wait('reported');
+  assert.deepEqual(reported.partial, { analyzed: 2, remaining: 1, adviceAnalyzed: 2 });
+  assert.equal(reported.steps[0].total, 1);
+  assert.equal(reported.queuePosition, null);
+  assert.deepEqual(f.inputs.map(input => Boolean(input.themes)), [true]);
+  assert.ok(f.calls.every(call => ['preview', 'report'].includes(call.path)));
+  other();
+  assert.deepEqual(f.pool.running, { active: 0, limit: 2, queued: 0 });
+});
+
+test('revocation aborts partial advice and releases its slot', async t => {
+  const f = fixture(t, 2);
+  const draft = await seedInterrupted(f);
+  const started = Promise.withResolvers();
+  let revoke;
+  f.watch = cancel => { revoke = cancel; return () => {}; };
+  f.advise = (_themes, signal) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    started.resolve();
+  });
+  const confirmation = await f.request(f.path + '/confirm', { revision: draft.revision, useExistingOnly: true });
+  assert.equal(confirmation.status, 202);
+  await started.promise;
+  revoke('revoked');
+  const failed = await f.wait('failed');
+  assert.equal(failed.error.code, 'loginRequired');
+  assert.equal(failed.partial, null);
+  assert.equal(f.releases, 1);
+  assert.equal(f.inputs.length, 1);
+});
+
+test('partial views, replay and exports count the refreshed rows while preserving the original advice basis', async t => {
+  const f = fixture(t, 3);
+  const draft = await seedInterrupted(f);
+  await f.request(f.path + '/confirm', { revision: draft.revision, useExistingOnly: true });
+  const reported = await f.wait('reported');
+  for (const item of f.items.slice(1)) {
+    item.status = 'complete';
+    item.analysis = storedAnalysis;
+  }
+  const counts = { analyzed: 3, remaining: 0, adviceAnalyzed: 1 };
+  const fresh = (await f.request(f.path)).json;
+  assert.deepEqual(fresh.partial, counts);
+  assert.equal(fresh.report.items.filter(item => item.analysis).length, 3);
+  const replay = await f.request(f.path + '/events?cursor=' + (reported.cursor - 1));
+  const end = JSON.parse(/^data: (.+)$/m.exec(replay.text)[1]);
+  assert.deepEqual(end.partial, counts);
+  assert.equal(end.report.items.filter(item => item.analysis).length, 3);
+  for (const format of ['md', 'html']) {
+    const { text } = await f.request(f.path + '/export/' + format);
+    assert.match(text, /部分报告：已分析 3 条，未分析 0 条，结论可能不全。/);
+    assert.match(text, /改进建议基于生成时的 1 条，尚未更新。/);
+  }
+  const file = join(f.directory, 'session-' + draft.id + '.json');
+  const stored = JSON.parse(readFileSync(file, 'utf8'));
+  stored.partial = { analyzed: 1, remaining: 2 };
+  writeFileSync(file, JSON.stringify(stored), 'utf8');
+  f.restart();
+  const reset = await f.request(f.path + '/events');
+  assert.deepEqual(JSON.parse(/^data: (.+)$/m.exec(reset.text)[1]).partial, counts);
 });
 
 test('VOC replay hydrates the report and idle-cap eviction leaves another stream active', async t => {
@@ -322,8 +473,9 @@ test('VOC replay hydrates the report and idle-cap eviction leaves another stream
 
   pending.resolve();
   const reported = await f.wait('reported');
-  assert.deepEqual(frames(live).map(({ id, event }) => [id, event]), [
-    [running.cursor, 'reset'], [reported.cursor - 1, 'state'], [reported.cursor, 'end'],
+  assert.deepEqual(frames(live).map(({ event, payload }) => [event, payload.activePhase]), [
+    ['reset', 'texts'], ['state', 'label'], ['state', 'label'], ['state', 'advice'],
+    ['state', null], ['end', null],
   ]);
   assert.deepEqual(frames(live).slice(1), frames(activeReplay).slice(1));
   assert.deepEqual(frames(live).at(-1).payload, reported);
@@ -380,8 +532,8 @@ test('VOC reconnect replays the running state when a retry advances the cursor d
   assert.equal(reconnectReports, 1);
   assert.deepEqual(frames(beforeRetryFinished), [{ id: previous.cursor + 1, event: 'state', payload: retry.json }]);
   const events = frames(stream.text);
-  assert.deepEqual(events.map(({ id, event }) => [id, event]), [
-    [retry.json.cursor, 'state'], [retry.json.cursor + 1, 'state'], [retry.json.cursor + 2, 'end'],
+  assert.deepEqual(events.map(({ event, payload }) => [event, payload.activePhase]), [
+    ['state', 'texts'], ['state', 'label'], ['state', 'label'], ['state', 'advice'], ['state', null], ['end', null],
   ]);
   assert.deepEqual(events.at(-1).payload, finished);
   assert.ok(stream.writableEnded);
@@ -399,6 +551,8 @@ test('a failed batch continues, with fresh tags after each successful save', asy
   await f.confirm();
   const result = await f.wait('reported');
   assert.deepEqual(result.progress, { total: 17, done: 9, failed: 8 });
+  assert.deepEqual(result.steps.map(({ state }) => state), ['done', 'failed', 'done', 'done']);
+  assert.equal(result.steps[1].error.code, 'analysisFailed');
   assert.deepEqual(f.inputs.filter(input => input.items).map(input => input.items.length), [8, 8, 1]);
   assert.deepEqual(f.calls.filter(call => ['tags', 'analyses'].includes(call.path)).map(call => call.path),
     ['tags', 'tags', 'analyses', 'tags', 'analyses']);
@@ -428,13 +582,25 @@ test('all labels failed without any completed text', async t => {
 test('an uncertain analyses submission stops before the next batch without retry', async t => {
   const f = fixture(t, 17);
   f.handlers.analyses = () => { throw new Error('unknown outcome'); };
+  const eligibilityRead = Promise.withResolvers();
+  const resumeRead = Promise.withResolvers();
+  t.after(() => resumeRead.resolve());
+  const report = f.handlers.report;
+  f.handlers.report = async () => {
+    eligibilityRead.resolve();
+    await resumeRead.promise;
+    return report();
+  };
   await f.create();
   await f.confirm();
+  await eligibilityRead.promise;
+  assert.equal(f.releases, 1);
+  resumeRead.resolve();
   const session = await f.wait('failed');
   assert.equal(session.error.code, 'storageFailed');
   assert.equal(f.inputs.length, 1);
   assert.equal(f.calls.filter(call => call.path === 'analyses').length, 1);
-  assert.ok(!f.calls.some(call => call.path === 'report'));
+  assert.ok(!f.inputs.some(input => input.themes));
 });
 
 test('confirmation captures one selection for all label batches, storage and advice', async t => {

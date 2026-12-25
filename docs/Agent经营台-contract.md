@@ -13,7 +13,7 @@
 - 渠道在页面管理。密钥只填不回显，接口只返回 `hasKey`；改地址必须重填密钥。
 - 思考档为低、中、高、超高（`low`、`medium`、`high`、`xhigh`），按模型勾选。旧配置导入时没写档位的，`reasoning` 为真的模型只有 `low`，其余没有。
 - 超高档必须真实发送，协议做不到就报错，不降档。
-- `medium`、`high`、`xhigh` 在原有回答长度之外另加 8192、16384、32768 的思考长度，避免挤掉回答导致报告截断。`low` 与现状完全一致。经营聊天固定 `low`。
+- `medium`、`high`、`xhigh` 在原有回答长度之外另加 8192、16384、32768 的思考长度，避免挤掉回答导致报告截断。`low` 与现状完全一致。
 - 取数由代码完成，模型不直接调用 MCP。只有选品的两个智能体可在用户确认后经 MCP 取数，见下方“MCP 数据服务”。
 
 ### 存放
@@ -26,7 +26,7 @@
 ```ts
 {
   agents: { id: 'category' | 'product' | 'voc', available: boolean }[],
-  running: { active: number, limit: 2 },
+  running: { active: number, limit: 2, queued: number },
   models: { channel: string, model: string, ready: boolean, thinking: Thinking[] }[],
   mcps: McpService[],
   settings: Settings,
@@ -41,7 +41,7 @@ type Settings = {
   agents: Record<AgentId, { model: ModelChoice | null, thinking: Thinking | null }>
 }
 ```
-- `running.active` 是全服务的占用数，经营聊天和连通测试也算在内。`agents[].available` 表示服务端已配置该智能体。`ready` 只表示配置齐全，不代表连得通。
+- `running.active` 是全服务的占用数，连通测试也算在内。`running.queued` 是排队数。`agents[].available` 表示服务端已配置该智能体。`ready` 只表示配置齐全，不代表连得通。
 - `null` 表示跟随上一层。`models[].thinking` 为空数组表示该模型不支持思考档，此时 `effective.thinking` 为 `null`。
 - 选中的模型不支持已选的思考档时，用该模型支持的最低档。
 
@@ -51,7 +51,15 @@ type Settings = {
 
 会话详情多一个 `run: { channel, model, thinking } | null`，取自 `runSettings`。旧会话没有记录，返回 `null`。
 
-`POST /probe {channel, model, kind: 'stream'|'tool'|'thinking'}` 连通测试，请求、返回和错误格式 `{code}` 与原来相同，只是从经营聊天挪到公共层。`kind` 为 `thinking` 时可带 `thinking` 指定档位。由用户点按钮触发，会产生一次很小的模型调用，结果只在当前页面显示。
+`POST /probe {channel, model, kind: 'stream'|'tool'|'thinking'}` 连通测试，请求、返回和错误格式 `{code}` 与原来相同，现在属于公共层。`kind` 为 `thinking` 时可带 `thinking` 指定档位。由用户点按钮触发，会产生一次很小的模型调用，结果只在当前页面显示。
+
+## 运行与步骤
+选品和 VOC 的会话详情、`state` 与 `reset` 事件都带以下字段，旧会话缺省为空。
+- `steps[]`：`{id, title, state, paid, startedAt, elapsedMs, condition, rule, truncated, done, total, error}`。`state` 为 `pending`、`running`、`done`、`failed`、`skipped`、`stopped`。`truncated` 为空表示未知。没取到可用数据的步骤是 `failed`，不算完成。
+- `activePhase`：选品 `collect`、`model`；VOC `texts`、`label`、`advice`；其余为空。
+- 排队：名额满时 `/confirm` 返回 202，状态 `queued`，`queuePosition` 从 1 开始，先进先出，选品与 VOC 共用。排队不占名额、不产生调用，轮到时重新核对登录和付费计划。`/stop` 取消排队，重启后变为 `interrupted`。其他操作名额满仍返回 429 `turnLimit`。
+- 页面只接受 `revision` 和 `cursor` 不倒退的更新。切换会话期间，付费确认、重试、跳过、停止和继续都不可用。
+- 会话由同一管理员账号的各设备共用，不区分是谁确认的。
 
 ## 模型渠道
 - `GET /channels` 返回 `{revision, writable, channels}`。渠道为 `{id, name, protocol, baseUrl, hasKey, enabled, models}`，模型为 `{id, enabled, thinking, contextWindow, maxTokens}`，后两项为空表示按服务商默认。

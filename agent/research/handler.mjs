@@ -9,7 +9,7 @@ import { mergeRows } from './mcp-data.mjs';
 import { buildEvidence, latestCompleteMonth, monthsEndingAt, parseLengthSpecification, reviewLength } from './metrics.mjs';
 import { buildModelInput, fallbackFollowup, parseModelJson, projectEvidenceItem, resolveMessageEvidence, resolveNarrative, salvageFollowup } from './narrative.mjs';
 
-const route = /^\/api\/agent\/v2\/research\/(category|product)\/sessions(?:\/([a-z0-9][a-z0-9_-]{0,63})(?:\/(send|edit|confirm|stop|events|export\/(md|html)))?)?(?:\?cursor=(\d+))?$/;
+const route = /^\/api\/agent\/v2\/research\/(category|product)\/sessions(?:\/([a-z0-9][a-z0-9_-]{0,63})(?:\/(send|edit|confirm|stop|step|events|export\/(md|html)))?)?(?:\?cursor=(\d+))?$/;
 const depths = ['basic', 'standard', 'advanced'];
 const reportMaxTokens = 16_000;
 const replyMaxTokens = 4_096;
@@ -180,8 +180,9 @@ function draftScope(entry, draft, snapshot, options) {
     return { question: { kind: 'object', text: '请确认所填长度及其单位，例如英尺或米。', options: [] } };
   }
   const matchingNode = options.find(option => option.value === draft.node?.id.split('_').at(-1));
-  const primaryNode = nodePath(snapshot.category.demand.rows[0]?.sourceFile)?.split('_').at(-1)
-    ?? nodePath(snapshot.category.demand.sources[0])?.split('_').at(-1);
+  const primaryPath = nodePath(snapshot.category.demand.rows[0]?.sourceFile)
+    ?? nodePath(snapshot.category.demand.sources[0]);
+  const nodeMatches = draft.node && [primaryPath, primaryPath?.split('_').at(-1)].includes(draft.node.id);
   const selection = entry === 'product' ? productSelection(snapshot.product, draft) : null;
   const productAsins = selection ? new Set([
     ...snapshot.product.families.rows.map(row => row.repAsin),
@@ -191,8 +192,8 @@ function draftScope(entry, draft, snapshot, options) {
   const productMatch = selection && (productName || (product === draft.asins?.join(' ')
     && draft.asins.some(id => productAsins.has(id))) || productAsins.has(product?.toUpperCase()));
   const usable = draft.market === snapshot.market && (entry === 'category'
-    ? matchingNode !== undefined && matchingNode.value === primaryNode
-    : productMatch && selection.scoped.rankedRows.rows.some(row => row.period === 'near30')
+    ? nodeMatches
+    : (!draft.node || nodeMatches) && productMatch && selection.scoped.rankedRows.rows.some(row => row.period === 'near30')
       && (selection.scoped.families.rows.length > 0 || selection.scoped.variants.rows.some(row => row.childAsin != null)));
   const title = entry === 'category' ? matchingNode?.label ?? draft.node.path : product;
   return { usable, title, selection };
@@ -338,6 +339,7 @@ const errors = {
   loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
   modelUnavailable: '所选模型暂不可用。', reportNotReady: '调研报告尚未生成。',
   planChanged: '取数计划已变更，请更新调研范围后重新确认。',
+  stepChanged: '当前等待的取数步骤已变更。', retryUnavailable: '此步骤无法在本次授权范围内重试。',
   noUsableData: '本次未取得可用于调研的数据，未生成报告。请检查调研范围和取数权限。',
   mcpUnavailable: '本次无法开始取数，请检查服务设置。',
 };
@@ -414,10 +416,111 @@ function selectReportEvidence(report, messages) {
     .filter(id => Object.hasOwn(evidence, id)).map(id => [id, projectEvidenceItem(evidence[id])])) };
 }
 
+const stepTitles = {
+  node: '类目定位', overview: '近期类目汇总', marketTotals: '完整月类目汇总', priceBands: '价格带分布',
+  demand: '需求词快照', currentRanks: '当期商品榜单', supplement: '跨类目补样', historicalRanks: '历史商品榜单',
+  asins: '指定参考商品', details: '商品详情', variants: '变体购买信号', reviews: '评论样本', keywords: '关键词趋势',
+};
+
+function researchStep(id, title, { paid = false, total = null, condition = null, rule = null } = {}) {
+  return { id, title, state: 'pending', paid, startedAt: null, elapsedMs: null, condition, rule,
+    truncated: null, done: total === null ? null : 0, total, error: null };
+}
+
+function collectionCondition({ marketplace, categoryId, dataRange, sampleCount, topN, days }, requests) {
+  const months = [...new Set(requests.map(args => args.dataMonth).filter(Boolean))].sort();
+  const asins = requests.reduce((sum, args) => sum + (args.asins?.length ?? 0), 0);
+  const pageSize = requests[0]?.page?.size;
+  return [`${marketplace} 站`, categoryId && `类目 ${categoryId}`,
+    dataRange === 'LAST_30_DAYS' && '近 30 天', dataRange === 'LAST_24_MONTHS' && '近 24 个月',
+    days && `近 ${days} 天`, (sampleCount ?? topN) && `前 ${sampleCount ?? topN} 个商品`,
+    months.length && `${months[0]} 至 ${months.at(-1)}`, asins && `${asins} 个商品编号`,
+    pageSize && `每页 ${pageSize} 条`, requests[0]?.star && `${requests[0].star.join('、')} 星评论`]
+    .filter(Boolean).join(' · ');
+}
+
+function hasUsableReadData(entry, draft, snapshot, selection = entry === 'product' ? productSelection(snapshot[entry], draft) : null) {
+  const group = snapshot[entry];
+  return selection
+    ? selection.scoped.rankedRows.rows.some(row => row.period === 'near30' && row.asin)
+      || selection.scoped.reviews.rows.some(row => row.stars != null)
+    : group.marketTotals.rows.some(row => row.estimatedUnits != null || row.revenueGbp != null)
+      || group.rankedRows.rows.some(row => row.asin && row.period)
+      || group.priceBands.rows.some(row => row.linkCount != null) || group.demand.rows.some(row => row.searches != null);
+}
+
+function hasCollectionEvidence(group, { stepId, tool, params: { marketplace } }) {
+  const source = `mcp/${marketplace}/${tool}/${stepId}/`;
+  const fromStep = file => file?.startsWith(source);
+  const some = (set, usable) => set.rows.some(row => fromStep(row.sourceFile) && usable(row));
+  const keyword = row => row.term && (row.searches != null || row.purchases != null || row.purchaseRate != null
+    || row.offerCount != null || row.supplyDemandRatio != null);
+  switch (stepId) {
+    case 'overview':
+    case 'marketTotals':
+      return some(group.marketTotals, row => (row.period === 'LAST_30_DAYS') === (stepId === 'overview')
+        && (row.estimatedUnits != null || row.revenueGbp != null || row.amzLinkCount != null));
+    case 'priceBands':
+      return some(group.priceBands, row => row.lowerGbp != null && row.linkCount != null);
+    case 'demand':
+      return some(tool === 'keyword_batch_info' ? group.keywords : group.demand, keyword);
+    case 'keywords':
+      return some(group.keywords, row => row.month && keyword(row));
+    case 'details':
+      return group.details ? some(group.details, row => row.asin)
+        : group.rankedRows.rows.some(row => row.asin && row.detailFetched && fromStep(row.detailSource?.sourceFile));
+    case 'variants':
+      return some(group.variants, row => row.childAsin && (row.purchaseSignalUnits != null || row.signalObservedOn != null));
+    case 'reviews':
+      return some(group.reviews, row => row.stars != null);
+    default:
+      return some(group.rankedRows, row => row.asin && row.period
+        && (row.period !== 'near30') === (stepId === 'historicalRanks'));
+  }
+}
+
+function hasCurrentReadData({ entry, draft, revision, fetched }) {
+  return fetched?.revision === revision && researchScope(entry, draft, fetched.snapshot).reuse
+    && hasUsableReadData(entry, draft, fetched.snapshot);
+}
+
+function canContinueWithReadData(session) {
+  const { state, confirmation } = session;
+  return (['stopped', 'failed'].includes(state) || (state === 'interrupted' && confirmation?.useExistingOnly === true))
+    && hasCurrentReadData(session);
+}
+
+function continuationGaps(session) {
+  const gaps = new Map(session.gaps.map(gap => [gap.evidenceSet, gap]));
+  const snapshot = session.fetched.snapshot;
+  if (!session.fetched.usable) {
+    const remaining = planCalls({ entry: session.entry, draft: session.draft, snapshot, services: [], revision: session.revision });
+    for (const gap of remaining.gaps) {
+      if (!gaps.has(gap.evidenceSet)) gaps.set(gap.evidenceSet, { ...gap, reason: '已有数据未覆盖此项，结果未知。' });
+    }
+    for (const step of session.steps ?? []) {
+      if (step.paid && step.state !== 'done' && !gaps.has(step.id)) gaps.set(step.id, {
+        evidenceSet: step.id, label: step.title, requested: step.total, available: step.done,
+        reason: '本项未完成取数，其余结果未知。',
+      });
+    }
+    if (session.entry === 'product') {
+      const selection = productSelection(snapshot.product, session.draft);
+      for (const gap of coverage(session.entry, session.draft, snapshot, { usable: true, selection }).gaps) {
+        if (['asins', 'lengths', 'exclusions'].includes(gap.evidenceSet) && !gaps.has(gap.evidenceSet)) {
+          gaps.set(gap.evidenceSet, gap);
+        }
+      }
+    }
+  }
+  return [...gaps.values()];
+}
+
 export function createResearchHandler({ directory, getSnapshot = loadSnapshot, turn, resolveRun, mcp }) {
   const sessions = createSessions(directory);
   const feeds = createEventFeeds();
   const jobs = createTaskJobs();
+  const answers = new Map();
   let loading;
 
   function view(session) {
@@ -426,13 +529,57 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     const plan = session.plan;
     return { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId,
       ...(plan ? { plan: { planId: plan.planId, revision, services: plan.services } } : {}),
-      run: session.runSettings ?? null, report, messages, cursor, error };
+      run: session.runSettings ?? null, report, messages, cursor, error,
+      steps: session.steps ?? [], activePhase: session.activePhase ?? null,
+      queuePosition: session.queuePosition ?? null, waiting: session.waiting ?? null,
+      canContinueWithReadData: canContinueWithReadData(session) };
   }
 
   function publish(session, event, data) {
     session.cursor = sessions.advanceCursor(session.entry, session.id);
     const payload = event === 'delta' ? { text: data } : data ?? view(session);
     feeds.publish(session.entry + '/' + session.id, session.cursor, event, payload);
+  }
+
+  function recordStep(session, step, patch, phase) {
+    const saved = sessions.updateStep(session.entry, session.id, session.runId, step, patch, phase);
+    publish(saved, 'state');
+  }
+
+  function failRun({ entry, id, runId }, code) {
+    const saved = sessions.finishRun(entry, id, runId, { status: 'failed', evidence: null, report: null,
+      error: { code, message: code === 'turnFailed' ? errors.reportModelFailed : errors[code] } });
+    publish(saved, 'state');
+    publish(saved, 'end');
+  }
+
+  function waitForStep(session, waiting, signal) {
+    const { entry, id, runId } = session;
+    const decision = Promise.withResolvers();
+    function settle(action) {
+      answers.delete(runId);
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      try {
+        if (!signal.aborted) publish(sessions.setWaiting(entry, id, null), 'state');
+        decision.resolve(action);
+      } catch (error) {
+        decision.reject(error);
+      }
+    }
+    const abort = () => settle('skip');
+    const timer = setTimeout(abort, 10 * 60 * 1000);
+    answers.set(runId, { ...waiting, settle });
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      publish(sessions.setWaiting(entry, id, waiting), 'state');
+    } catch (error) {
+      answers.delete(runId);
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      throw error;
+    }
+    return decision.promise;
   }
 
   function prepare(entry, id, revision, snapshot, options, draft, services = []) {
@@ -453,19 +600,29 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     });
   }
 
-  async function collect(session, snapshot, services, signal) {
+  async function collect(session, snapshot, services, signal, verifyLogin) {
     const { entry, id, draft, revision, runId, run: { plan } } = session;
     const { planId, steps } = plan;
-    const labels = {
-      node: '类目定位', overview: '近期类目汇总', marketTotals: '完整月类目汇总', priceBands: '价格带分布',
-      demand: '需求词快照', currentRanks: '当期商品榜单', supplement: '跨类目补样', historicalRanks: '历史商品榜单',
-      asins: '指定参考商品', details: '商品详情', variants: '变体购买信号', reviews: '评论样本', keywords: '关键词趋势',
-    };
     const gaps = new Map(plan.gaps.map(gap => [gap.evidenceSet, gap]));
+    const usedByProvider = new Map();
+    let followedWait = false;
+    let uncheckedWait = false;
+    async function checkLogin() {
+      let status;
+      try {
+        status = await verifyLogin();
+      } catch {
+        status = 503;
+      }
+      signal.throwIfAborted();
+      if (status !== 204) throw Object.assign(new Error(), { code: status === 401 ? 'loginRequired' : 'authUnavailable' });
+      uncheckedWait = false;
+    }
     const missing = (step, reason, available = 0) => gaps.set(step.stepId, {
-      evidenceSet: step.stepId, label: labels[step.stepId], requested: step.calls, available, reason,
+      evidenceSet: step.stepId, label: stepTitles[step.stepId], requested: step.calls, available, reason,
     });
     signal.throwIfAborted();
+    recordStep(session, steps[0].stepId, { state: 'running' }, 'collect');
     await mcp.begin({ runId, entry, planId, revision, steps: steps.map(({ stepId, providerId, tool, calls, policyRevision }) =>
       ({ stepId, providerId, tool, calls, policyRevision })) }, signal);
     signal.throwIfAborted();
@@ -478,18 +635,46 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     for (const step of steps) {
       const { stepId, tool, providerId } = step;
       const requests = requestsForStep(step, data);
+      if (requests.length) {
+        recordStep(session, stepId, { state: 'running', condition: collectionCondition(step.params, requests) });
+      }
       let completed = 0;
+      let failureCode;
+      let stepUsed = 0;
+      let retried = false;
+      const { maxBillableCalls, plannedCalls } = plan.services.find(service => service.providerId === providerId);
+      const cap = Math.min(maxBillableCalls, plannedCalls);
       for (const args of requests) {
-        signal.throwIfAborted();
         let result;
-        try {
-          result = await mcp.call({ runId, stepId, providerId, tool, arguments: args }, signal);
-        } catch (error) {
+        do {
           signal.throwIfAborted();
-          missing(step, error.code === 'outcomeUnknown' ? '调用结果不确定，已计入次数，不会重复发送。'
-            : '本项取数失败，保留已经取得的数据。', completed);
-          break;
-        }
+          if (followedWait) await checkLogin();
+          signal.throwIfAborted();
+          try {
+            result = await mcp.call({ runId, stepId, providerId, tool, arguments: args }, signal);
+            if (!result.reused) stepUsed++;
+            usedByProvider.set(providerId, Math.max(usedByProvider.get(providerId) ?? 0, result.used));
+          } catch (error) {
+            signal.throwIfAborted();
+            const used = usedByProvider.get(providerId) ?? 0;
+            if (['toolFailed', 'outcomeUnknown', 'mcpUnavailable'].includes(error.code)) usedByProvider.set(providerId, used + 1);
+            failureCode = error.code === 'outcomeUnknown' ? 'outcomeUnknown' : 'collectionFailed';
+            const message = error.code === 'outcomeUnknown' ? '调用结果不确定，已计入次数，不会重复发送。'
+              : '本项取数失败，保留已经取得的数据。';
+            // A credential rejection is excluded by the broker. Counted failures are replayed as errors.
+            const canRetry = error.code === 'credentialsMissing' && !retried && stepUsed < step.calls && used < cap;
+            const action = await waitForStep(session, { stepId, message, canRetry }, signal);
+            signal.throwIfAborted();
+            followedWait = uncheckedWait = true;
+            if (action === 'skip') {
+              missing(step, message, completed);
+              break;
+            }
+            retried = true;
+            failureCode = undefined;
+          }
+        } while (!result);
+        if (!result) break;
         signal.throwIfAborted();
         const observedAt = new Date().toISOString();
         const response = { stepId, tool, arguments: args, data: result.data, observedAt };
@@ -498,8 +683,10 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
             ? planCalls({ entry, draft, snapshot, services, revision, search: response }) : { choices: [] };
           if (!lookup.choices.length && !lookup.categoryId) {
             missing(step, '未找到匹配的类目，请调整调研范围。');
+            failureCode = 'noMatchingCategory';
             break;
           }
+          recordStep(session, stepId, { state: 'done', done: 1 });
           const next = sessions.finishLookup(entry, id, runId, lookup);
           const saved = next.question ? next : prepare(entry, id, next.revision, snapshot, [], next.draft, services);
           publish(saved, 'state');
@@ -518,19 +705,29 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
           }
         }
         completed++;
-        if (completed < requests.length) sessions.recordData(entry, id, runId, data, false, [...gaps.values()]);
+        if (completed < requests.length) {
+          sessions.recordData(entry, id, runId, data, false, [...gaps.values()]);
+          recordStep(session, stepId, { done: completed });
+        }
+      }
+      if (completed > 0 && !hasCollectionEvidence(data[entry], step)) {
+        if (failureCode) gaps.get(stepId).available = 0;
+        else {
+          failureCode = 'noUsableRows';
+          missing(step, '本项返回的数据没有可用行。');
+        }
       }
       if (completed < step.calls && !gaps.has(stepId)) missing(step, '已有样本不足，无法完成后续取数。', completed);
       sessions.recordData(entry, id, runId, data, false, [...gaps.values()]);
+      const gap = gaps.get(stepId);
+      const error = failureCode ? { code: failureCode, message: gap.reason }
+        : gap ? { code: 'insufficientSample', message: gap.reason } : null;
+      const state = error ? (failureCode || completed ? 'failed' : 'skipped') : 'done';
+      recordStep(session, stepId, { state, done: completed, error });
     }
     const group = data[entry];
     const selection = entry === 'product' ? productSelection(group, draft) : null;
-    const usable = selection
-      ? selection.scoped.rankedRows.rows.some(row => row.period === 'near30' && row.asin)
-        || selection.scoped.reviews.rows.some(row => row.stars != null)
-      : group.marketTotals.rows.some(row => row.estimatedUnits != null || row.revenueGbp != null)
-        || group.rankedRows.rows.some(row => row.asin && row.period)
-        || group.priceBands.rows.some(row => row.linkCount != null) || group.demand.rows.some(row => row.searches != null);
+    const usable = hasUsableReadData(entry, draft, data, selection);
     const remaining = planCalls({ entry, draft, snapshot: data, services, revision });
     for (const step of remaining.steps) {
       if (!gaps.has(step.stepId)) missing(step, '返回的数据未覆盖所需范围。');
@@ -544,21 +741,25 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     }
     session.gaps = [...gaps.values()];
     sessions.recordData(entry, id, runId, data, usable, session.gaps);
+    if (uncheckedWait) await checkLogin();
     if (!usable) throw Object.assign(new Error(errors.noUsableData), { code: 'noUsableData' });
     return data;
   }
 
   async function runReport(session, snapshot, job, redact, selection, services) {
     const { entry, id, runId, revision } = session;
-    const { controller, done } = job;
+    const { controller, done, verifyLogin } = job;
     const { signal } = controller;
     try {
       if (session.run.plan) {
         publish(session, 'delta', '正在按确认的计划取数。');
-        snapshot = await collect(session, snapshot, services, signal);
+        snapshot = await collect(session, snapshot, services, signal, verifyLogin);
         if (!snapshot) return;
         signal.throwIfAborted();
       }
+      recordStep(session, 'model', { ...researchStep('model', '调研分析', {
+        condition: `${session.draft.market} 站`, rule: '根据当前范围内已有证据生成分析。',
+      }), state: 'running' }, 'model');
       const gaps = session.gaps;
       const draft = { ...session.draft, ...normalizeDraftPatch({}, session.draft, nodeOptions(snapshot)) };
       const evidence = scopeEvidence(entry, snapshot, draft);
@@ -580,6 +781,10 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
         }
       };
       const attempts = [await request()];
+      recordStep(session, 'model', { state: 'done' });
+      recordStep(session, 'evidence', { ...researchStep('evidence', '证据核对', {
+        rule: '核对证据引用，必要时更正一次。',
+      }), state: 'running' });
       let result = resolveNarrative(entry, context, attempts);
       sessions.recordValidation(entry, id, { operation: 'report', revision, runId, attempt: 1, ...result.audits[0] });
       if (result.status === 'correct') {
@@ -591,6 +796,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       }
       const report = result.report;
       const savedEvidence = Object.entries(report.evidence).map(([evidenceId, item]) => ({ id: evidenceId, ...item }));
+      recordStep(session, 'evidence', { state: 'done' });
       const saved = sessions.finishRun(entry, id, runId, { status: 'reported', evidence: savedEvidence, report });
       publish(saved, 'state');
       publish(saved, 'end');
@@ -599,15 +805,12 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       if (current.runId === runId && current.state === 'running') {
         const code = signal.reason === 'revoked' ? 'loginRequired'
           : signal.reason === 'authUnavailable' ? 'authUnavailable'
-            : error.code === 'noUsableData' ? error.code
+            : ['noUsableData', 'planChanged', 'loginRequired', 'authUnavailable'].includes(error.code) ? error.code
               : session.run.plan && current.fetched?.runId !== runId ? 'mcpUnavailable' : 'turnFailed';
         if (error?.code === 'streamFailed' || error?.code === 'timeout') {
           sessions.recordValidation(entry, id, { operation: 'report', revision, runId, failureCode: error.code });
         }
-        const saved = sessions.finishRun(entry, id, runId, { status: 'failed', evidence: null, report: null,
-          error: { code, message: code === 'turnFailed' ? errors.reportModelFailed : errors[code] } });
-        publish(saved, 'state');
-        publish(saved, 'end');
+        failRun(current, code);
       }
     } finally {
       done();
@@ -682,7 +885,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     }
   }
 
-  return async function handle({ req, res, body, watch, reserve, redact }) {
+  return async function handle({ req, res, body, watch, reserve, enqueue, verifyQueued: verifyLogin, redact }) {
     const match = route.exec(req.url);
     if (!match) return fail(res, 404, 'notFound');
     const [, entry, id, action, format, cursor] = match;
@@ -710,7 +913,7 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       });
       return fail(res, 404, 'notFound');
     }
-    if (req.method !== 'POST' || (id && !['send', 'edit', 'confirm', 'stop'].includes(action))) {
+    if (req.method !== 'POST' || (id && !['send', 'edit', 'confirm', 'stop', 'step'].includes(action))) {
       return fail(res, 404, 'notFound');
     }
     if (action === 'stop') {
@@ -721,6 +924,15 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       publish(saved, 'end');
       feeds.retire(key);
       return respond(res, 200, view(saved));
+    }
+    if (action === 'step') {
+      if (!exact(body, ['runId', 'stepId', 'action']) || typeof body.runId !== 'string' || typeof body.stepId !== 'string' ||
+          !['retry', 'skip'].includes(body.action)) return fail(res, 400, 'invalidRequest');
+      const answer = answers.get(body.runId);
+      if (session.runId !== body.runId || answer?.stepId !== body.stepId) return fail(res, 409, 'stepChanged');
+      if (body.action === 'retry' && !answer.canRetry) return fail(res, 409, 'retryUnavailable');
+      answer.settle(body.action);
+      return respond(res, 202, view(sessions.get(entry, id)));
     }
     const snapshot = await (loading ??= getSnapshot());
     const options = session?.question?.kind === 'node' && session.question.options.some(option => option.value.includes('_'))
@@ -744,10 +956,11 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
         : exact(body, ['revision', 'patch']) && (choice || validPatch(entry, body.patch));
       if (!valid || !Number.isSafeInteger(body.revision)) return fail(res, 400, 'invalidRequest');
       if (current.revision !== body.revision) return fail(res, 409, 'staleRevision');
-      if (action === 'confirm' && current.confirmedRevision === body.revision && ['running', 'reported'].includes(current.state)) {
-        return respond(res, 200, view(current));
+      if (action === 'confirm' && current.confirmedRevision === body.revision && ['queued', 'running', 'reported'].includes(current.state)) {
+        return respond(res, current.state === 'queued' ? 202 : 200, view(current));
       }
     }
+    if (current.state === 'queued') return fail(res, 429, 'turnLimit');
     if (jobs.has(key) || current.state === 'running') return fail(res, 409, 'running');
     if (action === 'edit') {
       const patch = JSON.parse(JSON.stringify(body.patch, (_key, value) => typeof value === 'string' ? redact(value) : value));
@@ -771,11 +984,15 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
         }
       } else {
         const scope = draftScope(entry, current.draft, snapshot, options);
-        if (current.fetched?.revision === current.revision && current.fetched.usable) {
+        if (body.useExistingOnly && canContinueWithReadData(current)) {
+          existing = { estimate: current.estimate, gaps: continuationGaps(current), snapshot: current.fetched.snapshot };
+        } else if (current.fetched?.usable && hasCurrentReadData(current)) {
           existing = { estimate: current.estimate, gaps: current.gaps, snapshot: current.fetched.snapshot };
-        } else if (current.plan || current.run?.plan) {
+        } else {
           if (!scope.usable) return fail(res, 422, 'snapshotGap', current.gaps);
-          existing = coverage(entry, current.draft, snapshot, scope);
+          if (current.plan || current.run?.plan || current.fetched?.revision === current.revision) {
+            existing = coverage(entry, current.draft, snapshot, scope);
+          }
         }
         const gaps = existing?.gaps ?? current.gaps;
         if (current.state === 'blocked' || (gaps.length && !body.useExistingOnly)) {
@@ -790,26 +1007,71 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       if (error.code === 'modelUnavailable' || error.code === 'invalidRequest') return fail(res, error.status, error.code);
       throw error;
     }
-    const job = jobs.begin(key, reserve, watch);
+    const job = jobs.begin(key, reserve, watch, action === 'confirm' && enqueue);
     if (!job) return fail(res, 429, 'turnLimit');
     const task = {
       controller: job.controller,
+      verifyLogin,
       done() {
         job.done();
         if (!jobs.has(key)) feeds.retire(key);
       },
     };
     let running;
+    async function startQueued() {
+      try {
+        running = sessions.moveQueued(entry, id, null);
+        publish(running, 'state');
+        const status = await verifyLogin();
+        task.controller.signal.throwIfAborted();
+        if (status !== 204) {
+          failRun(running, status === 401 ? 'loginRequired' : 'authUnavailable');
+          return;
+        }
+        let queuedServices = services;
+        if (running.run.plan) {
+          const currentServices = await mcp.status();
+          task.controller.signal.throwIfAborted();
+          const plan = livePlan(entry, running.draft, running.revision, snapshot, currentServices, running.resolvedNode);
+          if (!matchesConsent(plan, running.confirmation.consent)) {
+            failRun(running, 'planChanged');
+            return;
+          }
+          queuedServices = currentServices;
+        }
+        await runReport(running, existing?.snapshot ?? snapshot, task, redact, selection, queuedServices);
+      } catch {
+        const saved = sessions.get(entry, id);
+        const reason = task.controller.signal.reason;
+        if (['queued', 'running'].includes(saved.state) && saved.runId === running.runId) {
+          failRun(saved, reason === 'revoked' ? 'loginRequired' : reason === 'authUnavailable' ? reason : 'researchUnavailable');
+        }
+      } finally {
+        task.done();
+      }
+    }
     try {
       if (action === 'send') return send(current, redact(body.content.trim()), snapshot, options, task, redact, res, selection);
-      sessions.confirm(entry, id, body.revision, body.useExistingOnly, selection, body.consent, existing);
+      const steps = body.consent ? current.plan.steps.map(step => researchStep(step.stepId, stepTitles[step.stepId], {
+        paid: true, total: step.calls, condition: collectionCondition(step.params, []),
+        rule: `本次最多调用 ${step.calls} 次。`,
+      })) : body.useExistingOnly && canContinueWithReadData(current) ? (current.steps ?? []).filter(step => step.paid) : [];
+      const position = job.queued ? job.park({
+        start: () => void startQueued(),
+        move: next => publish(sessions.moveQueued(entry, id, next), 'state'),
+        cancel(reason) {
+          if (reason !== 'stopped') failRun(sessions.get(entry, id), reason === 'revoked' ? 'loginRequired' : 'authUnavailable');
+          feeds.retire(key);
+        },
+      }) : null;
+      sessions.confirm(entry, id, body.revision, body.useExistingOnly, selection, body.consent, existing, steps, position);
       running = sessions.get(entry, id);
       publish(running, 'state');
     } catch (error) {
       task.done();
       throw error;
     }
-    void runReport(running, existing?.snapshot ?? snapshot, task, redact, selection, services);
-    return respond(res, 202, view(running));
+    if (!job.queued) void runReport(running, existing?.snapshot ?? snapshot, task, redact, selection, services);
+    return respond(res, 202, view(sessions.get(entry, id)));
   };
 }

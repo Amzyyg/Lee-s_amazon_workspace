@@ -1,13 +1,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ConsoleSteps from './ConsoleSteps.vue'
 import RunConfigPicker from './RunConfigPicker.vue'
+import {
+  canPerformSessionAction,
+  formatReconnectNotice,
+  formatVocPartialNotice,
+  hasPartialCompletion,
+  type ActionSnapshot,
+} from './consoleSteps'
 import {
   THINKING_LABELS,
   type ConsoleModel,
   type EffectiveRun,
   type RunOverride,
 } from './useAgentConsole'
-import type { MarketCoverage, SessionSummary, Variant, VocState, useVocAgent } from '../voc/useVocAgent'
+import {
+  registerVocContinueHandler,
+  type MarketCoverage,
+  type Session,
+  type Variant,
+  type VocState,
+  type useVocAgent,
+} from '../voc/useVocAgent'
 
 type VocAgentHandle = ReturnType<typeof useVocAgent>
 
@@ -53,6 +68,7 @@ const MARKET_OPTIONS: ReadonlyArray<{ code: string; label: string }> = [
 const STATE_LABELS: Record<VocState, string> = {
   clarifying: '待选变体',
   draft: '待确认',
+  queued: '排队中',
   running: '分析中',
   reported: '已出报告',
   blocked: '无可用文字',
@@ -82,17 +98,40 @@ const editingRange = ref(false)
 const selectedVariantSku = ref('')
 const pickerOpen = ref(false)
 const confirmEnterWarn = ref(false)
+const confirmAction = ref<'continue' | 'partial' | null>(null)
 const skuInputEl = ref<HTMLInputElement | null>(null)
 const pickerWrapEl = ref<HTMLElement | null>(null)
 
 const session = computed(() => props.agent.currentSession.value)
-const sessions = computed(() => props.agent.sessions.value)
+const sessionLoading = computed(() => props.agent.sessionLoading.value)
 const pending = computed(() => props.agent.pending.value)
-const creating = computed(() => props.agent.creating.value)
 const editing = computed(() => props.agent.editing.value)
 const confirming = computed(() => props.agent.confirming.value)
 const stopping = computed(() => props.agent.stopping.value)
 const isRunning = computed(() => props.agent.isRunning.value)
+const isQueued = computed(() => props.agent.isQueued.value)
+const isLive = computed(() => isRunning.value || isQueued.value)
+const actionDisabled = computed(() => pending.value || isLive.value || sessionLoading.value)
+const stopDisabled = computed(() => stopping.value || sessionLoading.value)
+const currentActionSnapshot = computed<ActionSnapshot | null>(() => {
+  const s = session.value
+  return s ? { sessionId: s.id, revision: s.revision } : null
+})
+const hasSteps = computed(() => (session.value?.steps.length ?? 0) > 0)
+const isPartialReport = computed(() =>
+  hasPartialCompletion(session.value?.state, {
+    failedItems: session.value?.progress?.failed ?? 0,
+    steps: session.value?.steps ?? [],
+    partial: session.value?.partial ?? null,
+  }),
+)
+const reconnectNotice = computed(() =>
+  formatReconnectNotice({
+    attempt: props.agent.streamReconnectAttempt.value,
+    recovered: props.agent.streamRecovered.value,
+    disconnected: props.agent.streamDisconnected.value,
+  }),
+)
 
 const isProductNotFound = computed(() => {
   const s = session.value
@@ -105,7 +144,7 @@ const isProductNotFound = computed(() => {
 const isVariantChoice = computed(
   () => session.value?.state === 'clarifying' && session.value.variants.length > 0,
 )
-const showStartForm = computed(() => !session.value || editingRange.value || isProductNotFound.value)
+const showRangeForm = computed(() => Boolean(session.value) && (editingRange.value || isProductNotFound.value))
 const isShortState = computed(() => {
   const st = session.value?.state
   if (isProductNotFound.value) return false
@@ -177,27 +216,10 @@ function formatMatchRate(cov: MarketCoverage | null): string {
   return units ? `${(cov.matchRate * 100).toFixed(1)}%（${units}）` : `${(cov.matchRate * 100).toFixed(1)}%`
 }
 
-function summaryStateLabel(item: SessionSummary): string {
-  if (item.state === 'blocked') {
-    if (session.value?.id === item.id) return isProductNotFound.value ? '没找到' : '无可用文字'
-    const input = item.request.input
-    if (!item.title || item.title === input || item.title === `${input} · ${item.request.market}`) return '没找到'
-  }
-  return STATE_LABELS[item.state] ?? '处理中'
-}
-
-function formatUpdatedAt(value: number | string | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '未知'
-  const d = typeof value === 'number' ? new Date(value) : new Date(String(value))
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 10)
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 function stateTagClass(state: VocState): string {
   if (state === 'reported' || state === 'running') return 'tag-brand'
   if (state === 'failed') return 'tag-danger'
-  if (state === 'draft' || state === 'clarifying' || state === 'blocked' || state === 'interrupted') return 'tag-warn'
+  if (state === 'draft' || state === 'queued' || state === 'clarifying' || state === 'blocked' || state === 'interrupted') return 'tag-warn'
   return ''
 }
 
@@ -224,7 +246,6 @@ watch(session, (next) => {
     formFrom.value = range.from
     formTo.value = range.to
     useDefaultYear.value = true
-    if (props.active) void nextTick(() => skuInputEl.value?.focus())
     return
   }
   syncFormFromSession()
@@ -254,12 +275,17 @@ function onDocumentKeydown(e: KeyboardEvent): void {
   }
 }
 
+let releaseContinueHandler: (() => void) | null = null
+
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onDocumentKeydown)
+  releaseContinueHandler = registerVocContinueHandler(() => handleConfirmRun())
 })
 
 onBeforeUnmount(() => {
+  releaseContinueHandler?.()
+  releaseContinueHandler = null
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onDocumentKeydown)
 })
@@ -279,17 +305,14 @@ function startEditRange(): void {
 
 async function handleSubmitForm(): Promise<void> {
   const trimmed = formInput.value.trim()
-  if (!trimmed || pending.value) return
+  if (!trimmed || pending.value || !session.value) return
   const payload = {
     input: trimmed,
     market: formMarket.value,
     from: useDefaultYear.value ? null : formFrom.value || null,
     to: useDefaultYear.value ? null : formTo.value || null,
   }
-  const res =
-    session.value && (editingRange.value || isProductNotFound.value)
-      ? await props.agent.editSession(payload)
-      : await props.agent.createSession(payload)
+  const res = await props.agent.editSession(payload)
   if (res) editingRange.value = false
 }
 
@@ -313,15 +336,66 @@ function onConfirmEnterBlocked(): void {
   confirmEnterWarn.value = true
 }
 
-async function handleConfirmRun(): Promise<void> {
-  if (pending.value || isRunning.value) return
+async function handleConfirmRun(): Promise<Session | null> {
+  const expected = currentActionSnapshot.value
+  if (
+    actionDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return null
+  }
   confirmEnterWarn.value = false
   pickerOpen.value = false
-  const res = await props.agent.confirmRun(props.runOverride ?? undefined)
-  if (res?.state === 'running') {
-    emit('clear-run-override')
-    emit('run-started')
+  confirmAction.value = 'continue'
+  try {
+    const res = await props.agent.confirmRun(props.runOverride ?? undefined, {
+      expected: expected ?? undefined,
+    })
+    if (res?.state === 'running' || res?.state === 'queued') {
+      emit('clear-run-override')
+      emit('run-started')
+    }
+    return res
+  } finally {
+    if (confirmAction.value === 'continue') confirmAction.value = null
   }
+}
+
+async function handleConfirmPartialReport(): Promise<Session | null> {
+  const expected = currentActionSnapshot.value
+  if (
+    actionDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return null
+  }
+  confirmEnterWarn.value = false
+  pickerOpen.value = false
+  confirmAction.value = 'partial'
+  try {
+    const res = await props.agent.confirmRun(props.runOverride ?? undefined, {
+      useExistingOnly: true,
+      expected: expected ?? undefined,
+    })
+    if (res?.state === 'running' || res?.state === 'queued') {
+      emit('clear-run-override')
+      emit('run-started')
+    }
+    return res
+  } finally {
+    if (confirmAction.value === 'partial') confirmAction.value = null
+  }
+}
+
+function handleStopRun(): void {
+  const expected = currentActionSnapshot.value
+  if (
+    stopDisabled.value ||
+    !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentActionSnapshot.value, expected })
+  ) {
+    return
+  }
+  void props.agent.stopRun(expected ?? undefined)
 }
 </script>
 
@@ -337,13 +411,32 @@ async function handleConfirmRun(): Promise<void> {
       <div v-if="agent.actionError.value" class="inline-banner is-err" role="alert">
         <span>{{ agent.actionError.value }}</span>
       </div>
+      <div
+        v-if="reconnectNotice.visible && (isLive || agent.streamDisconnected.value)"
+        class="inline-banner"
+        :class="reconnectNotice.recovered ? 'is-info' : ''"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="voc-cta-row">
+          <span>{{ reconnectNotice.text }}</span>
+          <button
+            v-if="agent.streamDisconnected.value"
+            type="button"
+            class="btn btn-sm"
+            @click="agent.reconnectStream"
+          >
+            重新连接
+          </button>
+        </div>
+      </div>
 
-      <!-- 1. Start / Edit Form -->
-      <template v-if="!agent.sessionLoading.value && showStartForm">
-        <section class="confirm-sheet" aria-label="输入 VOC 分析产品与范围">
+      <!-- 1. Range Edit / Product Not Found Form -->
+      <template v-if="!agent.sessionLoading.value && showRangeForm">
+        <section class="confirm-sheet" aria-label="修改 VOC 分析产品与范围">
           <div class="cf-sec">
             <div class="cf-hd">
-              <span>{{ editingRange ? '修改分析范围' : '单品 VOC 评论与退货分析' }}</span>
+              <span>{{ editingRange ? '修改分析范围' : '重新核对产品与范围' }}</span>
               <span class="tag tag-brand">自家库只读</span>
             </div>
             <p class="voc-sub-note">
@@ -434,38 +527,11 @@ async function handleConfirmRun(): Promise<void> {
                   取消修改
                 </button>
                 <button type="submit" class="btn btn-primary" :disabled="pending || formInput.trim() === ''">
-                  {{ creating || editing ? '查询中…' : '查询可用数据' }}
+                  {{ editing ? '查询中…' : '查询可用数据' }}
                 </button>
               </div>
             </div>
           </form>
-        </section>
-
-        <section v-if="!editingRange && sessions.length > 0" class="confirm-sheet" aria-label="最近分析记录">
-          <div class="cf-sec">
-            <div class="cf-hd">
-              <span>最近分析记录</span>
-              <span class="set-sub">点击查看报告或继续未完成任务</span>
-            </div>
-            <div class="starter-list">
-              <button
-                v-for="item in sessions"
-                :key="item.id"
-                type="button"
-                class="starter-row"
-                @click="agent.openSession(item.id)"
-              >
-                <span>
-                  <strong>{{ item.title || item.request.input || '未命名分析' }}</strong>
-                  <span class="tag" style="margin-left: 6px">{{ item.request.market }}</span>
-                </span>
-                <span class="ctl-grp">
-                  <span class="tag" :class="stateTagClass(item.state)">{{ summaryStateLabel(item) }}</span>
-                  <span class="mono set-sub">{{ formatUpdatedAt(item.updatedAt) }}</span>
-                </span>
-              </button>
-            </div>
-          </div>
         </section>
       </template>
 
@@ -611,7 +677,7 @@ async function handleConfirmRun(): Promise<void> {
               <button
                 type="button"
                 class="btn btn-primary"
-                :disabled="pending || isRunning"
+                :disabled="actionDisabled"
                 @keydown.enter.prevent.stop="onConfirmEnterBlocked"
                 @keydown.space.prevent.stop="onConfirmEnterBlocked"
                 @keyup.space.prevent.stop
@@ -621,6 +687,24 @@ async function handleConfirmRun(): Promise<void> {
               </button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- 3.5 Queued -->
+      <section
+        v-else-if="!agent.sessionLoading.value && session && session.state === 'queued'"
+        class="inline-banner"
+        role="status"
+        aria-live="polite"
+      >
+        <strong>当前同时运行已满，已进入排队</strong>
+        <span>
+          本次分析排在第 <strong class="num">{{ session.queuePosition ?? '未知' }}</strong> 位，前序任务结束后会自动开始，无需重复提交。
+        </span>
+        <div class="ctl-grp">
+          <button type="button" class="btn btn-sm" :disabled="stopDisabled" @click="handleStopRun">
+            {{ stopping ? '正在取消…' : '取消排队' }}
+          </button>
         </div>
       </section>
 
@@ -652,34 +736,41 @@ async function handleConfirmRun(): Promise<void> {
               >
                 重新连接
               </button>
-              <button type="button" class="btn btn-danger" :disabled="stopping" @click="agent.stopRun">
+              <button type="button" class="btn btn-danger-outline" :disabled="stopDisabled" @click="handleStopRun">
                 {{ stopping ? '正在停止…' : '停止分析' }}
               </button>
             </div>
           </div>
-          <div
-            class="voc-prog-track"
-            role="progressbar"
-            :aria-valuenow="session.progress?.done ?? 0"
-            aria-valuemin="0"
-            :aria-valuemax="session.progress?.total ?? 0"
-          >
-            <div class="voc-prog-fill" :style="{ width: `${progressPercent}%` }"></div>
-          </div>
-          <div class="voc-metrics">
-            <div class="voc-metric">
-              <span class="set-sub">已完成</span>
-              <strong class="num">{{ session.progress?.done ?? 0 }} 条</strong>
+          <ConsoleSteps
+            v-if="hasSteps"
+            :steps="session.steps"
+            :session-state="session.state"
+          />
+          <template v-else>
+            <div
+              class="voc-prog-track"
+              role="progressbar"
+              :aria-valuenow="session.progress?.done ?? 0"
+              aria-valuemin="0"
+              :aria-valuemax="session.progress?.total ?? 0"
+            >
+              <div class="voc-prog-fill" :style="{ width: `${progressPercent}%` }"></div>
             </div>
-            <div class="voc-metric">
-              <span class="set-sub">待处理总计</span>
-              <strong class="num">{{ session.progress?.total ?? 0 }} 条</strong>
+            <div class="voc-metrics">
+              <div class="voc-metric">
+                <span class="set-sub">已完成</span>
+                <strong class="num">{{ session.progress?.done ?? 0 }} 条</strong>
+              </div>
+              <div class="voc-metric">
+                <span class="set-sub">待处理总计</span>
+                <strong class="num">{{ session.progress?.total ?? 0 }} 条</strong>
+              </div>
+              <div class="voc-metric">
+                <span class="set-sub">未能分析</span>
+                <strong class="num">{{ session.progress?.failed ?? 0 }} 条</strong>
+              </div>
             </div>
-            <div class="voc-metric">
-              <span class="set-sub">未能分析</span>
-              <strong class="num">{{ session.progress?.failed ?? 0 }} 条</strong>
-            </div>
-          </div>
+          </template>
           <div v-if="session.progress && session.progress.failed > 0" class="inline-banner" role="status">
             <span>其中 {{ session.progress.failed }} 条文字未能完成分析，其余条目仍在继续处理。</span>
           </div>
@@ -689,12 +780,18 @@ async function handleConfirmRun(): Promise<void> {
       <!-- 5. Reported -->
       <template v-else-if="!agent.sessionLoading.value && session && session.state === 'reported'">
         <div
-          v-if="(session.progress && session.progress.failed > 0) || session.error?.code === 'adviceFailed'"
+          v-if="isPartialReport || session.error?.code === 'adviceFailed'"
           class="inline-banner"
           role="status"
         >
-          <span v-if="session.progress && session.progress.failed > 0">
-            本次分析共有 {{ session.progress.failed }} 条文字未能完成分析，当前报告基于已完成条目统计。
+          <span v-if="session.partial" class="num">
+            {{ formatVocPartialNotice(session.partial) }}
+          </span>
+          <span v-else-if="session.progress && session.progress.failed > 0">
+            本次分析共有 {{ session.progress.failed }} 条文字未能完成分析，未完成部分在报告中视为“未知”，当前报告基于已完成条目统计。
+          </span>
+          <span v-else-if="isPartialReport">
+            报告部分完成：有步骤未完成或已跳过，相关部分在报告中视为“未知”。
           </span>
           <span v-if="session.error?.code === 'adviceFailed'">
             改进建议没有生成，报告数字不受影响。
@@ -709,7 +806,7 @@ async function handleConfirmRun(): Promise<void> {
                 :effective="effectiveRun"
                 :override="runOverride"
                 :open="pickerOpen"
-                :disabled="pending || isRunning"
+                :disabled="pending || isLive"
                 @update:open="pickerOpen = $event"
                 @update:override="emit('update:run-override', $event)"
                 @clear-override="emit('clear-run-override')"
@@ -719,13 +816,16 @@ async function handleConfirmRun(): Promise<void> {
             <button
               type="button"
               class="btn btn-primary btn-sm"
-              :disabled="pending || isRunning"
+              :disabled="actionDisabled"
               @keydown.enter.prevent.stop="onConfirmEnterBlocked"
               @keydown.space.prevent.stop="onConfirmEnterBlocked"
               @keyup.space.prevent.stop
               @click="handleConfirmRun"
             >
-              <template v-if="session.progress && session.progress.failed > 0">
+              <template v-if="session.partial">
+                {{ confirming ? '正在启动…' : '继续分析剩余留言' }}
+              </template>
+              <template v-else-if="session.progress && session.progress.failed > 0">
                 {{ confirming ? '正在重试…' : `重试未完成的 ${session.progress.failed} 条` }}
               </template>
               <template v-else>
@@ -735,7 +835,12 @@ async function handleConfirmRun(): Promise<void> {
           </div>
         </div>
 
-        <details class="steps-line">
+        <ConsoleSteps
+          v-if="hasSteps"
+          :steps="session.steps"
+          :session-state="session.state"
+        />
+        <details v-else class="steps-line">
           <summary>
             <span class="steps-chevron" aria-hidden="true">▸</span>
             <span>已完成分析 · 本次使用：{{ runSummaryText }}</span>
@@ -809,6 +914,14 @@ async function handleConfirmRun(): Promise<void> {
               {{ session.error?.message || '本次分析执行失败，已完成条目已保留，可重试未完成项或稍后再试。' }}
             </span>
           </div>
+          <div v-if="session.state !== 'blocked' && session.canReportPartial" class="set-sub">
+            也可以直接用已分析的部分出报告，但未分析留言不会计入，结论可能不全。
+          </div>
+          <ConsoleSteps
+            v-if="hasSteps"
+            :steps="session.steps"
+            :session-state="session.state"
+          />
           <div v-if="session.progress && session.progress.failed > 0" class="set-sub">
             其中 {{ session.progress.failed }} 条文字未能完成分析（已完成 {{ session.progress.done }} / {{ session.progress.total }}）。
           </div>
@@ -824,7 +937,7 @@ async function handleConfirmRun(): Promise<void> {
               :effective="effectiveRun"
               :override="runOverride"
               :open="pickerOpen"
-              :disabled="pending || isRunning"
+              :disabled="pending || isLive"
               @update:open="pickerOpen = $event"
               @update:override="emit('update:run-override', $event)"
               @clear-override="emit('clear-run-override')"
@@ -834,16 +947,32 @@ async function handleConfirmRun(): Promise<void> {
           <div class="ctl-grp">
             <button type="button" class="btn" :disabled="pending" @click="startEditRange">修改范围</button>
             <button
+              v-if="session.state !== 'blocked' && session.canReportPartial"
+              type="button"
+              class="btn"
+              :disabled="actionDisabled"
+              @keydown.enter.prevent.stop="onConfirmEnterBlocked"
+              @keydown.space.prevent.stop="onConfirmEnterBlocked"
+              @keyup.space.prevent.stop
+              @click="handleConfirmPartialReport"
+            >
+              {{ confirming && confirmAction === 'partial' ? '正在启动…' : '直接用已分析的部分出报告' }}
+            </button>
+            <button
               v-if="session.state !== 'blocked'"
               type="button"
               class="btn btn-primary"
-              :disabled="pending || isRunning"
+              :disabled="actionDisabled"
               @keydown.enter.prevent.stop="onConfirmEnterBlocked"
               @keydown.space.prevent.stop="onConfirmEnterBlocked"
               @keyup.space.prevent.stop
               @click="handleConfirmRun"
             >
-              {{ confirming ? '正在启动…' : session.state === 'failed' ? '重新尝试分析' : '继续分析未完成项' }}
+              <template v-if="confirming && confirmAction === 'continue'">正在启动…</template>
+              <template v-else-if="session.canReportPartial">继续分析剩余留言</template>
+              <template v-else>
+                {{ session.state === 'stopped' ? '重新开始' : session.state === 'failed' ? '重新尝试分析' : '继续分析未完成项' }}
+              </template>
             </button>
           </div>
         </div>

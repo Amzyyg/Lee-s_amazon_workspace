@@ -140,6 +140,7 @@ export interface ConsoleAgentItem {
 export interface ConsoleRunning {
   active: number
   limit: number
+  queued: number
 }
 
 export interface ConsoleModel {
@@ -201,6 +202,49 @@ export type DownloadResult =
 
 const AGENT_IDS: readonly AgentId[] = ['category', 'product', 'voc']
 const SEEN_STORAGE_KEY = 'yfn.agentConsole.seen.v1'
+const LAST_AGENT_STORAGE_KEY = 'yfn.agentConsole.lastAgent.v1'
+const RAIL_COLLAPSED_STORAGE_KEY = 'yfn.agentConsole.railCollapsed.v1'
+
+export function loadLastUsedAgent(): AgentId | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(LAST_AGENT_STORAGE_KEY)
+    if (raw === 'category' || raw === 'product' || raw === 'voc') return raw
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function saveLastUsedAgent(agent: AgentId): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(LAST_AGENT_STORAGE_KEY, agent)
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
+export function loadRailCollapsed(): boolean | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(RAIL_COLLAPSED_STORAGE_KEY)
+    if (raw === '1') return true
+    if (raw === '0') return false
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function saveRailCollapsed(collapsed: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(RAIL_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0')
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
 
 function asObj(v: unknown): Record<string, unknown> | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
@@ -351,6 +395,10 @@ function parseBootstrap(raw: unknown): ConsoleBootstrap {
   const running: ConsoleRunning = {
     active: typeof runObj?.active === 'number' && Number.isFinite(runObj.active) ? runObj.active : 0,
     limit: typeof runObj?.limit === 'number' && Number.isFinite(runObj.limit) ? runObj.limit : 2,
+    queued:
+      typeof runObj?.queued === 'number' && Number.isFinite(runObj.queued) && runObj.queued > 0
+        ? Math.trunc(runObj.queued)
+        : 0,
   }
 
   const modelsRaw = Array.isArray(root.models) ? root.models : []
@@ -706,7 +754,7 @@ export function useAgentConsole() {
   const agents = computed<ConsoleAgentItem[]>(
     () => bootstrap.value?.agents ?? AGENT_IDS.map((id) => ({ id, available: false })),
   )
-  const running = computed<ConsoleRunning>(() => bootstrap.value?.running ?? { active: 0, limit: 2 })
+  const running = computed<ConsoleRunning>(() => bootstrap.value?.running ?? { active: 0, limit: 2, queued: 0 })
   const models = computed<ConsoleModel[]>(() => bootstrap.value?.models ?? [])
   const mcps = computed<McpService[]>(() => bootstrap.value?.mcps ?? [])
   const settings = computed<ConsoleSettings | null>(() => bootstrap.value?.settings ?? null)
@@ -1025,6 +1073,7 @@ export function useAgentConsole() {
     if (state === 'failed' || state === 'interrupted') {
       return { kind: 'error', text: '出错' }
     }
+    if (state === 'queued') return { kind: 'waiting', text: '排队中' }
     if (state === 'running') {
       return { kind: 'running', text: '运行中' }
     }

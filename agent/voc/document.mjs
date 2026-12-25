@@ -51,7 +51,7 @@ function unitPair(numerator, denominator) {
   return `${value(numerator)}/${value(denominator)} 件`;
 }
 
-export function buildVocDocument({ report, advice, exportedAt }) {
+export function buildVocDocument({ report, advice, exportedAt, partial }) {
   const { scope, coverage, selected, europe, amazonHealth } = report;
   const scopes = [{
     label: `仅所选站点 ${scope.market}`, block: selected,
@@ -242,9 +242,15 @@ export function buildVocDocument({ report, advice, exportedAt }) {
     })),
   ];
   const otherMarkets = scope.otherMarkets.length ? ` · 泛欧其余站点 ${scope.otherMarkets.join('、')}` : '';
+  let conclusion = null;
+  if (partial) {
+    const { analyzed, remaining, adviceAnalyzed = analyzed } = partial;
+    conclusion = `部分报告：已分析 ${analyzed} 条，未分析 ${remaining} 条，结论可能不全。`;
+    if (adviceAnalyzed !== analyzed) conclusion += `\n改进建议基于生成时的 ${adviceAnalyzed} 条，尚未更新。`;
+  }
   return {
     title: value(scope.title),
     scope: `ASIN ${value(scope.asin)} · SKU ${value(scope.sku)} · 所选站点 ${value(scope.market)}${otherMarkets} · 分析范围 ${dateRange(scope.from, scope.to)}`,
-    times, conclusion: null, metrics, findings, sections, limits,
+    times, conclusion, metrics, findings, sections, limits,
   };
 }
