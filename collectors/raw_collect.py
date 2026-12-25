@@ -2,8 +2,11 @@
 import hashlib
 import json
 import os
+import subprocess
+import sys
 import time
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
@@ -21,6 +24,9 @@ from raw_plan import (PlanError, base_requests, dependency_requests, get, load_c
 from tunnel import postgres_tunnel
 from contextlib import ExitStack
 from raw_coordination import endpoint_key, file_lock, tunnel_port
+
+
+RETENTION_PASS_SECONDS = 120
 
 
 class RawApi:
@@ -95,8 +101,9 @@ class RawApi:
             marker.write_text(str(time.time()))
 
 
-def publish(conn, spec, batch, account, scope_base, scope, pages, row_count):
+def publish(conn, spec, batch, account, scope_base, scope, pages, row_count, *, retention=None):
     table = sql.Identifier('raw', spec['table'])
+    retain_daily = spec['dataset'] in ('api_107', 'api_057')
     with conn.transaction():
         previous = conn.execute('SELECT batch_id FROM raw.current_batch WHERE dataset=%s AND source_account=%s AND scope_key=%s FOR UPDATE',
                                 (spec['dataset'], account, scope)).fetchone()
@@ -126,8 +133,23 @@ def publish(conn, spec, batch, account, scope_base, scope, pages, row_count):
                      'ON CONFLICT (dataset,source_account,scope_key) DO UPDATE SET batch_id=excluded.batch_id,published_at=now()',
                      (spec['dataset'], account, scope, batch))
         # Old entity pages may still contain unchanged live entities. Never delete those pages blindly.
-        if previous and spec['update_mode'] != 'entity':
+        if previous and spec['update_mode'] != 'entity' and not retain_daily:
             conn.execute(sql.SQL('DELETE FROM {} WHERE batch_id=%s').format(table), (previous[0],))
+    if retain_daily and retention is not None:
+        retention(batch, previous[0] if previous else None)
+
+
+def run_retention(postgres, dataset, account, batch=None, previous=None):
+    try:
+        # A separate process lets the pass deadline stop blocked client I/O as well as SQL.
+        subprocess.run(
+            [sys.executable, '-m', 'daily_snapshot_retention'],
+            cwd=Path(__file__).resolve().parent,
+            input=json.dumps((postgres, dataset, account, batch, previous)).encode('utf-8'),
+            stderr=subprocess.DEVNULL, check=True, timeout=RETENTION_PASS_SECONDS,
+        )
+    except Exception:
+        print(json.dumps({'code': 'DAILY_SNAPSHOT_RETENTION_FAILED', 'dataset': dataset, 'batch_id': batch}))
 
 
 def capture_pages(conn, api, spec, base, batch):
@@ -157,7 +179,7 @@ def capture_pages(conn, api, spec, base, batch):
         page += 1
 
 
-def capture(conn, api, spec, base, day, market, account, runtime):
+def capture(conn, api, spec, base, day, market, account, runtime, *, publish_scope=publish):
     request = page_request(spec, base, 1, 0)
     validate_request(spec, request)
     scope_base, scope = scope_key(spec, base, day)
@@ -191,7 +213,7 @@ def capture(conn, api, spec, base, day, market, account, runtime):
                               jsonb(details))).fetchone()[0]
         try:
             page, received = capture_pages(conn, api, spec, base, batch)
-            publish(conn, spec, batch, account, scope_base, scope, page, received)
+            publish_scope(conn, spec, batch, account, scope_base, scope, page, received)
             print(json.dumps({'interface': spec['id'], 'batch': batch, 'status': 'published', 'pages': page, 'records': received}))
             return batch
         except Exception as exc:
@@ -394,6 +416,11 @@ def run(interface_id, mode, runtime):
             if completion.exists():
                 old_receipt = json.loads(completion.read_text())
                 runtime['last_complete_day'] = old_receipt.get('latest_complete_day', old_receipt['end'])
+            publish_scope = publish
+            if spec['dataset'] in ('api_107', 'api_057'):
+                retention = partial(run_retention, postgres, spec['dataset'], account)
+                retention()
+                publish_scope = partial(publish, retention=retention)
             if parent:
                 ready = 'SELECT 1 FROM raw.current_batch WHERE dataset=%s AND source_account=%s LIMIT 1'
                 if interface_id == '121':
@@ -409,7 +436,7 @@ def run(interface_id, mode, runtime):
                         marker = dumps(body)
                         if marker not in seen:
                             seen.add(marker)
-                            capture(conn, api, spec, body, None, None, account, runtime)
+                            capture(conn, api, spec, body, None, None, account, runtime, publish_scope=publish_scope)
             else:
                 days = windows(spec, runtime, today, effective_mode)
                 if runtime.get('daily_only') and spec.get('range_date_field'):
@@ -422,7 +449,7 @@ def run(interface_id, mode, runtime):
                         days = list(reversed(days))
                     for day in days:
                         for body, market in base_requests(spec, runtime, markets, day):
-                            capture(conn, api, spec, body, day, market, account, runtime)
+                            capture(conn, api, spec, body, day, market, account, runtime, publish_scope=publish_scope)
             completed_end = runtime['first_end'] if effective_mode == 'initial' else (today - timedelta(days=1)).isoformat()
             completion.write_text(json.dumps({'phase_id': runtime.get('phase_id'), 'start': runtime['first_start'], 'end': completed_end,
                 'latest_complete_day': max(completed_end, runtime.get('last_complete_day', completed_end)), 'completed_on': today.isoformat()}))

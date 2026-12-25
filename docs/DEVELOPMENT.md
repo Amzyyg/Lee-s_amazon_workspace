@@ -9,7 +9,7 @@
 - 工具：Node24.20.0 / npm11.19.0，前端依赖锁`frontend/package-lock.json`。.NET SDK10.0.402：`private/tools/dotnet/dotnet.exe`，锁`backend/global.json`；EF Core10.0.4、Npgsql provider10.0.3。Python用`C:/Users/Administrator/AppData/Roaming/uv/python/cpython-3.11.17-windows-x86_64-none/python.exe`（PATH里的是占位程序，不为此重装）。
 - 前端：`npm run typecheck`、`npm run typecheck:tests`、`npm test`、`npm run build`。没有运行不报新结果。
 - 后端：项目SDK `build backend/Yfn.Workbench.Api.csproj --no-restore`；API运行时输出到另一个`tmp/`目录，不覆盖在用DLL。离线逻辑检查项目`backend.tests/Yfn.Workbench.Checks.csproj`（含`Top100Checks.cs`，全项目共218项）。单跑一组加 `-- --only <组名>`，如 `voc-report`（VOC 报告与样本对账，13 项）。
-- 采集离线：`collectors/check_raw_contracts.py`（105契约/160合成请求）、`check_raw_coordination.py`、`check_reporting_projection.py`、`check_top100.py`（383项断言/25组）；阶段模拟`node tmp/58-check-phase-controller.cjs`。均无ERP请求；离线通过不证明GET参数编码正确（058/061仍blocked）。
+- 采集离线：`collectors/check_raw_contracts.py`（105契约/160合成请求）、`check_raw_coordination.py`、`check_daily_snapshot_retention.py`（每日留存）、`check_reporting_projection.py`、`check_top100.py`（383项断言/25组）；阶段模拟`node tmp/58-check-phase-controller.cjs`。均无ERP请求；离线通过不证明GET参数编码正确（058/061仍blocked）。
 - 本地只读查库（评论与退货覆盖）：`python tools/voc/voc_coverage.py --market DE [--sku <SKU>] [--days 365] [--mature-days 60] [--samples <tmp下文件>]`。脚本自读连接，只用 `yfn_reader` 并强制只读，临时 SSH 通道跑完即关；SKU 带不带 `sku` 前缀都可。标准输出只有汇总，原文样本打码后写本机文件。在副本里跑加 `--root <主目录>`。加 `--api-sql --sku <SKU> [--from --to]` 直接跑后端 `VocSourceQueries.cs` 里的同一份查询，只出汇总数，用来核对 VOC 报告口径。解释器要带 psycopg：`C:/Users/Administrator/AppData/Local/Programs/Python/Python312/python.exe`。
 - 真实接口校验：`tmp/51-adapter-integration.mjs`读取主前端适配器，私有代理密钥留本机；仅获准必要验证时运行，通过只代表选定日期和响应约定。
 
