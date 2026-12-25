@@ -1,0 +1,276 @@
+# node tmp/agent-live-20261225/phase.cjs 05-activate
+# 核验就绪后短暂停接，复查连接和后台任务均已结束再切换。经营服务重启会清空内存会话，候选版健康检查失败时自动回退。
+import tempfile, time
+
+shared_api_private = Path('/opt/yfn-workbench/shared/private/api')
+base_tree_inventory = tree_inventory
+verify_staged_payload = verify_release
+
+
+def check_release_api_link(target, *, create=False):
+    previous_check = r.get('check')
+    r['check'] = 'releaseApiLink'
+    assert target in (old, new) and target.parent == releases and releases.resolve(strict=True) == releases
+    assert stat.S_ISDIR(target.lstat().st_mode)
+    link = target / 'private'
+    try:
+        info = link.lstat()
+    except FileNotFoundError:
+        assert create and target == new
+        link.symlink_to(shared_api_private, target_is_directory=True)
+        info = link.lstat()
+    assert stat.S_ISLNK(info.st_mode)
+    destination = os.readlink(link)
+    assert Path(os.path.normpath(target / destination)) == shared_api_private
+    if target == new:
+        assert destination == str(shared_api_private)
+    r['check'] = previous_check
+
+
+def tree_inventory(tree, *, inherited=False, artifacts=()):
+    if inherited or tree != new:
+        return base_tree_inventory(tree, inherited=inherited, artifacts=artifacts)
+    items = {}
+
+    def scan(directory):
+        for path in sorted(directory.iterdir()):
+            if path == new / 'private':
+                check_release_api_link(new)
+                continue
+            name = path.relative_to(tree).as_posix()
+            assert valid_name(name)
+            info = path.lstat()
+            mode = (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid)
+            if stat.S_ISDIR(info.st_mode):
+                items[name] = ('dir', mode, None)
+                scan(path)
+            elif stat.S_ISLNK(info.st_mode):
+                destination = os.readlink(path)
+                target = Path(os.path.normpath(path.parent / destination))
+                assert target.is_relative_to(root) and not target.is_relative_to(new) and not target.is_relative_to(current)
+                items[name] = ('link', mode, destination)
+            else:
+                assert stat.S_ISREG(info.st_mode)
+                items[name] = ('file', mode, None)
+
+    scan(tree)
+    return items
+
+
+def verify_release(target, prior, artifacts):
+    check_release_api_link(old)
+    check_release_api_link(target)
+    verify_staged_payload(target, prior, artifacts)
+
+
+def switch(source_release, destination):
+    assert current.is_symlink() and current.resolve(strict=True) == source_release
+    assert destination.resolve(strict=True) == destination
+    with tempfile.TemporaryDirectory(prefix='.agent-current-', dir=root) as temp:
+        link = Path(temp) / 'current'
+        link.symlink_to(destination)
+        os.replace(link, current)
+
+
+def wait_for(check):
+    for _ in range(60):
+        try:
+            check()
+            return
+        except (OSError, ValueError, AssertionError, http.client.HTTPException):
+            time.sleep(0.35)
+    raise RuntimeError('health')
+
+
+def api_health():
+    response = request('127.0.0.1', 5080, '/api/health', 200, timeout=1)
+    assert response['status'] == 'ok'
+
+
+def ensure_api(target):
+    api_working_directory(target)
+    changed = process_cwd(api_service) != target / 'backend'
+    if changed:
+        run('systemctl', 'restart', api_service, timeout=45)
+    wait_for(api_health)
+    assert process_cwd(api_service) == target / 'backend'
+    return changed
+
+
+def service_file(data, allowed):
+    assert sha(unit) in allowed
+    with tempfile.TemporaryDirectory(prefix='.agent-unit-', dir=unit.parent) as temp:
+        candidate = Path(temp) / unit.name
+        candidate.write_bytes(data)
+        candidate.chmod(0o644)
+        os.replace(candidate, unit)
+    assert sha(unit) == digest(data)
+
+
+def restart_business():
+    run('systemctl', 'daemon-reload', timeout=30)
+    r['businessChatsLost'] = True
+    run('systemctl', 'restart', service, timeout=45)
+
+
+def set_ingress(action, expected):
+    previous_check = r.get('check')
+    r['check'] = 'gatewayStop' if action == 'stop' else 'gatewayStart'
+    web_service = 'yfn-workbench-web.service'
+    run('systemctl', action, web_service, timeout=40)
+    assert unit_property(web_service, 'ActiveState') == expected
+    r['check'] = previous_check
+
+
+def restore(artifacts, prior, *, reopen_ingress=False):
+    check_release_api_link(old)
+    before = (old / 'ops/business.service').read_bytes()
+    candidate_hash = digest(artifacts['ops/business.service'])
+    live = current.resolve(strict=True)
+    assert current.is_symlink() and live in (old, new) and sha(unit) in (base_unit, candidate_hash)
+    assert digest(before) == base_unit
+    errors = []
+    try:
+        if live == new:
+            switch(new, old)
+    except Exception as error:
+        errors.append(error)
+    try:
+        if sha(unit) == candidate_hash:
+            service_file(before, {candidate_hash})
+            restart_business()
+        elif process_cwd(service) != old / 'business':
+            restart_business()
+    except Exception as error:
+        errors.append(error)
+    try:
+        assert current.resolve(strict=True) == old
+        r['apiRestarted'] = ensure_api(old) or r.get('apiRestarted', False)
+    except Exception as error:
+        errors.append(error)
+    if errors:
+        raise errors[0]
+    check_business(old, base_unit)
+    wait_for(lambda: business_gate(legacy_gates))
+    if reopen_ingress:
+        set_ingress('start', 'active')
+    baseline(old)
+    gateway('/', 200, prior['frontend/index.html'])
+    r.update(restored=True, activeRelease=old.name, unitSha256=base_unit)
+
+
+# ACTIVATE
+def count_running_sessions(parent, name, *, optional=False):
+    try:
+        directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        if optional:
+            return 0
+        raise
+    try:
+        running = 0
+        for filename in os.listdir(directory):
+            if not (filename.startswith('session-') and filename.endswith('.json')):
+                continue
+            assert re.fullmatch(r'session-[a-z0-9][a-z0-9_-]{0,63}\.json', filename)
+            info = os.stat(filename, dir_fd=directory, follow_symlinks=False)
+            assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            with os.fdopen(fd, encoding='utf-8') as stream:
+                opened = os.fstat(stream.fileno())
+                assert stat.S_ISREG(opened.st_mode) and opened.st_nlink == 1
+                session = json.load(stream)
+            assert isinstance(session, dict) and ('state' in session or 'run' in session)
+            assert 'state' not in session or isinstance(session['state'], str)
+            job = session.get('run')
+            assert job is None or (isinstance(job, dict) and isinstance(job.get('status'), str))
+            running += session.get('state') == 'running' or (job is not None and job['status'] == 'running')
+        return running
+    finally:
+        os.close(directory)
+
+
+def check_quiet():
+    r['check'] = 'activeAgentSessions'
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(state, flags)
+    try:
+        research = os.open(research_state.name, flags, dir_fd=parent)
+        try:
+            r['runningResearch'] = sum(count_running_sessions(research, kind, optional=True)
+                                       for kind in ('category', 'product'))
+        finally:
+            os.close(research)
+        r['runningVoc'] = count_running_sessions(parent, voc_state.name)
+    finally:
+        os.close(parent)
+    r['check'] = 'activeAgentConnections'
+    established = run('ss', '-Htn', 'state', 'established', 'sport = :5092')
+    r['establishedAgentConnections'] = len(established.splitlines())
+    assert not established
+    r['check'] = 'activeAgentSessions'
+    assert not r['runningResearch'] and not r['runningVoc']
+
+
+def activate():
+    prior = baseline(old)
+    artifacts = business_artifacts()
+    check_release_api_link(old)
+    verify_staged_payload(new, prior, artifacts)
+    candidate_hash = digest(artifacts['ops/business.service'])
+    check_business(old, base_unit)
+    check_api_unit()
+    api_working_directory(old)
+    assert process_cwd(api_service) == old / 'backend'
+    api_health()
+    business_gate(legacy_gates)
+    r['check'] = 'candidateUnit'
+    run('systemd-analyze', 'verify', str(new / 'ops/business.service'), timeout=30)
+    assert sha(new / 'ops/business.service') == candidate_hash and sha(old / 'ops/business.service') == sha(unit) == base_unit
+    r['phase'] = 'activate'
+    for directory in (state, research_state, voc_state):
+        state_directory(directory)
+    if not os.path.lexists(settings_state):
+        user_run('mkdir', '-m', '0700', str(settings_state))
+    check_state()
+    check_quiet()
+    check_release_api_link(new, create=True)
+    reopen_old = True
+    start_attempted = False
+    try:
+        set_ingress('stop', 'inactive')
+        check_quiet()
+        check_release_api_link(new)
+        reopen_old = False
+        try:
+            switch(old, new)
+            r['apiRestarted'] = ensure_api(new)
+            service_file(artifacts['ops/business.service'], {base_unit})
+            restart_business()
+            r['phase'] = 'loopback'
+            wait_for(lambda: business_gate(agent_gates))
+            check_business(new, candidate_hash)
+            start_attempted = True
+            set_ingress('start', 'active')
+            baseline(new)
+            verify_release(new, prior, artifacts)
+            check_gateway(gateway)
+            r.update(activeRelease=new.name, unitSha256=candidate_hash)
+        except BaseException:
+            phase, check = r['phase'], r.get('check')
+            try:
+                if start_attempted:
+                    set_ingress('stop', 'inactive')
+                    check_quiet()
+                restore(artifacts, prior, reopen_ingress=True)
+            except Exception:
+                r.update(rollbackFailed=True, restored=False)
+                raise
+            r.update(phase=phase, check=check)
+            raise
+    finally:
+        if reopen_old:
+            set_ingress('start', 'active')
+
+
+report(activate)

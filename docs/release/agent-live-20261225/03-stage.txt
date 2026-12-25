@@ -1,0 +1,113 @@
+# node tmp/agent-live-20261225/phase.cjs 03-stage
+# 独立解包并逐文件校验，继承后端和服务产物，再以服务用户验证依赖解析。
+import tarfile, tempfile
+
+
+def extract(archive, target, files, extra_manifest=False):
+    seen = set()
+    expected = set(files)
+    if extra_manifest:
+        expected.add('release-manifest.json')
+    with tarfile.open(archive, mode='r:gz') as tar:
+        for entry in tar:
+            name = entry.name
+            assert name in expected and name not in seen and valid_name(name)
+            assert entry.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and 0 <= entry.size <= 50_000_000
+            if name in files:
+                assert entry.size == files[name]['bytes']
+            else:
+                assert entry.size <= 1_000_000
+            seen.add(name)
+            destination = target / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with tar.extractfile(entry) as src, destination.open('xb') as output:
+                shutil.copyfileobj(src, output)
+    assert seen == expected
+
+
+def inherit(stage, original):
+    for name, (kind, (mode, uid, gid), detail) in original.items():
+        src, dst = old / name, stage / name
+        if kind == 'dir':
+            dst.mkdir(exist_ok=True)
+            assert dst.is_dir() and not dst.is_symlink()
+        elif kind == 'link':
+            dst.symlink_to(detail)
+        else:
+            assert not os.path.lexists(dst)
+            shutil.copy2(src, dst, follow_symlinks=False)
+        os.chown(dst, uid, gid, follow_symlinks=False)
+        if kind != 'link':
+            dst.chmod(mode)
+
+
+imports = r"""
+import assert from 'node:assert/strict';
+import { readFileSync, realpathSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHandler } from './server.mjs';
+import { createResearchHandler } from '../research/handler.mjs';
+import { createVocHandler } from '../voc/handler.mjs';
+import { loadSnapshot } from '../research/snapshot.mjs';
+import { listModels, runTurn, probe } from './pi.mjs';
+import { tools, callTool } from './data.mjs';
+
+const pkg = JSON.parse(readFileSync('../package.json'));
+const lock = JSON.parse(readFileSync('../package-lock.json'));
+for (const [name, version] of Object.entries(pkg.dependencies)) {
+  const expected = realpathSync(resolve('../node_modules', name));
+  const actual = realpathSync(fileURLToPath(import.meta.resolve(name)));
+  assert.ok(actual.startsWith(expected + sep));
+  assert.equal(lock.packages['node_modules/' + name].version, version);
+  assert.equal(JSON.parse(readFileSync(resolve(expected, 'package.json'))).version, version);
+}
+const snapshot = await loadSnapshot();
+assert.ok([createHandler, createResearchHandler, createVocHandler, listModels, runTurn, probe, callTool]
+  .every(fn => typeof fn === 'function') && Array.isArray(tools) && snapshot.category && snapshot.product);
+"""
+
+
+def stage_release():
+    prior = baseline(old)
+    artifacts = business_artifacts()
+    check_business(old, base_unit)
+    assert not os.path.lexists(new) and new.parent.resolve(strict=True) == new.parent
+    assert upload.resolve(strict=True) == upload
+    archive = upload / 'payload.tar.gz'
+    assert archive.stat().st_size == params['archiveBytes'] and sha(archive) == params['archiveSha256']
+    r['phase'] = 'extract'
+    os.umask(0o022)
+    with tempfile.TemporaryDirectory(prefix='.' + new.name + '-', dir=releases) as directory:
+        stage = Path(directory)
+        stage.chmod(0o755)
+        extract(archive, stage, params['files'], extra_manifest=True)
+        manifest = stage / 'release-manifest.json'
+        assert sha(manifest) == params['manifestSha256']
+        assert json.loads(manifest.read_bytes()) == {
+            'release': new.name, 'baseline': old.name, 'source': source,
+            'baselinePayloadManifestSha256': old_payload_manifest, 'files': params['files'],
+        }
+        check_files(stage, params['files'])
+        dependency_files = json.loads((stage / deps_index).read_bytes())
+        assert dependency_files and all(name.startswith('node_modules/') and valid_name(name) for name in dependency_files)
+        extract(stage / deps_tar, stage, dependency_files)
+        (stage / deps_tar).unlink()
+        r['phase'] = 'inherit'
+        original = tree_inventory(old, inherited=True, artifacts=artifacts)
+        inherit(stage, original)
+        for name, data in artifacts.items():
+            with (stage / name).open('xb') as output:
+                output.write(data)
+        manifest.write_text(json.dumps(release_manifest(prior, artifacts, original), sort_keys=True) + '\n')
+        verify_release(stage, prior, artifacts)
+        r['phase'] = 'imports'
+        user_run(node, '--input-type=module', '-e', imports, cwd=stage / 'business',
+                 env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'}, timeout=30)
+        assert current.resolve(strict=True) == old and sha(unit) == base_unit and not os.path.lexists(new)
+        stage.rename(new)
+    r.update(release=new.name, dependencyImports=True, unitSha256=digest(artifacts['ops/business.service']),
+             generatorSha256=digest(artifacts['ops/channel-config.py']))
+
+
+report(stage_release)

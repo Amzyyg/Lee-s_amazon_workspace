@@ -1,0 +1,14 @@
+# node tmp/agent-live-20261225/phase.cjs 08-revert
+# 验证上一版本后恢复链接与服务单元，保留调研、VOC 和设置目录。
+
+
+def revert():
+    r['phase'] = 'restore'
+    live = current.resolve(strict=True)
+    assert live in (old, new)
+    prior = baseline(live, services=False)
+    check_api_unit()
+    restore(business_artifacts(), prior)
+
+
+report(revert)

@@ -1,0 +1,23 @@
+# node tmp/agent-live-20261225/phase.cjs 06-verify
+# 只读复验发布文件、进程、状态目录、网页入口、资源摘要和回环匿名访问。
+
+
+def verify():
+    prior = baseline(new)
+    artifacts = business_artifacts()
+    verify_release(new, prior, artifacts)
+    check_api_unit()
+    api_working_directory(new)
+    assert process_cwd(api_service) == new / 'backend'
+    api_health()
+    candidate_hash = digest(artifacts['ops/business.service'])
+    check_business(new, candidate_hash)
+    check_state()
+    business_gate(agent_gates)
+    for path in api_gates:
+        request('127.0.0.1', 5080, path, 401, method='POST', empty=True)
+    check_gateway(gateway)
+    r.update(activeRelease=new.name, servicesActive=True, unitSha256=candidate_hash)
+
+
+report(verify)

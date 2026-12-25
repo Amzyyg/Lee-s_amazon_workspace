@@ -1,0 +1,362 @@
+# node tmp/agent-live-20261225/phase.cjs 01-preflight
+# 只读核对当前发布、文件摘要、服务、运行时、容量和隔离预演条件。
+from pathlib import Path, PurePosixPath
+import hashlib, http.client, json, os, platform, re, shutil, socket, stat, subprocess, traceback
+
+root = Path('/opt/yfn-workbench')
+releases = root / 'releases'
+current = root / 'current'
+old = releases / 'voc-20261224-r1'
+new = releases / 'agent-20261225-r1'
+upload = Path('/var/tmp') / new.name
+service = 'yfn-workbench-business'
+api_service = 'yfn-workbench-api'
+unit = Path('/etc/systemd/system') / (service + '.service')
+service_user = 'yfn-workbench'
+state = Path('/var/lib/yfn-workbench-business')
+research_state, voc_state, settings_state = (state / name for name in ('research', 'voc', 'settings'))
+node = '/opt/yfn-node/current/bin/node'
+dotnet = str(root / 'runtime/dotnet')
+api_file = 'backend/Yfn.Workbench.Api.dll'
+source = '843a3f0f4be7992fced706235f2444566b27171c'
+old_manifest = '077486f4f27d857b776aae8a553f0744a6f0ec83df5e568452f2e2a5117e564c'
+old_payload_manifest = '8ecde4688d99ad34e7ab60992781c5d817ba822f843ab4305e670cb016c6e929'
+base_unit = '3aa79ac977c6882cc94ed6fc669e65e7804245ff3927ba82da73767676b70cae'
+base_generator = 'bd4a44419e089963cc2be9679fdef10bd77a1fb10413fe90f380172029671ef9'
+old_before_unit = '158a56d1b2e053fa13b508e9a72481639a6c689c6e9b346930b2ec1250dee1d1'
+base_api_unit = '13473de42413b5c1be644e1c56c8fbb296e1fab155ec16586815c08f13b29e59'
+deps_tar = 'dependencies.tar.gz'
+deps_index = 'ops/dependency-files.json'
+public_host = '42.194.143.38'
+ports = (15092, 15093, 15094)
+routes = ('/', '/login', '/overview', '/sales', '/inventory/domestic/warehouse', '/inventory/fba/current',
+          '/agent/business', '/agent/category-research', '/agent/product-research', '/agent/voc-analysis',
+          '/agent/console', '/agent/console/category', '/agent/console/product', '/agent/console/voc')
+agent = '/api/agent/v2'
+legacy_gates = tuple(('GET', agent + path) for path in
+                     ('/models', '/tools', '/sessions', '/research/category/sessions',
+                      '/research/product/sessions', '/voc/sessions'))
+agent_gates = legacy_gates + (('GET', agent + '/console'), ('POST', agent + '/settings'),
+    ('GET', agent + '/research/product/sessions/fixture/export/md'),
+    ('GET', agent + '/voc/sessions/fixture/export/html'))
+gates = agent_gates + tuple(('GET', path) for path in
+                           ('/api/auth/devices', '/api/operations/overview', '/api/inventory/evidence'))
+api_gates = tuple('/api/operations/voc/' + name for name in ('preview', 'texts', 'tags', 'analyses', 'report'))
+r = {'ok': False, 'phase': 'baseline'}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha(file):
+    assert file.is_file() and not file.is_symlink()
+    hashed = hashlib.sha256()
+    with file.open('rb') as stream:
+        for data in iter(lambda: stream.read(1024 * 1024), b''):
+            hashed.update(data)
+    return hashed.hexdigest()
+
+
+def valid_name(name):
+    path = PurePosixPath(name)
+    return bool(path.parts) and str(path) == name and not path.is_absolute() and all(
+        re.fullmatch(r'@?[A-Za-z0-9_][A-Za-z0-9_.-]*', part) and not part.endswith('.') and
+        not re.match(r'^private(?:[._-]|$)', part, re.I) for part in path.parts)
+
+
+def check_files(target, files):
+    for index, (name, metadata) in enumerate(files.items(), 1):
+        r['fileIndex'] = index
+        assert valid_name(name)
+        path = target / name
+        assert path.resolve(strict=True) == path and path.stat().st_size == metadata['bytes']
+        assert sha(path) == metadata['sha256']
+    r.pop('fileIndex', None)
+
+
+def run(*args, timeout=15, **kw):
+    return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=timeout, text=True, **kw).strip()
+
+
+def user_run(*args, **kw):
+    return run(*args, user=service_user, group=service_user, extra_groups=[], **kw)
+
+
+def unit_property(name, key):
+    return run('systemctl', 'show', '-p', key, '--value', name)
+
+
+def process_cwd(name):
+    pid = int(unit_property(name, 'MainPID'))
+    return Path('/proc', str(pid), 'cwd').resolve(strict=True) if pid else None
+
+
+def api_working_directory(target):
+    r['check'] = 'apiWorkingDirectory'
+    wd = Path(unit_property(api_service, 'WorkingDirectory'))
+    assert wd == current / 'backend' and wd.resolve(strict=True) == target / 'backend'
+
+
+def check_api_unit():
+    r['check'] = 'apiUnit'
+    fragment = Path(unit_property(api_service, 'FragmentPath'))
+    assert fragment.parent in (Path('/etc/systemd/system'), Path('/lib/systemd/system'), Path('/usr/lib/systemd/system'))
+    assert fragment.name == api_service + '.service' and not unit_property(api_service, 'DropInPaths')
+    assert unit_property(api_service, 'User') == unit_property(api_service, 'Group') == service_user
+    expected = f'{dotnet} {current / api_file} --contentRoot {current / "backend"}'
+    assert f'argv[]={expected} ;' in unit_property(api_service, 'ExecStart')
+    assert sha(fragment) == base_api_unit
+    r['apiUnitSha256'] = base_api_unit
+
+
+def check_business(target, expected):
+    r['check'] = 'installedBusinessUnit'
+    assert sha(unit) == expected
+    assert unit_property(service, 'FragmentPath') == str(unit) and not unit_property(service, 'DropInPaths')
+    assert unit_property(service, 'User') == unit_property(service, 'Group') == service_user
+    assert unit_property(service, 'ProtectSystem') == 'strict'
+    assert unit_property(service, 'WorkingDirectory') == str(target / 'business')
+    assert process_cwd(service) == target / 'business'
+
+
+def old_dependencies():
+    r['check'] = 'oldDependencyLink'
+    link = old / 'business/node_modules'
+    assert link.parent.resolve(strict=True) == link.parent and link.is_symlink()
+    target = Path(os.path.normpath(link.parent / os.readlink(link)))
+    assert target.is_relative_to(releases) and target != releases and not target.is_relative_to(new)
+    assert not any(os.path.lexists(old / name) for name in ('node_modules', 'package.json', 'business/package.json'))
+
+
+def baseline(target, services=True):
+    r['check'] = 'currentRelease'
+    assert current.is_symlink() and current.resolve(strict=True) == target
+    r['check'] = 'baseManifest'
+    path = old / 'release-manifest.json'
+    assert old.resolve(strict=True) == old and sha(path) == old_manifest
+    live = json.loads(path.read_bytes())
+    assert live['release'] == old.name and live['payloadManifestSha256'] == old_payload_manifest
+    files = live['files']
+    ops = {'ops/before.service': old_before_unit, 'ops/business.service': base_unit, 'ops/channel-config.py': base_generator}
+    assert len(files) == 264 and all(files[name]['sha256'] == hashed for name, hashed in ops.items())
+    r.update(baseManifestSha256=old_manifest, apiSha256=files[api_file]['sha256'], check='manifestFiles')
+    check_files(old, files)
+    old_dependencies()
+    if services:
+        r['check'] = 'activeServices'
+        assert all(run('systemctl', 'is-active', name) == 'active'
+                   for name in (api_service, 'yfn-workbench-web', service))
+        r['servicesActive'] = True
+    return files
+
+
+def business_artifacts():
+    r['check'] = 'businessArtifacts'
+    before = old / 'ops/business.service'
+    generator_file = old / 'ops/channel-config.py'
+    assert sha(before) == base_unit and sha(generator_file) == base_generator
+    unit_text = before.read_text()
+    assert unit_text.count(str(old)) == 3 and unit_text.count('ProtectSystem=strict\n') == 1
+    assert '[Service]\nUser=yfn-workbench\nGroup=yfn-workbench\n' in unit_text
+    assert 'StateDirectory=yfn-workbench-business\nStateDirectoryMode=0700\n' in unit_text
+    assert str(old / 'business/server.mjs') in unit_text
+    generator = generator_file.read_text()
+    marker = 'os.umask(0o077)\n'
+    assert generator.count(marker) == 1 and 'researchDirectory' in generator and 'vocDirectory' in generator
+    assert 'settingsDirectory' not in generator
+    generator = generator.replace(marker, f"config['settingsDirectory'] = '{settings_state}'\n" + marker)
+    compile(generator, 'channel-config.py', 'exec')
+    return {'ops/business.service': unit_text.replace(str(old), str(new)).encode(),
+            'ops/channel-config.py': generator.encode()}
+
+
+def state_directory(directory):
+    import grp, pwd
+
+    info = directory.lstat()
+    assert stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o700
+    assert info.st_uid == pwd.getpwnam(service_user).pw_uid and info.st_gid == grp.getgrnam(service_user).gr_gid
+
+
+def check_state():
+    for directory in (state, research_state, voc_state, settings_state):
+        state_directory(directory)
+    r['stateMode0700'] = True
+
+
+def free_port():
+    for port in ports:
+        with socket.socket() as test:
+            try:
+                test.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError('canary port')
+
+
+def report(operation):
+    try:
+        operation()
+        r.update(ok=True, phase='done')
+    except Exception as error:
+        frames = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == '<stdin>']
+        r.update(error=type(error).__name__, line=frames[-1] if frames else None)
+    print(json.dumps(r))
+
+
+def tree_inventory(tree, *, inherited=False, artifacts=()):
+    items = {}
+
+    def scan(directory):
+        for path in sorted(directory.iterdir()):
+            name = path.relative_to(tree).as_posix()
+            if inherited and (name in artifacts or name == deps_index or not (
+                    name in ('backend', 'ops') or name.startswith(('backend/', 'ops/')))):
+                continue
+            assert valid_name(name)
+            info = path.lstat()
+            mode = (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid)
+            if stat.S_ISDIR(info.st_mode):
+                items[name] = ('dir', mode, None)
+                scan(path)
+            elif stat.S_ISLNK(info.st_mode):
+                target = Path(os.path.normpath(path.parent / os.readlink(path)))
+                assert target.is_relative_to(root) and not target.is_relative_to(new) and not target.is_relative_to(current)
+                items[name] = ('link', mode, os.readlink(path))
+            else:
+                assert stat.S_ISREG(info.st_mode)
+                items[name] = ('file', mode, None)
+                if inherited:
+                    items[name] = ('file', mode, sha(path))
+
+    scan(tree)
+    return items
+
+
+def release_manifest(prior, artifacts, original):
+    files = {name: metadata for name, metadata in prior.items() if name in original}
+    files.update({name: metadata for name, metadata in params['files'].items() if name != deps_tar})
+    files.update({name: {'bytes': len(data), 'sha256': digest(data)} for name, data in artifacts.items()})
+    return {'release': new.name, 'baseline': old.name, 'source': source, 'baseManifestSha256': old_manifest,
+            'payloadManifestSha256': params['manifestSha256'],
+            'inheritedSha256': digest(json.dumps(original, sort_keys=True).encode()), 'files': files}
+
+
+def verify_release(target, prior, artifacts):
+    r['check'] = 'releaseInventory'
+    assert target.resolve(strict=True) == target
+    original = tree_inventory(old, inherited=True, artifacts=artifacts)
+    assert tree_inventory(target, inherited=True, artifacts=artifacts) == original
+    manifest = release_manifest(prior, artifacts, original)
+    manifest_path = target / 'release-manifest.json'
+    assert manifest_path.is_file() and not manifest_path.is_symlink()
+    assert json.loads(manifest_path.read_bytes()) == manifest
+    check_files(target, manifest['files'])
+    dependency_files = json.loads((target / deps_index).read_bytes())
+    assert dependency_files and all(name.startswith('node_modules/') for name in dependency_files)
+    check_files(target, dependency_files)
+    payload = (set(manifest['files']) - set(original)) | set(dependency_files) | {'release-manifest.json'}
+    parents = {parent.as_posix() for name in payload for parent in PurePosixPath(name).parents if parent.parts}
+    actual = tree_inventory(target)
+    assert set(actual) == set(original) | payload | parents
+    assert all(actual[name][0] == 'file' for name in payload)
+    assert all(actual[name][0] == 'dir' for name in parents)
+    r.update(files=len(manifest['files']), dependencyFiles=len(dependency_files),
+             inheritedSha256=manifest['inheritedSha256'], apiSha256=manifest['files'][api_file]['sha256'])
+
+
+def request(host, port, path, status, *, host_header=None, metadata=None, timeout=5, method='GET', empty=False):
+    connection = http.client.HTTPConnection(host, port, timeout=timeout)
+    try:
+        headers = {'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'}
+        if host_header:
+            headers['Host'] = host_header
+        body = None
+        if method == 'POST':
+            headers['Content-Type'] = 'application/json'
+            body = '{}'
+        connection.request(method, path, body=body, headers=headers)
+        response = connection.getresponse()
+        assert response.status == status
+        if empty:
+            assert response.read(1) == b''
+            return None
+        if metadata:
+            data = response.read(metadata['bytes'] + 1)
+            assert len(data) == metadata['bytes'] and digest(data) == metadata['sha256']
+            return None
+        assert 'application/json' in response.getheader('Content-Type', '')
+        return json.loads(response.read(65537))
+    finally:
+        connection.close()
+
+
+def login_required(reply):
+    assert reply.get('error', {}).get('code', reply.get('code')) == 'loginRequired'
+
+
+def gateway(path, status, metadata=None, *, method='GET'):
+    return request('127.0.0.1', 18080, path, status, host_header=public_host + ':18080',
+                   metadata=metadata, method=method)
+
+
+def check_gateway(probe):
+    r['phase'] = 'gateway'
+    login = probe('/api/auth/session', 200)
+    assert login['configured'] and not login['authenticated']
+    for path in routes:
+        probe(path, 200, params['files']['frontend/index.html'])
+    for method, path in gates:
+        login_required(probe(path, 401, method=method))
+    for path in api_gates:
+        login_required(probe(path, 401, method='POST'))
+    r.update(routes=len(routes), gates=len(gates), apiGates=len(api_gates), phase='assets')
+    assets = [name for name in sorted(params['files']) if name.startswith('frontend/assets/')]
+    assert any(p.endswith('.js') for p in assets) and any(p.endswith('.css') for p in assets)
+    for name in assets:
+        probe('/' + name.removeprefix('frontend/'), 200, params['files'][name])
+    probe('/mcp/catalog.json', 200, params['files']['frontend/mcp/catalog.json'])
+    r['assets'] = len(assets)
+
+
+def business_gate(paths):
+    for method, path in paths:
+        login_required(request('127.0.0.1', 5092, path, 401, timeout=2, method=method))
+
+
+def check_node():
+    r['check'] = 'nodeRuntime'
+    assert Path(node).resolve(strict=True) == Path('/opt/yfn-node/node-v24.22.2-linux-x64/bin/node')
+    assert platform.machine() == 'x86_64' and user_run(node, '--version') == 'v24.22.2'
+    r['runtimeVerified'] = True
+
+
+# PHASE
+def preflight():
+    files = baseline(old)
+    check_api_unit()
+    api_working_directory(old)
+    assert process_cwd(api_service) == old / 'backend'
+    check_business(old, base_unit)
+    business_artifacts()
+    check_node()
+    r.update(release=old.name, files=len(files), unitSha256=base_unit, generatorSha256=base_generator, phase='capacity')
+    r['check'] = 'capacity'
+    r['freeMB'] = shutil.disk_usage(root).free // 1048576
+    assert r['freeMB'] > 256 + params['archiveBytes'] // 1048576
+    r['check'] = 'nameConflicts'
+    assert not any(os.path.lexists(p) for p in (new, upload))
+    assert releases.resolve(strict=True) == releases
+    for directory in (state, research_state, voc_state):
+        state_directory(directory)
+    if os.path.lexists(settings_state):
+        state_directory(settings_state)
+    r['check'] = 'canaryTools'
+    assert all(shutil.which(command) for command in ('unshare', 'ip', 'ss', 'systemd-analyze'))
+    r['port'] = free_port()
+    business_gate(legacy_gates)
+
+
+report(preflight)
