@@ -192,6 +192,13 @@ def remove_socket(path):
         os.unlink(path)
 
 
+def request_length(value):
+    length = int(value)
+    if not 0 <= length <= 262144:
+        raise ValueError('Invalid request length')
+    return length
+
+
 def serve(config):
     os.umask(0o077)
     broker = Broker(Store(config['sqlitePath']), Credentials(config['postgres']))
@@ -203,7 +210,7 @@ def serve(config):
 
         def do_POST(self):
             try:
-                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                body = json.loads(self.rfile.read(request_length(self.headers['Content-Length'])))
             except (TypeError, ValueError):
                 status, result = BrokerError('invalidRequest').response()
             else:

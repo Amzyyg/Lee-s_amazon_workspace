@@ -1,0 +1,15 @@
+# node tmp/agent-channels-live-20261225/phase.cjs 07-public
+# 从本机匿名核验公网新旧入口、资源摘要和受保护接口。
+
+
+def public():
+    r['phase'] = 'public'
+
+    def probe(path, status, metadata=None, *, method='GET'):
+        return request(public_host, 18080, path, status, metadata=metadata, timeout=8, method=method)
+
+    check_gateway(probe)
+    r['release'] = new.name
+
+
+report(public)

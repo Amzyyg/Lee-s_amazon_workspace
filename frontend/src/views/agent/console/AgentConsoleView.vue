@@ -285,7 +285,10 @@ function openSettings(tab: 'agent' | 'global'): void {
   consoleStore.settingsError.value = ''
   consoleStore.settingsConflict.value = false
   void consoleStore.loadConsole()
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) {
+    closeReportPanel(false)
+    leftCollapsed.value = true
+  }
 }
 
 function closeSettings(): void {

@@ -570,6 +570,29 @@ async function onDeleteModel(ch: ChannelConfig, m: ChannelModelConfig): Promise<
   })
 }
 
+// ---- Channel Model List Collapse & Search ----
+const expandedChannels = ref<Record<string, boolean>>({})
+const channelModelSearch = ref<Record<string, string>>({})
+
+function isChannelExpanded(ch: ChannelConfig): boolean {
+  return ch.models.length > 5 && Boolean(expandedChannels.value[ch.id])
+}
+
+function toggleChannelExpanded(ch: ChannelConfig): void {
+  const next = !isChannelExpanded(ch)
+  expandedChannels.value = { ...expandedChannels.value, [ch.id]: next }
+  if (!next && channelModelSearch.value[ch.id]) {
+    channelModelSearch.value = { ...channelModelSearch.value, [ch.id]: '' }
+  }
+}
+
+function visibleChannelModels(ch: ChannelConfig): ChannelModelConfig[] {
+  if (ch.models.length <= 5) return ch.models
+  if (!isChannelExpanded(ch)) return ch.models.slice(0, 5)
+  const q = (channelModelSearch.value[ch.id] ?? '').trim().toLowerCase()
+  return q ? ch.models.filter((m) => m.id.toLowerCase().includes(q)) : ch.models
+}
+
 // ---- Per-Model Probe Tests (page-only, gone after reload) ----
 interface RowTestState {
   runningKey: string | null
@@ -1061,12 +1084,25 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Models List -->
-          <div class="mdl-list">
+          <div v-if="isChannelExpanded(ch)" class="mdl-search-bar">
+            <input
+              v-model="channelModelSearch[ch.id]"
+              type="search"
+              class="field-input"
+              :placeholder="`搜索模型 ID（共 ${ch.models.length} 个）…`"
+            />
+          </div>
+
+          <div class="mdl-list" :class="{ 'is-expanded': isChannelExpanded(ch) }">
             <div v-if="ch.models.length === 0" class="mdl-row">
               <span class="set-sub">该渠道下暂无模型，可点击下方「获取模型」或「+ 手动添加模型」。</span>
             </div>
 
-            <div v-for="m in ch.models" :key="m.id" class="mdl-row">
+            <div v-else-if="isChannelExpanded(ch) && visibleChannelModels(ch).length === 0" class="mdl-row">
+              <span class="set-sub">未找到匹配的模型。</span>
+            </div>
+
+            <div v-for="m in visibleChannelModels(ch)" :key="m.id" class="mdl-row">
               <div class="mdl-top">
                 <span class="mdl-id mono">{{ m.id }}</span>
                 <div class="ctl-grp">
@@ -1233,6 +1269,12 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <div v-if="ch.models.length > 5" class="mdl-toggle-bar">
+            <button type="button" class="btn btn-ghost btn-sm" @click="toggleChannelExpanded(ch)">
+              {{ isChannelExpanded(ch) ? '收起' : `展开全部 ${ch.models.length} 个模型` }}
+            </button>
+          </div>
+
           <div class="ch-foot">
             <span class="set-sub">
               共 {{ ch.models.length }} 个模型 · {{ ch.models.filter((item) => item.enabled).length }} 个已启用
@@ -1313,7 +1355,15 @@ onBeforeUnmount(() => {
 .ch-name { font-size: var(--yfn-fs-md); font-weight: var(--yfn-fw-bold); color: var(--yfn-text-primary); }
 .ch-addr { color: var(--yfn-text-secondary); font-size: var(--yfn-fs-xs); overflow-wrap: anywhere; word-break: break-word; }
 .ch-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.mdl-search-bar {
+  padding: 8px 12px; border-bottom: 1px solid var(--yfn-border-subtle); background: var(--yfn-surface-subtle);
+}
 .mdl-list { display: flex; flex-direction: column; }
+.mdl-list.is-expanded { max-height: 480px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.mdl-toggle-bar {
+  padding: 6px 12px; border-top: 1px solid var(--yfn-border-subtle); background: var(--yfn-surface-pure);
+  display: flex; justify-content: center;
+}
 .mdl-row {
   padding: 10px 12px; border-bottom: 1px solid var(--yfn-border-subtle);
   display: flex; flex-direction: column; gap: 6px;

@@ -1,0 +1,28 @@
+# node tmp/agent-channels-live-20261225/phase.cjs 02-upload
+# 上传归档到独立暂存目录，核对字节数和摘要。
+import base64
+
+
+def put_archive():
+    baseline(old, services=False)
+    r['phase'] = 'upload'
+    assert not os.path.lexists(new) and not os.path.lexists(upload) and upload.parent.resolve(strict=True) == upload.parent
+    data = base64.b64decode(params['archive'], validate=True)
+    assert len(data) == params['archiveBytes'] and digest(data) == params['archiveSha256']
+    os.umask(0o077)
+    upload.mkdir()
+    destination = upload / 'payload.tar.gz'
+    try:
+        with destination.open('xb') as stream:
+            assert stream.write(data) == len(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        assert destination.stat().st_size == len(data) and sha(destination) == params['archiveSha256']
+    except Exception:
+        destination.unlink(missing_ok=True)
+        upload.rmdir()
+        raise
+    r['archiveBytes'] = len(data)
+
+
+report(put_archive)

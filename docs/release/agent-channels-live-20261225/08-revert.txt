@@ -1,0 +1,26 @@
+# node tmp/agent-channels-live-20261225/phase.cjs 08-revert
+# 验证上一版本后恢复链接与服务单元，保留调研、VOC 和设置目录。
+
+
+def revert():
+    r['phase'] = 'restore'
+    live = current.resolve(strict=True)
+    assert live in (old, new)
+    prior = baseline(live, services=False)
+    check_api_unit()
+    artifacts = business_artifacts()
+    if live == new:
+        verify_release(new, prior, artifacts)
+    check_quiet()
+    stopping = True
+    try:
+        set_ingress('stop', 'inactive')
+        check_quiet()
+        stopping = False
+        restore(artifacts, prior, reopen_ingress=True)
+    finally:
+        if stopping:
+            set_ingress('start', 'active')
+
+
+report(lambda: report_ingress_failure(revert))

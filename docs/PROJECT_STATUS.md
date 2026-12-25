@@ -9,9 +9,9 @@
 |---|---|---|---|---|
 | 工作台细节 | 12-17 已上线总览、运营筛选、销售表现和旧 Agent 菜单等 10 项调整，选品发布沿用。运营筛选已验 | 登录后视觉待验 | [发布](release/workbench-details-20261217/RESULT.md) · [本地结果](../artifacts/2026-12/工作台细节修改-20261217/RESULT.md) | 12-17 |
 | Hozelock 采购订单生成器 | [云端](http://42.194.143.38:6985) 已上线（systemd `hozelock-po`，开机自启，内存上限 256M）：生成、预览、保存、订单记录、价格表与配件管理、按 HZ 模板导出 Excel（保留公式）；缩略图悬停放大、5 列、行内改箱规/采购价、配件配图、按 SKU 填授权费、总价自动算、可恢复比例；第 4 个标签「流程图」（`/api/flowchart` 需登录）。12-22 10:23 第七版（流程图 07–12 步更正：HZ 确认订单后 14 天内付款，与工厂交付并行；解释文字精简）已发布，源码改动未提交 Git | 真实密码登录、浏览器视觉、Excel/WPS 打开效果待用户试用；明文 HTTP | [工具说明](../tools/hozelock-po/README.md) · [外网验收](../artifacts/2026-12/hozelock-po-20261222/server/05-verify.json) | 12-22 |
-| 选品 Agent ①② | 经营台内独立，英国站已有数据；实时取数本地完成 | 其他站点和部分档位缺数据 | [契约](选品Agent-contract.md) · [首版](release/product-research-20261223/RESULT.md) | 12-25 |
+| 选品 Agent ①② | 经营台内独立，英国站已有数据；实时取数已上线，默认停用 | 其他站点和部分档位缺数据，付费取数未实测 | [契约](选品Agent-contract.md) · [首版](release/product-research-20261223/RESULT.md) | 12-25 |
 | 运营 VOC 分析 | 已上线：单 ASIN 逐条打标、共用标签库、报告页 | 登录后读写与真实模型质量未验 | [契约](运营VOC-contract.md)、[上线](release/voc-agent-20261224/RESULT.md) | 12-24 |
-| Agent 经营台重构 | 选品与 VOC、设置、导出已上线；渠道与 MCP 管理本地完成 | 渠道与 MCP 未发布未实测，保留旧聊天和看板 | [契约](Agent经营台-contract.md) · [发布](release/agent-live-20261225/RESULT.md) | 12-25 |
+| Agent 经营台重构 | 选品与 VOC、设置、导出、渠道与 MCP 管理已上线 | 真实渠道与数据服务未测，保留旧聊天和看板 | [契约](Agent经营台-contract.md) · [发布](release/agent-channels-live-20261225/RESULT.md) | 12-25 |
 | 经营 Agent、登录设备 | [独立聊天](http://42.194.143.38:18080/agent/business)、登录设备与失败倒计时已上线，旧服务停用，菜单已切换，11 个只读工具 | HTTP 明文。云端登录后视觉、真实模型与重连待验 | [云端回执](release/inventory-stages-20261216/RESULT.md) · [本机验收](agent/经营库存合并验收-20261215.md) | 12-24 |
 | 库存单据与采购历史 | 云端已更新 0051–0052、青龙双来源采集、国内按仓与按 SKU、FBA 当前库存、总览分单位对账、经营 Agent 和整页对账。国内 8,718 行，6,486 个 SKU 分组，FBA 992 行 | 计划关联可补 11 个单号，待下次日采验证真实详情。未补半年。12-15 历史样本的 72 款差额仍待核，ERP 在途与货件未收独立展示 | [云端](release/inventory-stages-20261216/RESULT.md) · [本机验收](agent/库存分段本地验收-20261215.md) | 12-16 |
 | 总览 Redis | 云端 `stock-stages-20261216-r1` 沿用期间总览和库存总览缓存，已核验开启，分单位库存总览实查成功。上一版验证过命中和断连直查 | 采集忙时易失效，日常命中率未知 | [本次发布](release/inventory-stages-20261216/RESULT.md) · [缓存验证](release/redis-fresh-20261215/RESULT.md) · [讨论](../讨论组/归档/2026-12/全站提速与Redis-20261215/总结.md) | 12-16 |

@@ -1,0 +1,477 @@
+# node tmp/agent-channels-live-20261225/phase.cjs 05-activate
+# 核验就绪后短暂停接，复查连接和后台任务均已结束再切换。经营服务重启会清空内存会话，候选版健康检查失败时自动回退。
+import base64, tempfile, time
+
+shared_api_private = Path('/opt/yfn-workbench/shared/private/api')
+base_tree_inventory = tree_inventory
+verify_staged_payload = verify_release
+
+
+def check_release_api_link(target, *, create=False):
+    previous_check = r.get('check')
+    r['check'] = 'releaseApiLink'
+    assert target in (old, new) and target.parent == releases and releases.resolve(strict=True) == releases
+    assert stat.S_ISDIR(target.lstat().st_mode)
+    link = target / 'private'
+    try:
+        info = link.lstat()
+    except FileNotFoundError:
+        assert create and target == new
+        link.symlink_to(shared_api_private, target_is_directory=True)
+        info = link.lstat()
+    assert stat.S_ISLNK(info.st_mode)
+    destination = os.readlink(link)
+    assert Path(os.path.normpath(target / destination)) == shared_api_private
+    if target == new:
+        assert destination == str(shared_api_private)
+    r['check'] = previous_check
+
+
+def tree_inventory(tree, *, inherited=False, artifacts=()):
+    if inherited or tree != new:
+        return base_tree_inventory(tree, inherited=inherited, artifacts=artifacts)
+    items = {}
+
+    def scan(directory):
+        for path in sorted(directory.iterdir()):
+            if path == new / 'private':
+                check_release_api_link(new)
+                continue
+            name = path.relative_to(tree).as_posix()
+            if name in ('broker-venv', 'ops/broker-runtime.json'):
+                continue
+            assert valid_name(name)
+            info = path.lstat()
+            mode = (stat.S_IMODE(info.st_mode), info.st_uid, info.st_gid)
+            if stat.S_ISDIR(info.st_mode):
+                items[name] = ('dir', mode, None)
+                scan(path)
+            elif stat.S_ISLNK(info.st_mode):
+                destination = os.readlink(path)
+                target = Path(os.path.normpath(path.parent / destination))
+                assert target.is_relative_to(root) and not target.is_relative_to(new) and not target.is_relative_to(current)
+                items[name] = ('link', mode, destination)
+            else:
+                assert stat.S_ISREG(info.st_mode)
+                items[name] = ('file', mode, None)
+
+    scan(tree)
+    return items
+
+
+def verify_release(target, prior, artifacts):
+    check_release_api_link(old)
+    check_release_api_link(target)
+    verify_staged_payload(target, prior, artifacts)
+    verify_broker_runtime(target)
+
+
+def switch(source_release, destination):
+    assert current.is_symlink() and current.resolve(strict=True) == source_release
+    assert destination.resolve(strict=True) == destination
+    with tempfile.TemporaryDirectory(prefix='.agent-current-', dir=root) as temp:
+        link = Path(temp) / 'current'
+        link.symlink_to(destination)
+        os.replace(link, current)
+
+
+def wait_for(check):
+    for _ in range(60):
+        try:
+            check()
+            return
+        except (OSError, ValueError, AssertionError, http.client.HTTPException):
+            time.sleep(0.35)
+    raise RuntimeError('health')
+
+
+def api_health():
+    response = request('127.0.0.1', 5080, '/api/health', 200, timeout=1)
+    assert response['status'] == 'ok'
+
+
+def ensure_api(target):
+    api_working_directory(target)
+    changed = process_cwd(api_service) != target / 'backend'
+    if changed:
+        run('systemctl', 'restart', api_service, timeout=45)
+    wait_for(api_health)
+    assert process_cwd(api_service) == target / 'backend'
+    return changed
+
+
+def service_file(data, allowed):
+    assert sha(unit) in allowed
+    with tempfile.TemporaryDirectory(prefix='.agent-unit-', dir=unit.parent) as temp:
+        candidate = Path(temp) / unit.name
+        candidate.write_bytes(data)
+        candidate.chmod(0o644)
+        os.replace(candidate, unit)
+    assert sha(unit) == digest(data)
+
+
+def restart_business():
+    run('systemctl', 'daemon-reload', timeout=30)
+    run('systemctl', 'reset-failed', service, timeout=30)
+    r['businessChatsLost'] = True
+    run('systemctl', 'restart', service, timeout=45)
+
+
+def candidate_probe_command(artifacts):
+    original = artifacts['ops/business.service'].decode().splitlines()
+    command, = (line for line in original if line.startswith('ExecStart='))
+    executable, args = command.removeprefix('ExecStart=').split(maxsplit=1)
+    assert Path(executable).resolve(strict=True) == Path(node).resolve(strict=True)
+    program = status_client.replace("'./mcp.mjs'", json.dumps((new / 'mcp.mjs').as_uri()))
+    program = program.replace('process.argv[1]', json.dumps(str(broker_socket)))
+    program = program.replace('process.argv[2]', '"defaults"')
+    encoded = base64.b64encode(program.encode()).decode('ascii')
+    argument = f'--import=data:text/javascript;base64,{encoded}'
+    return f'ExecStart={executable} {argument} {args}', argument
+
+
+def start_candidate_business(command, argument):
+    r['check'] = 'businessBrokerSocket'
+    override = unit.parent / (unit.name + '.d')
+    override.mkdir(mode=0o755)
+    probe = override / '90-release-broker-check.conf'
+    try:
+        with probe.open('x') as output:
+            output.write(f'[Service]\nExecStart=\n{command}\n')
+        restart_business()
+        wait_for(lambda: business_gate(agent_gates))
+        pid = unit_property(service, 'MainPID')
+        cmdline = Path('/proc', pid, 'cmdline').read_bytes().split(b'\0')
+        assert argument.encode() in cmdline
+        r['businessBrokerVerified'] = True
+    finally:
+        probe.unlink(missing_ok=True)
+        override.rmdir()
+        run('systemctl', 'daemon-reload', timeout=30)
+
+
+def set_ingress(action, expected):
+    previous_check = r.get('check')
+    r['check'] = 'gatewayStop' if action == 'stop' else 'gatewayStart'
+    web_service = 'yfn-workbench-web.service'
+    run('systemctl', action, web_service, timeout=40)
+    assert unit_property(web_service, 'ActiveState') == expected
+    r['check'] = previous_check
+
+
+def report_ingress_failure(operation):
+    def observe():
+        state = unit_property('yfn-workbench-web.service', 'ActiveState')
+        assert state in ('active', 'inactive', 'failed')
+        r['ingressClosed'] = state != 'active'
+
+    try:
+        operation()
+    except Exception:
+        r['ingressClosed'] = None
+        try:
+            wait_for(observe)
+        except Exception:
+            pass
+        raise
+
+
+status_client = r"""
+import assert from 'node:assert/strict';
+import { createMcpClient } from './mcp.mjs';
+const services = await createMcpClient({ socketPath: process.argv[1] }).status();
+assert.deepEqual(services.map(service => service.providerId).sort(), ['sellersprite', 'xydc']);
+assert.ok(services.every(service => service.keyState !== 'unavailable'));
+if (process.argv[2] === 'defaults') {
+  assert.ok(services.every(service => service.revision === 0 && service.enabled === false &&
+    service.maxBillableCalls === 0));
+}
+"""
+
+
+def verify_broker(artifacts, *, active_business, defaults):
+    import grp, pwd
+    r['check'] = 'brokerUnit'
+    assert sha(broker_unit) == digest(artifacts['ops/broker.service'])
+    assert unit_property(broker_service, 'FragmentPath') == str(broker_unit)
+    assert not unit_property(broker_service, 'DropInPaths')
+    assert unit_property(broker_service, 'User') == unit_property(broker_service, 'Group') == broker_user
+    assert unit_property(broker_service, 'ActiveState') == 'active'
+    broker_gid = grp.getgrnam(broker_user).gr_gid
+    broker_uid = pwd.getpwnam(broker_user).pw_uid
+    r['check'] = 'brokerSocket'
+    info = broker_socket.lstat()
+    assert stat.S_ISSOCK(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o660
+    assert (info.st_uid, info.st_gid) == (broker_uid, broker_gid)
+    for path, mode in ((broker_socket.parent, 0o750), (broker_database.parent, 0o700)):
+        info = path.lstat()
+        assert stat.S_ISDIR(info.st_mode) and stat.S_IMODE(info.st_mode) == mode
+        assert (info.st_uid, info.st_gid) == (broker_uid, broker_gid)
+    r['check'] = 'brokerStatus'
+    try:
+        run(node, '--input-type=module', '-e', status_client, str(broker_socket), 'defaults' if defaults else 'live',
+            cwd=new, user=service_user, group=service_user, extra_groups=[broker_gid],
+            env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'}, timeout=12)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        raise AssertionError('broker status') from error
+    if active_business:
+        pid = unit_property(service, 'MainPID')
+        status = Path('/proc', pid, 'status').read_text()
+        groups = re.search(r'^Groups:[ 	]*(.*)$', status, re.M)[1].split()
+        assert str(broker_gid) in groups
+    r['brokerReady'] = True
+
+
+def prepare_broker(artifacts, created):
+    import grp, pwd
+    r['check'] = 'brokerAccount'
+    run('groupadd', '--system', broker_user)
+    created['gid'] = grp.getgrnam(broker_user).gr_gid
+    run('useradd', '--system', '--gid', broker_user, '--no-create-home',
+        '--home-dir', '/nonexistent', '--shell', '/usr/sbin/nologin', broker_user)
+    created['uid'] = pwd.getpwnam(broker_user).pw_uid
+    r['check'] = 'candidateUnits'
+    run('systemd-analyze', 'verify', str(new / 'ops/business.service'), timeout=30)
+    r['check'] = 'brokerCredential'
+    port = postgres_port()
+    with os.fdopen(os.open(collector_config, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW),
+                   encoding='utf-8-sig') as source:
+        info = os.fstat(source.fileno())
+        assert stat.S_ISREG(info.st_mode) and info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o600
+        assert 0 < info.st_size <= 262144
+        postgres = json.load(source)['postgres']
+    assert set(postgres) == {'host', 'port', 'dbname', 'user', 'password', 'connect_timeout'}
+    assert postgres['user'] == 'yfn_collector' and postgres['password']
+    postgres.update(host='127.0.0.1', port=port)
+    broker_credential.parent.mkdir(mode=0o700)
+    created['credential'] = True
+    fd = os.open(broker_credential, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as output:
+        json.dump({'socketPath': str(broker_socket), 'sqlitePath': str(broker_database),
+                   'postgres': postgres}, output)
+    del postgres
+    r['check'] = 'brokerInstall'
+    run('systemd-analyze', 'verify', str(new / 'ops/broker.service'), timeout=30)
+    with tempfile.TemporaryDirectory(prefix='.agent-broker-unit-', dir=broker_unit.parent) as temp:
+        candidate = Path(temp) / broker_service
+        candidate.write_bytes(artifacts['ops/broker.service'])
+        candidate.chmod(0o644)
+        os.link(candidate, broker_unit)
+        created['unit'] = True
+    run('systemctl', 'daemon-reload', timeout=30)
+    created['state'] = True
+    run('systemctl', 'start', broker_service, timeout=30)
+    wait_for(lambda: verify_broker(artifacts, active_business=False, defaults=True))
+
+
+def remove_broker(artifacts, created):
+    previous_check = r.get('check')
+    r['check'] = 'removeBroker'
+    if (created is None or created.get('unit')) and os.path.lexists(broker_unit):
+        assert sha(broker_unit) == digest(artifacts['ops/broker.service'])
+        run('systemctl', 'stop', broker_service, timeout=30)
+        assert unit_property(broker_service, 'ActiveState') == 'inactive'
+        assert unit_property(broker_service, 'MainPID') == '0'
+        run('systemctl', 'disable', broker_service, timeout=30)
+        broker_unit.unlink()
+        run('systemctl', 'daemon-reload', timeout=30)
+    if (created is None or created.get('credential')) and os.path.lexists(broker_credential.parent):
+        info = broker_credential.parent.lstat()
+        assert stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o700
+        broker_credential.unlink(missing_ok=True)
+        broker_credential.parent.rmdir()
+    r['check'] = previous_check
+
+
+def remove_new_broker_state(created):
+    import grp, pwd
+    gid = created.get('gid')
+    uid = created.get('uid')
+    for path in Path('/proc').glob('[0-9]*/status'):
+        try:
+            fields = dict(line.split(':', 1) for line in path.read_text(errors='replace').splitlines() if ':' in line)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        assert str(uid) not in fields['Uid'].split()
+        assert str(gid) not in fields['Gid'].split() + fields['Groups'].split()
+    directory = broker_database.parent
+    if created.get('state') and os.path.lexists(directory):
+        info = directory.lstat()
+        assert stat.S_ISDIR(info.st_mode) and (info.st_uid, info.st_gid) == (uid, gid)
+        shutil.rmtree(directory)
+    if uid is not None:
+        assert pwd.getpwnam(broker_user).pw_uid == uid
+        run('userdel', broker_user)
+    group = next((entry for entry in grp.getgrall() if entry.gr_name == broker_user), None)
+    if gid is not None and group is not None:
+        assert group.gr_gid == gid
+        run('groupdel', broker_user)
+
+
+def cleanup_broker(artifacts, created):
+    previous_check = r.get('check')
+    if created is None:
+        r['brokerDataKept'] = broker_database.is_file()
+    try:
+        remove_broker(artifacts, created)
+        if created:
+            remove_new_broker_state(created)
+    except Exception:
+        r['brokerLeftovers'] = True
+    finally:
+        r['check'] = previous_check
+
+
+def restore(artifacts, prior, *, reopen_ingress=False, created=None):
+    check_release_api_link(old)
+    before = (old / 'ops/business.service').read_bytes()
+    candidate_hash = digest(artifacts['ops/business.service'])
+    live = current.resolve(strict=True)
+    assert current.is_symlink() and live in (old, new) and sha(unit) in (base_unit, candidate_hash)
+    assert digest(before) == base_unit
+    errors = []
+    try:
+        if live == new:
+            switch(new, old)
+    except Exception as error:
+        errors.append(error)
+    try:
+        if sha(unit) == candidate_hash:
+            service_file(before, {candidate_hash})
+            restart_business()
+        elif process_cwd(service) != old / 'business':
+            restart_business()
+    except Exception as error:
+        errors.append(error)
+    try:
+        assert current.resolve(strict=True) == old
+        r['apiRestarted'] = ensure_api(old) or r.get('apiRestarted', False)
+    except Exception as error:
+        errors.append(error)
+    if errors:
+        raise errors[0]
+    check_business(old, base_unit)
+    wait_for(lambda: business_gate(legacy_gates))
+    cleanup_broker(artifacts, created)
+    if reopen_ingress:
+        set_ingress('start', 'active')
+    baseline(old)
+    gateway('/', 200, prior['frontend/index.html'])
+    r.update(restored=True, activeRelease=old.name, unitSha256=base_unit)
+
+
+def count_running_sessions(parent, name, *, optional=False):
+    try:
+        directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        if optional:
+            return 0
+        raise
+    try:
+        running = 0
+        for filename in os.listdir(directory):
+            if not (filename.startswith('session-') and filename.endswith('.json')):
+                continue
+            assert re.fullmatch(r'session-[a-z0-9][a-z0-9_-]{0,63}\.json', filename)
+            info = os.stat(filename, dir_fd=directory, follow_symlinks=False)
+            assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            with os.fdopen(fd, encoding='utf-8') as stream:
+                opened = os.fstat(stream.fileno())
+                assert stat.S_ISREG(opened.st_mode) and opened.st_nlink == 1
+                session = json.load(stream)
+            assert isinstance(session, dict) and ('state' in session or 'run' in session)
+            assert 'state' not in session or isinstance(session['state'], str)
+            job = session.get('run')
+            assert job is None or (isinstance(job, dict) and isinstance(job.get('status'), str))
+            running += session.get('state') == 'running' or (job is not None and job['status'] == 'running')
+        return running
+    finally:
+        os.close(directory)
+
+
+def check_quiet():
+    r['check'] = 'activeAgentSessions'
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    parent = os.open(state, flags)
+    try:
+        research = os.open(research_state.name, flags, dir_fd=parent)
+        try:
+            r['runningResearch'] = sum(count_running_sessions(research, kind, optional=True)
+                                       for kind in ('category', 'product'))
+        finally:
+            os.close(research)
+        r['runningVoc'] = count_running_sessions(parent, voc_state.name)
+    finally:
+        os.close(parent)
+    r['check'] = 'activeAgentConnections'
+    established = run('ss', '-Htn', 'state', 'established', 'sport = :5092')
+    r['establishedAgentConnections'] = len(established.splitlines())
+    assert not established
+    r['check'] = 'activeAgentSessions'
+    assert not r['runningResearch'] and not r['runningVoc']
+
+
+# ACTIVATE
+def activate():
+    prior = baseline(old)
+    artifacts = business_artifacts()
+    check_release_api_link(old)
+    check_release_api_link(new, create=True)
+    verify_release(new, prior, artifacts)
+    candidate_hash = digest(artifacts['ops/business.service'])
+    check_business(old, base_unit)
+    check_api_unit()
+    api_working_directory(old)
+    assert process_cwd(api_service) == old / 'backend'
+    api_health()
+    business_gate(legacy_gates)
+    check_broker_targets()
+    r['check'] = 'candidateUnits'
+    assert sha(new / 'ops/business.service') == candidate_hash and sha(old / 'ops/business.service') == sha(unit) == base_unit
+    probe_command, probe_argument = candidate_probe_command(artifacts)
+    check_state()
+    paused = False
+    switching = False
+    created = {}
+    try:
+        prepare_broker(artifacts, created)
+        check_quiet()
+        paused = True
+        set_ingress('stop', 'inactive')
+        check_quiet()
+        check_release_api_link(new)
+        switching = True
+        switch(old, new)
+        r['apiRestarted'] = ensure_api(new)
+        service_file(artifacts['ops/business.service'], {base_unit})
+        r['phase'] = 'loopback'
+        start_candidate_business(probe_command, probe_argument)
+        check_business(new, candidate_hash)
+        verify_broker(artifacts, active_business=True, defaults=True)
+        run('systemctl', 'enable', broker_service, timeout=30)
+        verify_release(new, prior, artifacts)
+        set_ingress('start', 'active')
+        baseline(new)
+        check_gateway(gateway)
+        r.update(activeRelease=new.name, unitSha256=candidate_hash)
+    except BaseException:
+        phase, check = r['phase'], r.get('check')
+        try:
+            if switching:
+                set_ingress('stop', 'inactive')
+                restore(artifacts, prior, reopen_ingress=paused, created=created)
+            else:
+                cleanup_broker(artifacts, created)
+                if paused:
+                    set_ingress('start', 'active')
+        except Exception:
+            r.update(rollbackFailed=True, restored=False)
+            if created:
+                r['brokerLeftovers'] = True
+            raise
+        r.update(phase=phase, check=check, restored=True)
+        raise
+
+
+report(lambda: report_ingress_failure(activate))

@@ -7,7 +7,7 @@ from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
-from agent_mcp import Broker, remove_socket
+from agent_mcp import Broker, remove_socket, request_length
 from agent_mcp_store import Store
 
 
@@ -45,6 +45,12 @@ class Fixture:
 
 
 class BrokerTests(unittest.TestCase):
+    def test_request_length(self):
+        for value, error in ((None, TypeError), ('-1', ValueError), ('262145', ValueError)):
+            with self.subTest(value=value), self.assertRaises(error):
+                request_length(value)
+        self.assertEqual(request_length('262144'), 262144)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

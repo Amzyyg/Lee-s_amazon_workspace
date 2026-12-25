@@ -321,6 +321,7 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
               设置 → MCP服务 → MCP密钥
             </router-link>
             <button
+              v-if="svc.keyState !== 'unavailable'"
               type="button"
               class="sw"
               role="switch"
@@ -335,6 +336,11 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
         </div>
 
         <div class="mcp-body">
+          <div v-if="svc.keyState === 'unavailable'" class="set-sub">
+            服务离线，暂时读不到设置和用量
+          </div>
+
+          <template v-else>
           <div v-if="svc.keyState === 'missing'" class="inline-banner" role="status">
             尚未配置{{ PROVIDER_NAMES[svc.providerId] }}密钥。请先前往「设置 → MCP服务 → MCP密钥」添加密钥，再启用本服务。
           </div>
@@ -467,6 +473,7 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
               </button>
             </div>
           </div>
+          </template>
         </div>
 
         <div class="mcp-foot">
@@ -551,8 +558,8 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
 }
 .tool-grp-lbl { font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-bold); color: var(--yfn-text-secondary); margin-bottom: 3px; }
 .tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
-.limit-box { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.limit-input { width: 72px; text-align: right; }
+.limit-box { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.field-input.limit-input { width: 96px; flex: 0 0 96px; text-align: right; }
 .usage-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: var(--yfn-fs-xs); color: var(--yfn-text-body); }
 .probe-confirm {
   padding: 9px 11px; border-radius: var(--yfn-radius-sm); border: 1px solid var(--yfn-warning-border);

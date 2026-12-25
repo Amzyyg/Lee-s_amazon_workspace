@@ -80,7 +80,13 @@ const TOOL_LABELS: Record<string, string> = {
 }
 
 function formatPlanSteps(svc: ResearchPlanService): string {
-  return svc.steps.map((st) => `${TOOL_LABELS[st.tool] ?? st.tool} ${st.calls} 次`).join(' · ')
+  const counts = new Map<string, number>()
+  for (const st of svc.steps) {
+    counts.set(st.tool, (counts.get(st.tool) ?? 0) + st.calls)
+  }
+  return Array.from(counts.entries())
+    .map(([tool, calls]) => `${TOOL_LABELS[tool] ?? tool} ${calls} 次`)
+    .join(' · ')
 }
 
 const DEPTH_OPTIONS: ReadonlyArray<{ value: ResearchDepth; label: string }> = [

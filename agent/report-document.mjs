@@ -92,6 +92,7 @@ table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th, td { padding: .25em .4em; border: 1px solid #d5dfe6; text-align: left; vertical-align: top; }
 th { background: #f5f8fa; }
 p, li, td { white-space: pre-line; }
+@media screen and (max-width: 600px) { dl { grid-template-columns: minmax(0, 1fr); } dd { margin-bottom: .3em; } }
 @media print { body { padding: 0; font-size: 10pt; } .evidence, tr { break-inside: avoid; } }
 `;
 
