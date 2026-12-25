@@ -138,7 +138,6 @@ app.MapOperationsOverviewQueries();
 app.MapOverviewAnomalyQueries();
 app.MapBusinessDiagnosticsQueries();
 app.MapDailyReviewQueries();
-app.MapBusinessAnalysisQueries();
 app.MapFbaInventoryQueries();
 app.MapFbaDistributionQueries();
 app.MapInventoryAgingQueries();

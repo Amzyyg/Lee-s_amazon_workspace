@@ -8,7 +8,7 @@ import { prefetchRoute } from '../../auth/guard'
 const props = defineProps<{ item: NavItem; active: boolean }>()
 defineEmits<{ navigate: [] }>()
 
-const displayLabel = computed(() => (props.item.routeName === 'business-agent' ? t('nav.short.agent') : t(props.item.labelKey)))
+const displayLabel = computed(() => (props.item.routeName === 'agent-console' ? t('nav.short.agent') : t(props.item.labelKey)))
 </script>
 
 <template>

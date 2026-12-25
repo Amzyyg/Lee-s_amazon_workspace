@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTool, tools } from './data.mjs';
+import { callTool, tools } from './queries.mjs';
 
 const cookie = 'yfn_admin_session=' + 'a'.repeat(64);
 const localKey = 'synthetic-transport-key';

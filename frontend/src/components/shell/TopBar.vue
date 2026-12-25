@@ -119,9 +119,9 @@ const expanded = computed(() => (props.mobile ? props.navOpen : !props.collapsed
       <CollectionStatusPill />
       <RouterLink
         class="topbar__agent"
-        :to="{ name: 'business-agent' }"
-        title="打开经营 Agent"
-        data-nav="business-agent"
+        :to="{ name: 'agent-console' }"
+        title="打开 Agent 经营台"
+        data-nav="agent-console"
       >
         <svg
           class="topbar__agent-icon"
@@ -137,7 +137,7 @@ const expanded = computed(() => (props.mobile ? props.navOpen : !props.collapsed
         >
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
-        <span class="topbar__agent-label">经营 Agent</span>
+        <span class="topbar__agent-label">Agent 经营台</span>
       </RouterLink>
       <SessionControl variant="shell" />
     </div>

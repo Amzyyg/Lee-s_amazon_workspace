@@ -65,12 +65,6 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'bd.asin.tabTitle', sectionKey: 'nav.group.overview', navRoute: 'business-diagnostics', tabQuery: ASIN_TAB_QUERY },
   },
   {
-    path: '/overview/business-analysis',
-    name: 'business-analysis',
-    component: () => import('../views/business-analysis/BusinessAnalysisView.vue'),
-    meta: { titleKey: 'businessAnalysis.title', sectionKey: 'nav.group.operations' },
-  },
-  {
     // Daily Operating Review: own read-only GET /api/daily-review/*; must precede the generic /operations/:projectId route.
     path: '/operations/daily-review',
     name: 'daily-review',
@@ -237,13 +231,6 @@ const routes: RouteRecordRaw[] = [
   // The Tools group has a single page, so its bare path opens it.
   { path: '/tools', redirect: { name: 'tools-word-repeater' } },
   {
-    // Business Agent standalone workspace (/api/agent/v2/*): signed-in standalone view.
-    path: '/agent/business',
-    name: 'business-agent',
-    component: () => import('../views/agent/BusinessAgentView.vue'),
-    meta: { titleKey: 'agent.chat.title', sectionKey: 'nav.group.operations', standalone: true },
-  },
-  {
     // Unified Agent workbench console (/api/agent/v2/console, research/*, voc/*): signed-in standalone view.
     path: '/agent/console/:agent?',
     name: 'agent-console',
@@ -330,7 +317,6 @@ const ROUTE_FAMILIES: Record<string, readonly MessageFamily[]> = {
   'overview-anomalies': ['platform', 'anomalies'],
   'business-diagnostics': ['platform', 'diagnostics'],
   'business-diagnostics-asin': ['platform', 'diagnostics'],
-  'business-analysis': ['platform'],
   'daily-review': ['platform', 'diagnostics', 'dailyReview', 'jev'],
   'promotion-calendar': ['platform', 'promotions'],
   'amazon-monitor': ['platform', 'amazonMonitor'],

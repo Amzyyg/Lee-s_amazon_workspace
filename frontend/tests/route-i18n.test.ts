@@ -17,8 +17,8 @@ const ALL_SLICES: readonly MessageFamily[] = [
   'fbaDistribution', 'fbaWorkspace', 'domesticWorkspace', 'overviewWorkspace',
   'salesPersonnel', 'amazonMonitor', 'tools', 'products',
 ]
-/** Routes whose text is entirely eager: the Agent workspaces (business-agent, agent-console) and the login page (auth table). */
-const EAGER_ONLY_ROUTES = ['business-agent', 'agent-console', 'login']
+/** Routes whose text is entirely eager: the Agent workspace (agent-console) and the login page (auth table). */
+const EAGER_ONLY_ROUTES = ['agent-console', 'login']
 
 const FAMILY_FILES: Record<MessageFamily, string> = {
   advertising: '../src/i18n/zh-CN.base.advertising.ts',
@@ -129,7 +129,7 @@ function keysInZhFile(path: string): Set<string> {
 
 const SHELL_LABELS: readonly MessageKey[] = [
   'app.name', 'shell.navigation', 'shell.closeTab', 'nav.group.overview', 'nav.overview', 'nav.campaigns',
-  'nav.data', 'agent.nav.chat', 'promo.title', 'amz.nav', 'sp.nav', 'models.title', 'tools.wordRepeater.title',
+  'nav.data', 'agent.nav.console', 'promo.title', 'amz.nav', 'sp.nav', 'models.title', 'tools.wordRepeater.title',
   'auth.login.title', 'nav.businessDiagnostics', 'bd.title', 'bd.asin.tabTitle', 'nav.dailyReview', 'dr.title',
   'nav.anomalies', 'anomalies.title', 'sp.title', 'nav.group.goals', 'nav.performanceGoals', 'pg.title',
   'nav.inventoryAging', 'nav.products', 'products.title', 'nav.group.operations', 'nav.operations', 'ops.title',

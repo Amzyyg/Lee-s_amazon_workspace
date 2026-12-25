@@ -60,7 +60,7 @@ async function bodyOf(req, limit) {
   return 400;
 }
 
-export function createAgentHandler(config, { listModels, runTurn, probe, fetchImpl = fetch, getResearchSnapshot, createLegacyHandler, mcpRequest }) {
+export function createAgentHandler(config, { listModels, runTurn, probe, fetchImpl = fetch, getResearchSnapshot, mcpRequest }) {
   if (!configured(config)) throw new Error('Invalid service configuration');
   const { localKey, channels } = config;
   const settingsStore = createSettingsStore({
@@ -89,7 +89,6 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     return bindSelection({ channel, model, thinking }, snapshot);
   }
 
-  const legacy = createLegacyHandler?.({ runtime, json });
   const research = typeof config.researchDirectory === 'string' && config.researchDirectory.trim()
     ? createResearchHandler({
         directory: config.researchDirectory,
@@ -246,7 +245,6 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
       const models = runtime.models.map(({ channel, model, ready, api, reasoning }) => ({ channel, model, ready, api, reasoning }));
       return json(res, 200, { models });
     }
-    if (legacy) return legacy({ req, res, cookie, write, readWriteBody, fail });
     return fail(404, 'notFound');
   }
 
@@ -266,10 +264,10 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
   });
 }
 
-export async function startAgentServer(configPath, createHandler) {
+export async function startAgentServer(configPath) {
   const config = JSON.parse(await readFile(configPath, 'utf8'));
-  const { listModels, runTurn, probe } = await import('./business/pi.mjs');
-  const handler = await (createHandler ?? createAgentHandler)(config, { listModels, runTurn, probe });
+  const { listModels, runTurn, probe } = await import('./pi.mjs');
+  const handler = createAgentHandler(config, { listModels, runTurn, probe });
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, handler);
   server.once('error', () => { process.exitCode = 1; });
   server.listen(config.port, '127.0.0.1');

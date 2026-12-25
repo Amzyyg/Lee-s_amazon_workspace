@@ -7,7 +7,6 @@ import type { Component } from 'vue'
 import {
   Box,
   Aim,
-  ChatDotRound,
   Calendar,
   Coin,
   Compass,
@@ -108,8 +107,6 @@ export const NAVIGATION: readonly NavGroup[] = [
       },
       { routeName: 'daily-review', labelKey: 'nav.dailyReview', icon: Compass },
       { routeName: 'business-diagnostics', labelKey: 'nav.businessDiagnostics', icon: DataAnalysis },
-      { routeName: 'business-analysis', labelKey: 'nav.businessAnalysis', icon: TrendCharts },
-      { routeName: 'business-agent', labelKey: 'agent.nav.chat', icon: ChatDotRound },
       { routeName: 'agent-console', labelKey: 'agent.nav.console', icon: DataAnalysis },
       { routeName: 'overview-anomalies', labelKey: 'nav.anomalies', icon: Warning },
       { routeName: 'promotion-calendar', labelKey: 'promo.title', icon: Calendar },

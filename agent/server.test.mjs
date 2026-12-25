@@ -6,23 +6,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
-import { createAgentHandler } from '../server.mjs';
-import { loadSnapshot } from '../research/snapshot.mjs';
-import { createHandler } from './server.mjs';
+import { createAgentHandler } from './server.mjs';
+import { loadSnapshot } from './research/snapshot.mjs';
 import { listModels } from './pi.mjs';
 
 const cookie = 'yfn_admin_session=' + 'a'.repeat(64);
 const origin = 'https://work.example';
 const selection = { channel: 'one', model: 'model' };
-const question = { ...selection, content: 'sales' };
+const streamProbe = { ...selection, kind: 'stream' };
 const config = {
   localKey: 'transport', origin, port: 9000,
   channels: [{ id: 'one', api: 'openai-responses', baseUrl: 'https://relay.example',
     apiKey: 'provider', models: [{ id: 'model', reasoning: false }] }]
 };
 
-function fixture(overrides = {}, create = createHandler) {
-  const state = { auth: 204, checks: [], turns: [], calls: [], vocRequests: [] };
+function fixture(overrides = {}, create = createAgentHandler) {
+  const state = { auth: 204, checks: [], turns: [], vocRequests: [] };
   const handler = create({ ...config, ...overrides }, {
     listModels,
     getResearchSnapshot: async () => ({ market: 'UK', category: { demand: { sources: [] } } }),
@@ -36,14 +35,7 @@ function fixture(overrides = {}, create = createHandler) {
       if (state.auth === 'offline') throw new Error('transport');
       return { status: state.auth };
     },
-    tools: [{ name: 'sales', description: 'sales', inputSchema: { type: 'object', properties: {
-      term: { type: 'string' }, page: { type: 'integer' }
-    } } }],
     probe: options => state.probe(options),
-    async callTool(name, args, context) {
-      state.calls.push({ name, args, context });
-      return state.result ?? { count: 1 };
-    },
     async runTurn(options) {
       const job = Promise.withResolvers();
       state.turns.push({ ...options, finish: job.resolve, fail: job.reject });
@@ -73,7 +65,6 @@ function fixture(overrides = {}, create = createHandler) {
     if (res.headers['Content-Type']?.startsWith('application/json')) res.json = JSON.parse(res.text);
     return res;
   };
-  state.create = async () => '/sessions/' + (await state.request('/sessions', {})).json.id;
   return state;
 }
 
@@ -86,21 +77,14 @@ test('verify uses the isolated cookie and local transport key, writes require ex
   assert.deepEqual(f.checks[0], { url: 'http://127.0.0.1:5080/api/auth/verify',
     headers: { Cookie: cookie, 'X-Yfn-Local-Key': config.localKey } });
   for (const headers of [{ origin: undefined }, { origin: origin + '.evil' }, { 'sec-fetch-site': 'cross-site' }]) {
-    assert.equal((await f.request('/sessions', {}, headers)).status, 403);
+    assert.equal((await f.request('/probe', streamProbe, headers)).status, 403);
   }
-  assert.equal((await f.request('/sessions', { apiKey: 'web' })).status, 400);
+  assert.equal((await f.request('/probe', { ...streamProbe, apiKey: 'web' })).status, 400);
   f.auth = 401;
-  assert.equal((await f.request('/sessions')).status, 401);
+  assert.equal((await f.request('/models')).status, 401);
   f.auth = 'offline';
-  assert.equal((await f.request('/sessions', {})).status, 503);
+  assert.equal((await f.request('/probe', streamProbe)).status, 503);
   assert.equal(f.checks.length, 8);
-});
-
-test('authenticated tool catalog exposes only business names and descriptions', async () => {
-  const f = fixture();
-  assert.deepEqual((await f.request('/tools')).json, { tools: [{ name: 'sales', description: 'sales' }] });
-  f.auth = 401;
-  assert.equal((await f.request('/tools')).status, 401);
 });
 
 test('settings routes check authentication and origin and report an unconfigured store', async () => {
@@ -265,19 +249,18 @@ test('settings preserve their revision and apply the request selection to a rese
   }
 });
 
-test('cookie revoked while reading a POST body cannot mutate a session', async () => {
+test('cookie revoked while reading a POST body prevents the probe', async () => {
   const f = fixture();
-  const path = await f.create();
+  f.probe = () => assert.fail('Revoked request started a probe');
   async function* slowBody() {
     yield Buffer.from('{');
     await setImmediate();
     f.auth = 401;
-    yield Buffer.from(JSON.stringify(question).slice(1));
+    yield Buffer.from(JSON.stringify(streamProbe).slice(1));
   }
-  assert.equal((await f.request(path + '/send', slowBody())).status, 401);
-  assert.equal(f.turns.length, 0);
-  f.auth = 204;
-  assert.equal((await f.request(path)).json.cursor, 0);
+  const res = await f.request('/probe', slowBody());
+  assert.equal(res.status, 401);
+  assert.deepEqual(res.json, { code: 'loginRequired' });
 });
 
 test('closing a probe response aborts the probe without writing a result', async () => {
@@ -294,7 +277,7 @@ test('closing a probe response aborts the probe without writing a result', async
 });
 
 test('the shared handler serves all three probe kinds without business routes', async () => {
-  const f = fixture({}, createAgentHandler);
+  const f = fixture();
   f.probe = async ({ kind }) => ({ ok: kind !== 'thinking', latencyMs: 1 });
   for (const kind of ['stream', 'tool', 'thinking']) {
     const res = await f.request('/probe', { ...selection, kind });
@@ -302,137 +285,58 @@ test('the shared handler serves all three probe kinds without business routes', 
     assert.deepEqual(res.json, { ok: kind !== 'thinking', latencyMs: 1, kind });
   }
   assert.deepEqual((await f.request('/probe', { ...selection, kind: 'other' })).json, { code: 'invalidRequest' });
-});
-
-test('body, per-session and global limits, stop releases capacity', async () => {
-  const f = fixture();
-  const a = await f.create(), b = await f.create(), c = await f.create();
-  assert.equal((await f.request(a + '/send', { ...question, content: 'x'.repeat(16384) })).status, 413);
-  assert.equal((await f.request(a + '/send', question)).status, 202);
-  assert.equal((await f.request(a + '/send', question)).status, 409);
-  assert.equal((await f.request(b + '/send', question)).status, 202);
-  assert.equal((await f.request(c + '/send', question)).status, 429);
-  assert.equal((await f.request(a + '/stop', {})).json.status, 'stopped');
-  assert.equal(f.turns[0].signal.aborted, true);
-  await setImmediate();
-  assert.equal((await f.request(c + '/send', question)).status, 202);
-  await f.request(b + '/stop', {});
-  await f.request(c + '/stop', {});
-});
-
-test('refresh preserves work, replays strictly after cursor and resets expired cursors', async () => {
-  const f = fixture();
-  const path = await f.create();
-  await f.request(path + '/send', question);
-  const turn = f.turns[0];
-  assert.deepEqual(turn.messages, [{ role: 'user', content: question.content }]);
-  const stream = await f.request(path + '/events?cursor=1');
-  turn.onDelta('first');
-  assert.match(stream.text, /^id: 2\nevent: delta/);
-  stream.emit('close');
-  assert.equal(turn.signal.aborted, false);
-  turn.onTool({ name: 'sales', status: 'start' });
-  assert.deepEqual(await turn.callTool('sales', {}), { count: 1 });
-  const { context } = f.calls[0];
-  assert.equal(context.cookie, cookie);
-  assert.equal(context.localKey, config.localKey);
-  assert.equal(context.signal, turn.signal);
-  const replay = await f.request(path + '/events?cursor=0', null, { 'last-event-id': '2' });
-  assert.match(replay.text, /^id: 3\nevent: tool/);
-  for (let i = 0; i < 512; i++) turn.onDelta('x');
-  turn.finish({ text: 'answer' });
-  await setImmediate();
-  assert.match(replay.text, /event: end/);
-  assert.equal(replay.writableEnded, true);
-  assert.match((await f.request(path + '/events?cursor=1')).text, /event: reset/);
-  assert.equal((await f.request(path)).json.messages.at(-1).content, 'answer');
-});
-
-test('refresh and replay keep bounded projected tool evidence out of subsequent context', async () => {
-  const f = fixture();
-  const path = await f.create();
-  await f.request(path + '/send', question);
-  const turn = f.turns[0];
-  const stream = await f.request(path + '/events');
-  turn.onTool({ name: 'sales', status: 'start' });
-  assert.equal((await f.request(path)).json.tools[0].status, 'start');
-  f.result = { truncated: false, total: 1, rows: [{ identity: { sku: 'A' } }] };
-  await turn.callTool('sales', { page: 1, term: 'provider', apiKey: 'transport', cookie });
-  turn.onTool({ name: 'sales', status: 'done' });
-  const first = (await f.request(path)).json.tools[0];
-  assert.deepEqual(first, { name: 'sales', status: 'done', timestamp: first.timestamp,
-    query: { page: 1, term: null }, result: f.result, truncated: true });
-  assert.ok(first.timestamp > 0);
-  assert.ok(stream.text.includes(JSON.stringify(first)));
-  assert.doesNotMatch(stream.text, /provider|transport|yfn_admin_session|apiKey/);
-  f.result = { truncated: false, total: 25, rows: Array.from({ length: 25 }, () => ({ sku: '中'.repeat(100) })) };
-  turn.onTool({ name: 'sales', status: 'start' });
-  const full = await turn.callTool('sales', { page: 2 });
-  turn.onTool({ name: 'sales', status: 'done' });
-  turn.finish({ text: 'answer' });
-  await setImmediate();
-  const [user, assistant] = (await f.request(path)).json.messages;
-  for (const message of [user, assistant]) {
-    assert.equal(message.channel, selection.channel);
-    assert.equal(message.model, selection.model);
-    assert.ok(message.timestamp > 0);
+  for (const [path, body] of [['/tools'], ['/sessions', {}], ['/sessions/example/send', {}]]) {
+    const res = await f.request(path, body);
+    assert.equal(res.status, 404);
+    assert.deepEqual(res.json, { code: 'notFound' });
   }
-  assert.equal(assistant.elapsedMs, assistant.timestamp - user.timestamp);
-  assert.deepEqual(assistant.tools[0], first);
-  assert.equal(assistant.tools[1].result.truncated, true);
-  assert.ok(Buffer.byteLength(JSON.stringify(assistant.tools[1])) <= 2400);
-  assert.equal(full.rows.length, 25);
-  assert.ok((await f.request(path + '/events')).text.includes(JSON.stringify(assistant.tools[1])));
-  await f.request(path + '/send', { ...question, content: 'next' });
-  assert.deepEqual(f.turns[1].messages, [
-    { role: 'user', content: 'sales' }, { role: 'assistant', content: 'answer' }, { role: 'user', content: 'next' }
-  ]);
-  await f.request(path + '/stop', {});
 });
 
-test('title and timestamps survive interrupted turns while partial replies stay display-only', async () => {
+test('probe body and global limits apply, and disconnect releases capacity', async () => {
   const f = fixture();
-  const path = await f.create();
-  const created = (await f.request(path)).json;
-  const content = '  <i>Sales</i>\n\u202e report ' + '页'.repeat(50) + cookie;
-  await f.request(path + '/send', { ...question, content });
-  assert.doesNotMatch(f.turns[0].messages[0].content, /yfn_admin_session|a{64}/);
-  f.turns[0].onDelta('incomplete');
-  f.turns[0].onTool({ name: 'sales', status: 'start' });
-  await f.request(path + '/stop', {});
-  await f.request(path + '/send', question);
-  f.turns[1].onDelta('failed reply');
-  f.turns[1].fail(Object.assign(new Error('Turn failed'), { code: 'outputLimit' }));
+  const probes = [];
+  f.probe = ({ signal }) => {
+    const job = Promise.withResolvers();
+    signal.addEventListener('abort', () => job.reject(signal.reason), { once: true });
+    probes.push({ signal, response: f.response, finish: job.resolve });
+    return job.promise;
+  };
+  assert.equal((await f.request('/probe', { ...streamProbe, extra: 'x'.repeat(16384) })).status, 413);
+  const a = f.request('/probe', streamProbe);
   await setImmediate();
-  const [summary] = (await f.request('/sessions')).json.sessions;
-  assert.equal(summary.title, 'Sales report ' + '页'.repeat(27));
-  assert.equal(summary.createdAt, created.createdAt);
-  assert.ok(summary.updatedAt >= created.createdAt);
-  const failed = await f.request(path);
-  assert.doesNotMatch(failed.text, /outputLimit|Turn failed/);
-  const { messages } = failed.json;
-  assert.equal(messages[1].content, 'incomplete');
-  assert.equal(messages[1].status, 'stopped');
-  assert.equal(messages[1].tools[0].status, 'stopped');
-  assert.equal(messages[3].content, 'failed reply');
-  assert.equal(messages[3].status, 'failed');
-  await f.request(path + '/send', question);
-  assert.deepEqual(f.turns[2].messages, [{ role: 'user', content: question.content }]);
-  await f.request(path + '/stop', {});
+  const b = f.request('/probe', streamProbe);
+  await setImmediate();
+  assert.equal((await f.request('/probe', streamProbe)).status, 429);
+  probes[0].response.emit('close');
+  assert.equal(probes[0].signal.aborted, true);
+  await a;
+  const c = f.request('/probe', streamProbe);
+  await setImmediate();
+  for (const { finish } of probes.slice(1)) finish({ ok: true, latencyMs: 1 });
+  for (const res of await Promise.all([b, c])) assert.equal(res.status, 200);
 });
 
-test('periodic verification cancels on revocation and distinguishes network failure', async t => {
+test('periodic verification cancels probes on revocation and distinguishes network failure', async t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  for (const [auth, status] of [[401, 'revoked'], ['offline', 'authUnavailable']]) {
+  for (const [auth, reason, code, status] of [
+    [401, 'revoked', 'loginRequired', 401], ['offline', 'authUnavailable', 'authUnavailable', 503],
+  ]) {
     const f = fixture();
-    const path = await f.create();
-    await f.request(path + '/send', question);
+    let signal;
+    f.probe = options => {
+      signal = options.signal;
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    };
+    const pending = f.request('/probe', streamProbe);
+    await setImmediate();
     f.auth = auth;
     t.mock.timers.tick(10000);
-    await setImmediate();
-    assert.equal(f.turns[0].signal.reason, status);
-    f.auth = 204;
-    assert.equal((await f.request(path)).json.status, status);
+    const res = await pending;
+    assert.equal(signal.reason, reason);
+    assert.equal(res.status, status);
+    assert.deepEqual(res.json, { code });
   }
 });
 
@@ -560,7 +464,7 @@ test('channel saves accept large model batches while keeping a route-specific bo
   assert.equal(discoveryCalls, 0);
 });
 
-test('business chat and a research retry retain admitted channel settings across edits', async t => {
+test('a research retry retains admitted channel settings across edits', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'channel-runs-'));
   const f = fixture({ settingsDirectory: directory, researchDirectory: directory,
     channels: [{ ...config.channels[0], models: [...config.channels[0].models,
@@ -572,13 +476,10 @@ test('business chat and a research retry retain admitted channel settings across
   const research = '/research/category/sessions';
   const session = await f.request(research, {});
   const send = research + '/' + session.json.id + '/send';
-  const business = await f.create();
   const turnChoice = { channel: 'one', model: 'alternate' };
-  const chat = await f.request(business + '/send', { ...turnChoice, content: 'sales' });
-  assert.equal(chat.status, 202);
   const pending = f.request(send, { content: '调研', run: { model: turnChoice } });
   await setImmediate();
-  assert.equal(f.turns.length, 2);
+  assert.equal(f.turns.length, 1);
 
   const changed = await f.request('/channels', { revision: 0, op: 'updateChannel', channelId: 'one',
     patch: { baseUrl: 'https://updated.example/v1', key: 'replacement-credential' } });
@@ -591,23 +492,17 @@ test('business chat and a research retry retain admitted channel settings across
   const deleted = await f.request('/channels', { revision: 2, op: 'deleteModel', channelId: 'one', modelId: 'alternate' });
   assert.equal(deleted.status, 200);
 
-  f.turns[1].finish({ text: 'invalid result' });
+  f.turns[0].finish({ text: 'invalid result' });
   await setImmediate();
-  assert.equal(f.turns.length, 3);
+  assert.equal(f.turns.length, 2);
   for (const turn of f.turns) {
     assert.equal(turn.channels[0].baseUrl, config.channels[0].baseUrl);
     assert.equal(turn.channels[0].apiKey, config.channels[0].apiKey);
     assert.equal(turn.model, 'alternate');
     assert.equal(turn.thinking, 'high');
   }
-  f.turns[0].finish({ text: 'done' });
-  f.turns[2].finish({ text: '{"action":"patch","patch":{}}' });
+  f.turns[1].finish({ text: '{"action":"patch","patch":{}}' });
   assert.equal((await pending).status, 200);
-  const next = await f.request((await f.create()) + '/send', question);
-  assert.equal(next.status, 202);
-  assert.equal(f.turns[3].channels[0].apiKey, 'replacement-credential');
-  assert.equal(f.turns[3].channels[0].baseUrl, 'https://updated.example/v1');
-  f.turns[3].finish({ text: 'done' });
 });
 
 test('VOC accepts a newly registered level using the same model catalog', async t => {

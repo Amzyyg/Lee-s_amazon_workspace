@@ -39,8 +39,6 @@ export const en = {
   'nav.data': 'Database browser',
   'nav.mcp': 'MCP browser',
   'nav.collection': 'Data collection',
-  'nav.businessAnalysis': 'Business analysis',
-  'businessAnalysis.title': 'Business analysis',
 
   // Common
   'common.yes': 'Yes',

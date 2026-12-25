@@ -108,7 +108,7 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
   return {
     get models() { return describeModels(getChannels()); },
     get running() { return { active, limit }; },
-    getChannels, describeModels, bindSelection,
-    authenticate, acceptsOrigin, verify, watch, reserve, secretsFor, redact, complete,
+    describeModels, bindSelection,
+    authenticate, acceptsOrigin, verify, watch, reserve, redact, complete,
   };
 }

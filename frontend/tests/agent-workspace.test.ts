@@ -5,7 +5,7 @@ import { describe, it } from 'node:test'
 import { NAVIGATION, isNavSubgroup } from '../src/config/navigation'
 import { AGENT_ROUTE_NAMES, isAgentPath, planWorkbenchReturn } from '../src/views/agent/agentWorkspace'
 
-const sources = import.meta.glob(['../src/App.vue', '../src/router/index.ts', '../src/views/agent/*.vue', '../src/views/agent/*.css'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const sources = import.meta.glob(['../src/App.vue', '../src/router/index.ts', '../src/views/agent/console/AgentConsoleView.vue'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const src = (path: string): string => {
   const value = sources[`../src/${path}`]
   assert.ok(value !== undefined, path)
@@ -23,12 +23,12 @@ describe('Agent workspace bypasses the ERP shell', () => {
 
   it('only the Agent workspace routes are flagged standalone', () => {
     const router = src('router/index.ts')
-    assert.equal((router.match(/standalone: true/g) ?? []).length, 2)
+    assert.equal((router.match(/standalone: true/g) ?? []).length, 1)
     for (const name of AGENT_ROUTE_NAMES) {
       const block = router.slice(router.indexOf(`name: '${name}'`))
       assert.match(block.slice(0, block.indexOf('},')), /standalone: true/, name)
     }
-    assert.deepEqual([...AGENT_ROUTE_NAMES], ['business-agent', 'agent-console'])
+    assert.deepEqual([...AGENT_ROUTE_NAMES], ['agent-console'])
   })
 
   it('the old research and VOC addresses redirect to the matching agent in agent-console', () => {
@@ -39,24 +39,22 @@ describe('Agent workspace bypasses the ERP shell', () => {
     assert.match(router, /path: '\/agent\/voc-analysis',\s*\n\s*name: 'voc-analysis',\s*\n\s*redirect:[\s\S]*?agent: 'voc'/)
   })
 
-  it('the workbench rail has business-agent and agent-console and no Agent settings entry', () => {
+  it('the workbench rail has agent-console and no Agent settings entry', () => {
     const items = NAVIGATION.flatMap((group) => group.entries.flatMap((entry) => (isNavSubgroup(entry) ? entry.items : [entry])))
-    assert.deepEqual(items.filter((item) => item.routeName.includes('agent')).map((item) => item.routeName), ['business-agent', 'agent-console'])
-    const agentIndex = items.findIndex((item) => item.routeName === 'business-agent')
-    assert.deepEqual(items.slice(agentIndex, agentIndex + 2).map((item) => item.routeName), ['business-agent', 'agent-console'])
+    assert.deepEqual(items.filter((item) => item.routeName.includes('agent')).map((item) => item.routeName), ['agent-console'])
   })
 
   it('the Agent view does not use the ERP frame, banners or global ERP stylesheet classes', () => {
-    const text = src('views/agent/BusinessAgentView.vue')
+    const text = src('views/agent/console/AgentConsoleView.vue')
     assert.doesNotMatch(text, /PageFrame|AppShell/)
   })
 })
 
 describe('Agent workspace history-coherent exits (pure helpers)', () => {
   it('recognises Agent paths only', () => {
-    assert.equal(isAgentPath('/agent/business'), true)
-    assert.equal(isAgentPath('/agent/business/settings'), true)
-    assert.equal(isAgentPath('/agent/business?x=1'), true)
+    assert.equal(isAgentPath('/agent/console'), true)
+    assert.equal(isAgentPath('/agent/console/category'), true)
+    assert.equal(isAgentPath('/agent/console?x=1'), true)
     assert.equal(isAgentPath('/agents'), false)
     assert.equal(isAgentPath('/sales'), false)
     assert.equal(isAgentPath(null), false)
@@ -65,8 +63,8 @@ describe('Agent workspace history-coherent exits (pure helpers)', () => {
   it('returns to the workbench by stepping back only when the previous entry is an ERP page', () => {
     assert.deepEqual(planWorkbenchReturn('/sales'), { kind: 'back' })
     assert.deepEqual(planWorkbenchReturn('/advertising/campaigns?x=1'), { kind: 'back' })
-    assert.deepEqual(planWorkbenchReturn('/agent/business'), { kind: 'push' }, 'from another Agent screen: do not bounce between Agent screens')
-    assert.deepEqual(planWorkbenchReturn('/agent/business/settings'), { kind: 'push' })
+    assert.deepEqual(planWorkbenchReturn('/agent/console'), { kind: 'push' }, 'from another Agent screen: do not bounce between Agent screens')
+    assert.deepEqual(planWorkbenchReturn('/agent/console/category'), { kind: 'push' })
     assert.deepEqual(planWorkbenchReturn(null), { kind: 'push' }, 'direct open / reload')
     assert.deepEqual(planWorkbenchReturn(undefined), { kind: 'push' })
     assert.deepEqual(planWorkbenchReturn('//evil.example/x'), { kind: 'push' })

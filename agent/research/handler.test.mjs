@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
-import { createHandler } from '../business/server.mjs';
+import { createAgentHandler } from '../server.mjs';
 import { createResearchHandler } from './handler.mjs';
 import { loadSnapshot } from './snapshot.mjs';
 
@@ -36,16 +36,14 @@ function modelReport(input, extra = []) {
 function fixture(t, { data = snapshot, enabled = true, resolveRun } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'research-api-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const state = { turns: [], queue: [], marketCalls: 0, reservations: 0, auth: 204, directory };
+  const state = { turns: [], queue: [], reservations: 0, auth: 204, directory };
   const dependencies = {
     listModels: () => [{ channel: 'relay', model: 'unready', ready: false }, { channel: 'relay', model: 'ready', ready: true }],
-    tools: [],
     async fetchImpl(url) {
       assert.equal(url, 'http://127.0.0.1:5080/api/auth/verify');
       return { status: state.auth };
     },
     getResearchSnapshot: async () => data,
-    async callTool() { state.marketCalls++; throw new Error('market-data request'); },
     async runTurn(options) {
       const input = JSON.parse(options.messages[0].content);
       state.turns.push({ input, options });
@@ -60,7 +58,7 @@ function fixture(t, { data = snapshot, enabled = true, resolveRun } = {}) {
   const configured = enabled ? { ...config, researchDirectory: directory } : config;
   state.restart = () => {
     if (!resolveRun) {
-      state.handle = createHandler(configured, dependencies);
+      state.handle = createAgentHandler(configured, dependencies);
       return;
     }
     const handle = createResearchHandler({
@@ -119,7 +117,6 @@ function fixture(t, { data = snapshot, enabled = true, resolveRun } = {}) {
     }
     assert.fail('Session did not reach ' + target);
   };
-  t.after(() => assert.equal(state.marketCalls, 0));
   return state;
 }
 
@@ -537,7 +534,7 @@ test('research reconnects during a run and resets from the saved cursor after ev
   assert.deepEqual(after.at(-1).payload, followup.json);
 });
 
-test('research uses business auth, origin checks, and optional configuration', async t => {
+test('research uses shared auth, origin checks, and optional configuration', async t => {
   const f = fixture(t);
   const path = base('category');
   assert.equal((await f.request(path, undefined, { cookie: '' })).json.error.code, 'loginRequired');
@@ -551,7 +548,7 @@ test('research uses business auth, origin checks, and optional configuration', a
   assert.equal((await disabled.request('/models')).status, 200);
 });
 
-test('business and research share the two-turn pool', async t => {
+test('probes and research share the two-turn pool', async t => {
   const f = fixture(t);
   const first = await f.edit(await f.create('category'), categoryPatch);
   const second = await f.edit(await f.create('product'), productPatch);
@@ -564,9 +561,8 @@ test('business and research share the two-turn pool', async t => {
       revision: session.revision, useExistingOnly: true,
     })).status, 202);
   }
-  const business = await f.request('/sessions', {});
-  const busy = await f.request('/sessions/' + business.json.id + '/send', {
-    channel: 'relay', model: 'ready', content: 'sales',
+  const busy = await f.request('/probe', {
+    channel: 'relay', model: 'ready', kind: 'stream',
   });
   assert.equal(busy.status, 429);
   assert.equal(busy.json.code, 'turnLimit');

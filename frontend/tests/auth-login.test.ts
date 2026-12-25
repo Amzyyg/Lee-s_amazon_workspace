@@ -159,7 +159,7 @@ function testRoutes(login: Component = LoginView): RouteRecordRaw[] {
     { path: '/login', name: 'login', component: login, meta: { public: true } },
     { path: '/overview', name: 'overview', component: Blank },
     { path: '/sales', name: 'sales', component: Blank },
-    { path: '/agent/business', name: 'business-agent', component: Blank, meta: { standalone: true } },
+    { path: '/agent/console', name: 'agent-console', component: Blank, meta: { standalone: true } },
   ]
 }
 function guardedRouter(login?: Component): Router {
@@ -246,7 +246,7 @@ describe('api/auth: fixed /api/auth contract', () => {
 describe('auth/redirect: same-app relative targets only', () => {
   it('keeps in-app paths with query and hash', () => {
     assert.equal(safeRedirectPath('/sales'), '/sales')
-    assert.equal(safeRedirectPath('/agent/business'), '/agent/business')
+    assert.equal(safeRedirectPath('/agent/console'), '/agent/console')
     assert.equal(safeRedirectPath('/advertising/campaigns?market=SYN&x=1#top'), '/advertising/campaigns?market=SYN&x=1#top')
     assert.equal(safeRedirectPath(['/sales', '/x']), '/sales')
   })
@@ -353,7 +353,7 @@ describe('401 from protected APIs ends the shared session (no loop)', () => {
 
 // ================================================================ router gate
 describe('auth/guard: every route except /login needs the login', () => {
-  const targets: [string, string][] = [['/sales', '/sales'], ['/agent/business', '/agent/business'], ['/overview?x=1', '/overview?x=1']]
+  const targets: [string, string][] = [['/sales', '/sales'], ['/agent/console', '/agent/console'], ['/overview?x=1', '/overview?x=1']]
   for (const [path, redirect] of targets) {
     it(`signed out: ${path} -> /login?redirect=${redirect}`, async () => {
       stub(() => json(signedOut))
@@ -367,7 +367,7 @@ describe('auth/guard: every route except /login needs the login', () => {
     stub(() => json(signedOut))
     const router = guardedRouter(Blank)
     await router.push('/sales?authenticated=true&token=x')
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     await router.push('/overview')
     assert.equal(router.currentRoute.value.name, 'login')
     assert.equal(calls.length, 1)
@@ -375,20 +375,20 @@ describe('auth/guard: every route except /login needs the login', () => {
   it('a failed check fails closed to /login (which shows the reason)', async () => {
     stub(() => Promise.reject(new TypeError('offline')))
     const router = guardedRouter(Blank)
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     assert.equal(router.currentRoute.value.name, 'login')
     assert.equal(authState.checkFailure, 'network')
   })
   it('signed in: protected routes open; /login returns to the safe target or overview', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter(Blank)
-    await router.push('/agent/business')
-    assert.equal(router.currentRoute.value.name, 'business-agent')
+    await router.push('/agent/console')
+    assert.equal(router.currentRoute.value.name, 'agent-console')
     await router.push('/login?redirect=/sales')
     assert.equal(router.currentRoute.value.fullPath, '/sales')
     await router.push('/login?redirect=%2F%2Fevil.example')
     assert.equal(router.currentRoute.value.fullPath, '/overview')
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     await router.push('/login?redirect=/Login')
     assert.equal(router.currentRoute.value.fullPath, '/overview')
     assert.equal(targetAfterLogin(router, '/LOGIN/'), '/overview')
@@ -398,30 +398,30 @@ describe('auth/guard: every route except /login needs the login', () => {
     const router = guardedRouter(Blank)
     await router.push('/sales')
     setSession(signedIn('2000-01-01T00:00:00Z'))
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     assert.equal(router.currentRoute.value.name, 'login')
-    assert.equal(router.currentRoute.value.query.redirect, '/agent/business')
+    assert.equal(router.currentRoute.value.query.redirect, '/agent/console')
     assert.equal(calls.length, 1)
   })
   it('a 401 signs out and replaces the current route once; on /login it is a no-op', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter(Blank)
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     reportUnauthorized(401, { code: 'loginRequired' })
     reportUnauthorized(401, { code: 'loginRequired' })
     assert.equal(authState.authenticated, false, 'signed out synchronously (UI unmounts at once)')
     await flush()
     assert.equal(router.currentRoute.value.name, 'login')
-    assert.equal(router.currentRoute.value.query.redirect, '/agent/business')
+    assert.equal(router.currentRoute.value.query.redirect, '/agent/console')
     reportUnauthorized(401, null)
     await flush()
-    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/business')
+    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/console')
     assert.equal(calls.length, 1, 'no session re-check loop')
   })
 })
 
 // ================================================================ LoginView (real component)
-async function openLogin(session: unknown, path = '/login?redirect=/agent/business'): Promise<{ root: FNode; router: Router }> {
+async function openLogin(session: unknown, path = '/login?redirect=/agent/console'): Promise<{ root: FNode; router: Router }> {
   stub(() => json(session))
   const router = guardedRouter()
   await router.push(path)
@@ -525,7 +525,7 @@ describe('LoginView', () => {
   })
 
   it('success: shared session set, password cleared, routed to the safe target; secrets never in URL or state', async () => {
-    const { root, router } = await openLogin(signedOut, '/login?redirect=/agent/business')
+    const { root, router } = await openLogin(signedOut, '/login?redirect=/agent/console')
     stub(() => json(signedIn()))
     fill(root, '  syn-admin  ', SYN_PASSWORD)
     submitForm(root)
@@ -533,7 +533,7 @@ describe('LoginView', () => {
     assert.deepEqual(calls[0]!.body, { username: 'syn-admin', password: SYN_PASSWORD })
     assert.equal(authState.authenticated, true)
     assert.equal(authState.session?.username, 'syn-admin')
-    assert.equal(router.currentRoute.value.fullPath, '/agent/business')
+    assert.equal(router.currentRoute.value.fullPath, '/agent/console')
     assert.doesNotMatch(router.currentRoute.value.fullPath, /syn-pass/)
     assert.doesNotMatch(JSON.stringify(authState), /syn-pass/, 'the password is not kept in shared state')
     // the same login serves the ERP routes without a second sign-in
@@ -575,8 +575,8 @@ describe('LoginView', () => {
   it('a failed status check is shown with a retry (form disabled); retry signed in -> leaves to the target', async () => {
     stub(() => Promise.reject(new TypeError('offline')))
     const router = guardedRouter()
-    await router.push('/agent/business')
-    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/business')
+    await router.push('/agent/console')
+    assert.equal(router.currentRoute.value.fullPath, '/login?redirect=/agent/console')
     const root = mountWith(LoginView, router)
     await flush()
     assert.match(textOf(byAuth(root, 'check-failed')!), /无法确认登录状态[\s\S]*无法连接服务器/)
@@ -588,7 +588,7 @@ describe('LoginView', () => {
     stub(() => json(signedIn()))
     ;(byAuth(root, 'retry')!.props.onClick as () => void)()
     await flush()
-    assert.equal(router.currentRoute.value.fullPath, '/agent/business')
+    assert.equal(router.currentRoute.value.fullPath, '/agent/console')
   })
 })
 
@@ -597,7 +597,7 @@ describe('SessionControl (ERP top bar and Agent header)', () => {
   it('shows the account; logout success routes to /login and clears the session', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter(Blank)
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     const root = mountWith(SessionControl, router, { variant: 'agent' })
     await flush()
     assert.match(textOf(byAuth(root, 'session-user')!), /syn-admin/)
@@ -629,7 +629,7 @@ describe('App.vue renders business screens only when signed in', () => {
   it('signed out: only the login page renders (no AppShell, no Agent, no business component)', async () => {
     stub(() => json(signedOut))
     const router = guardedRouter()
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     const root = mountWith(App, router)
     await flush()
     assert.ok(byAuth(root, 'login-page'))
@@ -639,7 +639,7 @@ describe('App.vue renders business screens only when signed in', () => {
   it('signed in on a standalone Agent route, then a 401: the Agent screen unmounts and the login page shows', async () => {
     stub(() => json(signedIn()))
     const router = guardedRouter()
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     const root = mountWith(App, router)
     await flush()
     assert.ok(hasBusiness(root))
@@ -666,7 +666,7 @@ describe('no secrets in storage / console, no registration or user management', 
     const router = sources['../src/router/index.ts']!
     assert.equal((router.match(/public: true/g) ?? []).length, 1)
     assert.match(router, /installAuthGuard\(router\)/)
-    for (const name of ['overview', 'adv-campaigns', 'sales', 'business-agent', 'not-found', 'operations', 'model-settings', 'data', 'collection']) {
+    for (const name of ['overview', 'adv-campaigns', 'sales', 'agent-console', 'not-found', 'operations', 'model-settings', 'data', 'collection']) {
       assert.match(router, new RegExp(`name: '${name}'`), name)
     }
   })
@@ -803,7 +803,7 @@ describe('lazy ERP workbench boot: guest, first login, signed-in default, logout
       { path: '/overview', name: 'overview', component: loadScreen('overview'), meta: { titleKey: 'overview.title', sectionKey: 'nav.group.overview' } },
       { path: '/sales', name: 'sales', component: loadScreen('sales'), meta: { titleKey: 'nav.sales', sectionKey: 'nav.group.performance' } },
       { path: '/collection', name: 'collection', component: loadScreen('collection'), meta: { titleKey: 'nav.collection', sectionKey: 'nav.group.platform' } },
-      { path: '/agent/business', name: 'business-agent', component: loadScreen('business-agent'), meta: { standalone: true } },
+      { path: '/agent/console', name: 'agent-console', component: loadScreen('agent-console'), meta: { standalone: true } },
     ]
     const seen = new Set(coreRoutes.map((r) => r.name).filter(Boolean))
     for (const group of NAVIGATION) {
@@ -912,13 +912,13 @@ describe('lazy ERP workbench boot: guest, first login, signed-in default, logout
     stubAuthAndShellApis(() => json(signedIn()))
     const { root, router } = createFullTestApp()
 
-    // Direct entry to standalone /agent/business: authenticated, renders Agent screen, ZERO workbench/Element Plus loads!
-    await router.push('/agent/business')
+    // Direct entry to standalone /agent/console: authenticated, renders Agent screen, ZERO workbench/Element Plus loads!
+    await router.push('/agent/console')
     await flush()
-    assert.equal(router.currentRoute.value.name, 'business-agent')
+    assert.equal(router.currentRoute.value.name, 'agent-console')
     assert.equal(bootLoads, 0, 'direct standalone Agent visit does not load Element Plus or AppShell')
     assert.equal(hasShell(root), false)
-    assert.equal(activeScreen(root), 'business-agent')
+    assert.equal(activeScreen(root), 'agent-console')
 
     // Return from Agent to default ERP landing (/ -> /advertising/campaigns): loads workbench once and mounts AppShell.
     await router.push('/')
@@ -928,11 +928,11 @@ describe('lazy ERP workbench boot: guest, first login, signed-in default, logout
     assert.equal(hasShell(root), true)
     assert.equal(activeScreen(root), 'adv-campaigns')
 
-    // Switch back to standalone /agent/business and return to /overview: unmounts/remounts shell cleanly with 0 extra boot loads.
-    await router.push('/agent/business')
+    // Switch back to standalone /agent/console and return to /overview: unmounts/remounts shell cleanly with 0 extra boot loads.
+    await router.push('/agent/console')
     await flush()
     assert.equal(hasShell(root), false)
-    assert.equal(activeScreen(root), 'business-agent')
+    assert.equal(activeScreen(root), 'agent-console')
     await router.push('/overview')
     await flush()
     assert.equal(bootLoads, 1)
@@ -949,14 +949,14 @@ describe('lazy ERP workbench boot: guest, first login, signed-in default, logout
     stubAuthAndShellApis(() => json(signedIn()))
     const { root, router } = createFullTestApp()
 
-    await router.push('/agent/business')
+    await router.push('/agent/console')
     await flush()
-    assert.equal(activeScreen(root), 'business-agent')
+    assert.equal(activeScreen(root), 'agent-console')
 
     await assert.rejects(router.push('/sales'), /synthetic workbench chunk failure/)
     await flush()
     assert.equal(attempts, 1)
-    assert.equal(router.currentRoute.value.name, 'business-agent', 'aborted navigation stays on previous safe route')
+    assert.equal(router.currentRoute.value.name, 'agent-console', 'aborted navigation stays on previous safe route')
     assert.equal(hasShell(root), false)
     assert.notEqual(activeScreen(root), 'sales', 'protected ERP view never mounts without workbench styles/shell')
 

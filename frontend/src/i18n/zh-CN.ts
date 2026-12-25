@@ -36,8 +36,6 @@ export const zhCN: Partial<Record<keyof typeof en, string>> = {
   "nav.data": "数据库浏览",
   "nav.mcp": "MCP浏览",
   "nav.collection": "数据采集",
-  "nav.businessAnalysis": "经营分析",
-  "businessAnalysis.title": "经营分析",
   "common.yes": "是",
   "common.no": "否",
   "common.cancel": "取消",
