@@ -1,0 +1,184 @@
+# 只读核对上海日留存行数、批次、空值、积压、体积、任务日志和当前视图。
+sudo -n python3 -B - 2>/dev/null <<'PY' || printf '%s\n' '{"ok":false,"failed_conditions":["remote_runner_failed"],"digests":{}}'
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+
+data = Path('/opt/yfn-qinglong/data')
+scripts = data / 'scripts/yfn_new'
+publication = 'daily_snapshot_publication'
+datasets = (
+    ('api_107', 'domestic_transit', 'domestic_inventory_daily',
+     ('sku', 'msku', 'asin', 'fnsku', 'warehouse_id')),
+    ('api_107', 'fba', 'fba_inventory_age_daily', ('sku', 'msku', 'asin', 'fnsku', 'warehouse_id')),
+    ('api_057', 'default', 'buyer_voice_daily', ('id', 'sku', 'msku', 'asin', 'fnsku', 'market_id')),
+)
+page_tables = {'api_107': 'api_107_inventory_page', 'api_057': 'api_057_customervoice_page'}
+views = ('domestic_inventory_current', 'fba_inventory_current', 'product_voice_of_customer')
+
+
+def database():
+    target = '(VALUES ' + ','.join(f"('{dataset}', '{scope}', '{table}')"
+                                    for dataset, scope, table, _ in datasets) + ')'
+    counts = []
+    for _, _, table, columns in datasets:
+        nulls = ', '.join(f"'{column}', count(*) FILTER (WHERE {column} IS NULL)" for column in columns)
+        counts.append(f"""SELECT '{table}' AS detail_table, batch_id, count(*) AS detail_count,
+                         jsonb_build_object({nulls}) AS null_counts
+                         FROM core.{table}, bounds WHERE snapshot_day BETWEEN first_day AND today
+                         GROUP BY batch_id""")
+    pending = []
+    for dataset, page in page_tables.items():
+        pending.append(f"""SELECT b.dataset, b.source_account, b.scope_key,
+                   (b.finished_at AT TIME ZONE 'Asia/Shanghai')::date AS snapshot_day,
+                   count(DISTINCT b.batch_id) AS batches, count(*) AS pages
+            FROM raw.collection_batch b JOIN raw.{page} p USING (batch_id, dataset)
+            WHERE b.dataset = '{dataset}' AND b.status = 'published'
+              AND NOT EXISTS (SELECT 1 FROM raw.current_batch c WHERE c.batch_id = b.batch_id)
+            GROUP BY b.dataset, b.source_account, b.scope_key, snapshot_day""")
+    storage = ','.join(f"('core.{table}')" for table in (publication, *(item[2] for item in datasets)))
+    view_checks = ','.join(f"'{view}', EXISTS (SELECT 1 FROM mart.{view})" for view in views)
+    sql = f"""BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL statement_timeout = '35s';
+SET LOCAL TIME ZONE 'Asia/Shanghai';
+WITH bounds AS (
+    SELECT greatest(date '2026-12-25', current_date - 399) AS first_day, current_date AS today
+), targets(dataset, scope, detail_table) AS {target}, current_scopes AS (
+    SELECT t.*, b.source_account, b.scope_key, c.batch_id, c.published_at::date AS published_day
+    FROM raw.current_batch c JOIN raw.collection_batch b USING (dataset, source_account, scope_key, batch_id)
+    JOIN targets t ON t.dataset = b.dataset
+       AND t.scope = COALESCE(b.scope->>'warehouse_scope', CASE b.dataset WHEN 'api_107' THEN 'fba' ELSE 'default' END)
+    WHERE c.status = 'published' AND b.status = 'published'
+), published AS (
+    SELECT p.*, t.scope, t.detail_table
+    FROM core.{publication} p JOIN raw.collection_batch b USING (batch_id)
+    JOIN targets t ON t.dataset = p.dataset
+       AND t.scope = COALESCE(b.scope->>'warehouse_scope', CASE p.dataset WHEN 'api_107' THEN 'fba' ELSE 'default' END)
+    CROSS JOIN bounds WHERE p.snapshot_day BETWEEN first_day AND today
+), scope_days AS (
+    SELECT c.dataset, c.source_account, c.scope_key, c.scope, c.detail_table, days.day::date AS snapshot_day
+    FROM current_scopes c CROSS JOIN bounds
+    CROSS JOIN LATERAL generate_series(first_day::timestamp, today::timestamp, interval '1 day') days(day)
+    UNION
+    SELECT dataset, source_account, scope_key, scope, detail_table, snapshot_day FROM published
+), detail_counts AS ({' UNION ALL '.join(counts)}),
+pending AS ({' UNION ALL '.join(pending)}),
+daily AS (
+    SELECT d.dataset, d.scope, md5(d.source_account) AS account_digest, md5(d.scope_key) AS scope_digest,
+           d.snapshot_day, to_jsonb(p.batch_id IS NOT NULL) AS publication_present,
+           p.published_at, p.row_count, p.batch_id, c.batch_id AS current_batch_id,
+           c.published_day AS current_batch_day, p.batch_id = c.batch_id AS matches_current_batch,
+           CASE WHEN p.batch_id IS NOT NULL THEN coalesce(k.detail_count, 0) END AS detail_count,
+           COALESCE(k.detail_count, 0) = p.row_count AS detail_matches,
+           COALESCE(k.null_counts, empty.null_counts) AS null_counts,
+           COALESCE(s.batches, 0) AS superseded_batches_with_pages, COALESCE(s.pages, 0) AS superseded_pages
+    FROM scope_days d LEFT JOIN published p USING (dataset, source_account, scope_key, snapshot_day)
+    LEFT JOIN current_scopes c USING (dataset, source_account, scope_key)
+    LEFT JOIN detail_counts k ON k.batch_id = p.batch_id AND k.detail_table = d.detail_table
+    LEFT JOIN pending s USING (dataset, source_account, scope_key, snapshot_day)
+    LEFT JOIN LATERAL (
+        SELECT jsonb_object_agg(column_name, 0) AS null_counts
+        FROM (VALUES {','.join(f"('{table}', '{column}')" for _, _, table, cols in datasets for column in cols)})
+            AS keys(detail_table, column_name) WHERE keys.detail_table = d.detail_table
+    ) empty ON p.batch_id IS NOT NULL
+)
+SELECT json_build_object('first_day', first_day, 'last_day', today,
+    'current_scopes', (SELECT coalesce(json_agg(DISTINCT dataset || '/' || scope), '[]'::json) FROM current_scopes),
+    'daily', (SELECT coalesce(json_agg(d ORDER BY d.dataset, d.scope, d.account_digest, d.scope_digest, d.snapshot_day),
+                            '[]'::json) FROM daily d),
+    'pending', (SELECT coalesce(sum(batches), 0) FROM pending),
+    'storage', (SELECT json_object_agg(name, json_build_object('table_bytes', pg_table_size(name::regclass),
+                                                    'index_bytes', pg_indexes_size(name::regclass)))
+                FROM (VALUES {storage}) AS tables(name))) FROM bounds;
+SET LOCAL ROLE yfn_reader;
+SELECT json_build_object({view_checks});
+COMMIT;"""
+    output = subprocess.run(
+        ('docker', 'exec', '-i', 'yfn-postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
+         '-U', 'yfn_admin', '-d', 'yfn_data'), input=sql, text=True, capture_output=True,
+        timeout=75, check=True).stdout.splitlines()
+    report, current_views = map(json.loads, output)
+    report['current_views_have_rows'] = current_views
+    return report
+
+
+def jobs():
+    results = {}
+    root = (data / 'log').resolve(strict=True)
+    uri = (data / 'db/database.sqlite').as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('BEGIN')
+        for job in (37, 60):
+            row = db.execute("""SELECT status, exit_code, started_at, finished_at, log_path
+                FROM RunningInstances WHERE cron_id = ?
+                ORDER BY CASE WHEN started_at > 100000000000 THEN started_at / 1000.0
+                              ELSE started_at END DESC, id DESC LIMIT 1""", (job,)).fetchone()
+            if row is None:
+                results[job] = {'observed': False}
+                failed.append(f'latest_run_missing:{job}')
+                continue
+            status, exit_code, start, finish, log_path = row
+            results[job] = {'observed': True, 'status': status, 'exit_code': exit_code,
+                            'started_at': start, 'finished_at': finish, 'retention_failure_lines': None}
+            if not finish or exit_code not in (0, '0'):
+                failed.append(f'latest_run_incomplete_or_failed:{job}')
+            if not log_path:
+                failed.append(f'latest_log_missing:{job}')
+                continue
+            candidates = {(base / log_path).resolve() for base in (root, data)}
+            paths = [path for path in candidates if path.is_relative_to(root) and path.is_file()]
+            if len(paths) != 1:
+                failed.append(f'latest_log_missing_or_ambiguous:{job}')
+                continue
+            try:
+                with paths[0].open('rb') as log:
+                    lines = sum(b'DAILY_SNAPSHOT_RETENTION_FAILED' in line for line in log)
+            except OSError:
+                failed.append(f'latest_log_unreadable:{job}')
+                continue
+            results[job]['retention_failure_lines'] = lines
+            if lines:
+                failed.append(f'latest_log_has_retention_failure:{job}')
+    return results
+
+
+result = {'ok': False, 'failed_conditions': [], 'digests': {}}
+failed = result['failed_conditions']
+try:
+    evidence = database()
+    result['database'] = evidence
+    for dataset, scope, _, _ in datasets:
+        if f'{dataset}/{scope}' not in evidence['current_scopes']:
+            failed.append(f'current_scope_missing:{dataset}/{scope}')
+    for row in evidence['daily']:
+        label = f"{row['dataset']}/{row['scope']}:{row['snapshot_day']}"
+        if not row['publication_present']:
+            failed.append('daily_publication_missing:' + label)
+        elif not row['detail_matches']:
+            failed.append('detail_row_count_mismatch:' + label)
+        if row['snapshot_day'] == row['current_batch_day'] and not row['matches_current_batch']:
+            failed.append('same_day_current_batch_mismatch:' + label)
+    if evidence['pending']:
+        failed.append('superseded_batches_still_have_raw_pages')
+    for view, has_rows in evidence['current_views_have_rows'].items():
+        if not has_rows:
+            failed.append('current_view_empty:' + view)
+except Exception:
+    failed.append('database_verification_failed')
+try:
+    result['jobs'] = jobs()
+except Exception:
+    failed.append('job_verification_failed')
+for name in ('raw_collect.py', 'daily_snapshot_retention.py'):
+    try:
+        result['digests'][name] = hashlib.sha256((scripts / name).read_bytes()).hexdigest()
+    except OSError:
+        failed.append('live_digest_unavailable:' + name)
+result['failed_conditions'] = sorted(set(failed))
+result['ok'] = not failed
+print(json.dumps(result, separators=(',', ':')))
+PY

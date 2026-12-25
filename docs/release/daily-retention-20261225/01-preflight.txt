@@ -1,0 +1,191 @@
+# Coordinator runs this phase only after approval. Output is one JSON line.
+set -eu
+sudo -n python3 -B - <<'PY'
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+
+data = Path('/opt/yfn-qinglong/data')
+scripts = data / 'scripts/yfn_new'
+pg = ('docker', 'exec', 'yfn-postgres')
+# Repository baseline is 54c79327ec8f13968dd045de3b3446107a26cd0b.
+# For the comparison only, normalize CRLF to LF on both sides, with no other changes.
+expected = 'cf10b6ab58163d952e09d0d8db246c199323d1053f1f0e12ed56c3a13a4263db'
+names = ('daily_snapshot_publication', 'domestic_inventory_daily',
+         'fba_inventory_age_daily', 'buyer_voice_daily')
+page_tables = {'api_107': 'api_107_inventory_page', 'api_057': 'api_057_customervoice_page'}
+scopes = (('api_107', 'fba'), ('api_107', 'domestic_transit'), ('api_057', 'default'))
+privileges = {'raw.collection_batch': ('SELECT', 'INSERT', 'UPDATE'),
+              'raw.current_batch': ('SELECT', 'INSERT', 'UPDATE')}
+for table in page_tables.values():
+    privileges['raw.' + table] = ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
+
+
+def run(*args, **kwargs):
+    return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=25, **kwargs).strip()
+
+
+def collector():
+    files = {}
+    for name in ('raw_collect.py', 'daily_snapshot_retention.py'):
+        path = scripts / name
+        content = path.read_bytes() if path.is_file() else None
+        files[name] = {'sha256': hashlib.sha256(content).hexdigest() if content is not None else None}
+        if name == 'raw_collect.py':
+            normalized = hashlib.sha256(content.replace(b'\r\n', b'\n')).hexdigest() if content is not None else None
+            files[name].update(sha256_lf=normalized, expected_sha256_lf=expected,
+                               matches_before_change=normalized == expected)
+    # Resolve modules in the deployed collector interpreter, without importing application modules.
+    probe = '''import importlib.machinery, importlib.util, json, sys
+sys.path.insert(0, '/ql/data/scripts/yfn_new')
+modules = ('json', 'sys', 'contextlib', 'psycopg', 'simplejson', 'product_reviews_project', 'raw_plan', 'contracts')
+specs = {name: importlib.util.find_spec(name) for name in modules}
+found = {name: spec is not None for name, spec in specs.items()}
+package = specs['psycopg']
+found['psycopg.sql'] = bool(package and importlib.machinery.PathFinder.find_spec('psycopg.sql', package.submodule_search_locations))
+print(json.dumps(found))'''
+    modules = json.loads(run('docker', 'exec', 'yfn-qinglong',
+                             '/ql/data/yfn-new-private/venv/bin/python', '-B', '-c', probe))
+    return {'files': files, 'writer_modules_present': modules}
+
+
+def database():
+    objects = ', '.join(f"('{schema}.{name}')" for schema in ('core', 'mart') for name in names)
+    grants = ', '.join(f"('{table}', '{right}')" for table, rights in privileges.items() for right in rights)
+    batches = ' UNION ALL '.join(f"""
+        SELECT b.dataset, COALESCE(b.scope->>'warehouse_scope', '{default}') AS scope,
+               c.published_at, b.page_count, b.row_count, p.stored_page_count, p.stored_payload_bytes,
+               old.superseded_with_pages
+        FROM raw.current_batch c JOIN raw.collection_batch b USING (batch_id, dataset, source_account, scope_key)
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS stored_page_count, COALESCE(sum(pg_column_size(payload)), 0) AS stored_payload_bytes
+            FROM raw.{table} p WHERE p.batch_id = b.batch_id
+        ) p CROSS JOIN LATERAL (
+            SELECT count(*) AS superseded_with_pages FROM raw.collection_batch previous
+            WHERE previous.dataset = b.dataset AND previous.source_account = b.source_account
+              AND previous.scope_key = b.scope_key AND previous.status = 'published'
+              AND previous.batch_id <> b.batch_id
+              AND EXISTS (SELECT 1 FROM raw.{table} p WHERE p.batch_id = previous.batch_id)
+        ) old WHERE b.dataset = '{dataset}' AND b.status = 'published'
+        """ for dataset, table in page_tables.items()
+        for default in ('fba' if dataset == 'api_107' else 'default',))
+    sql = f"""BEGIN READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SET LOCAL TIME ZONE 'Asia/Shanghai';
+WITH collector AS (SELECT (SELECT oid FROM pg_roles WHERE rolname = 'yfn_collector') AS oid),
+     objects(name) AS (VALUES {objects}), grants(relation, privilege) AS (VALUES {grants}),
+     batches AS ({batches})
+SELECT json_build_object(
+    'latest_registered_migrations', (SELECT json_agg(v ORDER BY v.version DESC)
+        FROM (SELECT version, applied_at FROM core.schema_version ORDER BY version DESC LIMIT 10) v),
+    'unregistered_migration_evidence', json_build_object(
+        '0052', EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('mart.fba_inventory_current')
+                         AND attname = 'erp_inbound_receiving' AND NOT attisdropped),
+        '0053', COALESCE(strpos(pg_get_viewdef(to_regclass('mart.top100_product')), 'sellersprite:asin_list') > 0, false),
+        '0054', to_regclass('ops.voc_tag') IS NOT NULL AND to_regclass('ops.voc_text_analysis') IS NOT NULL),
+    'new_objects_absent', (SELECT json_object_agg(name, to_regclass(name) IS NULL) FROM objects),
+    'roles', json_build_object('yfn_collector', collector.oid IS NOT NULL,
+        'yfn_reader', EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'yfn_reader')),
+    'collector_table_rights', (SELECT json_object_agg(relation || ' ' || privilege,
+        COALESCE(has_table_privilege(collector.oid, to_regclass(relation), privilege), false)) FROM grants),
+    'collector_core_usage', COALESCE(has_schema_privilege(collector.oid, 'core', 'USAGE'), false),
+    'current_batches', COALESCE((SELECT json_agg(b ORDER BY dataset, scope, published_at) FROM batches b), '[]'::json),
+    'database_bytes', pg_database_size(current_database()),
+    'data_directory', current_setting('data_directory'))
+FROM collector;
+COMMIT;"""
+    return json.loads(run('docker', 'exec', '-i', 'yfn-postgres', 'psql', '-XAtq', '-v',
+                          'ON_ERROR_STOP=1', '-U', 'yfn_admin', '-d', 'yfn_data', input=sql))
+
+
+def jobs():
+    selector = re.compile(r'(?:^|[/\s])yfn_raw\.py\s+.*?--interface(?:=|\s+)[\'"]?(107|057)(?!\d)')
+    initial = re.compile(r'--mode(?:=|\s+)[\'"]?initial\b')
+    active = {match[1] for line in run('docker', 'top', 'yfn-qinglong', '-eo', 'pid,args').splitlines()[1:]
+              if (match := selector.search(line))}
+    matched = {'107': [], '057': []}
+    uri = (data / 'db/database.sqlite').as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db:
+        db.execute('PRAGMA query_only=ON')
+        for job_id, command, schedule, disabled in db.execute(
+                'SELECT id, command, schedule, isDisabled FROM Crontabs'):
+            match = selector.search(command or '')
+            if not match or initial.search(command):
+                continue
+            running, last_success = db.execute("""
+                SELECT EXISTS (SELECT 1 FROM RunningInstances WHERE cron_id = ?
+                           AND (finished_at IS NULL OR finished_at = '' OR exit_code IS NULL OR exit_code = '')),
+                       (SELECT max(finished_at) FROM RunningInstances WHERE cron_id = ?
+                           AND finished_at IS NOT NULL AND finished_at <> '' AND exit_code IN (0, '0'))
+            """, (job_id, job_id)).fetchone()
+            matched[match[1]].append({'id': job_id, 'enabled': disabled == 0, 'schedule': schedule,
+                                      'running_now': bool(running) or match[1] in active,
+                                      'last_success_at': last_success})
+    # One daily 107 invocation plans both warehouse scopes (collector-warehouse-147/04-run.txt).
+    return {f'{dataset}/{scope}': {'exists': bool(entries), 'running_now': code in active or
+                                  any(job['running_now'] for job in entries), 'matches': entries}
+            for dataset, scope in scopes for code in (dataset[-3:],) for entries in (matched[code],)}
+
+
+result = {'ok': False, 'failed_conditions': []}
+failed = result['failed_conditions']
+for name, check in (('collector', collector), ('database', database), ('jobs', jobs)):
+    try:
+        result[name] = check()
+    except Exception as error:
+        result[name] = {'error_type': type(error).__name__}
+        failed.append(name + '_check_failed')
+
+if 'collector_check_failed' not in failed:
+    evidence = result['collector']
+    if not evidence['files']['raw_collect.py']['matches_before_change']:
+        failed.append('raw_collect_baseline_mismatch')
+    failed.extend('missing_module:' + name for name, present in evidence['writer_modules_present'].items() if not present)
+
+if 'database_check_failed' not in failed:
+    evidence = result['database']
+    directory = evidence.pop('data_directory')
+    failed.extend('object_already_exists:' + name for name, absent in evidence['new_objects_absent'].items() if not absent)
+    if any(row['version'] == 55 for row in evidence['latest_registered_migrations'] or []):
+        failed.append('migration_0055_already_registered')
+    failed.extend('missing_role:' + name for name, exists in evidence['roles'].items() if not exists)
+    failed.extend('missing_collector_right:' + name for name, granted in evidence['collector_table_rights'].items() if not granted)
+    if not evidence['collector_core_usage']:
+        failed.append('missing_collector_core_usage')
+    batches = evidence['current_batches']
+    present = {(batch['dataset'], batch['scope']) for batch in batches}
+    missing = set(scopes) - present
+    failed.extend(f'missing_current_batch:{dataset}/{scope}' for dataset, scope in sorted(missing))
+    for batch in batches:
+        if batch['page_count'] != batch['stored_page_count']:
+            failed.append(f"current_page_count_mismatch:{batch['dataset']}/{batch['scope']}")
+    estimate = 400 * sum(batch['stored_payload_bytes'] for batch in batches) if not missing else None
+    result['storage'] = {'estimate_400_day_bytes': estimate,
+                         'estimate_basis': '400 times current stored raw payload bytes across scopes; excludes row, index and WAL overhead'}
+    try:
+        free = int(run(*pg, 'df', '-PB1', '--', directory).splitlines()[-1].split()[3])
+        result['storage'].update(database_filesystem_free_bytes=free,
+                                 collector_filesystem_free_bytes=shutil.disk_usage(scripts).free)
+        if estimate is not None and free < estimate:
+            failed.append('database_free_bytes_below_400_day_estimate')
+    except Exception as error:
+        result['storage']['error_type'] = type(error).__name__
+        failed.append('disk_check_failed')
+
+if 'jobs_check_failed' not in failed:
+    for scope, job in result['jobs'].items():
+        if len(job['matches']) != 1:
+            failed.append('expected_one_job:' + scope)
+        elif not job['matches'][0]['enabled'] or not job['matches'][0]['schedule']:
+            failed.append('job_not_enabled_and_scheduled:' + scope)
+        if job['running_now']:
+            failed.append('job_running:' + scope)
+
+result['ok'] = not failed
+print(json.dumps(result, separators=(',', ':')))
+PY

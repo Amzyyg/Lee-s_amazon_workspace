@@ -1,0 +1,253 @@
+# 恢复旧采集脚本，移除留存模块，保留历史及尚未留成的旧原始页。
+sudo -n python3 -B - 2>/dev/null <<'PY' || printf '%s\n' '{"ok":false,"failed_conditions":["remote_runner_failed"],"digests":{}}'
+from contextlib import closing
+from datetime import datetime, timedelta
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+import subprocess
+from zoneinfo import ZoneInfo
+import tempfile
+
+data = Path('/opt/yfn-qinglong/data')
+stage = data / 'retention-release-20261225'
+scripts = data / 'scripts/yfn_new'
+backup = data / 'retention-release-20261225-backup'
+names = ('daily_snapshot_publication', 'domestic_inventory_daily',
+         'fba_inventory_age_daily', 'buyer_voice_daily')
+objects = tuple(f'{schema}.{name}' for schema in ('core', 'mart') for name in names)
+expected = {
+    '0055_daily_snapshot_retention.sql': '3d64f4b66827e73311bb607c660b3d5eba20ab9a35bce07ee7e52e66983c226b',
+    'raw_collect.py': '5763025bee29ccc5c7bb661afeb130c902b023590df11e1841596b2e7ee66cb3',
+    'daily_snapshot_retention.py': '0b6d1318f95f4e62f0995c69d1b2d99bbad6182f6766fcd09c5781c7956a9823',
+}
+class Refusal(Exception):
+    pass
+
+
+def require(condition, failure):
+    if not condition:
+        raise Refusal(failure)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def staged():
+    require(stage.is_dir() and not stage.is_symlink() and stage.stat().st_uid == 0
+            and stat.S_IMODE(stage.stat().st_mode) == 0o700, 'staging_not_private')
+    lease = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    for name, wanted in expected.items():
+        path = stage / name
+        require(path.is_file() and not path.is_symlink(), 'staged_file_absent:' + name)
+        result['digests'][name] = digest(path)
+        require(result['digests'][name] == wanted, 'staged_digest_mismatch:' + name)
+    return lease
+
+
+def run(*args, **kwargs):
+    return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=25,
+                                   **kwargs).strip()
+
+
+def psql(sql, timeout=45):
+    return subprocess.run(
+        ('docker', 'exec', '-i', 'yfn-postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
+         '-U', 'yfn_admin', '-d', 'yfn_data'), input=sql, text=True, capture_output=True,
+        timeout=timeout, check=True).stdout.strip()
+
+
+def guard_jobs(avoid_due):
+    selector = re.compile(r'(?:^|[/\s])yfn_raw\.py\s+.*?--interface(?:=|\s+)[\'"]?(107|057)(?!\d)')
+    processes = run('docker', 'top', 'yfn-qinglong', '-eo', 'pid,args').splitlines()[1:]
+    require(not any(selector.search(line) or re.search(r'-m\s+daily_snapshot_retention\b', line)
+                    for line in processes), 'collection_process_running')
+    programs = {37: ('057', '32 1 * * *', 32), 60: ('107', '50 1 * * *', 50)}
+    if avoid_due:
+        require(run('docker', 'exec', 'yfn-qinglong', 'date', '+%z') == '+0800',
+                'scheduler_timezone_changed')
+    now = datetime.now(ZoneInfo('Asia/Shanghai'))
+    uri = (data / 'db/database.sqlite').as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db:
+        db.execute('PRAGMA query_only=ON')
+        for job, (code, schedule, minute) in programs.items():
+            row = db.execute('SELECT command, schedule, isDisabled FROM Crontabs WHERE id = ?',
+                             (job,)).fetchone()
+            match = selector.search(row[0] or '') if row else None
+            require(match and match[1] == code and
+                    not re.search(r'--mode(?:=|\s+)[\'"]?initial\b', row[0]),
+                    f'job_definition_changed:{job}')
+            running = db.execute("""SELECT 1 FROM RunningInstances WHERE cron_id = ?
+                AND (finished_at IS NULL OR finished_at = '' OR exit_code IS NULL OR exit_code = '')
+                LIMIT 1""", (job,)).fetchone()
+            require(not running, f'job_running:{job}')
+            if avoid_due:
+                require(row[1] == schedule and row[2] == 0, f'job_schedule_changed:{job}')
+                due = now.replace(hour=1, minute=minute, second=0, microsecond=0)
+                if due < now:
+                    # Include the minute already handed to the scheduler.
+                    require((now - due).total_seconds() >= 60, f'job_due_within_15_minutes:{job}')
+                    due += timedelta(days=1)
+                require((due - now).total_seconds() > 900, f'job_due_within_15_minutes:{job}')
+
+old_hash = 'cf10b6ab58163d952e09d0d8db246c199323d1053f1f0e12ed56c3a13a4263db'
+raw = scripts / 'raw_collect.py'
+module = scripts / 'daily_snapshot_retention.py'
+saved = backup / raw.name
+
+
+def file_matches(path, sha):
+    return not path.is_symlink() and path.is_file() and digest(path) == sha
+
+
+def identity(path):
+    info = path.stat()
+    return info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)
+
+
+def put(source, target, info, replace):
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix='.' + target.name + '-',
+                                     delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            output.write(source.read_bytes())
+            output.flush()
+            os.fchown(output.fileno(), *info[:2])
+            os.fchmod(output.fileno(), info[2])
+            os.fsync(output.fileno())
+            if replace:
+                os.replace(temporary, target)
+            else:
+                os.link(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def import_check(with_retention):
+    probe = '''import sys
+import psycopg
+def offline(*args, **kwargs):
+    raise RuntimeError("offline import check")
+def audit(event, args):
+    if event.startswith("socket.") or event in ("subprocess.Popen", "os.system"):
+        offline()
+sys.addaudithook(audit)
+psycopg.connect = offline
+sys.path.insert(0, "/ql/data/scripts/yfn_new")
+import raw_collect
+assert raw_collect.__file__ == "/ql/data/scripts/yfn_new/raw_collect.py"
+assert callable(raw_collect.publish)
+if sys.argv[1] == "new":
+    import daily_snapshot_retention
+    assert daily_snapshot_retention.__file__ == "/ql/data/scripts/yfn_new/daily_snapshot_retention.py"
+    assert callable(daily_snapshot_retention.run_pass) and callable(raw_collect.run_retention)
+'''
+    run('docker', 'exec', 'yfn-qinglong', '/ql/data/yfn-new-private/venv/bin/python',
+        '-B', '-X', 'pycache_prefix=/ql/data/retention-release-20261225/compile-cache',
+        '-c', probe, 'new' if with_retention else 'old')
+
+
+def cleanup_pending():
+    page_tables = {'api_107': 'api_107_inventory_page', 'api_057': 'api_057_customervoice_page'}
+    sql = """BEGIN;
+SET LOCAL lock_timeout = '10s';
+SET LOCAL statement_timeout = '30s';
+LOCK TABLE raw.collection_batch, raw.current_batch, raw.entity_head,
+           raw.api_107_inventory_page, raw.api_057_customervoice_page IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE core.daily_snapshot_publication IN SHARE MODE;
+"""
+    for dataset, table in page_tables.items():
+        sql += f"""
+WITH pending AS MATERIALIZED (
+    SELECT b.batch_id, b.dataset, b.source_account, b.scope_key, b.finished_at
+    FROM raw.collection_batch b
+    WHERE b.dataset = '{dataset}' AND b.status = 'published'
+      AND NOT EXISTS (SELECT 1 FROM raw.current_batch c WHERE c.batch_id = b.batch_id)
+      AND EXISTS (SELECT 1 FROM raw.{table} p WHERE p.batch_id = b.batch_id AND p.dataset = b.dataset)
+), removed AS (
+    DELETE FROM raw.{table} p USING pending b
+    WHERE p.batch_id = b.batch_id AND p.dataset = b.dataset
+      AND NOT EXISTS (SELECT 1 FROM raw.entity_head e WHERE e.batch_id = b.batch_id AND e.dataset = b.dataset)
+      AND EXISTS (
+          SELECT 1 FROM core.daily_snapshot_publication d
+          WHERE d.dataset = b.dataset AND d.source_account = b.source_account AND d.scope_key = b.scope_key
+            AND d.snapshot_day = (b.finished_at AT TIME ZONE 'Asia/Shanghai')::date
+            AND (d.published_at, d.batch_id) >= (b.finished_at, b.batch_id)
+      )
+    RETURNING p.batch_id
+)
+SELECT json_build_object('dataset', '{dataset}',
+    'superseded_pages_removed', (SELECT count(*) FROM removed),
+    'superseded_batches_kept', (SELECT count(*) FROM pending b
+                               WHERE NOT EXISTS (SELECT 1 FROM removed r WHERE r.batch_id = b.batch_id)));
+"""
+    output = psql(sql + 'COMMIT;', timeout=80)
+    return [json.loads(line) for line in output.splitlines()]
+
+
+result = {'ok': False, 'failed_conditions': [], 'digests': {}}
+phase = 'stage'
+raw_restored = module_removed = restored = False
+try:
+    lease = staged()
+    phase = 'database_guard'
+    missing = psql("BEGIN READ ONLY; SET LOCAL statement_timeout = '10s'; SELECT coalesce("
+                   "string_agg(name, ',' ORDER BY name), '') FROM unnest(ARRAY[" +
+                   ','.join(f"'{name}'" for name in objects) +
+                   "]) AS names(name) WHERE to_regclass(name) IS NULL; COMMIT;")
+    require(not missing, 'migration_objects_missing')
+    phase = 'live_guard'
+    require(backup.is_dir() and not backup.is_symlink() and backup.stat().st_uid == 0
+            and stat.S_IMODE(backup.stat().st_mode) == 0o700, 'backup_not_private')
+    require(file_matches(saved, old_hash), 'original_backup_digest_mismatch')
+    result['digests']['raw_collect_backup'] = old_hash
+    require(file_matches(raw, expected[raw.name]), 'live_raw_collect_not_release_version')
+    require(file_matches(module, expected[module.name]), 'live_retention_module_not_release_version')
+    info = identity(saved)
+    require(identity(raw) == identity(module) == info, 'live_owner_or_mode_changed')
+    guard_jobs(True)
+
+    phase = 'restore_raw_collect'
+    put(saved, raw, info, replace=True)
+    raw_restored = True
+    require(file_matches(raw, old_hash) and identity(raw) == info, 'restored_raw_collect_mismatch')
+    phase = 'offline_import'
+    import_check(False)
+    phase = 'remove_retention_module'
+    require(file_matches(module, expected[module.name]), 'live_retention_module_changed')
+    module.unlink()
+    module_removed = True
+    restored = True
+    result['digests']['live_raw_collect'] = digest(raw)
+    result['digests']['live_retention_module'] = None
+    result['offline_import'] = True
+    result['collector_restored'] = True
+
+    phase = 'raw_page_cleanup'
+    guard_jobs(True)
+    try:
+        result['raw_page_cleanup'] = cleanup_pending()
+    except subprocess.TimeoutExpired:
+        raise Refusal('raw_page_cleanup_outcome_unknown_verify_before_any_retry') from None
+except BaseException as error:
+    result['failed_conditions'].append(str(error) if isinstance(error, Refusal) else phase + '_failed')
+    if raw_restored and not restored:
+        try:
+            if module_removed:
+                put(stage / module.name, module, info, replace=False)
+            put(stage / raw.name, raw, info, replace=True)
+            require(file_matches(raw, expected[raw.name]) and file_matches(module, expected[module.name]),
+                    'release_script_restore_failed')
+            result['collector_restored'] = False
+        except BaseException:
+            result['failed_conditions'].append('release_script_restore_failed')
+result['ok'] = not result['failed_conditions']
+print(json.dumps(result, separators=(',', ':')))
+PY
