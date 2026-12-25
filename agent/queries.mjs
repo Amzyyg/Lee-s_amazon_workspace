@@ -91,6 +91,8 @@ export const tools = Object.entries(routes).map(([name, { description, propertie
   name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
 }));
 
+export { validate as validateToolArgs };
+
 function validate(name, args) {
   const descriptor = tools.find(t => t.name === name);
   if (!descriptor || !Check(descriptor.inputSchema, args)) throw new Error('Invalid tool or arguments');
