@@ -1873,3 +1873,7 @@ B私有目录`/ql/data/yfn-new-private/`含collector.json、tunnel.json、known_
 ## 2026-12-24 移入：经营分析看板（用户已定删除，不再试用）
 
 | 经营分析看板（12-14 已上线） | 用真实账号登录看 [云端页面](http://{{R_IP_65l6jiwupaatijdhri4nzrvvde}}:18080/overview/business-analysis)（手机 + 桌面）；12-15 06:45 后确认青龙任务 129 首次定时运行成功 | [发布结果](release/combined-ba-20261214/RESULT.md) · [回滚顺序](release/combined-ba-20261214/00-order.txt) |
+
+## 2026-12-25 移入：11 月云端发布待验明细
+
+| 11 月云端发布：JEV Emrank（11-26）、采购 API 与异常规则计数（11-20）、ASIN 修复与整包应用（11-19）、表格展示打磨（11-10）、广州云合并更新（11-09） | JEV 真实生成质量与浏览器交互；采购视觉与真实交互；ASIN：诊断表现、监控看板多轮数据、目标管理、采集电脑自然运行；表格：极窄列换行、字体、复制交互；合并更新真实使用 | `docs/release/server-workbench/` 下 `jev-emrank-20261126/RESULT.md`、`purchase-api-20261120T094202Z/RESULT.md`、`ASIN-FIX-RELEASE-20261119.md`、`APPLICATION-RELEASE-20261119.md`、`AGENT-ADS-RELEASE-20261110.md`、`COMBINED-RELEASE-20261109.md` |

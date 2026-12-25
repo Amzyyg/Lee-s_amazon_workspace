@@ -1,6 +1,6 @@
 # 选品 Agent 契约（①类目市场调研、②指定产品调研）
 
-「Agent 经营台」内的 `/agent/console/category`、`/agent/console/product` 分别承接旧地址 `/agent/category-research`、`/agent/product-research`。两者的条件、历史、报告独立。首版只用英国站已有数据，不新增付费取数。
+「Agent 经营台」内的 `/agent/console/category`、`/agent/console/product` 分别承接旧地址 `/agent/category-research`、`/agent/product-research`。两者的条件、历史、报告独立。默认只用英国站已有数据，启用 MCP 数据服务并经用户确认后可实时取数。
 
 ## 组成
 | 部分 | 文件 | 说明 |
@@ -17,11 +17,14 @@
 经营 Agent 服务配置加 `researchDirectory`（持久目录，服务账号可写）。没有该项时选品接口返回 503 `researchUnavailable`，经营 Agent 不受影响。模型选择、`send` 和 `confirm` 的可选 `run`、报告下载见[经营台契约](Agent经营台-contract.md)。
 
 ## 接口
-前缀 `/api/agent/v2/research/{category|product}/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/send {content}`、`/edit {revision,patch}`、`/confirm {revision,useExistingOnly}`、`/stop`、`GET /:id/events?cursor=n`。
+前缀 `/api/agent/v2/research/{category|product}/sessions`：`GET|POST /`、`GET /:id`、`POST /:id/send {content}`、`/edit {revision,patch}`、`/confirm {revision,useExistingOnly,consent?}`、`/stop`、`GET /:id/events?cursor=n`。
 
 - 状态：`clarifying` 待补充、`draft` 待确认、`running`、`reported`、`blocked` 无可用数据、`stopped`、`interrupted` 重启中断、`failed`。
 - 改条件会升 `revision` 并作废之前的确认。同一版重复确认返回同一次运行；停止、中断或失败后再确认会新开一次。
-- `estimate` 含 `total`、`reusable`、`estimatedNewCalls`、`authorizedCap`。`authorizedCap` 固定为 0，由服务端决定。有缺口时须 `useExistingOnly: true`，否则 422 `snapshotGap`。
+- `estimate` 含 `total`、`reusable`、`estimatedNewCalls`、`authorizedCap`。`authorizedCap` 由服务端决定，没有取数计划时为 0。有缺口且不取数时须 `useExistingOnly: true`，否则 422 `snapshotGap`。
+- 可以取数时会话带 `plan {planId, revision, services[]}`，每项列出工具、次数和上限。付费确认带 `useExistingOnly: false` 和 `consent {planId, services: [{providerId, plannedCalls}]}`，与当前计划不一致返回 409 `planChanged`，用空改动 `/edit` 重新计算后再确认。
+- 类目不明时先确认一次类目搜索。找到多个类目时 `question.kind` 为 `node`，选中后用 `/edit` 提交 `node {id, path}`，之后的计划另行确认。
+- 某项取数失败或结果不明，保留已取得的数据并列入 `gaps`，不重发。停止后重新确认是新的一次运行，可能再次查询相同内容，次数会重新显示并确认。
 - 事件：`reset`、`state`、`delta {text}`、`end`。错误统一为 `{error:{code,message,gaps?}}`。
 - 数字用 `evidenceId` 引用，页面显示服务端给的 `display`；空值显示「未知」，不显示 0。追问的回答自带证据，之后改条件不会变。
 
@@ -41,4 +44,4 @@
 | 加强 | 还缺历史榜单、关键词 | 缺得更多 |
 
 ## 检查
-在 `agent/`：`npm ci --ignore-scripts` 后 `npm test`（选品、VOC、经营共 127 项，含 19 个对账数字和整张上架时长表）。重建数据：`node research/build-snapshot.mjs --source <主目录> --check`，缓存在主目录 `tmp/` 两个 2026-12 水管目录。
+在 `agent/`：`npm ci --ignore-scripts` 后 `npm test`（全套 190 项，含 19 个对账数字和整张上架时长表）。重建数据：`node research/build-snapshot.mjs --source <主目录> --check`，缓存在主目录 `tmp/` 两个 2026-12 水管目录。

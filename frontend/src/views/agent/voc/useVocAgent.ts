@@ -75,7 +75,7 @@ export interface SessionSummary {
   updatedAt: number | string
 }
 
-export type VocThinkingLevel = 'low' | 'medium' | 'high'
+export type VocThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh'
 
 export interface VocRunModelChoice {
   channel: string
@@ -245,7 +245,9 @@ function parseSessionRun(raw: unknown): VocSessionRun | null {
   const r = asObj(raw)
   if (!r || typeof r.channel !== 'string' || typeof r.model !== 'string') return null
   const thinking: VocThinkingLevel | null =
-    r.thinking === 'low' || r.thinking === 'medium' || r.thinking === 'high' ? r.thinking : null
+    r.thinking === 'low' || r.thinking === 'medium' || r.thinking === 'high' || r.thinking === 'xhigh'
+      ? r.thinking
+      : null
   return { channel: r.channel, model: r.model, thinking }
 }
 

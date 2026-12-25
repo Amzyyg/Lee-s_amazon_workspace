@@ -4,6 +4,8 @@ import { sendReportExport } from '../report-document.mjs';
 import { buildResearchDocument } from './document.mjs';
 import { createSessions } from './sessions.mjs';
 import { loadSnapshot } from './snapshot.mjs';
+import { planCalls, requestsForStep, researchScope } from './mcp-plan.mjs';
+import { mergeRows } from './mcp-data.mjs';
 import { buildEvidence, latestCompleteMonth, monthsEndingAt, parseLengthSpecification, reviewLength } from './metrics.mjs';
 import { buildModelInput, fallbackFollowup, parseModelJson, projectEvidenceItem, resolveMessageEvidence, resolveNarrative, salvageFollowup } from './narrative.mjs';
 
@@ -196,6 +198,28 @@ function draftScope(entry, draft, snapshot, options) {
   return { usable, title, selection };
 }
 
+function livePlan(entry, draft, revision, snapshot, services, resolvedNode) {
+  if (!draft.market || !services.some(service => service.enabled && service.agents.includes(entry)
+      && service.maxBillableCalls > 0 && ['active', 'verified'].includes(service.keyState))) return null;
+  if (entry === 'product' && ((!draft.object && !draft.keywords.length && !draft.asins.length)
+      || draft.lengths.some(length => !parseLengthSpecification(length)?.unit))) return null;
+  // A confirmed top-level path has only one segment and otherwise looks like an unresolved leaf.
+  const search = resolvedNode && !resolvedNode.includes('_') ? {
+    arguments: { marketplace: draft.market, keyword: researchScope(entry, draft, snapshot).keyword },
+    data: { items: [{ categoryId: resolvedNode, name: draft.node.path }] },
+  } : undefined;
+  const plan = planCalls({ entry, draft, snapshot, services, revision, search });
+  return plan.plannedCalls ? plan : null;
+}
+
+function matchesConsent(plan, consent) {
+  return plan && exact(consent, ['planId', 'services']) && consent.planId === plan.planId
+    && Array.isArray(consent.services) && consent.services.length === plan.services.length
+    && plan.services.every(({ providerId, plannedCalls }) => consent.services.some(service =>
+      exact(service, ['providerId', 'plannedCalls']) && service.providerId === providerId
+        && service.plannedCalls === plannedCalls));
+}
+
 function countDistinct(rows, key) {
   return new Set(rows.map(row => row[key]).filter(value => value != null)).size;
 }
@@ -269,8 +293,10 @@ function coverage(entry, draft, snapshot, scope) {
 }
 
 function scopeEvidence(entry, snapshot, draft) {
+  const context = { currency: snapshot.currency,
+    hose: !snapshot.scopeId || /水管|软管|\bhoses?\b/i.test([draft.object, draft.node?.path, ...(draft.keywords ?? [])].join(' ')) };
   if (entry === 'product') {
-    return buildEvidence({ product: productSelection(snapshot.product, draft).scoped }, entry);
+    return buildEvidence({ ...context, product: productSelection(snapshot.product, draft).scoped }, entry);
   }
   const category = snapshot.category;
   const recent = monthsInScope(category, draft.months);
@@ -278,7 +304,7 @@ function scopeEvidence(entry, snapshot, draft) {
   const rankedRows = category.rankedRows.rows.filter(row => row.rank <= draft.topN
     && (row.period === 'near30' || periodIncluded(row.period)));
   const parents = new Set(rankedRows.filter(row => row.period === 'near30').map(row => row.parentAsin));
-  const evidence = buildEvidence({ category: {
+  const evidence = buildEvidence({ ...context, category: {
     ...category,
     rankedRows: { ...category.rankedRows, rows: rankedRows },
     marketTotals: { ...category.marketTotals, rows: category.marketTotals.rows
@@ -311,6 +337,9 @@ const errors = {
   turnFailed: '调研回复暂不可用。', reportModelFailed: '模型服务调用失败，请重试。', streamLimit: '会话的连接数已达上限。',
   loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
   modelUnavailable: '所选模型暂不可用。', reportNotReady: '调研报告尚未生成。',
+  planChanged: '取数计划已变更，请更新调研范围后重新确认。',
+  noUsableData: '本次未取得可用于调研的数据，未生成报告。请检查调研范围和取数权限。',
+  mcpUnavailable: '本次无法开始取数，请检查服务设置。',
 };
 
 function fail(res, status, code, gaps) {
@@ -385,7 +414,7 @@ function selectReportEvidence(report, messages) {
     .filter(id => Object.hasOwn(evidence, id)).map(id => [id, projectEvidenceItem(evidence[id])])) };
 }
 
-export function createResearchHandler({ directory, getSnapshot = loadSnapshot, turn, resolveRun }) {
+export function createResearchHandler({ directory, getSnapshot = loadSnapshot, turn, resolveRun, mcp }) {
   const sessions = createSessions(directory);
   const feeds = createEventFeeds();
   const jobs = createTaskJobs();
@@ -394,7 +423,9 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
   function view(session) {
     const { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId, messages, cursor, error } = session;
     const report = session.report && confirmedRevision === revision ? selectReportEvidence(session.report, messages) : null;
+    const plan = session.plan;
     return { id, entry, title, state, revision, confirmedRevision, draft, question, estimate, gaps, runId,
+      ...(plan ? { plan: { planId: plan.planId, revision, services: plan.services } } : {}),
       run: session.runSettings ?? null, report, messages, cursor, error };
   }
 
@@ -404,19 +435,131 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     feeds.publish(session.entry + '/' + session.id, session.cursor, event, payload);
   }
 
-  function prepare(entry, id, revision, snapshot, options, draft) {
+  function prepare(entry, id, revision, snapshot, options, draft, services = []) {
     const scope = draftScope(entry, draft, snapshot, options);
+    const baseline = coverage(entry, draft, snapshot, scope);
+    const plan = livePlan(entry, draft, revision, snapshot, services, draft.node && sessions.get(entry, id).resolvedNode);
+    if (plan) {
+      const reusable = baseline.estimate.reusable ?? 0;
+      const estimate = { total: reusable + plan.plannedCalls, reusable, estimatedNewCalls: plan.plannedCalls,
+        authorizedCap: plan.services.reduce((sum, service) => sum + service.maxBillableCalls, 0) };
+      return sessions.setPreparation(entry, id, revision, {
+        state: 'draft', title: scope.title ?? draft.object ?? draft.node?.path, estimate, gaps: plan.gaps, plan,
+      });
+    }
     const state = scope.question ? 'clarifying' : scope.usable ? 'draft' : 'blocked';
     return sessions.setPreparation(entry, id, revision, {
-      state, title: scope.title, question: scope.question, ...coverage(entry, draft, snapshot, scope),
+      state, title: scope.title, question: scope.question, ...baseline,
     });
   }
 
-  async function runReport(session, snapshot, job, redact, selection) {
-    const { entry, id, gaps, runId, revision } = session;
+  async function collect(session, snapshot, services, signal) {
+    const { entry, id, draft, revision, runId, run: { plan } } = session;
+    const { planId, steps } = plan;
+    const labels = {
+      node: '类目定位', overview: '近期类目汇总', marketTotals: '完整月类目汇总', priceBands: '价格带分布',
+      demand: '需求词快照', currentRanks: '当期商品榜单', supplement: '跨类目补样', historicalRanks: '历史商品榜单',
+      asins: '指定参考商品', details: '商品详情', variants: '变体购买信号', reviews: '评论样本', keywords: '关键词趋势',
+    };
+    const gaps = new Map(plan.gaps.map(gap => [gap.evidenceSet, gap]));
+    const missing = (step, reason, available = 0) => gaps.set(step.stepId, {
+      evidenceSet: step.stepId, label: labels[step.stepId], requested: step.calls, available, reason,
+    });
+    signal.throwIfAborted();
+    await mcp.begin({ runId, entry, planId, revision, steps: steps.map(({ stepId, providerId, tool, calls, policyRevision }) =>
+      ({ stepId, providerId, tool, calls, policyRevision })) }, signal);
+    signal.throwIfAborted();
+    let data = mergeRows({ entry, draft, snapshot, responses: [] });
+    data.categoryId = plan.categoryId;
+    // Keep the original observation on cached rows even when a new page extends the same set.
+    for (const set of Object.values(data[entry])) {
+      for (const row of set.rows) row.observedAt = set.observedAt;
+    }
+    for (const step of steps) {
+      const { stepId, tool, providerId } = step;
+      const requests = requestsForStep(step, data);
+      let completed = 0;
+      for (const args of requests) {
+        signal.throwIfAborted();
+        let result;
+        try {
+          result = await mcp.call({ runId, stepId, providerId, tool, arguments: args }, signal);
+        } catch (error) {
+          signal.throwIfAborted();
+          missing(step, error.code === 'outcomeUnknown' ? '调用结果不确定，已计入次数，不会重复发送。'
+            : '本项取数失败，保留已经取得的数据。', completed);
+          break;
+        }
+        signal.throwIfAborted();
+        const observedAt = new Date().toISOString();
+        const response = { stepId, tool, arguments: args, data: result.data, observedAt };
+        if (stepId === 'node') {
+          const lookup = result.data.items?.length
+            ? planCalls({ entry, draft, snapshot, services, revision, search: response }) : { choices: [] };
+          if (!lookup.choices.length && !lookup.categoryId) {
+            missing(step, '未找到匹配的类目，请调整调研范围。');
+            break;
+          }
+          const next = sessions.finishLookup(entry, id, runId, lookup);
+          const saved = next.question ? next : prepare(entry, id, next.revision, snapshot, [], next.draft, services);
+          publish(saved, 'state');
+          publish(saved, 'end');
+          return null;
+        }
+        const previous = data[entry];
+        data = mergeRows({ entry, draft, snapshot: data, responses: [response] });
+        for (const set of Object.values(data[entry])) {
+          if (!set.rows) continue;
+          for (const row of set.rows) {
+            if (!Object.hasOwn(row, 'observedAt')) row.observedAt = observedAt;
+            if (stepId === 'variants' && set === data[entry].variants
+                && !previous.variants.sources.includes(row.sourceFile)) row.observedAt = observedAt;
+            if (row.detailSource) row.detailSource.observedAt ??= observedAt;
+          }
+        }
+        completed++;
+        if (completed < requests.length) sessions.recordData(entry, id, runId, data, false, [...gaps.values()]);
+      }
+      if (completed < step.calls && !gaps.has(stepId)) missing(step, '已有样本不足，无法完成后续取数。', completed);
+      sessions.recordData(entry, id, runId, data, false, [...gaps.values()]);
+    }
+    const group = data[entry];
+    const selection = entry === 'product' ? productSelection(group, draft) : null;
+    const usable = selection
+      ? selection.scoped.rankedRows.rows.some(row => row.period === 'near30' && row.asin)
+        || selection.scoped.reviews.rows.some(row => row.stars != null)
+      : group.marketTotals.rows.some(row => row.estimatedUnits != null || row.revenueGbp != null)
+        || group.rankedRows.rows.some(row => row.asin && row.period)
+        || group.priceBands.rows.some(row => row.linkCount != null) || group.demand.rows.some(row => row.searches != null);
+    const remaining = planCalls({ entry, draft, snapshot: data, services, revision });
+    for (const step of remaining.steps) {
+      if (!gaps.has(step.stepId)) missing(step, '返回的数据未覆盖所需范围。');
+    }
+    if (selection) {
+      for (const gap of coverage(entry, draft, data, { usable, selection }).gaps) {
+        if (['asins', 'lengths', 'exclusions'].includes(gap.evidenceSet) && !gaps.has(gap.evidenceSet)) {
+          gaps.set(gap.evidenceSet, gap);
+        }
+      }
+    }
+    session.gaps = [...gaps.values()];
+    sessions.recordData(entry, id, runId, data, usable, session.gaps);
+    if (!usable) throw Object.assign(new Error(errors.noUsableData), { code: 'noUsableData' });
+    return data;
+  }
+
+  async function runReport(session, snapshot, job, redact, selection, services) {
+    const { entry, id, runId, revision } = session;
     const { controller, done } = job;
     const { signal } = controller;
     try {
+      if (session.run.plan) {
+        publish(session, 'delta', '正在按确认的计划取数。');
+        snapshot = await collect(session, snapshot, services, signal);
+        if (!snapshot) return;
+        signal.throwIfAborted();
+      }
+      const gaps = session.gaps;
       const draft = { ...session.draft, ...normalizeDraftPatch({}, session.draft, nodeOptions(snapshot)) };
       const evidence = scopeEvidence(entry, snapshot, draft);
       const question = session.messages.find(item => item.role === 'user');
@@ -455,7 +598,9 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       const current = sessions.get(entry, id);
       if (current.runId === runId && current.state === 'running') {
         const code = signal.reason === 'revoked' ? 'loginRequired'
-          : signal.reason === 'authUnavailable' ? 'authUnavailable' : 'turnFailed';
+          : signal.reason === 'authUnavailable' ? 'authUnavailable'
+            : error.code === 'noUsableData' ? error.code
+              : session.run.plan && current.fetched?.runId !== runId ? 'mcpUnavailable' : 'turnFailed';
         if (error?.code === 'streamFailed' || error?.code === 'timeout') {
           sessions.recordValidation(entry, id, { operation: 'report', revision, runId, failureCode: error.code });
         }
@@ -514,8 +659,10 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
         return respond(res, 200, view(saved));
       }
       const patch = decision.patch;
+      const services = mcp ? await mcp.status() : [];
+      signal.throwIfAborted();
       const edited = sessions.edit(entry, id, revision, patch);
-      const prepared = prepare(entry, id, edited.revision, snapshot, options, edited.draft);
+      const prepared = prepare(entry, id, edited.revision, snapshot, options, edited.draft, services);
       const reply = prepared.question?.text ?? (prepared.state === 'blocked' ? '已有数据无法覆盖这个调研范围。'
         : '调研范围已更新，请确认后生成报告。');
       const saved = sessions.appendMessage(entry, id, message('assistant', [{ text: reply }]));
@@ -576,7 +723,8 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       return respond(res, 200, view(saved));
     }
     const snapshot = await (loading ??= getSnapshot());
-    const options = nodeOptions(snapshot);
+    const options = session?.question?.kind === 'node' && session.question.options.some(option => option.value.includes('_'))
+      ? session.question.options : nodeOptions(snapshot);
     if (!id) {
       if (!exact(body, [])) return fail(res, 400, 'invalidRequest');
       const created = sessions.create(entry, randomUUID(), emptyDraft(entry));
@@ -584,11 +732,16 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
       return respond(res, 201, view(prepared));
     }
     // Load the latest state after the awaited snapshot read before checking or changing revisions.
+    const hasConsent = action === 'confirm' && Object.hasOwn(body, 'consent');
+    const services = mcp && (action === 'edit' || hasConsent) ? await mcp.status() : [];
     const current = sessions.get(entry, id);
+    const choice = entry === 'product' && current.question?.kind === 'node' && exact(body.patch, ['node'])
+      && node(body.patch.node) && current.question.options.some(option => option.value === body.patch.node?.id);
     const runField = Object.hasOwn(body, 'run') ? ['run'] : [];
     if (action === 'confirm' || action === 'edit') {
-      const valid = action === 'confirm' ? exact(body, ['revision', 'useExistingOnly', ...runField]) && typeof body.useExistingOnly === 'boolean'
-        : exact(body, ['revision', 'patch']) && validPatch(entry, body.patch);
+      const valid = action === 'confirm' ? exact(body, ['revision', 'useExistingOnly', ...runField, ...(hasConsent ? ['consent'] : [])])
+        && typeof body.useExistingOnly === 'boolean' && !(hasConsent && body.useExistingOnly)
+        : exact(body, ['revision', 'patch']) && (choice || validPatch(entry, body.patch));
       if (!valid || !Number.isSafeInteger(body.revision)) return fail(res, 400, 'invalidRequest');
       if (current.revision !== body.revision) return fail(res, 409, 'staleRevision');
       if (action === 'confirm' && current.confirmedRevision === body.revision && ['running', 'reported'].includes(current.state)) {
@@ -598,9 +751,9 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     if (jobs.has(key) || current.state === 'running') return fail(res, 409, 'running');
     if (action === 'edit') {
       const patch = JSON.parse(JSON.stringify(body.patch, (_key, value) => typeof value === 'string' ? redact(value) : value));
-      if (!validPatch(entry, patch)) return fail(res, 400, 'invalidRequest');
-      const edited = sessions.edit(entry, id, body.revision, normalizeDraftPatch(patch, current.draft, options));
-      const prepared = prepare(entry, id, edited.revision, snapshot, options, edited.draft);
+      if (!choice && !validPatch(entry, patch)) return fail(res, 400, 'invalidRequest');
+      const edited = sessions.edit(entry, id, body.revision, choice ? patch : normalizeDraftPatch(patch, current.draft, options));
+      const prepared = prepare(entry, id, edited.revision, snapshot, options, edited.draft, services);
       publish(prepared, 'state');
       feeds.retire(key);
       return respond(res, 200, view(prepared));
@@ -608,10 +761,26 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     if (action === 'send' && (!exact(body, ['content', ...runField]) || !text(body.content, 8192))) {
       return fail(res, 400, 'invalidRequest');
     }
+    let existing;
     if (action === 'confirm') {
       if (current.state === 'clarifying') return fail(res, 400, 'invalidRequest');
-      if (current.state === 'blocked' || (current.gaps.length && !body.useExistingOnly)) {
-        return fail(res, 422, 'snapshotGap', current.gaps);
+      if (hasConsent) {
+        const plan = livePlan(entry, current.draft, current.revision, snapshot, services, current.resolvedNode);
+        if (!matchesConsent(current.plan, body.consent) || !matchesConsent(plan, body.consent)) {
+          return fail(res, 409, 'planChanged');
+        }
+      } else {
+        const scope = draftScope(entry, current.draft, snapshot, options);
+        if (current.fetched?.revision === current.revision && current.fetched.usable) {
+          existing = { estimate: current.estimate, gaps: current.gaps, snapshot: current.fetched.snapshot };
+        } else if (current.plan || current.run?.plan) {
+          if (!scope.usable) return fail(res, 422, 'snapshotGap', current.gaps);
+          existing = coverage(entry, current.draft, snapshot, scope);
+        }
+        const gaps = existing?.gaps ?? current.gaps;
+        if (current.state === 'blocked' || (gaps.length && !body.useExistingOnly)) {
+          return fail(res, 422, 'snapshotGap', gaps);
+        }
       }
     }
     let selection;
@@ -633,14 +802,14 @@ export function createResearchHandler({ directory, getSnapshot = loadSnapshot, t
     let running;
     try {
       if (action === 'send') return send(current, redact(body.content.trim()), snapshot, options, task, redact, res, selection);
-      sessions.confirm(entry, id, body.revision, body.useExistingOnly, selection);
+      sessions.confirm(entry, id, body.revision, body.useExistingOnly, selection, body.consent, existing);
       running = sessions.get(entry, id);
       publish(running, 'state');
     } catch (error) {
       task.done();
       throw error;
     }
-    void runReport(running, snapshot, task, redact, selection);
+    void runReport(running, existing?.snapshot ?? snapshot, task, redact, selection, services);
     return respond(res, 202, view(running));
   };
 }

@@ -10,13 +10,14 @@
 - 渠道和模型成对保存，避免选出不存在的组合。思考档单独保存。
 - 运行开始时定下 `{channel, model, thinking}` 并写进会话文件的 `runSettings`，中途改设置不影响这次运行，纠错重试也用同一份。追问按追问开始时的设置。会话文件原有的 `run`（运行进度）不动。
 - 选中的模型不可用时报错，不自动换别的模型。
-- 渠道地址和密钥只在服务端配置，接口不返回、不接收。
-- 思考档按模型登记：服务配置 `models[].thinking`（如 `["low","medium","high"]`）只写实测可用的档。没写时，`reasoning` 为真的模型只有 `low`，其余没有思考档。
-- `medium`、`high` 在原有回答长度之外另加 8192、16384 的思考长度，避免挤掉回答导致报告截断。`low` 与现状完全一致。经营聊天固定 `low`。
-- 三个智能体的取数都由代码完成，目前不调用 MCP。`mcps` 固定返回空数组，页面照实显示“未接入”，不做假开关。
+- 渠道在页面管理。密钥只填不回显，接口只返回 `hasKey`；改地址必须重填密钥。
+- 思考档为低、中、高、超高（`low`、`medium`、`high`、`xhigh`），按模型勾选。旧配置导入时没写档位的，`reasoning` 为真的模型只有 `low`，其余没有。
+- 超高档必须真实发送，协议做不到就报错，不降档。
+- `medium`、`high`、`xhigh` 在原有回答长度之外另加 8192、16384、32768 的思考长度，避免挤掉回答导致报告截断。`low` 与现状完全一致。经营聊天固定 `low`。
+- 取数由代码完成，模型不直接调用 MCP。只有选品的两个智能体可在用户确认后经 MCP 取数，见下方“MCP 数据服务”。
 
 ### 存放
-服务配置加 `settingsDirectory`（持久目录，服务账号可写），一个 JSON 文件，原子改名写入。没有该项时可以读内置默认，保存返回 503 `settingsUnavailable`。
+服务配置加 `settingsDirectory`（持久目录，服务账号可写），一个 JSON 文件，原子改名写入。没有该项时可以读内置默认，保存返回 503 `settingsUnavailable`。渠道和密钥也存在这个目录，Linux 上目录须为 0700、文件 0600。首次读取时导入旧 `settings.json` 和服务配置里的渠道，旧文件不改动，便于回退。
 
 ### 接口
 前缀 `/api/agent/v2`。`/console`、`/settings` 和三个智能体的接口，错误统一为 `{error:{code,message}}`。
@@ -27,11 +28,11 @@
   agents: { id: 'category' | 'product' | 'voc', available: boolean }[],
   running: { active: number, limit: 2 },
   models: { channel: string, model: string, ready: boolean, thinking: Thinking[] }[],
-  mcps: [],
+  mcps: McpService[],
   settings: Settings,
   effective: Record<AgentId, { channel: string, model: string, thinking: Thinking | null, ready: boolean } | null>
 }
-type Thinking = 'low' | 'medium' | 'high'
+type Thinking = 'low' | 'medium' | 'high' | 'xhigh'
 type ModelChoice = { channel: string, model: string }
 type Settings = {
   revision: number,
@@ -50,7 +51,19 @@ type Settings = {
 
 会话详情多一个 `run: { channel, model, thinking } | null`，取自 `runSettings`。旧会话没有记录，返回 `null`。
 
-`POST /probe {channel, model, kind: 'stream'|'tool'|'thinking'}` 连通测试，请求、返回和错误格式 `{code}` 与原来相同，只是从经营聊天挪到公共层。新页面只用 `stream`，由用户点按钮触发，会产生一次很小的模型调用。
+`POST /probe {channel, model, kind: 'stream'|'tool'|'thinking'}` 连通测试，请求、返回和错误格式 `{code}` 与原来相同，只是从经营聊天挪到公共层。`kind` 为 `thinking` 时可带 `thinking` 指定档位。由用户点按钮触发，会产生一次很小的模型调用，结果只在当前页面显示。
+
+## 模型渠道
+- `GET /channels` 返回 `{revision, writable, channels}`。渠道为 `{id, name, protocol, baseUrl, hasKey, enabled, models}`，模型为 `{id, enabled, thinking, contextWindow, maxTokens}`，后两项为空表示按服务商默认。
+- `POST /channels {revision, op, ...}`：`createChannel`、`updateChannel`、`deleteChannel`、`createModel`、`createModels`、`updateModel`、`deleteModel`。与 `/settings` 共用一个 `revision`。请求上限 256 KB，其余接口 16 KB。
+- 正在被设置使用的渠道、模型或思考档不能删除或停用，返回 409 `channelInUse` 和 `usedBy`。改地址没带密钥返回 422 `keyRequired`。
+- `POST /channels/models {protocol, baseUrl, key?, channelId?}` 向上游获取模型列表，不保存。不带 `key` 时用已存密钥，仅限地址未变。参数建议取自 `pi-ai` 自带目录，型号完全一致才填。
+
+## MCP 数据服务
+- 密钥只在“MCP 密钥”页维护。代查服务 `collectors/agent_mcp.py` 读取密钥并记账（SQLite），智能体服务经本机套接字访问，配置项 `mcpSocketPath`，没有该项时服务显示离线，已有数据的调研照常。
+- `McpService` 为 `{providerId, revision, enabled, agents, tools, availableTools, maxBillableCalls, keyState, lastProbe, usage: {monthCalls, monthUncertain}}`，`providerId` 为 `sellersprite` 或 `xydc`。默认停用，单次调研上限 0，最多 100。
+- `POST /mcps/:providerId/settings {revision, enabled, agents, tools, maxBillableCalls}` 保存。`POST /mcps/:providerId/probe {confirmPossibleCharge: true}` 测试连接，可能计费，不计入本月次数。
+- 开关、工具和上限由代查服务强制执行。结果不明算已用，不自动重试。西柚的返回字段未确认，暂不参与调研取数。
 
 ## 报告导出
 

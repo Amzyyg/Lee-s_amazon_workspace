@@ -3,9 +3,129 @@ import { buildUrl, noteFirstPageRequestDispatched } from '../../../api/http'
 import { reportUnauthorized } from '../../../auth/authEvents'
 
 export type AgentId = 'category' | 'product' | 'voc'
-export type ThinkingLevel = 'low' | 'medium' | 'high'
+export type ThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh'
 export type ExportFormat = 'md' | 'html'
 export type HistoryMarkKind = 'waiting' | 'error' | 'running' | 'unread'
+export type ChannelProtocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages'
+export type ProbeKind = 'stream' | 'tool' | 'thinking'
+export type McpProviderId = 'sellersprite' | 'xydc'
+export type McpKeyState = 'missing' | 'active' | 'verified' | 'rejected' | 'unavailable'
+
+export const THINKING_LEVELS: readonly ThinkingLevel[] = ['low', 'medium', 'high', 'xhigh']
+
+export const THINKING_LABELS: Record<ThinkingLevel, string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '超高',
+}
+
+export interface ChannelModelConfig {
+  id: string
+  enabled: boolean
+  thinking: ThinkingLevel[]
+  contextWindow: number | null
+  maxTokens: number | null
+}
+
+export interface ChannelConfig {
+  id: string
+  name: string
+  protocol: ChannelProtocol
+  baseUrl: string
+  hasKey: boolean
+  enabled: boolean
+  models: ChannelModelConfig[]
+}
+
+export interface ChannelsSnapshot {
+  revision: number
+  writable: boolean
+  channels: ChannelConfig[]
+}
+
+export interface DiscoveredModel {
+  id: string
+  contextWindow: number | null
+  maxTokens: number | null
+  thinking: ThinkingLevel[]
+  known: boolean
+}
+
+export type ChannelMutation =
+  | {
+      op: 'createChannel'
+      revision: number
+      channel: {
+        name: string
+        protocol: ChannelProtocol
+        baseUrl: string
+        key: string
+        enabled: boolean
+        models?: ChannelModelConfig[]
+      }
+    }
+  | {
+      op: 'updateChannel'
+      revision: number
+      channelId: string
+      patch: {
+        name?: string
+        protocol?: ChannelProtocol
+        baseUrl?: string
+        key?: string
+        enabled?: boolean
+      }
+    }
+  | { op: 'deleteChannel'; revision: number; channelId: string }
+  | { op: 'createModel'; revision: number; channelId: string; model: ChannelModelConfig }
+  | { op: 'createModels'; revision: number; channelId: string; models: ChannelModelConfig[] }
+  | {
+      op: 'updateModel'
+      revision: number
+      channelId: string
+      modelId: string
+      patch: Partial<ChannelModelConfig>
+    }
+  | { op: 'deleteModel'; revision: number; channelId: string; modelId: string }
+
+export interface ChannelApiFailure {
+  ok: false
+  status: number | null
+  code: string | null
+  message: string
+  usedBy?: Array<'global' | AgentId>
+}
+
+export type ChannelsResult = ({ ok: true } & ChannelsSnapshot) | ChannelApiFailure
+export type DiscoverModelsResult = { ok: true; models: DiscoveredModel[] } | ChannelApiFailure
+export type DetailedProbeResult =
+  | { ok: true; latencyMs: number; kind: ProbeKind }
+  | { ok: false; latencyMs: number; code: string | null }
+
+export interface McpUsage {
+  monthCalls: number
+  monthUncertain: number
+}
+
+export interface McpLastProbe {
+  status: string
+  tools: string[]
+  billingKnown: boolean
+}
+
+export interface McpService {
+  providerId: McpProviderId
+  revision: number
+  enabled: boolean
+  agents: AgentId[]
+  tools: string[]
+  availableTools: string[]
+  maxBillableCalls: number
+  keyState: McpKeyState
+  lastProbe: McpLastProbe | null
+  usage: McpUsage
+}
 
 export interface ModelChoice {
   channel: string
@@ -57,7 +177,7 @@ export interface ConsoleBootstrap {
   agents: ConsoleAgentItem[]
   running: ConsoleRunning
   models: ConsoleModel[]
-  mcps: readonly unknown[]
+  mcps: McpService[]
   settings: ConsoleSettings
   effective: Record<AgentId, EffectiveRun | null>
 }
@@ -87,7 +207,106 @@ function asObj(v: unknown): Record<string, unknown> | null {
 }
 
 function parseThinking(v: unknown): ThinkingLevel | null {
-  return v === 'low' || v === 'medium' || v === 'high' ? v : null
+  return v === 'low' || v === 'medium' || v === 'high' || v === 'xhigh' ? v : null
+}
+
+function parsePositiveIntOrNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null
+}
+
+function parseProtocol(v: unknown): ChannelProtocol | null {
+  return v === 'openai-completions' || v === 'openai-responses' || v === 'anthropic-messages' ? v : null
+}
+
+function parseMcpService(v: unknown): McpService | null {
+  const o = asObj(v)
+  if (!o || (o.providerId !== 'sellersprite' && o.providerId !== 'xydc')) return null
+  const ks = o.keyState
+  const keyState: McpKeyState =
+    ks === 'missing' || ks === 'active' || ks === 'verified' || ks === 'rejected' || ks === 'unavailable'
+      ? ks
+      : 'unavailable'
+  const agents = Array.isArray(o.agents)
+    ? o.agents.filter((a): a is AgentId => a === 'category' || a === 'product' || a === 'voc')
+    : []
+  const tools = Array.isArray(o.tools) ? o.tools.filter((t): t is string => typeof t === 'string') : []
+  const availableTools = Array.isArray(o.availableTools)
+    ? o.availableTools.filter((t): t is string => typeof t === 'string')
+    : []
+  const lp = asObj(o.lastProbe)
+  const lastProbe: McpLastProbe | null =
+    lp && typeof lp.status === 'string'
+      ? {
+          status: lp.status,
+          tools: Array.isArray(lp.tools) ? lp.tools.filter((t): t is string => typeof t === 'string') : [],
+          billingKnown: Boolean(lp.billingKnown),
+        }
+      : null
+  const u = asObj(o.usage)
+  const usage: McpUsage = {
+    monthCalls: typeof u?.monthCalls === 'number' && Number.isFinite(u.monthCalls) ? u.monthCalls : 0,
+    monthUncertain:
+      typeof u?.monthUncertain === 'number' && Number.isFinite(u.monthUncertain) ? u.monthUncertain : 0,
+  }
+  return {
+    providerId: o.providerId,
+    revision: typeof o.revision === 'number' ? o.revision : 0,
+    enabled: Boolean(o.enabled),
+    agents,
+    tools,
+    availableTools,
+    maxBillableCalls:
+      typeof o.maxBillableCalls === 'number' && Number.isFinite(o.maxBillableCalls) ? o.maxBillableCalls : 0,
+    keyState,
+    lastProbe,
+    usage,
+  }
+}
+
+function parseChannelsSnapshot(raw: unknown): ChannelsSnapshot | null {
+  const root = asObj(raw)
+  if (!root || !Array.isArray(root.channels)) return null
+  const channels: ChannelConfig[] = root.channels
+    .map((item) => {
+      const o = asObj(item)
+      const protocol = parseProtocol(o?.protocol)
+      if (!o || typeof o.id !== 'string' || typeof o.name !== 'string' || !protocol || typeof o.baseUrl !== 'string') {
+        return null
+      }
+      const models: ChannelModelConfig[] = Array.isArray(o.models)
+        ? o.models
+            .map((m) => {
+              const mo = asObj(m)
+              if (!mo || typeof mo.id !== 'string') return null
+              const thinking = Array.isArray(mo.thinking)
+                ? mo.thinking.map(parseThinking).filter((t): t is ThinkingLevel => t !== null)
+                : []
+              return {
+                id: mo.id,
+                enabled: Boolean(mo.enabled),
+                thinking,
+                contextWindow: parsePositiveIntOrNull(mo.contextWindow),
+                maxTokens: parsePositiveIntOrNull(mo.maxTokens),
+              }
+            })
+            .filter((m): m is ChannelModelConfig => m !== null)
+        : []
+      return {
+        id: o.id,
+        name: o.name,
+        protocol,
+        baseUrl: o.baseUrl,
+        hasKey: Boolean(o.hasKey),
+        enabled: Boolean(o.enabled),
+        models,
+      }
+    })
+    .filter((c): c is ChannelConfig => c !== null)
+  return {
+    revision: typeof root.revision === 'number' ? root.revision : 0,
+    writable: Boolean(root.writable),
+    channels,
+  }
 }
 
 function parseModelChoice(v: unknown): ModelChoice | null {
@@ -173,18 +392,30 @@ function parseBootstrap(raw: unknown): ConsoleBootstrap {
         : AGENT_IDS.map((id) => ({ id, available: false })),
     running,
     models,
-    mcps: Array.isArray(root.mcps) ? root.mcps : [],
+    mcps: Array.isArray(root.mcps)
+      ? root.mcps.map(parseMcpService).filter((m): m is McpService => m !== null)
+      : [],
     settings,
     effective,
   }
 }
 
-function readServerError(body: unknown): { code: string | null; message: string } {
+function readServerError(body: unknown): {
+  code: string | null
+  message: string
+  usedBy?: Array<'global' | AgentId>
+} {
   const root = asObj(body)
   const errObj = asObj(root?.error) ?? root
   const code = typeof errObj?.code === 'string' ? errObj.code : null
   const message = typeof errObj?.message === 'string' ? errObj.message : ''
-  return { code, message }
+  const usedBy = Array.isArray(errObj?.usedBy)
+    ? errObj.usedBy.filter(
+        (u): u is 'global' | AgentId =>
+          u === 'global' || u === 'category' || u === 'product' || u === 'voc',
+      )
+    : undefined
+  return { code, message, usedBy }
 }
 
 async function readSafeJson(res: Response): Promise<unknown> {
@@ -279,6 +510,182 @@ function persistSeenMap(map: Record<string, string>): void {
   }
 }
 
+const sharedMcpsRef = shallowRef<McpService[]>([])
+let activeConsoleReloader: (() => Promise<ConsoleBootstrap | null>) | null = null
+
+export const sharedConsoleMcps = computed<McpService[]>(() => sharedMcpsRef.value)
+
+export async function reloadActiveConsole(): Promise<ConsoleBootstrap | null> {
+  if (!activeConsoleReloader) return null
+  return activeConsoleReloader()
+}
+
+export async function fetchChannels(signal?: AbortSignal): Promise<ChannelsResult> {
+  try {
+    const path = '/agent/v2/channels'
+    noteFirstPageRequestDispatched(`/api${path}`)
+    const res = await fetch(buildUrl(path), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    const raw = await readSafeJson(res)
+    if (!res.ok) {
+      const parsed = readServerError(raw)
+      const expired = reportUnauthorized(res.status, parsed.code ? { code: parsed.code } : raw)
+      return {
+        ok: false,
+        status: res.status,
+        code: expired ? 'loginRequired' : parsed.code,
+        message: parsed.message || '读取模型渠道失败，请稍后重试',
+        usedBy: parsed.usedBy,
+      }
+    }
+    const snap = parseChannelsSnapshot(raw)
+    if (!snap) {
+      return { ok: false, status: res.status, code: 'serviceError', message: '渠道数据格式异常' }
+    }
+    return { ok: true, ...snap }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, status: null, code: 'aborted', message: '' }
+    }
+    return { ok: false, status: null, code: null, message: '无法连接服务端，请检查网络后重试' }
+  }
+}
+
+export async function mutateChannels(payload: ChannelMutation): Promise<ChannelsResult> {
+  try {
+    const path = '/agent/v2/channels'
+    noteFirstPageRequestDispatched(`/api${path}`)
+    const res = await fetch(buildUrl(path), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    const raw = await readSafeJson(res)
+    if (!res.ok) {
+      const parsed = readServerError(raw)
+      const expired = reportUnauthorized(res.status, parsed.code ? { code: parsed.code } : raw)
+      return {
+        ok: false,
+        status: res.status,
+        code: expired ? 'loginRequired' : parsed.code,
+        message: parsed.message || '保存模型渠道失败，请稍后重试',
+        usedBy: parsed.usedBy,
+      }
+    }
+    const snap = parseChannelsSnapshot(raw)
+    if (!snap) {
+      return { ok: false, status: res.status, code: 'serviceError', message: '渠道数据格式异常' }
+    }
+    return { ok: true, ...snap }
+  } catch {
+    return { ok: false, status: null, code: null, message: '无法连接服务端，请检查网络后重试' }
+  }
+}
+
+export async function discoverChannelModels(
+  params: { protocol: ChannelProtocol; baseUrl: string; key?: string; channelId?: string },
+  signal?: AbortSignal,
+): Promise<DiscoverModelsResult> {
+  try {
+    const path = '/agent/v2/channels/models'
+    noteFirstPageRequestDispatched(`/api${path}`)
+    const body: Record<string, string> = { protocol: params.protocol, baseUrl: params.baseUrl }
+    if (params.key !== undefined) body.key = params.key
+    if (params.channelId !== undefined) body.channelId = params.channelId
+    const res = await fetch(buildUrl(path), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    const raw = await readSafeJson(res)
+    if (!res.ok) {
+      const parsed = readServerError(raw)
+      const expired = reportUnauthorized(res.status, parsed.code ? { code: parsed.code } : raw)
+      return {
+        ok: false,
+        status: res.status,
+        code: expired ? 'loginRequired' : parsed.code,
+        message: parsed.message || '无法获取模型列表，可手动输入模型。',
+      }
+    }
+    const root = asObj(raw)
+    const list = Array.isArray(root?.models) ? root.models : []
+    const models: DiscoveredModel[] = list
+      .map((item) => {
+        const o = asObj(item)
+        if (!o || typeof o.id !== 'string') return null
+        const thinking = Array.isArray(o.thinking)
+          ? o.thinking.map(parseThinking).filter((t): t is ThinkingLevel => t !== null)
+          : []
+        return {
+          id: o.id,
+          contextWindow: parsePositiveIntOrNull(o.contextWindow),
+          maxTokens: parsePositiveIntOrNull(o.maxTokens),
+          thinking,
+          known: Boolean(o.known),
+        }
+      })
+      .filter((m): m is DiscoveredModel => m !== null)
+    return { ok: true, models }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, status: null, code: 'aborted', message: '' }
+    }
+    return { ok: false, status: null, code: null, message: '无法连接服务端，请检查网络后重试' }
+  }
+}
+
+export async function probeChannelModel(params: {
+  channel: string
+  model: string
+  kind: ProbeKind
+  thinking?: ThinkingLevel
+}): Promise<DetailedProbeResult> {
+  const startedAt = Date.now()
+  try {
+    const path = '/agent/v2/probe'
+    noteFirstPageRequestDispatched(`/api${path}`)
+    const body: Record<string, string> = {
+      channel: params.channel,
+      model: params.model,
+      kind: params.kind,
+    }
+    if (params.kind === 'thinking' && params.thinking) body.thinking = params.thinking
+    const res = await fetch(buildUrl(path), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    const raw = await readSafeJson(res)
+    const elapsed = Math.max(1, Date.now() - startedAt)
+    if (!res.ok) {
+      const parsed = readServerError(raw)
+      const expired = reportUnauthorized(res.status, parsed.code ? { code: parsed.code } : raw)
+      return { ok: false, latencyMs: elapsed, code: expired ? 'loginRequired' : parsed.code }
+    }
+    const obj = asObj(raw)
+    const latencyMs = typeof obj?.latencyMs === 'number' ? obj.latencyMs : elapsed
+    if (!obj || obj.ok !== true) {
+      return { ok: false, latencyMs, code: 'probeFailed' }
+    }
+    return { ok: true, latencyMs, kind: params.kind }
+  } catch {
+    return { ok: false, latencyMs: Math.max(1, Date.now() - startedAt), code: null }
+  }
+}
+
 export function useAgentConsole() {
   const bootstrap = shallowRef<ConsoleBootstrap | null>(null)
   const consoleLoading = ref(false)
@@ -301,7 +708,7 @@ export function useAgentConsole() {
   )
   const running = computed<ConsoleRunning>(() => bootstrap.value?.running ?? { active: 0, limit: 2 })
   const models = computed<ConsoleModel[]>(() => bootstrap.value?.models ?? [])
-  const mcps = computed<readonly unknown[]>(() => bootstrap.value?.mcps ?? [])
+  const mcps = computed<McpService[]>(() => bootstrap.value?.mcps ?? [])
   const settings = computed<ConsoleSettings | null>(() => bootstrap.value?.settings ?? null)
   const effective = computed<Record<AgentId, EffectiveRun | null>>(
     () => bootstrap.value?.effective ?? { category: null, product: null, voc: null },
@@ -352,6 +759,7 @@ export function useAgentConsole() {
       }
       const parsed = parseBootstrap(raw)
       bootstrap.value = parsed
+      sharedMcpsRef.value = parsed.mcps
       return parsed
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
@@ -406,6 +814,7 @@ export function useAgentConsole() {
       }
       const next = parseBootstrap(raw)
       bootstrap.value = next
+      sharedMcpsRef.value = next.mcps
       return next
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
@@ -632,7 +1041,10 @@ export function useAgentConsole() {
     return null
   }
 
+  activeConsoleReloader = loadConsole
+
   onBeforeUnmount(() => {
+    if (activeConsoleReloader === loadConsole) activeConsoleReloader = null
     abortAll()
   })
 

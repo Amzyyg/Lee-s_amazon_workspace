@@ -1,6 +1,9 @@
 const verifyUrl = 'http://127.0.0.1:5080/api/auth/verify';
 const limit = 2;
-export const thinkingLevels = ['low', 'medium', 'high'];
+export { thinkingLevels } from './channel-store.mjs';
+import { thinkingLevels } from './channel-store.mjs';
+
+export const modelProtocols = ['openai-completions', 'openai-responses', 'anthropic-messages'];
 
 function sessionCookie(header = '') {
   if (header.length > 8192) return;
@@ -9,19 +12,28 @@ function sessionCookie(header = '') {
   if (pairs.length === 1 && /^yfn_admin_session=[a-f0-9]{64}$/i.test(pairs[0])) return pairs[0];
 }
 
-export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fetch }) {
-  const { localKey, channels, origin } = config;
-  const models = listModels(channels).map(({ channel, model, ready }) => {
-    const source = channels.find(item => item.id === channel);
-    const api = ['openai-completions', 'openai-responses', 'anthropic-messages'].includes(source.api)
-      ? source.api : undefined;
-    const configuredModel = source.models.find(item => item.id === model);
-    const reasoning = configuredModel?.reasoning;
-    const thinking = reasoning === true
-      ? thinkingLevels.filter(level => (configuredModel.thinking ?? ['low']).includes(level))
-      : [];
-    return { channel, model, ready, api, reasoning, thinking };
-  });
+export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fetch, getChannels = () => config.channels }) {
+  const { localKey, origin } = config;
+  const captured = new WeakMap();
+
+  function describeModels(channels) {
+    return listModels(channels).map(({ channel, model, ready }) => {
+      const source = channels.find(item => item.id === channel);
+      const api = modelProtocols.includes(source.api) ? source.api : undefined;
+      const configuredModel = source.models.find(item => item.id === model);
+      const reasoning = configuredModel?.reasoning;
+      const thinking = reasoning === true
+        ? thinkingLevels.filter(level => (configuredModel.thinking ?? ['low']).includes(level))
+        : [];
+      const enabled = source.enabled !== false && configuredModel.enabled !== false;
+      return enabled ? { channel, model, ready, api, reasoning, thinking } : null;
+    }).filter(Boolean);
+  }
+
+  function bindSelection(selection, channels) {
+    captured.set(selection, channels);
+    return selection;
+  }
   let active = 0;
 
   async function verify(cookie) {
@@ -69,27 +81,34 @@ export function createAgentRuntime(config, { listModels, runTurn, fetchImpl = fe
     return () => { active--; };
   }
 
-  function secretsFor(cookie) {
-    return [cookie.slice('yfn_admin_session='.length), localKey, ...channels.map(item => item.apiKey)];
+  function secretsFor(cookie, channels = getChannels()) {
+    return [cookie.slice('yfn_admin_session='.length), localKey, ...channels.map(item => item.apiKey)].filter(Boolean);
   }
 
-  function redact(cookie, text) {
+  function redact(cookie, text, channels) {
     let value = text.replace(/(?:yfn_admin_session=|x-yfn-local-key\s*:\s*|bearer\s+)[^\s;]+/gi, '…');
-    for (const secret of secretsFor(cookie)) value = value.replaceAll(secret, '…');
+    for (const secret of secretsFor(cookie, channels)) value = value.replaceAll(secret, '…');
     return value;
   }
 
-  function complete({ systemPrompt, input, maxTokens, selection }, signal) {
+  async function complete({ systemPrompt, input, maxTokens, selection }, signal) {
     const { channel, model, thinking } = selection;
-    return runTurn({
+    const channels = captured.get(selection) ?? getChannels();
+    const { text } = await runTurn({
       channels, channel, model, thinking, systemPrompt, maxTokens,
       messages: [{ role: 'user', content: input }], signal, tools: [], onDelta() {}, onTool() {},
       callTool() { throw new Error('Agent tools are disabled'); },
     });
+    let safeText = text;
+    const keys = new Set([...channels, ...getChannels()].map(item => item.apiKey).filter(Boolean));
+    for (const key of [...keys].sort((a, b) => b.length - a.length)) safeText = safeText.replaceAll(key, '…');
+    return { text: safeText };
   }
 
   return {
-    models, get running() { return { active, limit }; },
+    get models() { return describeModels(getChannels()); },
+    get running() { return { active, limit }; },
+    getChannels, describeModels, bindSelection,
     authenticate, acceptsOrigin, verify, watch, reserve, secretsFor, redact, complete,
   };
 }

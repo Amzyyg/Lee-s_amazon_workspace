@@ -1,4 +1,5 @@
 import { normalizeContext } from '@earendil-works/pi-ai';
+import { thinkingLevels } from '../channel-store.mjs';
 import { streamSimple as completions } from '@earendil-works/pi-ai/api/openai-completions';
 import { streamSimple as responses } from '@earendil-works/pi-ai/api/openai-responses';
 import { streamSimple as anthropic } from '@earendil-works/pi-ai/api/anthropic-messages';
@@ -24,35 +25,61 @@ function isTimeout(error) {
 }
 
 export function listModels(channels) {
-  return channels.flatMap(({ id, api, apiKey, baseUrl, models }) => {
+  return channels.flatMap(({ id, api, apiKey, baseUrl, models, enabled }) => {
     const url = URL.parse(baseUrl);
-    const ready = Boolean(id.trim() && adapters.has(api) && apiKey?.trim() &&
+    const ready = Boolean(enabled !== false && id.trim() && adapters.has(api) && apiKey?.trim() &&
       url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
       !url.search && !url.hash && channels.filter(c => c.id === id).length === 1);
-    return models.map(({ id: model }) => ({
+    return models.map(({ id: model, enabled }) => ({
       channel: id, model,
-      ready: ready && Boolean(model.trim()) && models.filter(m => m.id === model).length === 1,
+      ready: ready && enabled !== false && Boolean(model.trim()) && models.filter(m => m.id === model).length === 1,
     }));
   });
 }
 
-function selectModel(channels, channel, model, signal, maxTokens = 4096, thinking) {
+function selectModel(channels, channel, model, signal, maxTokens = 4096, thinking, probeLevel) {
   if (!listModels(channels).some(m => m.channel === channel && m.model === model && m.ready)) {
     throw new Error('Model unavailable');
   }
   const { api, apiKey, baseUrl, models } = channels.find(c => c.id === channel);
-  const reasoning = thinking !== null && models.find(m => m.id === model).reasoning === true;
-  const level = reasoning ? thinking ?? 'low' : undefined;
-  const headroom = level === 'high' ? 16384 : level === 'medium' ? 8192 : 0;
+  const modelConfig = models.find(m => m.id === model);
+  const registered = modelConfig.thinking;
+  let level = probeLevel;
+  if (level === undefined && thinking !== null && modelConfig.reasoning === true) {
+    level = registered === undefined ? thinking ?? 'low' :
+      registered.includes(thinking) ? thinking : thinkingLevels.find(item => registered.includes(item));
+  }
+  const reasoning = level !== undefined;
+  const headroom = { medium: 8192, high: 16384, xhigh: 32768 }[level] ?? 0;
+  const outputLimit = Math.min(maxTokens + headroom, modelConfig.maxTokens ?? Infinity);
+  const xhigh = level === 'xhigh';
+  const messagesProtocol = api === 'anthropic-messages';
   const relay = {
     id: model, name: model, api, provider: 'yfn-relay', baseUrl, reasoning,
-    input: ['text'], contextWindow: 0, maxTokens: maxTokens + headroom,
+    input: ['text'], contextWindow: modelConfig.contextWindow ?? 0, maxTokens: outputLimit,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   };
+  if (xhigh) {
+    relay.thinkingLevelMap = { xhigh: 'xhigh' };
+    if (messagesProtocol) relay.compat = { forceAdaptiveThinking: true };
+  }
   let timedOut = false;
   const options = {
     apiKey, signal, maxRetries: 0, cacheRetention: 'none',
     reasoning: level,
+    onPayload(payload) {
+      if (xhigh) {
+        const effort = messagesProtocol ? payload.output_config?.effort :
+          payload.reasoning?.effort ?? payload.reasoning_effort;
+        if (effort !== 'xhigh' || (messagesProtocol && payload.thinking?.type !== 'adaptive')) {
+          throw new Error('Requested thinking level is unavailable');
+        }
+      }
+      if (modelConfig.maxTokens == null) return;
+      const field = api === 'openai-responses' ? 'max_output_tokens' :
+        messagesProtocol || Object.hasOwn(payload, 'max_tokens') ? 'max_tokens' : 'max_completion_tokens';
+      return { ...payload, [field]: Math.min(payload[field] ?? outputLimit, outputLimit) };
+    },
     // SDK clients may merge ambient custom headers. Send only the configured relay auth.
     async fetch(url, init) {
       const headers = new Headers({ 'content-type': 'application/json', accept: 'text/event-stream' });
@@ -75,6 +102,47 @@ function selectModel(channels, channel, model, signal, maxTokens = 4096, thinkin
   return { relay, options, stream: adapters.get(api), didTimeOut: () => timedOut };
 }
 
+function redactOutput(channels, onDelta) {
+  const keys = [...new Set(channels.map(channel => channel.apiKey).filter(Boolean))]
+    .sort((a, b) => b.length - a.length);
+  const pattern = keys.length ? new RegExp(keys.map(key => RegExp.escape(key)).join('|'), 'g') : null;
+  let pending = '';
+
+  function redact(text) {
+    return pattern ? text.replace(pattern, '…') : text;
+  }
+
+  function delta(text, flush = false) {
+    let output = redact(pending + text);
+    pending = '';
+    if (!flush) {
+      // Hold any suffix that could complete a credential in the next event.
+      for (const key of keys) {
+        for (let size = Math.min(key.length - 1, output.length); size > pending.length; size--) {
+          if (output.endsWith(key.slice(0, size))) {
+            pending = output.slice(-size);
+            break;
+          }
+        }
+      }
+      if (pending) output = output.slice(0, -pending.length);
+    }
+    if (output) onDelta(output);
+    return output;
+  }
+
+  function structured(value) {
+    if (typeof value === 'string') return redact(value);
+    if (Array.isArray(value)) return value.map(structured);
+    if (value !== null && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [redact(key), structured(item)]));
+    }
+    return value;
+  }
+
+  return { delta, structured };
+}
+
 export async function runTurn({ channels, channel, model, messages, tools, callTool, signal, onDelta, onTool, systemPrompt, maxTokens, thinking }) {
   let failure = 'streamFailed';
   try {
@@ -93,6 +161,7 @@ export async function runTurn({ channels, channel, model, messages, tools, callT
             },
           }),
     });
+    const output = redactOutput(channels, onDelta);
     let text = '';
     let remaining = maxToolCalls;
     while (true) {
@@ -105,8 +174,7 @@ export async function runTurn({ channels, channel, model, messages, tools, callT
           throw new Error('Stream failed');
         }
         if (event.type === 'text_delta') {
-          text += event.delta;
-          onDelta(event.delta);
+          text += output.delta(event.delta);
         }
         if (event.type === 'done') reply = event.message;
       }
@@ -116,7 +184,10 @@ export async function runTurn({ channels, channel, model, messages, tools, callT
         throw new Error('Incomplete response');
       }
       const calls = reply.content.filter(block => block.type === 'toolCall');
-      if (!calls.length && reply.stopReason === 'stop' && text.trim()) return { text };
+      if (!calls.length && reply.stopReason === 'stop') {
+        text += output.delta('', true);
+        if (text.trim()) return { text };
+      }
       if (!calls.length || calls.length > remaining) {
         if (!calls.length) failure = 'incomplete';
         throw new Error('Invalid tool count');
@@ -128,11 +199,11 @@ export async function runTurn({ channels, channel, model, messages, tools, callT
         signal?.throwIfAborted();
         onTool({ name, status: 'start' });
         signal?.throwIfAborted();
-        const result = await callTool(name, args);
+        const result = await callTool(name, output.structured(args));
         signal?.throwIfAborted();
         context.messages.push({
           role: 'toolResult', toolCallId: id, toolName: name, isError: false,
-          content: [{ type: 'text', text: JSON.stringify(result) }], timestamp: Date.now(),
+          content: [{ type: 'text', text: JSON.stringify(output.structured(result)) }], timestamp: Date.now(),
         });
         onTool({ name, status: 'done' });
       }
@@ -144,7 +215,7 @@ export async function runTurn({ channels, channel, model, messages, tools, callT
   }
 }
 
-export async function probe({ channels, channel, model, kind, signal }) {
+export async function probe({ channels, channel, model, kind, signal, thinking }) {
   const start = performance.now();
   const prompts = new Map([
     ['stream', 'Reply with the word OK.'],
@@ -155,7 +226,8 @@ export async function probe({ channels, channel, model, kind, signal }) {
   let ok = false;
   try {
     signal?.throwIfAborted();
-    const { relay, options, stream } = selectModel(channels, channel, model, signal);
+    const level = kind === 'thinking' && thinkingLevels.includes(thinking) ? thinking : undefined;
+    const { relay, options, stream } = selectModel(channels, channel, model, signal, undefined, undefined, level);
     if (kind === 'thinking' && !relay.reasoning) throw new Error('Reasoning disabled');
     const echo = ({ value }) => value;
     const context = normalizeContext({

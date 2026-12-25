@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RunConfigPicker from './RunConfigPicker.vue'
-import type { ConsoleModel, EffectiveRun, RunOverride, ThinkingLevel } from './useAgentConsole'
+import {
+  THINKING_LABELS,
+  type ConsoleModel,
+  type EffectiveRun,
+  type RunOverride,
+} from './useAgentConsole'
 import type { MarketCoverage, SessionSummary, Variant, VocState, useVocAgent } from '../voc/useVocAgent'
 
 type VocAgentHandle = ReturnType<typeof useVocAgent>
@@ -27,8 +32,6 @@ const emit = defineEmits<{
   (e: 'go-settings', tab: 'agent' | 'global'): void
   (e: 'run-started'): void
 }>()
-
-const THINKING_LABELS: Record<ThinkingLevel, string> = { low: '低', medium: '中', high: '高' }
 
 const MARKET_OPTIONS: ReadonlyArray<{ code: string; label: string }> = [
   { code: 'DE', label: 'DE（德国）' },

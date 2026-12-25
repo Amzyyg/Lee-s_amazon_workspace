@@ -16,11 +16,12 @@
 | 业绩管理、季度名单、首页双列速览与 Amazon 风格改版（已上线） | 云端 `performance-roster-20261210T1002Z`；登录后验视觉、名单增删、目标保存与读写并发 | [业绩与前端发布回执](PROJECT_STATUS.md) · [前端进度](frontend-design/amazon-redesign/PROGRESS.md) · [业绩](performance-goals.md) |
 | 03-ASIN分析 Skill v3.0.0（12-09，本地包） | 看真实报告确认格式；已知限制：国内库存 / 去年同期 0 行、在途无到货日、历史回放仅作参考 | `artifacts/2026-12/ASIN分析完整迭代-20261208/verify-run-20261209-r2.md` |
 | 广告采集 `nextId` 修复（12-08）、国内仓 147 加入采集（12-03），均已云端 | 刷新页面看视觉；领星 11-16 新增的 9249 / 9250 两个接口未接入 | `docs/release/` 下 `collector-ads-nextid-20261208/RESULT.md`、`collector-warehouse-147/RESULT.md` |
-| 11 月云端发布：JEV Emrank（11-26）、采购 API 与异常规则计数（11-20）、ASIN 修复与整包应用（11-19）、表格展示打磨（11-10）、广州云合并更新（11-09） | JEV 真实生成质量与浏览器交互；采购视觉与真实交互；ASIN：诊断表现、监控看板多轮数据、目标管理、采集电脑自然运行；表格：极窄列换行、字体、复制交互；合并更新真实使用 | `docs/release/server-workbench/` 下 `jev-emrank-20261126/RESULT.md`、`purchase-api-20261120T094202Z/RESULT.md`、`ASIN-FIX-RELEASE-20261119.md`、`APPLICATION-RELEASE-20261119.md`、`AGENT-ADS-RELEASE-20261110.md`、`COMBINED-RELEASE-20261109.md` |
+| 11 月云端发布 5 项 | 真实使用与视觉待验，明细已移入归档 | [归档](archive/2026-12-HANDOFF.md)末节 |
 
 ## 等用户授权
 | 事项 | 需要授权什么 | 证据 |
 |---|---|---|
+| 经营台渠道与 MCP（12-25，本地） | 发布：先写代查服务安装脚本（共用用户组、套接字 0660、请求长度上限），并在 Linux 补测重启与文件权限。真实连接测试和付费取数。另定：停止后重新确认是否复用已付费数据 | [契约](Agent经营台-contract.md) |
 | 运营 VOC 分析试跑 | 已上线；待授权用真实模型试一两款，看过标签再放开 | [上线](release/voc-agent-20261224/RESULT.md) |
 | 站外调研 Skill v2.2.2（12-10，本地） | 联网实测德国锂电吹叶机，查对话进度、限流、422 和并发总用时；仍远超 10 分钟再定是否减量 | `讨论组/归档/2026-12/站外调研格式迁移-20261209/卡7-并发.md` |
 | SKILL 工厂 v2.0.0（12-09，本地） | 用它实际做 1 个 Skill 试跑；有可复用经验按 `references/pending-lessons.md` 登记 | `SKILL创建专属/skill-factory/`、`讨论组/归档/2026-12/SKILL工厂迭代-20261209/合成.md` |

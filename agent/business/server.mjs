@@ -12,8 +12,8 @@ export function createHandler(config, { listModels, runTurn, probe, tools, callT
 }
 
 function createBusinessRoutes(config, { runtime, json, runTurn, tools, callTool, fetchImpl }) {
-  const { localKey, channels } = config;
-  const { models, watch, reserve, secretsFor, redact } = runtime;
+  const { localKey } = config;
+  const { getChannels, describeModels, watch, reserve, secretsFor, redact } = runtime;
   const sessions = createSessions();
   const catalog = tools.map(({ name, description }) => ({ name, description }));
   function stream(res, session, cursor, cookie) {
@@ -72,8 +72,9 @@ function createBusinessRoutes(config, { runtime, json, runTurn, tools, callTool,
     }
 
     const { channel, model, content } = body;
-    if (Object.keys(body).length !== 3 ||
-        !models.some(item => item.ready && item.channel === channel && item.model === model) ||
+    const channels = getChannels();
+    const selected = describeModels(channels).find(item => item.ready && item.channel === channel && item.model === model);
+    if (Object.keys(body).length !== 3 || !selected ||
         typeof content !== 'string' || !content.trim() || content.length > 8192) {
       return fail(400, 'invalidRequest');
     }
@@ -89,11 +90,12 @@ function createBusinessRoutes(config, { runtime, json, runTurn, tools, callTool,
       clear();
       releaseSlot();
     }
-    const secrets = secretsFor(cookie);
-    const safeContent = redact(cookie, content);
+    const secrets = secretsFor(cookie, channels);
+    const safeContent = redact(cookie, content, channels);
+    const thinking = selected.thinking[0] ?? null;
     let evidence;
     sessions.start(session, { channel, model, content: safeContent }, controller, async callbacks => runTurn({
-      channels, channel, model, tools, ...callbacks,
+      channels, channel, model, thinking, tools, ...callbacks,
       onTool({ name, status }) {
         callbacks.onTool({ name, status, ...evidence });
         evidence = undefined;

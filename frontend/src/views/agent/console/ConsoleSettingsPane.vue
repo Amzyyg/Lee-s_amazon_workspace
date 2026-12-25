@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type {
-  AgentId,
-  AgentSettingsEntry,
-  ConsoleModel,
-  ConsoleSettings,
-  EffectiveRun,
-  ModelChoice,
-  ProbeResult,
-  ThinkingLevel,
+import ConsoleChannelsPanel from './ConsoleChannelsPanel.vue'
+import McpSettings from './McpSettings.vue'
+import {
+  THINKING_LABELS,
+  reloadActiveConsole,
+  type AgentId,
+  type AgentSettingsEntry,
+  type ConsoleModel,
+  type ConsoleSettings,
+  type EffectiveRun,
+  type ModelChoice,
+  type ProbeResult,
+  type ThinkingLevel,
 } from './useAgentConsole'
 
 const props = withDefaults(
@@ -53,12 +57,6 @@ const AGENT_NAMES: Record<AgentId, string> = {
   voc: 'VOC 分析',
 }
 
-const THINKING_LABELS: Record<ThinkingLevel, string> = {
-  low: '低',
-  medium: '中',
-  high: '高',
-}
-
 const VALUE_SEP = '\u0000'
 const tabRefs = ref<Record<'agent' | 'global', HTMLButtonElement | null>>({
   agent: null,
@@ -79,9 +77,15 @@ const draftAgents = ref<Record<AgentId, AgentSettingsEntry>>({
   voc: cloneEntry(props.settings?.agents.voc),
 })
 
+let skipNextSettingsReset = false
+
 watch(
   () => props.settings,
   (next) => {
+    if (skipNextSettingsReset && next) {
+      skipNextSettingsReset = false
+      return
+    }
     if (props.preserveDraft && next) return
     draftGlobal.value = cloneEntry(next?.global)
     draftAgents.value = {
@@ -92,6 +96,17 @@ watch(
   },
   { immediate: true },
 )
+
+async function onChannelsChanged(): Promise<void> {
+  const keepDraft = isDirty.value
+  if (keepDraft) skipNextSettingsReset = true
+  try {
+    await reloadActiveConsole()
+    await nextTick()
+  } finally {
+    if (keepDraft) skipNextSettingsReset = false
+  }
+}
 
 const visibleProbeResult = computed<ProbeResult | null>(() => {
   if (!props.probeResult || !props.probeTarget) return null
@@ -517,6 +532,9 @@ function onProbe(): void {
                 type="button"
                 class="btn"
                 :disabled="!canProbe"
+                @keydown.enter.prevent.stop
+                @keydown.space.prevent.stop
+                @keyup.space.prevent.stop
                 @click="onProbe"
               >
                 {{ probing ? '测试中…' : '连通测试' }}
@@ -603,11 +621,6 @@ function onProbe(): void {
               </div>
             </div>
           </div>
-
-          <!-- Read-only MCP Line -->
-          <div class="set-mcp-note">
-            当前没有接入 MCP，三个智能体的数据都由系统直接读取。
-          </div>
         </div>
 
         <div class="set-foot">
@@ -629,6 +642,19 @@ function onProbe(): void {
             放弃未保存修改
           </button>
         </div>
+
+        <ConsoleChannelsPanel
+          v-if="tab === 'global'"
+          :writable="canWrite"
+          :settings-revision="settings.revision"
+          @changed="onChannelsChanged"
+        />
+
+        <McpSettings
+          v-if="tab === 'global'"
+          :writable="canWrite"
+          @changed="onChannelsChanged"
+        />
       </div>
     </div>
   </section>

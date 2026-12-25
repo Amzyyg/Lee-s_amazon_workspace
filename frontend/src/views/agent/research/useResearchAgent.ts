@@ -14,7 +14,7 @@ export type ResearchState =
   | 'interrupted'
   | 'failed'
 export type ResearchDepth = 'basic' | 'standard' | 'advanced'
-export type ResearchThinkingLevel = 'low' | 'medium' | 'high'
+export type ResearchThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh'
 
 export interface ResearchRunModelChoice {
   channel: string
@@ -85,6 +85,32 @@ export interface ResearchGap {
   requested: number | string | null
   available: number | string | null
   reason: string
+}
+
+export interface ResearchPlanStep {
+  tool: string
+  calls: number
+}
+
+export interface ResearchPlanService {
+  providerId: string
+  policyRevision: number
+  steps: ResearchPlanStep[]
+  plannedCalls: number
+  maxBillableCalls: number
+  unit: string
+  estimatedUnits: number
+}
+
+export interface ResearchPlan {
+  planId: string
+  revision: number
+  services: ResearchPlanService[]
+}
+
+export interface ResearchConfirmConsent {
+  planId: string
+  services: Array<{ providerId: string; plannedCalls: number }>
 }
 
 export type ResearchSegment = { text: string } | { evidenceId: string }
@@ -186,6 +212,7 @@ export interface ResearchSession {
   draft: ResearchDraft
   question: ResearchQuestion | null
   estimate: ResearchEstimate | null
+  plan: ResearchPlan | null
   gaps: ResearchGap[]
   runId: string | null
   run: ResearchSessionRun | null
@@ -231,6 +258,8 @@ export function describeResearchError(err: unknown, fallback = '请求失败，�
         return '该调研会话不存在或已过期'
       case 'staleRevision':
         return '当前范围已更新，请核对最新内容后再操作'
+      case 'planChanged':
+        return err.message || '取数计划已变更，已重新计算，请重新确认'
       case 'running':
         return '当前调研正在运行中，请等待完成或先点击停止'
       case 'snapshotGap':
@@ -456,8 +485,42 @@ function parseSessionRun(raw: unknown): ResearchSessionRun | null {
   const r = asObj(raw)
   if (!r || typeof r.channel !== 'string' || typeof r.model !== 'string') return null
   const thinking: ResearchThinkingLevel | null =
-    r.thinking === 'low' || r.thinking === 'medium' || r.thinking === 'high' ? r.thinking : null
+    r.thinking === 'low' || r.thinking === 'medium' || r.thinking === 'high' || r.thinking === 'xhigh'
+      ? r.thinking
+      : null
   return { channel: r.channel, model: r.model, thinking }
+}
+
+function parsePlan(raw: unknown): ResearchPlan | null {
+  const p = asObj(raw)
+  if (!p || typeof p.planId !== 'string' || typeof p.revision !== 'number' || !Array.isArray(p.services)) {
+    return null
+  }
+  const services: ResearchPlanService[] = p.services
+    .map((item) => {
+      const s = asObj(item)
+      if (!s || typeof s.providerId !== 'string' || typeof s.plannedCalls !== 'number') return null
+      const steps: ResearchPlanStep[] = Array.isArray(s.steps)
+        ? s.steps
+            .map((st) => {
+              const o = asObj(st)
+              if (!o || typeof o.tool !== 'string' || typeof o.calls !== 'number') return null
+              return { tool: o.tool, calls: o.calls }
+            })
+            .filter((st): st is ResearchPlanStep => st !== null)
+        : []
+      return {
+        providerId: s.providerId,
+        policyRevision: typeof s.policyRevision === 'number' ? s.policyRevision : 0,
+        steps,
+        plannedCalls: s.plannedCalls,
+        maxBillableCalls: typeof s.maxBillableCalls === 'number' ? s.maxBillableCalls : 0,
+        unit: typeof s.unit === 'string' ? s.unit : 'request',
+        estimatedUnits: typeof s.estimatedUnits === 'number' ? s.estimatedUnits : s.plannedCalls,
+      }
+    })
+    .filter((s): s is ResearchPlanService => s !== null)
+  return { planId: p.planId, revision: p.revision, services }
 }
 
 function parseSession(raw: unknown): ResearchSession {
@@ -486,6 +549,7 @@ function parseSession(raw: unknown): ResearchSession {
     ...(s as unknown as ResearchSession),
     entry,
     draft: normalizeDraft(s.draft, entry),
+    plan: parsePlan(s.plan),
     run: parseSessionRun(s.run),
     report,
     gaps: Array.isArray(s.gaps) ? (s.gaps as ResearchGap[]) : [],
@@ -1051,6 +1115,7 @@ export function useResearchAgent(entry: ResearchEntry) {
   async function confirmRun(
     useExistingOnly: boolean,
     run?: ResearchRunOverride,
+    consent?: ResearchConfirmConsent,
   ): Promise<ResearchSession | null> {
     const sess = currentSession.value
     if (!sess || pending.value) return null
@@ -1062,9 +1127,12 @@ export function useResearchAgent(entry: ResearchEntry) {
     const controller = new AbortController()
     actionController = controller
     confirming.value = true
+    let shouldRecalculate = false
+    let recalculateMessage = ''
     try {
       const body: Record<string, unknown> = { revision, useExistingOnly }
       if (run && (run.model || run.thinking)) body.run = run
+      if (!useExistingOnly && consent) body.consent = consent
       const snap = await researchFetchJson(
         entry,
         'POST',
@@ -1082,13 +1150,22 @@ export function useResearchAgent(entry: ResearchEntry) {
     } catch (err) {
       if (controller.signal.aborted) return null
       const msg = describeResearchError(err, '确认并开始生成报告失败')
-      if (msg) actionError.value = msg
-      if (err instanceof ResearchApiError && err.code === 'staleRevision') {
-        void openSession(targetId, { force: true })
+      if (err instanceof ResearchApiError && err.code === 'planChanged') {
+        shouldRecalculate = true
+        recalculateMessage = msg || '取数计划已变更，已重新计算，请重新确认'
+      } else {
+        if (msg) actionError.value = msg
+        if (err instanceof ResearchApiError && err.code === 'staleRevision') {
+          void openSession(targetId, { force: true })
+        }
       }
       return null
     } finally {
       if (actionController === controller) confirming.value = false
+      if (shouldRecalculate) {
+        await editDraft({})
+        actionError.value = recalculateMessage
+      }
     }
   }
 

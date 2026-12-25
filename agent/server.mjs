@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createAgentRuntime, thinkingLevels } from './runtime.mjs';
+import { createAgentRuntime, modelProtocols, thinkingLevels } from './runtime.mjs';
+import { handleChannelRoutes } from './channel-routes.mjs';
+import { createMcpClient, handleMcpRoutes } from './mcp.mjs';
 import { createSettingsStore } from './settings.mjs';
 import { createResearchHandler } from './research/handler.mjs';
 import { createVocHandler } from './voc/handler.mjs';
@@ -15,12 +17,13 @@ const sharedErrors = {
   notFound: '接口不存在。', serviceError: '设置服务暂不可用。',
 };
 
-function configured({ localKey, origin, channels, port, settingsDirectory }) {
+function configured({ localKey, origin, channels, port, settingsDirectory, mcpSocketPath }) {
   const valid = value => typeof value === 'string' && value.trim().length > 0;
   return valid(localKey) && /^[!-~]+$/.test(localKey) &&
     Number.isInteger(port) && port > 0 && port <= 65535 &&
     valid(origin) && /^https?:\/\//.test(origin) && new URL(origin).origin === origin &&
     (settingsDirectory === undefined || typeof settingsDirectory === 'string') &&
+    (mcpSocketPath === undefined || typeof mcpSocketPath === 'string') &&
     Array.isArray(channels) && channels.length > 0 &&
     channels.every(({ id, api, baseUrl, apiKey, models }) =>
       valid(id) && valid(api) && valid(apiKey) && valid(baseUrl) &&
@@ -37,13 +40,13 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-async function bodyOf(req) {
-  if (Number(req.headers['content-length']) > 16384) return 413;
+async function bodyOf(req, limit) {
+  if (Number(req.headers['content-length']) > limit) return 413;
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 16384) return 413;
+    if (size > limit) return 413;
     chunks.push(chunk);
   }
   if (!size) return {};
@@ -57,14 +60,17 @@ async function bodyOf(req) {
   return 400;
 }
 
-export function createAgentHandler(config, { listModels, runTurn, probe, fetchImpl = fetch, getResearchSnapshot, createLegacyHandler }) {
+export function createAgentHandler(config, { listModels, runTurn, probe, fetchImpl = fetch, getResearchSnapshot, createLegacyHandler, mcpRequest }) {
   if (!configured(config)) throw new Error('Invalid service configuration');
   const { localKey, channels } = config;
-  const runtime = createAgentRuntime(config, { listModels, runTurn, fetchImpl });
-  const { models, authenticate, acceptsOrigin, verify, watch, reserve, redact, complete: completeTurn } = runtime;
-  const legacyModels = models.map(({ channel, model, ready, api, reasoning }) => ({ channel, model, ready, api, reasoning }));
-  const consoleModels = models.map(({ channel, model, ready, thinking }) => ({ channel, model, ready, thinking }));
-  const settingsStore = createSettingsStore({ settingsDirectory: config.settingsDirectory, models: consoleModels });
+  const settingsStore = createSettingsStore({
+    settingsDirectory: config.settingsDirectory, channels, listModels, protocols: modelProtocols,
+  });
+  const { getChannels } = settingsStore;
+  const mcp = createMcpClient({ socketPath: config.mcpSocketPath, request: mcpRequest });
+  const runtime = createAgentRuntime(config, { listModels, runTurn, fetchImpl, getChannels });
+  const { describeModels, bindSelection, authenticate, acceptsOrigin, verify, watch, reserve,
+    redact, complete: completeTurn } = runtime;
 
   function resolveRun(agentId, override) {
     if (override !== undefined && (!override || typeof override !== 'object' || Array.isArray(override) ||
@@ -74,12 +80,13 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
           typeof override.model.channel !== 'string' || typeof override.model.model !== 'string')))) {
       throw Object.assign(new Error(sharedErrors.invalidRequest), { status: 400, code: 'invalidRequest' });
     }
-    const effective = settingsStore.resolve(agentId, override, settingsStore.read());
+    const snapshot = getChannels();
+    const effective = settingsStore.resolve(agentId, override, settingsStore.read(), snapshot);
     if (!effective?.ready) {
       throw Object.assign(new Error(sharedErrors.modelUnavailable), { status: 422, code: 'modelUnavailable' });
     }
     const { channel, model, thinking } = effective;
-    return { channel, model, thinking };
+    return bindSelection({ channel, model, thinking }, snapshot);
   }
 
   const legacy = createLegacyHandler?.({ runtime, json });
@@ -87,6 +94,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     ? createResearchHandler({
         directory: config.researchDirectory,
         getSnapshot: getResearchSnapshot,
+        mcp,
         turn: completeTurn,
         resolveRun,
       })
@@ -128,10 +136,12 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     { id: 'voc', available: voc !== null },
   ];
 
-  function consoleView(settings) {
+  async function consoleView(settings) {
+    const channels = getChannels();
+    const models = describeModels(channels).map(({ channel, model, ready, thinking }) => ({ channel, model, ready, thinking }));
     return {
-      agents, running: runtime.running, models: consoleModels, mcps: [], settings,
-      effective: Object.fromEntries(agents.map(({ id }) => [id, settingsStore.resolve(id, undefined, settings)])),
+      agents, running: runtime.running, models, mcps: await mcp.status(), settings,
+      effective: Object.fromEntries(agents.map(({ id }) => [id, settingsStore.resolve(id, undefined, settings, channels)])),
     };
   }
 
@@ -141,7 +151,10 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     const vocRoute = req.url.startsWith(prefix + '/voc/');
     const consoleRoute = req.url === prefix + '/console';
     const settingsRoute = req.url === prefix + '/settings';
-    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute
+    const channelModelsRoute = req.url === prefix + '/channels/models';
+    const channelRoute = req.url === prefix + '/channels' || channelModelsRoute;
+    const mcpRoute = req.url.startsWith(prefix + '/mcps/');
+    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute || channelRoute || mcpRoute
       ? { error: { code, message: sharedErrors[code] } } : { code });
     const { cookie, status } = await authenticate(req);
     if (status === 401) return fail(401, 'loginRequired');
@@ -151,16 +164,22 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     if (write && !acceptsOrigin(req)) return fail(403, 'originRejected');
 
     async function readWriteBody() {
-      const body = await bodyOf(req);
-      if (typeof body === 'number') return fail(body, 'invalidRequest');
+      const body = await bodyOf(req, write && channelRoute && !channelModelsRoute ? 262144 : 16384);
+      if (typeof body === 'number') return fail(channelRoute || mcpRoute ? 400 : body, 'invalidRequest');
       const status = await verify(cookie);
       if (status === 401) return fail(401, 'loginRequired');
       if (status !== 204) return fail(503, 'authUnavailable');
       return body;
     }
 
+    if (mcpRoute) return handleMcpRoutes({ req, res, json, readWriteBody, mcp, reserve });
+
+    if (channelRoute) {
+      return handleChannelRoutes({ req, res, json, readWriteBody, settingsStore, discover: channelModelsRoute, fetchImpl });
+    }
+
     if (consoleRoute || settingsRoute) {
-      if (consoleRoute && req.method === 'GET') return json(res, 200, consoleView(settingsStore.read()));
+      if (consoleRoute && req.method === 'GET') return json(res, 200, await consoleView(settingsStore.read()));
       if (!settingsRoute || !write) return fail(404, 'notFound');
       const body = await readWriteBody();
       if (!body) return;
@@ -168,7 +187,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
         return fail(400, 'invalidRequest');
       }
       try {
-        return json(res, 200, consoleView(settingsStore.save(body)));
+        return json(res, 200, await consoleView(settingsStore.save(body)));
       } catch (error) {
         if (['settingsUnavailable', 'settingsConflict', 'invalidSettings'].includes(error.code)) {
           return fail(error.status, error.code);
@@ -180,10 +199,12 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     if (write && req.url === prefix + '/probe') {
       const body = await readWriteBody();
       if (!body) return;
-      const { channel, model, kind } = body;
-      if (Object.keys(body).length !== 3 ||
-          !models.some(item => item.ready && item.channel === channel && item.model === model) ||
-          !['stream', 'tool', 'thinking'].includes(kind)) {
+      const { channel, model, kind, thinking } = body;
+      const snapshot = getChannels();
+      if (Object.keys(body).some(key => !['channel', 'model', 'kind', 'thinking'].includes(key)) ||
+          !describeModels(snapshot).some(item => item.ready && item.channel === channel && item.model === model) ||
+          !['stream', 'tool', 'thinking'].includes(kind) ||
+          (Object.hasOwn(body, 'thinking') && (kind !== 'thinking' || !thinkingLevels.includes(thinking)))) {
         return fail(400, 'invalidRequest');
       }
       const releaseSlot = reserve();
@@ -197,7 +218,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
       res.once('close', disconnect);
       try {
         if (res.destroyed) return;
-        const result = await probe({ channels, channel, model, kind, signal });
+        const result = await probe({ channels: snapshot, channel, model, kind, thinking, signal });
         if (!signal.aborted) return json(res, 200, { ok: result.ok, latencyMs: result.latencyMs, kind });
       } catch {
         if (!signal.aborted) return fail(502, 'probeFailed');
@@ -221,7 +242,10 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
         redact: text => redact(cookie, text),
       });
     }
-    if (req.method === 'GET' && req.url === prefix + '/models') return json(res, 200, { models: legacyModels });
+    if (req.method === 'GET' && req.url === prefix + '/models') {
+      const models = runtime.models.map(({ channel, model, ready, api, reasoning }) => ({ channel, model, ready, api, reasoning }));
+      return json(res, 200, { models });
+    }
     if (legacy) return legacy({ req, res, cookie, write, readWriteBody, fail });
     return fail(404, 'notFound');
   }
@@ -234,7 +258,8 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     else if (req.url.startsWith(prefix + '/voc/')) json(res, 500, {
       error: { code: 'serviceError', message: '分析服务暂不可用。' },
     });
-    else if (req.url === prefix + '/console' || req.url === prefix + '/settings') json(res, 500, {
+    else if (req.url.startsWith(prefix + '/mcps/') ||
+      ['/console', '/settings', '/channels', '/channels/models'].some(route => req.url === prefix + route)) json(res, 500, {
       error: { code: 'serviceError', message: sharedErrors.serviceError },
     });
     else json(res, 500, { code: 'serviceError' });

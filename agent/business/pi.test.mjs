@@ -200,3 +200,32 @@ test('thinking payloads preserve low and add headroom for higher levels', async 
     assert.deepEqual(requests.at(-5).body, requests.at(-4).body);
   }
 });
+
+test('xhigh is sent as native effort with model output and context limits', async () => {
+  for (const [api, cap, readEffort] of [
+    [channel.api, 'max_completion_tokens', body => body.reasoning_effort],
+    ['openai-responses', 'max_output_tokens', body => body.reasoning?.effort],
+    ['anthropic-messages', 'max_tokens', body => body.output_config?.effort],
+  ]) {
+    for (const [contextWindow, maxTokens, expected] of [
+      [null, null, 36864], [null, 3000, 3000], [8192, 10000, null],
+    ]) {
+      const channels = [{ ...channel, api, models: [
+        { ...channel.models[0], contextWindow, maxTokens, thinking: ['xhigh'] },
+      ] }];
+      replies.push(new Response('offline fixture', { status: 400 }));
+      await assert.rejects(runTurn({ ...turn, channels, thinking: 'xhigh' }), { code: 'streamFailed' });
+      const { body } = requests.at(-1);
+      assert.equal(readEffort(body), 'xhigh');
+      if (expected !== null) assert.equal(body[cap], expected);
+      else assert.ok(body[cap] > 0 && body[cap] < contextWindow - 4096);
+      if (cap === 'max_tokens') assert.equal(body.thinking.type, 'adaptive');
+    }
+
+    const channels = [{ ...channel, api }];
+    replies.push(new Response('unsupported effort', { status: 400 }));
+    const result = await probe({ ...selection, channels, signal: turn.signal, kind: 'thinking', thinking: 'xhigh' });
+    assert.equal(result.ok, false);
+    assert.equal(readEffort(requests.at(-1).body), 'xhigh');
+  }
+});

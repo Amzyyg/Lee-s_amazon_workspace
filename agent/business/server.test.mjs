@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import { createAgentHandler } from '../server.mjs';
+import { loadSnapshot } from '../research/snapshot.mjs';
 import { createHandler } from './server.mjs';
 import { listModels } from './pi.mjs';
 
@@ -27,9 +28,10 @@ function fixture(overrides = {}, create = createHandler) {
     getResearchSnapshot: async () => ({ market: 'UK', category: { demand: { sources: [] } } }),
     async fetchImpl(url, options) {
       state.checks.push({ url, headers: options.headers });
+      if (state.modelCatalog && new URL(url).pathname.endsWith('/models')) return state.modelCatalog(url, options);
       if (String(url).startsWith('http://127.0.0.1:5080/api/operations/voc/')) {
         state.vocRequests.push({ url: String(url), options });
-        return state.vocResponse;
+        return state.vocApi ? state.vocApi(new URL(url).pathname.split('/').at(-1)) : state.vocResponse;
       }
       if (state.auth === 'offline') throw new Error('transport');
       return { status: state.auth };
@@ -66,7 +68,8 @@ function fixture(overrides = {}, create = createHandler) {
     state.response = res;
     await handler(req, res);
     assert.equal(res.headers['Cache-Control'], 'no-store');
-    assert.doesNotMatch(res.text, /transport|provider|relay\.example|yfn_admin_session/);
+    assert.doesNotMatch(res.text.replaceAll('"providerId":', ''), /transport|provider|yfn_admin_session|broker-fixture\.sock|fixture-key/);
+    if (path !== '/channels') assert.doesNotMatch(res.text, /relay\.example|updated\.example/);
     if (res.headers['Content-Type']?.startsWith('application/json')) res.json = JSON.parse(res.text);
     return res;
   };
@@ -105,7 +108,7 @@ test('settings routes check authentication and origin and report an unconfigured
   const console = (await f.request('/console')).json;
   assert.equal(console.settings.writable, false);
   assert.deepEqual(console.running, { active: 0, limit: 2 });
-  assert.deepEqual(console.mcps, []);
+  assert.deepEqual(console.mcps.map(item => item.keyState), ['unavailable', 'unavailable']);
   const { revision, global, agents } = console.settings;
   const payload = { revision, global, agents };
   const anonymous = await f.request('/settings', payload, { cookie: '' });
@@ -127,17 +130,85 @@ test('settings routes check authentication and origin and report an unconfigured
   assert.equal(unavailable.json.error.code, 'settingsUnavailable');
 });
 
+test('mounted MCP routes enforce login, origin, body checks and confirmation before dispatch', async () => {
+  const sent = [];
+  const f = fixture({ mcpSocketPath: '/broker-fixture.sock' }, (config, dependencies) =>
+    createAgentHandler(config, { ...dependencies, mcpRequest({ path, socketPath }) {
+      sent.push(path);
+      if (path === '/save') return { error: { code: 'settingsConflict', message: socketPath + ' fixture-key' } };
+      return { status: 'ok', tools: ['asin_list'], billingKnown: false };
+    } }));
+  const settings = { revision: 1, enabled: true, agents: ['product'], tools: ['asin_list'], maxBillableCalls: 2 };
+  const probe = { confirmPossibleCharge: true };
+  const root = '/mcps/sellersprite';
+  for (const [action, body] of [['/settings', settings], ['/probe', probe]]) {
+    const anonymous = await f.request(root + action, body, { cookie: '' });
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.json.error.code, 'loginRequired');
+    const cross = await f.request(root + action, body, { origin: origin + '.evil' });
+    assert.equal(cross.status, 403);
+    assert.equal(cross.json.error.code, 'originRejected');
+    const invalid = await f.request(root + action, body, { 'content-type': 'text/plain' });
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.json.error.code, 'invalidRequest');
+  }
+  async function* revokedBody() {
+    f.auth = 401;
+    yield Buffer.from(JSON.stringify(probe));
+  }
+  assert.equal((await f.request(root + '/probe', revokedBody())).json.error.code, 'loginRequired');
+  f.auth = 204;
+  assert.equal((await f.request(root + '/probe', {})).json.error.code, 'invalidRequest');
+  assert.equal((await f.request(root + '/probe', { confirmPossibleCharge: false })).status, 400);
+  assert.equal((await f.request(root + '/settings', { ...settings, key: 'fixture-key' })).status, 400);
+  assert.deepEqual(sent, []);
+  const stale = await f.request(root + '/settings', settings);
+  assert.equal(stale.status, 409);
+  assert.deepEqual(stale.json.error, { code: 'settingsConflict', message: '设置已更新，请刷新后重试。' });
+  assert.equal((await f.request(root + '/probe', probe)).json.status, 'ok');
+  assert.deepEqual(sent, ['/save', '/probe']);
+});
+
+test('offline console recovers and shares live policy with settings and a research draft', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'mounted-mcp-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const socketPath = '/broker-fixture.sock';
+  const sent = [];
+  let online = false;
+  const service = { providerId: 'sellersprite', revision: 5, enabled: true, agents: ['product'],
+    tools: ['asin_list'], availableTools: ['asin_list'], maxBillableCalls: 2, keyState: 'active',
+    lastProbe: null, usage: { monthCalls: 3, monthUncertain: 0 } };
+  const f = fixture({ settingsDirectory: directory, researchDirectory: directory, mcpSocketPath: socketPath },
+    (config, dependencies) => createAgentHandler(config, {
+      ...dependencies, getResearchSnapshot: loadSnapshot,
+      mcpRequest(request) {
+        sent.push([request.socketPath, request.path]);
+        if (!online) throw Object.assign(new Error(socketPath + ' fixture-key'), { code: 'ENOENT' });
+        return { mcps: [service] };
+      },
+    }));
+  const offline = (await f.request('/console')).json;
+  assert.deepEqual(offline.mcps.map(item => item.keyState), ['unavailable', 'unavailable']);
+  online = true;
+  const active = (await f.request('/console')).json;
+  assert.deepEqual(active.mcps, [service]);
+  const { revision, global, agents } = active.settings;
+  const saved = await f.request('/settings', { revision, global, agents });
+  assert.deepEqual(saved.json.mcps, [service]);
+  const route = '/research/product/sessions';
+  const session = (await f.request(route, {})).json;
+  const draft = await f.request(route + '/' + session.id + '/edit', {
+    revision: session.revision, patch: { market: 'UK', object: '伸缩水管' },
+  });
+  assert.equal(draft.status, 200);
+  assert.equal(draft.json.plan.services[0].policyRevision, service.revision);
+  assert.equal(draft.json.plan.services[0].plannedCalls, 2);
+  assert.deepEqual(sent, Array.from({ length: 4 }, () => [socketPath, '/status']));
+});
+
 test('settings preserve their revision and apply the request selection to a research turn', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'shared-agent-routes-'));
-  let sessionId;
-  t.after(() => {
-    if (sessionId) {
-      rmSync(join(directory, 'category', 'session-' + sessionId + '.json'), { force: true });
-      rmdirSync(join(directory, 'category'));
-    }
-    rmSync(join(directory, 'settings.json'), { force: true });
-    rmdirSync(directory);
-  });
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
   const f = fixture({
     settingsDirectory: directory, researchDirectory: directory,
     channels: [{ ...config.channels[0], models: [
@@ -174,8 +245,7 @@ test('settings preserve their revision and apply the request selection to a rese
   const route = '/research/category/sessions';
   const created = await f.request(route, {});
   assert.equal(created.status, 201);
-  sessionId = created.json.id;
-  const send = route + '/' + sessionId + '/send';
+  const send = route + '/' + created.json.id + '/send';
   const malformed = await f.request(send, { content: '调研', run: { thinking: 'extra' } });
   assert.equal(malformed.status, 400);
   assert.equal(malformed.json.error.code, 'invalidRequest');
@@ -395,4 +465,227 @@ test('voc api posts JSON with the cookie and local key and forwards .NET errors'
   assert.equal(options.headers['X-Yfn-Local-Key'], config.localKey);
   assert.equal(options.headers['Content-Type'], 'application/json');
   assert.deepEqual(JSON.parse(options.body), { input: 'B0TEST', market: 'UK', from: null, to: null });
+});
+
+test('channel routes require credentials and a same-origin write, and refresh shared model lists', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'channel-routes-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const f = fixture({ settingsDirectory: directory });
+  const register = { revision: 0, op: 'createModel', channelId: 'one',
+    model: { id: 'alternate', enabled: true, thinking: ['medium'] } };
+  assert.equal((await f.request('/channels', null, { cookie: '' })).json.error.code, 'loginRequired');
+  assert.equal((await f.request('/channels', register, { origin: origin + '.evil' })).json.error.code, 'originRejected');
+  async function* revokedBody() {
+    f.auth = 401;
+    yield Buffer.from(JSON.stringify(register));
+  }
+  assert.equal((await f.request('/channels', revokedBody())).json.error.code, 'loginRequired');
+  f.auth = 204;
+  const listed = await f.request('/channels');
+  assert.equal(listed.status, 200);
+  assert.equal(listed.json.revision, 0);
+  assert.equal(listed.json.channels[0].hasKey, true);
+  assert.equal(listed.json.channels[0].baseUrl, config.channels[0].baseUrl);
+  const updated = await f.request('/channels', register);
+  assert.equal(updated.status, 200);
+  assert.equal(updated.json.revision, 1);
+  const console = (await f.request('/console')).json;
+  assert.equal(console.settings.revision, 1);
+  assert.deepEqual(console.models.find(model => model.model === 'alternate').thinking, ['medium']);
+  assert.ok((await f.request('/models')).json.models.some(model => model.model === 'alternate'));
+
+  const probes = [];
+  f.probe = async ({ kind, thinking }) => {
+    probes.push({ kind, thinking });
+    if (kind === 'tool') throw new Error('provider');
+    return { ok: true, latencyMs: 1 };
+  };
+  for (const thinking of ['low', 'medium', 'high']) {
+    assert.equal((await f.request('/probe', { channel: 'one', model: 'alternate', kind: 'thinking', thinking })).status, 200);
+  }
+  assert.equal((await f.request('/probe', { ...selection, kind: 'tool' })).json.code, 'probeFailed');
+  assert.equal((await f.request('/probe', { ...selection, kind: 'stream', thinking: 'low' })).status, 400);
+  assert.deepEqual(probes, [
+    { kind: 'thinking', thinking: 'low' }, { kind: 'thinking', thinking: 'medium' },
+    { kind: 'thinking', thinking: 'high' }, { kind: 'tool', thinking: undefined },
+  ]);
+});
+
+test('channel saves accept large model batches while keeping a route-specific body cap', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'channel-body-limit-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const f = fixture({ settingsDirectory: directory });
+  const models = Array.from({ length: 500 }, (_, index) => ({
+    id: 'bulk-' + index, enabled: true, thinking: [], contextWindow: null, maxTokens: null,
+  }));
+  const batch = { revision: 0, op: 'createModels', channelId: 'one', models };
+  const batchSize = Buffer.byteLength(JSON.stringify(batch));
+  assert.ok(batchSize > 16384);
+  const saved = await f.request('/channels', batch, { 'content-length': String(batchSize) });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.revision, 1);
+  assert.deepEqual(saved.json.channels[0].models.slice(-500), models);
+
+  let declaredBodyRead = false;
+  async function* declaredOversize() {
+    declaredBodyRead = true;
+    yield Buffer.alloc(262145, 32);
+  }
+  const declared = await f.request('/channels', declaredOversize(), { 'content-length': '262145' });
+  assert.equal(declared.status, 400);
+  assert.equal(declared.json.error.code, 'invalidRequest');
+  assert.equal(declaredBodyRead, false);
+
+  async function* streamedOversize() {
+    yield Buffer.alloc(262144, 32);
+    yield Buffer.from(JSON.stringify({ revision: 1, op: 'updateChannel', channelId: 'one', patch: { name: 'Too large' } }));
+  }
+  const streamed = await f.request('/channels', streamedOversize());
+  assert.equal(streamed.status, 400);
+  assert.equal(streamed.json.error.code, 'invalidRequest');
+  assert.equal((await f.request('/channels')).json.revision, 1);
+
+  async function* discoveryOversize() {
+    yield Buffer.alloc(16384, 32);
+    yield Buffer.from(JSON.stringify({ protocol: config.channels[0].api, baseUrl: config.channels[0].baseUrl, channelId: 'one' }));
+  }
+  let discoveryCalls = 0;
+  f.modelCatalog = async () => {
+    discoveryCalls++;
+    return Response.json({ data: [] });
+  };
+  const discovery = await f.request('/channels/models', discoveryOversize());
+  assert.equal(discovery.status, 400);
+  assert.equal(discovery.json.error.code, 'invalidRequest');
+  assert.equal(discoveryCalls, 0);
+});
+
+test('business chat and a research retry retain admitted channel settings across edits', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'channel-runs-'));
+  const f = fixture({ settingsDirectory: directory, researchDirectory: directory,
+    channels: [{ ...config.channels[0], models: [...config.channels[0].models,
+      { id: 'alternate', reasoning: true, thinking: ['high'] }] }] });
+  t.after(() => {
+    for (const turn of f.turns) turn.finish({ text: '{"action":"patch","patch":{}}' });
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const research = '/research/category/sessions';
+  const session = await f.request(research, {});
+  const send = research + '/' + session.json.id + '/send';
+  const business = await f.create();
+  const turnChoice = { channel: 'one', model: 'alternate' };
+  const chat = await f.request(business + '/send', { ...turnChoice, content: 'sales' });
+  assert.equal(chat.status, 202);
+  const pending = f.request(send, { content: '调研', run: { model: turnChoice } });
+  await setImmediate();
+  assert.equal(f.turns.length, 2);
+
+  const changed = await f.request('/channels', { revision: 0, op: 'updateChannel', channelId: 'one',
+    patch: { baseUrl: 'https://updated.example/v1', key: 'replacement-credential' } });
+  assert.equal(changed.status, 200);
+  assert.doesNotMatch(changed.text, /replacement-credential/);
+  const disabled = await f.request('/channels', { revision: 1, op: 'updateModel', channelId: 'one',
+    modelId: 'alternate', patch: { enabled: false } });
+  assert.equal(disabled.status, 200);
+  assert.ok(!(await f.request('/models')).json.models.some(model => model.model === 'alternate'));
+  const deleted = await f.request('/channels', { revision: 2, op: 'deleteModel', channelId: 'one', modelId: 'alternate' });
+  assert.equal(deleted.status, 200);
+
+  f.turns[1].finish({ text: 'invalid result' });
+  await setImmediate();
+  assert.equal(f.turns.length, 3);
+  for (const turn of f.turns) {
+    assert.equal(turn.channels[0].baseUrl, config.channels[0].baseUrl);
+    assert.equal(turn.channels[0].apiKey, config.channels[0].apiKey);
+    assert.equal(turn.model, 'alternate');
+    assert.equal(turn.thinking, 'high');
+  }
+  f.turns[0].finish({ text: 'done' });
+  f.turns[2].finish({ text: '{"action":"patch","patch":{}}' });
+  assert.equal((await pending).status, 200);
+  const next = await f.request((await f.create()) + '/send', question);
+  assert.equal(next.status, 202);
+  assert.equal(f.turns[3].channels[0].apiKey, 'replacement-credential');
+  assert.equal(f.turns[3].channels[0].baseUrl, 'https://updated.example/v1');
+  f.turns[3].finish({ text: 'done' });
+});
+
+test('VOC accepts a newly registered level using the same model catalog', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'channel-voc-'));
+  const f = fixture({ settingsDirectory: directory, vocDirectory: directory });
+  const route = '/voc/sessions';
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  f.vocApi = async path => ({ ok: true, json: async () => ({
+    preview: { scope: { asin: 'B000000001', sku: 'CASE', market: 'UK' }, variants: [], textStatus: { new: 1, complete: 0 } },
+    texts: { items: [{ itemRef: { source: 'review', sourceKey: 'fixture', textHash: 'fixture-hash' },
+      status: 'new', text: 'fixture review' }], nextCursor: null },
+    tags: { tags: [] },
+  })[path] });
+  const created = await f.request(route, { input: 'CASE', market: 'UK' });
+  assert.equal(created.status, 201);
+  const idPath = route + '/' + created.json.id;
+  t.after(async () => {
+    for (const turn of f.turns) turn.finish({ text: '{}' });
+  });
+  const updated = await f.request('/channels', { revision: 0, op: 'updateModel', channelId: 'one',
+    modelId: 'model', patch: { thinking: ['medium'] } });
+  assert.equal(updated.status, 200);
+  const confirmed = await f.request(idPath + '/confirm', { revision: created.json.revision });
+  assert.equal(confirmed.status, 202);
+  assert.deepEqual(confirmed.json.run, { ...selection, thinking: 'medium' });
+  await setImmediate();
+  const turn = f.turns[0];
+  const stopped = await f.request(idPath + '/stop', {});
+  assert.equal(stopped.status, 200);
+  assert.equal(turn?.thinking, 'medium');
+  assert.equal(turn.channels[0].apiKey, config.channels[0].apiKey);
+});
+
+test('model discovery requires login and origin, and reuses a stored key only for its address', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'channel-discovery-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const f = fixture({ settingsDirectory: directory });
+  const calls = [];
+  f.modelCatalog = async (url, options) => {
+    calls.push({ url, options });
+    if (new URL(url).hostname === 'rejected.example') return new Response('draft-credential', { status: 401 });
+    const echoed = options.headers.Authorization.slice('Bearer '.length);
+    return new Response(JSON.stringify({ data: [{ id: 'fixture-discovered' }, { id: echoed }] }));
+  };
+  const path = '/channels/models';
+  const stored = { protocol: config.channels[0].api, baseUrl: 'https://RELAY.example:443/', channelId: 'one' };
+  const anonymous = await f.request(path, stored, { cookie: '' });
+  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.json.error.code, 'loginRequired');
+  const crossOrigin = await f.request(path, stored, { origin: origin + '.evil' });
+  assert.equal(crossOrigin.status, 403);
+  assert.equal(crossOrigin.json.error.code, 'originRejected');
+  async function* revokedBody() {
+    f.auth = 401;
+    yield Buffer.from(JSON.stringify(stored));
+  }
+  assert.equal((await f.request(path, revokedBody())).status, 401);
+  f.auth = 204;
+  const moved = await f.request(path, { ...stored, baseUrl: 'https://different.example' });
+  assert.equal(moved.status, 422);
+  assert.equal(moved.json.error.code, 'keyRequired');
+  assert.equal(calls.length, 0);
+
+  const listed = await f.request(path, stored);
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.json, { models: [
+    { id: 'fixture-discovered', contextWindow: null, maxTokens: null, thinking: [], known: false },
+  ] });
+  assert.equal(calls[0].url, 'https://relay.example/models');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer ' + config.channels[0].apiKey);
+  const drafted = await f.request(path, { ...stored, baseUrl: 'https://different.example', key: 'draft-credential' });
+  assert.equal(drafted.status, 200);
+  assert.doesNotMatch(drafted.text, /draft-credential/);
+  assert.equal(calls[1].url, 'https://different.example/models');
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer draft-credential');
+  const rejected = await f.request(path, { ...stored, baseUrl: 'https://rejected.example', key: 'draft-credential' });
+  assert.equal(rejected.status, 502);
+  assert.equal(rejected.json.error.code, 'keyRejected');
+  assert.doesNotMatch(rejected.text, /draft-credential/);
+  assert.equal((await f.request('/channels')).json.revision, 0);
 });

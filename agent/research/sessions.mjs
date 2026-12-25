@@ -120,7 +120,14 @@ export function createSessions(directory) {
     return update(entry, sessionId, state => {
       requireRevision(state, revision);
       if (state.state === 'running') state.run.status = 'stopped';
+      if (state.question?.kind === 'node' && state.run?.lookup?.choices.some(option => option.value === patch.node?.id)) {
+        state.resolvedNode = patch.node.id;
+      } else if (Object.hasOwn(patch, 'node') || Object.hasOwn(patch, 'market')) delete state.resolvedNode;
       state.draft = { ...state.draft, ...patch };
+      if (entry === 'product' && state.draft.node && !patch.node &&
+          ['market', 'object', 'keywords', 'asins'].some(key => Object.hasOwn(patch, key))) delete state.draft.node;
+      if (!state.draft.node) delete state.resolvedNode;
+      delete state.plan;
       state.revision += 1;
       state.confirmation = null;
       state.confirmedRevision = null;
@@ -134,7 +141,7 @@ export function createSessions(directory) {
     return Object.assign(new Error(message), { code });
   }
 
-  function setPreparation(entry, sessionId, revision, { state, title, question, estimate, gaps, error }) {
+  function setPreparation(entry, sessionId, revision, { state, title, question, estimate, gaps, error, plan }) {
     if (!['clarifying', 'draft', 'blocked'].includes(state)) throw new TypeError('Invalid research preparation state');
     return update(entry, sessionId, current => {
       requireRevision(current, revision);
@@ -142,17 +149,23 @@ export function createSessions(directory) {
       current.state = state;
       current.title = title ?? current.title;
       current.question = state === 'clarifying' ? question : null;
-      current.estimate = { ...current.estimate, ...estimate, authorizedCap: 0 };
+      current.estimate = { ...current.estimate, ...estimate, authorizedCap: plan ? estimate.authorizedCap : 0 };
+      if (plan) current.plan = plan;
+      else delete current.plan;
       current.gaps = gaps ?? current.gaps;
       current.error = error ?? null;
     });
   }
 
-  function confirm(entry, sessionId, revision, useExistingOnly = false, selection) {
+  function confirm(entry, sessionId, revision, useExistingOnly = false, selection, consent, existing) {
     const state = update(entry, sessionId, current => {
       requireRevision(current, revision);
       if (current.confirmation !== null && ['running', 'reported'].includes(current.state)) return false;
-      if (current.gaps.length && useExistingOnly !== true) {
+      if (existing) {
+        current.gaps = existing.gaps;
+        current.estimate = { ...existing.estimate, authorizedCap: 0 };
+      }
+      if (current.gaps.length && useExistingOnly !== true && !consent) {
         const error = stateError('snapshotGap', 'Confirmation requires using existing evidence only');
         error.gaps = current.gaps;
         throw error;
@@ -162,6 +175,11 @@ export function createSessions(directory) {
       };
       current.runSettings = selection;
       current.confirmation = { revision, runId: current.run.id, useExistingOnly: useExistingOnly === true };
+      if (consent) {
+        current.run.plan = current.plan;
+        current.confirmation.consent = consent;
+      }
+      delete current.plan;
       current.confirmedRevision = revision;
       current.runId = current.run.id;
       current.state = 'running';
@@ -172,6 +190,35 @@ export function createSessions(directory) {
       delete current.reportGeneratedAt;
     });
     return state.run;
+  }
+
+  function recordData(entry, sessionId, runId, snapshot, usable, gaps) {
+    return update(entry, sessionId, state => {
+      if (state.runId !== runId || state.state !== 'running') return false;
+      state.fetched = { revision: state.revision, runId, snapshot, usable };
+      state.gaps = gaps;
+    });
+  }
+
+  function finishLookup(entry, sessionId, runId, { choices, categoryId }) {
+    return update(entry, sessionId, state => {
+      if (state.runId !== runId || state.state !== 'running') return false;
+      state.run.status = 'completed';
+      state.run.lookup = { choices, categoryId };
+      state.revision += 1;
+      state.confirmedRevision = null;
+      state.confirmation = null;
+      state.estimate = { ...emptyEstimate };
+      state.gaps = [];
+      if (choices.length) {
+        state.state = 'clarifying';
+        state.question = { kind: 'node', text: '找到多个类目，请选择要调研的类目。', options: choices };
+      } else {
+        state.state = 'draft';
+        state.draft.node = { id: categoryId.replaceAll(':', '_'), path: state.draft.object ?? categoryId };
+        state.resolvedNode = state.draft.node.id;
+      }
+    });
   }
 
   function finishRun(entry, sessionId, runId, { status, evidence, report, error = null }) {
@@ -211,5 +258,6 @@ export function createSessions(directory) {
     });
   }
 
-  return { create, get, list, edit, setPreparation, confirm, stop, finishRun, appendMessage, recordValidation, advanceCursor };
+  return { create, get, list, edit, setPreparation, confirm, recordData, finishLookup,
+    stop, finishRun, appendMessage, recordValidation, advanceCursor };
 }

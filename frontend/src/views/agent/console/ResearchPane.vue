@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RunConfigPicker from './RunConfigPicker.vue'
-import type { ConsoleModel, EffectiveRun, RunOverride, ThinkingLevel } from './useAgentConsole'
+import {
+  THINKING_LABELS,
+  type ConsoleModel,
+  type EffectiveRun,
+  type RunOverride,
+} from './useAgentConsole'
 import {
   resolveEvidenceDisplay,
   type ResearchCategoryDraft,
+  type ResearchConfirmConsent,
   type ResearchDepth,
   type ResearchDraftPatch,
   type ResearchEntry,
   type ResearchMessage,
+  type ResearchPlanService,
   type ResearchProductDraft,
   type ResearchQuestionOption,
   type ResearchSegment,
@@ -52,7 +59,29 @@ const emit = defineEmits<{
   (e: 'run-started'): void
 }>()
 
-const THINKING_LABELS: Record<ThinkingLevel, string> = { low: '低', medium: '中', high: '高' }
+const PROVIDER_LABELS: Record<string, string> = {
+  sellersprite: '卖家精灵',
+  xydc: '西柚',
+}
+
+const TOOL_LABELS: Record<string, string> = {
+  category_search: '类目搜索',
+  category_trend: '类目趋势报告',
+  category_report_detail: '类目详情报告',
+  category_demand_report: '类目需求报告',
+  asin_list: '商品榜单查询',
+  asin_detail: '商品详情查询',
+  asin_review_list: '商品评论列表',
+  keyword_batch_info: '关键词批量信息',
+  keyword_trend: '关键词趋势',
+  get_asin_orders_last_30_days: '近 30 天子体订单',
+  get_keyword_info: '关键词信息查询',
+  get_multi_asin_keyword_comparison: '多商品关键词对比',
+}
+
+function formatPlanSteps(svc: ResearchPlanService): string {
+  return svc.steps.map((st) => `${TOOL_LABELS[st.tool] ?? st.tool} ${st.calls} 次`).join(' · ')
+}
 
 const DEPTH_OPTIONS: ReadonlyArray<{ value: ResearchDepth; label: string }> = [
   { value: 'basic', label: '基础' },
@@ -122,6 +151,17 @@ const confirmationVoid = computed(
     session.value.confirmedRevision !== session.value.revision,
 )
 const authorizedCap = computed(() => session.value?.estimate?.authorizedCap ?? 0)
+const activePlan = computed(() => session.value?.plan ?? null)
+const hasPlan = computed(() => Boolean(activePlan.value && activePlan.value.services.length > 0))
+const planTotalCalls = computed(() =>
+  (activePlan.value?.services ?? []).reduce((sum, s) => sum + s.plannedCalls, 0),
+)
+const planHasXydc = computed(
+  () => activePlan.value?.services.some((s) => s.providerId === 'xydc') ?? false,
+)
+const hasUsableSnapshot = computed(
+  () => !isBlocked.value && (session.value?.estimate?.reusable ?? 0) > 0,
+)
 const showConfirmCard = computed(() => {
   const st = session.value?.state
   return st === 'draft' || st === 'blocked' || st === 'stopped' || st === 'interrupted' || st === 'failed'
@@ -423,6 +463,42 @@ async function handleConfirmRun(): Promise<void> {
     emit('clear-run-override')
     emit('run-started')
   }
+}
+
+async function handleConfirmExistingOnlyRun(): Promise<void> {
+  if (confirmDisabled.value || isBlocked.value) return
+  confirmEnterWarn.value = false
+  pickerOpen.value = false
+  const res = await props.agent.confirmRun(true, props.runOverride ?? undefined)
+  if (res?.state === 'running') {
+    emit('clear-run-override')
+    emit('run-started')
+  }
+}
+
+async function handleConfirmPaidRun(): Promise<void> {
+  const plan = activePlan.value
+  if (confirmDisabled.value || !plan || plan.services.length === 0) return
+  confirmEnterWarn.value = false
+  pickerOpen.value = false
+  const consent: ResearchConfirmConsent = {
+    planId: plan.planId,
+    services: plan.services.map((s) => ({
+      providerId: s.providerId,
+      plannedCalls: s.plannedCalls,
+    })),
+  }
+  const res = await props.agent.confirmRun(false, props.runOverride ?? undefined, consent)
+  if (res?.state === 'running') {
+    emit('clear-run-override')
+    emit('run-started')
+  }
+}
+
+async function handleRecalculatePlan(): Promise<void> {
+  if (confirmDisabled.value) return
+  confirmEnterWarn.value = false
+  await props.agent.editDraft({})
 }
 
 async function dispatchSend(text: string): Promise<boolean> {
@@ -735,17 +811,47 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
 
         <div class="cf-sec">
           <div class="cf-hd">
-            <span>已有数据与缺口</span>
-            <span class="num">缺口 {{ session.gaps.length }} 项</span>
+            <span>{{ hasPlan ? '预计新增外部查询与缺口' : '已有数据与缺口' }}</span>
+            <div class="ctl-grp">
+              <span class="num">缺口 {{ session.gaps.length }} 项</span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                :disabled="confirmDisabled"
+                @click="handleRecalculatePlan"
+              >
+                重新计算次数
+              </button>
+            </div>
           </div>
-          <div class="pill-wrap set-sub">
+
+          <div v-if="hasPlan && activePlan" class="rp-svc-list">
+            <div v-for="svc in activePlan.services" :key="svc.providerId" class="rp-svc-row">
+              <div class="rp-svc-top">
+                <strong>{{ PROVIDER_LABELS[svc.providerId] ?? svc.providerId }}</strong>
+                <span class="num">
+                  预计 <strong>{{ svc.plannedCalls }}</strong> 次 / 单次上限 {{ svc.maxBillableCalls }} 次
+                </span>
+              </div>
+              <span v-if="svc.steps.length > 0" class="set-sub">{{ formatPlanSteps(svc) }}</span>
+            </div>
+            <div v-if="!planHasXydc" class="rp-svc-row">
+              <div class="rp-svc-top">
+                <strong>西柚</strong>
+                <span class="tag">暂不参与调研取数</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="pill-wrap set-sub">
             <span>已有可用数据：<strong class="num">{{ displayCount(session.estimate?.reusable) }}</strong></span>
             <span>预计新增查询：<strong class="num">{{ displayCount(session.estimate?.estimatedNewCalls) }}</strong></span>
-            <span>付费调用上限：<strong class="num">{{ authorizedCap }} 次（不会发起付费数据调用）</strong></span>
+            <span>当前调用上限：<strong class="num">{{ authorizedCap }} 次</strong></span>
           </div>
-          <div v-if="!hasGaps" class="set-sub">已有数据已覆盖当前范围，无需新增外部调用。</div>
+
+          <div v-if="!hasGaps && !hasPlan" class="set-sub">已有数据已覆盖当前范围，无需新增外部调用。</div>
           <div v-for="(gap, idx) in session.gaps" :key="`${gap.evidenceSet}-${idx}`" class="gap-line">
-            <span>{{ displayText(gap.label || gap.evidenceSet) }}（{{ displayText(gap.reason) }}）</span>
+            <span>{{ displayText(gap.label || gap.evidenceSet) }}（{{ gap.reason }}）</span>
             <span class="tag tag-warn num">需求 {{ displayScalar(gap.requested) }} / 已有 {{ displayScalar(gap.available) }}</span>
           </div>
         </div>
@@ -753,19 +859,46 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
         <div class="cf-sec">
           <div class="cf-hd">
             <span>下一步</span>
-            <span class="set-sub">不会发起付费数据调用 · 回车键和空格键不会确认</span>
+            <span class="set-sub">回车键和空格键不会确认，需手动点击</span>
           </div>
           <div v-if="confirmEnterWarn" class="inline-banner" role="status">
             <span>为防误触，回车键和空格键不会确认生成，请直接点击下方按钮确认。</span>
           </div>
-          <div class="rp-confirm-row">
+
+          <div v-if="hasPlan" class="rp-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="confirmDisabled"
+              @keydown.enter.prevent.stop="onConfirmEnterBlocked"
+              @keydown.space.prevent.stop="onConfirmEnterBlocked"
+              @keyup.space.prevent.stop
+              @click="handleConfirmPaidRun"
+            >
+              确认并查询（预计 {{ planTotalCalls }} 次）
+            </button>
+            <button
+              v-if="hasUsableSnapshot"
+              type="button"
+              class="btn"
+              :disabled="confirmDisabled"
+              @keydown.enter.prevent.stop="onConfirmEnterBlocked"
+              @keydown.space.prevent.stop="onConfirmEnterBlocked"
+              @keyup.space.prevent.stop
+              @click="handleConfirmExistingOnlyRun"
+            >
+              仅用已有数据生成报告
+            </button>
+          </div>
+
+          <div v-else class="rp-confirm-row">
             <span class="set-sub">
               {{
                 isBlocked
-                  ? '当前范围暂无可用已有数据，且付费调用上限固定为 0 次，请先修改上方范围。'
+                  ? '当前范围暂无可用已有数据，请先修改上方范围或配置 MCP 数据服务后点击「重新计算次数」。'
                   : hasGaps
-                    ? '存在数据缺口，本次仅可使用已有数据生成报告，不会发起付费数据调用。'
-                    : '已有数据已覆盖当前范围，确认后开始生成报告，不会发起付费数据调用。'
+                    ? '存在数据缺口，可仅使用已有数据生成报告。'
+                    : '已有数据已覆盖当前范围，确认后开始生成报告。'
               }}
             </span>
             <button
@@ -782,8 +915,8 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
                 isRetryableTerminal
                   ? '重新生成报告'
                   : hasGaps
-                    ? '仅用已有数据生成报告（0 次付费）'
-                    : '确认并开始生成报告（0 次付费）'
+                    ? '仅用已有数据生成报告'
+                    : '确认并开始生成报告'
               }}
             </button>
           </div>
@@ -981,6 +1114,13 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
 .rp-editor-row { display: flex; gap: 6px; align-items: center; }
 .rp-field-err { font-size: var(--yfn-fs-xs); color: var(--yfn-rose-hi); }
 .rp-confirm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rp-svc-list { display: flex; flex-direction: column; gap: 6px; }
+.rp-svc-row {
+  padding: 7px 9px; border-radius: var(--yfn-radius-sm); border: 1px solid var(--yfn-border-subtle);
+  background: var(--yfn-surface-subtle); display: flex; flex-direction: column; gap: 3px;
+}
+.rp-svc-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: var(--yfn-fs-base); }
+.rp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .rp-run-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 12px; border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-panel);

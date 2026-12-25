@@ -131,30 +131,45 @@ const displayUnits = {
   ratings: '个', searches: '次', purchases: '单', offers: '个', stars: '星', ratio: '倍',
   'percentage-points': '个百分点',
 };
-const specialUnits = new Set(['GBP', 'percent', 'boolean', 'asin', 'asin-list', 'rows', 'breakdown', 'candidates']);
+const specialUnits = new Set(['unknownCurrency', 'percent', 'boolean', 'asin', 'asin-list', 'rows', 'breakdown', 'candidates']);
+const currencies = new Set(Intl.supportedValuesOf('currency'));
 const numberDisplay = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 
 export function formatEvidenceDisplay(value, unit) {
-  if (!Object.hasOwn(displayUnits, unit) && !specialUnits.has(unit)) throw new TypeError('Unknown evidence unit: ' + unit);
+  if (!Object.hasOwn(displayUnits, unit) && !specialUnits.has(unit) && !currencies.has(unit)) {
+    throw new TypeError('Unknown evidence unit: ' + unit);
+  }
+  if (unit === 'unknownCurrency') return null;
   if (typeof value === 'string') return value;
   if (typeof value === 'boolean') return value ? '是' : '否';
   if (!Number.isFinite(value)) return null;
   const formatted = numberDisplay.format(value);
   if (unit === 'GBP') return '£' + formatted;
+  if (currencies.has(unit)) return unit + ' ' + formatted;
   if (unit === 'percent') return formatted + '%';
   return formatted + ' ' + displayUnits[unit];
 }
 
-function makeEmitter(entry, evidence) {
+function makeEmitter(entry, evidence, currency) {
   return (id, value, unit, set, rows, denominator, missingCount = 0, periods, options = {}) => {
+    if (unit === 'GBP') {
+      unit = currency;
+      if (currency === 'unknownCurrency') {
+        value = null;
+        options = { ...options, reason: '金额币种未知。' };
+      }
+    }
+    const observations = [...new Set(rows.flatMap(row => id.includes('detail-date') || id.includes('recent')
+      ? [row.detailSource?.observedAt ?? row.observedAt] : [row.observedAt]).filter(Boolean))].sort();
     const window = {
       start: periods?.[0] ?? set.windowStart,
       end: periods?.[1] ?? set.windowEnd,
-      observedAt: set.observedAt,
+      observedAt: observations.at(-1) ?? set.observedAt,
     };
     evidence.push({
       id: `${entry}.${id}`, label: evidenceLabel(id, options.label ?? metricLabel(id), window), value, unit,
       display: formatEvidenceDisplay(value, unit), scope: options.scope ?? entry, window, denominator, missingCount,
+      ...(observations.length > 1 ? { observationTimes: observations } : {}),
       sourceRefs: rows.length ? sourceRefs(rows) : set.sources.map(sourceFile => ({ sourceFile, sourceRows: [] })),
       ...(value === null ? { reason: options.reason ?? unavailableReasons[id] ?? '快照没有足够的已知且可比的数据' } : {}),
     });
@@ -352,10 +367,10 @@ function ageLimit(observedAt, months) {
 }
 
 function ageBands(emit, prefix, set, rows, type) {
-  const boundaries = [3, 6, 12, 16].map(months => ageLimit(set.observedAt, months));
+  const boundaries = [3, 6, 12, 16];
   const labels = ['under-3', '3-to-6', '6-to-12', '12-to-16', '16-plus', 'unknown'];
   const groups = groupBy(rows, row => row.listedOn == null ? 'unknown'
-    : labels[boundaries.filter(date => row.listedOn <= date).length]);
+    : labels[boundaries.filter(months => row.listedOn <= ageLimit(row.observedAt ?? set.observedAt, months)).length]);
   const total = sum(rows.map(row => row.estimatedMonthlyUnits));
   const result = Object.fromEntries(labels.map(label => {
     const group = groups.get(label) ?? [];
@@ -572,7 +587,7 @@ function emitReviewIssues(emit, set, prefix, label, rows) {
   }
 }
 
-function reviewEvidence(emit, set, sampled, rankByAsin, variants = []) {
+function reviewEvidence(emit, set, sampled, rankByAsin, variants = [], hose = true) {
   const low = sampled.filter(row => row.stars >= 1 && row.stars <= 3);
   const countable = sampled.filter(row => row.stars != null);
   emit('reviews.low-star.count', countable.length ? low.length : null, 'reviews', set,
@@ -583,15 +598,16 @@ function reviewEvidence(emit, set, sampled, rankByAsin, variants = []) {
     reviewId: createHash('sha256').update(JSON.stringify([row.sourceFile, row.sourceRow])).digest('hex'),
     type: rankByAsin?.get(row.sampledAsin)?.type ?? null,
     length: reviewLength(row, variantsByAsin.get(row.childAsin)),
-    issues: classifyReviewIssues(row.evidenceExcerpt),
+    issues: hose ? classifyReviewIssues(row.evidenceExcerpt) : [],
   }));
   emitRows(emit, 'reviews.low-star.rows', set,
     ['reviewId', 'sampledAsin', 'childAsin', 'stars', 'reviewedOn', 'type', 'length', 'attributes', 'evidenceExcerpt', 'issues'], rows);
-  if (rows.length) emitReviewIssues(emit, set, 'reviews.keyword.all', '全部低星样本', rows);
-  for (const [length, group] of groupBy(rows, row => row.length?.replace(' ', '-') ?? 'unknown')) {
+  const classified = hose ? rows : [];
+  if (classified.length) emitReviewIssues(emit, set, 'reviews.keyword.all', '全部低星样本', classified);
+  for (const [length, group] of groupBy(classified, row => row.length?.replace(' ', '-') ?? 'unknown')) {
     emitReviewIssues(emit, set, 'reviews.keyword.length.' + length, '长度 ' + (length === 'unknown' ? '未知' : length), group);
   }
-  for (const [asin, group] of groupBy(rows, row => row.sampledAsin ?? 'unknown')) {
+  for (const [asin, group] of groupBy(classified, row => row.sampledAsin ?? 'unknown')) {
     const label = '采样商品 ' + (asin === 'unknown' ? '未知' : asin);
     emitReviewIssues(emit, set, 'reviews.keyword.sample.' + asin, label, group);
     for (const [length, matching] of groupBy(group, row => row.length?.replace(' ', '-') ?? 'unknown')) {
@@ -619,7 +635,7 @@ function rowScalars(emit, prefix, set, keyOf, labelOf, fields) {
   }
 }
 
-function categoryEvidence(emit, category) {
+function categoryEvidence(emit, category, currency, hose) {
   const { marketTotals, priceBands, demand, keywords, rankedRows, variants, reviews } = category;
   const periods = categoryMonthly(emit, marketTotals);
   const links = rankedRows.rows.filter(row => row.period === 'near30' && row.rank <= 200);
@@ -630,8 +646,8 @@ function categoryEvidence(emit, category) {
   for (const [rank, sample] of rankingSlices(links)) categoryRankSlice(emit, rank, rankedRows, sample);
   emitRows(emit, 'price.bands', priceBands, ['lowerGbp', 'upperGbp', 'linkCount']);
   rowScalars(emit, 'price.bands', priceBands, row => row.sourceRow, row => {
-    const low = formatEvidenceDisplay(row.lowerGbp, 'GBP');
-    const high = formatEvidenceDisplay(row.upperGbp, 'GBP');
+    const low = formatEvidenceDisplay(row.lowerGbp, currency);
+    const high = formatEvidenceDisplay(row.upperGbp, currency);
     return low && high ? low + '–' + high + ' 价格带'
       : '价格带 ' + (row.sourceRow + 1) + (low ? '（下限 ' + low + '）' : '');
   }, [
@@ -672,7 +688,7 @@ function categoryEvidence(emit, category) {
   rowScalars(emit, 'demand.trend', keywords, row => `${encodeURIComponent(row.term)}.${row.month}`,
     row => `关键词 ${row.term} · ${monthLabel(row.month)}`, demandFields);
   const topByAsin = new Map(top.map(row => [row.asin, row]));
-  reviewEvidence(emit, reviews, reviews.rows.filter(row => topByAsin.has(row.sampledAsin)), topByAsin);
+  reviewEvidence(emit, reviews, reviews.rows.filter(row => topByAsin.has(row.sampledAsin)), topByAsin, [], hose);
   emit('reviews.written-count', null, 'reviews', rankedRows, parents, parents.length, parents.length);
 }
 
@@ -729,7 +745,7 @@ function productBenchmarks(emit, prefix, set, rows, refs) {
     .toSorted((a, b) => b.estimatedMonthlyUnits - a.estimatedMonthlyUnits || a.rank - b.rank);
   const high = ranked.filter(row => row.priceGbp != null && row.estimatedMonthlyUnits > 0)
     .toSorted((a, b) => b.priceGbp - a.priceGbp || a.rank - b.rank);
-  const recent = ranked.find(row => row.detailListedOn > ageLimit(set.observedAt, 3));
+  const recent = ranked.find(row => row.detailListedOn > ageLimit(row.detailSource?.observedAt ?? row.observedAt ?? set.observedAt, 3));
   const candidate = row => row ? {
     asin: row.asin, parentAsin: row.parentAsin, brand: row.brand, priceGbp: row.priceGbp,
     estimatedMonthlyUnits: row.estimatedMonthlyUnits, listedOn: row.detailListedOn,
@@ -783,7 +799,7 @@ function productByLength(emit, ranked, rows) {
       length, includesNozzle: null, parents: group.length,
       brands: new Set(group.map(row => row.brand).filter(Boolean)).size,
       estimatedUnits: units, medianPriceGbp: median(prices),
-      recentParents: group.filter(row => row.detailListedOn > ageLimit(ranked.observedAt, 3)).length,
+      recentParents: group.filter(row => row.detailListedOn > ageLimit(row.detailSource?.observedAt ?? row.observedAt ?? ranked.observedAt, 3)).length,
       unknownListingDates: group.filter(row => row.detailListedOn == null).length,
     };
     emit(`${prefix}.matrix`, matrix, 'breakdown', ranked, refs, group.length, group.length, window);
@@ -821,7 +837,7 @@ function productOrders(emit, set, variants) {
   }
 }
 
-function productEvidence(emit, product) {
+function productEvidence(emit, product, hose) {
   const { rankedRows, families, childOrders, variants, reviews } = product;
   const links = rankedRows.rows.filter(row => row.period === 'near30');
   productCleanup(emit, rankedRows, families, links);
@@ -841,14 +857,17 @@ function productEvidence(emit, product) {
   emit('reviews.written-count', null, 'reviews', rankedRows, refs, rows.length, rows.length);
   productByLength(emit, rankedRows, rows);
   productOrders(emit, childOrders, variants);
-  reviewEvidence(emit, reviews, reviews.rows, undefined, variants.rows);
+  reviewEvidence(emit, reviews, reviews.rows, undefined, variants.rows, hose);
 }
 
 export function buildEvidence(snapshot, scope) {
   const evidence = [];
-  const emit = makeEmitter(scope, evidence);
-  if (scope === 'category') categoryEvidence(emit, snapshot.category);
-  else if (scope === 'product') productEvidence(emit, snapshot.product);
+  const legacyUK = !Object.hasOwn(snapshot, 'currency') && !snapshot.market
+    && snapshot[scope]?.marketTotals.sources.some(source => source.includes('category_report_detail-UK-'));
+  const currency = currencies.has(snapshot.currency) ? snapshot.currency : legacyUK ? 'GBP' : 'unknownCurrency';
+  const emit = makeEmitter(scope, evidence, currency);
+  if (scope === 'category') categoryEvidence(emit, snapshot.category, currency, snapshot.hose);
+  else if (scope === 'product') productEvidence(emit, snapshot.product, snapshot.hose);
   else throw new TypeError('Invalid research scope');
   return evidence;
 }

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type {
-  ConsoleModel,
-  EffectiveRun,
-  ModelChoice,
-  RunOverride,
-  ThinkingLevel,
+import {
+  THINKING_LABELS,
+  type ConsoleModel,
+  type EffectiveRun,
+  type ModelChoice,
+  type RunOverride,
+  type ThinkingLevel,
 } from './useAgentConsole'
 
 const props = withDefaults(
@@ -27,12 +28,6 @@ const emit = defineEmits<{
   (e: 'clear-override'): void
   (e: 'go-settings', tab: 'agent' | 'global'): void
 }>()
-
-const THINKING_LABELS: Record<ThinkingLevel, string> = {
-  low: '低',
-  medium: '中',
-  high: '高',
-}
 
 const VALUE_SEP = '\u0000'
 
