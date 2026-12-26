@@ -91,6 +91,25 @@ def overlaps(a, b):
     return a.startswith(b) or b.startswith(a)
 
 
+def verify_pending_cleanup(work, names):
+    tracked = git(work, "ls-files", "-z", "--").split("\0")
+    for name in names:
+        need(not any(path and overlaps(path, name) for path in tracked),
+             "待清理路径与跟踪项重叠")
+        target = work
+        parts = name.split("/")
+        for component in parts[:-1]:
+            target /= component
+            inspect(target, True)
+            need(not os.path.lexists(target / ".git"), "拒绝嵌套仓库")
+        target /= parts[-1]
+        directory = stat.S_ISDIR(target.lstat().st_mode)
+        inspect(target, directory)
+        need(not directory or not os.path.lexists(target / ".git"), "拒绝嵌套仓库")
+        need(git(work, "check-ignore", "--quiet", "--", name, codes=(0, 1)) == 0,
+             "待清理路径须由 Git 忽略")
+
+
 def ident(value):
     need(re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", value or ""), "请用小写字母、数字、短横线或下划线标识需求和所有者")
     return value
@@ -106,6 +125,9 @@ def git(root, *args, codes=(0,), index=None):
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1",
                GIT_LITERAL_PATHSPECS="1", GIT_NO_REPLACE_OBJECTS="1", GIT_ALLOW_PROTOCOL="",
                GIT_LFS_SKIP_SMUDGE="1")
+    if args[0] == "check-ignore":
+        # 该命令按单个已校验的路径查询，不支持 literal pathspec magic。
+        env.pop("GIT_LITERAL_PATHSPECS")
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
     cmd = ["git", "-c", "protocol.allow=never", "-c", "merge.autoStash=false",
@@ -299,6 +321,11 @@ def expand(root, modules, suffixes):
     return names
 
 
+def held_terminal(tasks):
+    return sorted(task for task, item in tasks.items()
+                  if item["held"] and item["phase"] in ("done", "cancelled"))
+
+
 def allocate(folder, state, slots):
     if "slots" not in state:
         state["slots"] = slots or 2
@@ -306,7 +333,10 @@ def allocate(folder, state, slots):
     need(size in (2, 3) and slots in (None, size), "热槽数已固定，空闲时才可用 pool 调整")
     busy = {v["slot"] for v in state["tasks"].values() if v["held"]}
     slot = next((i for i in range(1, size + 1) if i not in busy), None)
-    need(slot, "热槽已满，排队等待释放，禁止抢占")
+    if slot is None:
+        terminal = held_terminal(state["tasks"])
+        hint = "。请核实可归还的已结需求：" + "、".join(terminal) if terminal else ""
+        raise Stop("热槽已满，排队等待释放，禁止抢占" + hint)
     path = folder / ("slot-" + str(slot))
     for directory in (path, path / "npm-cache"):
         directory.mkdir(exist_ok=True)
@@ -411,6 +441,7 @@ def token(task, item):
 
 def execute(args):
     need(args.local_ok, "须先确认该项目的本地操作授权")
+    need(not args.pending_cleanup or args.action == "release", "--pending-cleanup 仅用于 release")
     if args.action == "watch":
         return watch_review(args)
     root = absolute(args.root)
@@ -423,7 +454,13 @@ def execute(args):
         if inspect(db, missing=True):
             state = json.loads(db.read_text(encoding="utf-8"))
         if args.action == "status":
-            return state
+            tasks = state["tasks"]
+            busy = {item["slot"] for item in tasks.values() if item["held"]}
+            return dict(state, slot_summary={
+                "free": state.get("slots", 2) - len(busy),
+                "held_terminal": held_terminal(tasks),
+                "pending_cleanup": sorted(task for task, item in tasks.items() if item.get("pending_cleanup")),
+            })
         need(store == root / ".git" and Path(state["root"]) == root, "请指定登记的主目录")
         legacy = store / "session-worktree-v5"
         if inspect(legacy, True, True) and inspect(legacy / "state.json", missing=True):
@@ -494,14 +531,25 @@ def dispatch(a, root, store, state, persist):
         inspect(cache, True)
     if action == "release":
         need(phase in ("done", "cancelled") and a.release_ok and a.work
-             and Path(a.work) == work, "仅已结需求核实停写与清理后可释放")
+             and Path(a.work) == work, "仅已结需求核实停写、共享资源空闲及清理情况后可释放")
+        pending = sorted({relative(raw) for raw in a.pending_cleanup})
+        need(not pending or phase == "done", "仅已合入需求可登记待清理路径")
         if item["held"]:
             if phase == "done":
                 need(verify() == item["commit"] and ancestor(root, item["commit"], head)
                      and not status(work), "已合入副本异常，不回收热槽")
+            if pending:
+                verify_pending_cleanup(work, pending)
+                item.update(pending_cleanup=pending, pending_cleanup_reason="本地缓存或临时产物待清理")
             item["held"] = False
             persist()
-        return dict(result, phase=phase, held=False)
+        else:
+            need(not pending or pending == item.get("pending_cleanup"), "热槽已归还，保留原待清理记录")
+        result.update(phase=phase, held=False)
+        if item.get("pending_cleanup"):
+            result.update(pending_cleanup=item["pending_cleanup"],
+                          pending_cleanup_reason=item["pending_cleanup_reason"])
+        return result
     if phase == "done":
         need(ancestor(root, item["commit"], head), "历史已变化，人工核对已合入记录")
         need(action in ("start", "finish", "check"), "已结项，不再接受写入或审查")
@@ -667,6 +715,7 @@ def parser():
     for name in ("root", "work", "main", "id", "owner", "accept", "to"):
         p.add_argument("--" + name, required=name == "root")
     p.add_argument("--path", action="append", default=[])
+    p.add_argument("--pending-cleanup", action="append", default=[], help="release 时登记本副本内待清理的忽略路径，可重复")
     p.add_argument("--module", action="append", default=[], help="项目内已跟踪的窄模块目录，可重复")
     p.add_argument("--suffix", action="append", default=[], help="模块内文件后缀，如 .css")
     p.add_argument("--slots", type=int, choices=(2, 3))

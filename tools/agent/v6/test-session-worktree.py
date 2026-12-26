@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -44,6 +45,7 @@ class Runner:
         self.index = BASE
         self.files = [FILE]
         self.tracked = []
+        self.ignored = {}
         self.revision = "new"
         self.upstream = ["其他.py"]
         self.parent = BASE
@@ -61,7 +63,11 @@ class Runner:
         if cmd == "symbolic-ref":
             return "refs/heads/" + self.refs[root]
         if cmd == "ls-files" and "--" in args:
-            return "".join(p + "\0" for p in self.tracked if p.startswith(args[-1]))
+            prefix = "" if args[-1] == "--" else args[-1]
+            return "".join(p + "\0" for p in self.tracked if p.startswith(prefix))
+        if cmd == "check-ignore":
+            assert args[:-1] == ("--quiet", "--") and codes == (0, 1)
+            return int(args[-1] not in self.ignored.get(root, set()))
         if cmd in ("ls-files", "check-ref-format"):
             return ""
         if cmd == "config":
@@ -122,6 +128,21 @@ class Runner:
                 raise OSError()
             return ""
         raise AssertionError((cmd, args))
+
+
+class GitEnvironmentTests(unittest.TestCase):
+    def test_only_check_ignore_omits_literal_pathspec(self):
+        work = Path(__file__).parent
+        name = "tmp/build[1].log"
+        completed = SimpleNamespace(returncode=0, stdout=b"")
+        with patch.object(sw.subprocess, "run", return_value=completed) as run:
+            sw.git(work, "check-ignore", "--quiet", "--", name, codes=(0, 1))
+            checked = run.call_args
+            sw.git(work, "ls-files", "-z", "--", name)
+            listed = run.call_args
+        self.assertEqual(checked.args[0][-4:], ["check-ignore", "--quiet", "--", name])
+        self.assertNotIn("GIT_LITERAL_PATHSPECS", checked.kwargs["env"])
+        self.assertEqual(listed.kwargs["env"]["GIT_LITERAL_PATHSPECS"], "1")
 
 
 class Tests(unittest.TestCase):
@@ -353,7 +374,7 @@ class Tests(unittest.TestCase):
         old = self.ready()
         self.call("finish", accept=old)
         self.call("start", id="r2", path=["b"])
-        with self.assertRaises(sw.Stop):
+        with self.assertRaisesRegex(sw.Stop, "已结需求：r1"):
             self.call("start", id="r3", path=["c"])
         with self.assertRaises(sw.Stop):
             self.call("release")
@@ -363,6 +384,113 @@ class Tests(unittest.TestCase):
         self.assertEqual(third["slot"], 1)
         self.assertNotEqual(third["work"], str(self.work))
         self.assertTrue(self.work.exists())
+
+    def test_release_pending_cleanup_and_reuse(self):
+        self.assertEqual(self.call("status")["slot_summary"]["free"], 2)
+        accepted = self.ready()
+        self.call("finish", accept=accepted)
+        self.call("start", id="r2", owner="s2", path=["b"])
+        db = self.git.store / "session-worktree-v6" / "state.json"
+        original = db.read_bytes()
+        self.assertEqual(self.call("status")["slot_summary"],
+                         dict(free=0, held_terminal=["r1"], pending_cleanup=[]))
+        self.assertEqual(db.read_bytes(), original)
+
+        (self.work / "tmp/cache").mkdir(parents=True)
+        (self.work / "tmp/cache/data").write_bytes(b"data")
+        (self.work / "tmp/build[1].log").touch()
+        names = ["tmp/build[1].log", "tmp/cache"]
+        self.git.ignored[self.work] = set(names)
+        parsed = sw.parser().parse_args(["release", "--root", str(self.root),
+                                        "--pending-cleanup", "tmp\\cache",
+                                        "--pending-cleanup", names[0]])
+        for opts in (dict(release_ok=False), dict(owner="s2"), dict(main="dev"),
+                     dict(work=str(sw.binding(self.root, "r2")[0]))):
+            kwargs = dict(release_ok=True, pending_cleanup=parsed.pending_cleanup)
+            kwargs.update(opts)
+            with self.subTest(opts=opts), self.assertRaises(sw.Stop):
+                self.call("release", **kwargs)
+        self.assertEqual(db.read_bytes(), original)
+
+        released = self.call("release", release_ok=True, pending_cleanup=parsed.pending_cleanup)
+        self.assertFalse(released["held"])
+        self.assertEqual(released["pending_cleanup"], names)
+        self.assertEqual(released["pending_cleanup_reason"], "本地缓存或临时产物待清理")
+        self.assertEqual(self.call("status")["slot_summary"],
+                         dict(free=1, held_terminal=[], pending_cleanup=["r1"]))
+        stored = json.loads(db.read_text(encoding="utf-8"))
+        self.assertNotIn("slot_summary", stored)
+        self.assertEqual(stored["tasks"]["r1"]["pending_cleanup"], names)
+
+        third = self.call("start", id="r3", owner="s2", path=["c"])
+        self.assertEqual(third["slot"], 1)
+        self.assertNotEqual(third["work"], str(self.work))
+        self.assertEqual(third["npm_cache"], stored["tasks"]["r1"]["npm_cache"])
+        after_reuse = db.read_bytes()
+        self.assertEqual(self.call("release", release_ok=True, pending_cleanup=names), released)
+        self.assertEqual(self.call("release", release_ok=True), released)
+        with self.assertRaises(sw.Stop):
+            self.call("release", release_ok=True, pending_cleanup=names[:1])
+        self.assertEqual(db.read_bytes(), after_reuse)
+        self.assertEqual((self.work / "tmp/cache/data").read_bytes(), b"data")
+        self.assertTrue((self.work / names[0]).is_file())
+
+    def test_release_pending_cleanup_rejects_unsafe_paths(self):
+        accepted = self.ready()
+        self.call("finish", accept=accepted)
+        (self.work / "tmp/cache").mkdir(parents=True)
+        for name in ("ok", "unignored", "tracked", "cache/data"):
+            (self.work / "tmp" / name).touch()
+        os.link(self.work / "tmp/ok", self.work / "tmp/link")
+        (self.work / "tmp/regular").touch()
+        (self.work / "tmp/nested").mkdir()
+        (self.work / "tmp/nested/.git").touch()
+        self.git.tracked = ["tmp/tracked", "TMP/CACHE/Data"]
+        bad_paths = ("", "../outside", "/tmp/ok", "C:outside", "tmp/../ok", "tmp/private/x",
+                     "tmp/.env.local", "tmp/.git/config", "tmp/secret/x", "tmp/not-found",
+                     "tmp/unignored", "tmp/tracked", "tmp/cache", "tmp/link", "tmp/nested",
+                     "tmp/regular/file")
+        self.git.ignored[self.work] = (set(bad_paths) - {"tmp/unignored"}) | {"tmp/regular"}
+        for name in bad_paths:
+            with self.subTest(name=name), self.assertRaises((sw.Stop, OSError)):
+                self.call("release", release_ok=True, pending_cleanup=["tmp/regular", name])
+
+        reparse = self.work / "tmp/reparse"
+        reparse.mkdir()
+        (reparse / "file").touch()
+        self.git.ignored[self.work].update({"tmp/reparse", "tmp/reparse/file"})
+        lstat = Path.lstat
+
+        def reparse_lstat(path, *args, **kwargs):
+            info = lstat(path, *args, **kwargs)
+            if path == reparse:
+                return SimpleNamespace(st_mode=info.st_mode, st_file_attributes=0x400)
+            return info
+
+        with patch.object(Path, "lstat", reparse_lstat):
+            for name in ("tmp/reparse", "tmp/reparse/file"):
+                with self.subTest(name=name), self.assertRaises(sw.Stop):
+                    self.call("release", release_ok=True, pending_cleanup=[name])
+        self.git.rows[self.work] = "?? extra\0"
+        with self.assertRaisesRegex(sw.Stop, "已合入副本异常"):
+            self.call("release", release_ok=True, pending_cleanup=["tmp/regular"])
+        task = self.call("status")["tasks"]["r1"]
+        self.assertTrue(task["held"])
+        self.assertNotIn("pending_cleanup", task)
+
+    def test_pending_cleanup_only_for_done_release(self):
+        options = dict(release_ok=True, pending_cleanup=["tmp/cache"])
+        for action in ("start", "status", "watch", "pool"):
+            with self.subTest(action=action), self.assertRaisesRegex(sw.Stop, "仅用于 release"):
+                self.call(action, **options)
+        self.ready()
+        with self.assertRaises(sw.Stop):
+            self.call("release", **options)
+        self.call("cancel", release_ok=True)
+        with self.assertRaisesRegex(sw.Stop, "仅已合入需求"):
+            self.call("release", **options)
+        self.assertTrue(self.call("status")["tasks"]["r1"]["held"])
+        self.assertFalse(self.call("release", release_ok=True)["held"])
 
     def test_pool_and_cancel(self):
         self.call("pool", slots=3)

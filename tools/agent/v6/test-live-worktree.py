@@ -35,7 +35,8 @@ class Live(unittest.TestCase):
         for d in ("日程", "图表"):
             (self.root / d).mkdir()
             (self.root / d / "page.css").write_bytes(b"color: red\n")
-        self.git("add", "--", "日程/page.css", "图表/page.css")
+        (self.root / ".gitignore").write_bytes(b"/tmp/\n")
+        self.git("add", "--", ".gitignore", "日程/page.css", "图表/page.css")
         self.git("commit", "-m", "baseline")
 
     def git(self, *args):
@@ -84,7 +85,15 @@ class Live(unittest.TestCase):
         a("review", "--event", "verify", "--accept", fixed)
         local = b("prepare", "--risk", "routine")["accept"]
         b("finish", "--accept", local, "--merge-ok", "--policy-ok")
-        b("release", "--release-ok")
+        name = "tmp/preview[1].py"
+        residual = Path(second["work"]) / name
+        residual.parent.mkdir()
+        residual.write_bytes(b"# temporary preview\n")
+        released = b("release", "--release-ok", "--pending-cleanup", name)
+        self.assertFalse(released["held"])
+        self.assertEqual(released["pending_cleanup"], [name])
+        self.assertEqual(b("release", "--release-ok", "--pending-cleanup", name), released)
+        self.assertEqual(residual.read_bytes(), b"# temporary preview\n")
         with self.assertRaises(sw.Stop):
             a("finish", "--accept", fixed, "--merge-ok", "--policy-ok")
         shared = a("prepare")
