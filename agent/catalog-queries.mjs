@@ -286,6 +286,9 @@ function project(data, tree, { id, params, cookie, localKey }) {
   const result = { truncated: false, missingEvidence: false };
   const secret = cookie.slice('yfn_admin_session='.length);
   const history = Object.hasOwn(historySchemas, id);
+  const optionalComparisons = id === 'order_time' && (params.compare === undefined || params.compare === 'none')
+    ? [tree.get('comparison'), tree.get('sites')?.get('[]')?.get('comparison')]
+    : [];
   function scalar(value) {
     if (typeof value !== 'string') {
       if (value === null) result.missingEvidence = true;
@@ -304,6 +307,7 @@ function project(data, tree, { id, params, cookie, localKey }) {
     return value;
   }
   function visit(value, node, key) {
+    if (value === null && optionalComparisons.includes(node)) return null;
     if (history && value === null && (key === 'unavailableReason' ||
         params.mode === 'scopes' && ['asOf', 'lastPublishedAt', 'coverage'].includes(key))) return null;
     if (value === null || !node.size) return scalar(value);

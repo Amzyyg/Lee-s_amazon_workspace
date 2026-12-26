@@ -1,0 +1,109 @@
+# Observe the existing upload for the coordinator. This phase never writes on the application host.
+import tarfile
+
+RECONCILE_RELEASE = 'agent-packages-20261226-r1'
+RECONCILE_MARKER = b'agent-packages-20261226-r1:02-upload-confirmed-absent'
+
+
+def reconcile_no_uploader():
+    rows = command('ps', '-eo', 'pid=,ppid=,comm=').splitlines()
+    processes = {}
+    for row in rows:
+        pid, parent, executable = row.split(maxsplit=2)
+        processes[int(pid)] = (int(parent), executable)
+    own = set()
+    pid = os.getpid()
+    require_that(pid in processes, 'UPLOAD_RECONCILE_PROCESS_SCAN_UNVERIFIED')
+    while pid in processes and pid not in own:
+        own.add(pid)
+        pid = processes[pid][0]
+    for pid, (_, executable) in processes.items():
+        if pid in own or executable not in ('sh', 'bash', 'dash', 'sudo', 'sshd', 'sshd-session') and \
+                not executable.startswith('python'):
+            continue
+        proc = Path('/proc') / str(pid)
+        try:
+            argv = (proc / 'cmdline').read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        legacy = b'def phase_02(ctx):' in argv and RECONCILE_RELEASE.encode() in argv
+        require_that(not legacy and RECONCILE_MARKER not in argv, 'UPLOAD_RECONCILE_IN_FLIGHT')
+
+
+def reconcile_baseline(ctx):
+    base = ctx['baseline']
+    old = live_release()
+    require_that(os.geteuid() == 0 and old.name == base['release'] and
+                 sha256(old / 'release-manifest.json') == base['manifestSha256'] and
+                 not os.path.lexists(RELEASES / RECONCILE_RELEASE) and
+                 not any(RELEASES.glob('.' + RECONCILE_RELEASE + '-*')), 'UPLOAD_RECONCILE_BASELINE_CHANGED')
+
+
+def reconcile_stat(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def reconcile_complete(folder, expected):
+    archive = folder / 'payload.tar.gz'
+    parent = folder.lstat()
+    require_that(folder.resolve(strict=True) == folder and stat.S_ISDIR(parent.st_mode) and
+                 parent.st_uid == parent.st_gid == 0 and stat.S_IMODE(parent.st_mode) == 0o700 and
+                 os.listdir(folder) == [archive.name] and os.path.lexists(archive), 'UPLOAD_RECONCILE_PARTIAL')
+    info = archive.lstat()
+    require_that(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == info.st_gid == 0 and
+                 stat.S_IMODE(info.st_mode) == 0o600 and info.st_size == expected['bytes'],
+                 'UPLOAD_RECONCILE_PARTIAL')
+    fd = os.open(archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        require_that(reconcile_stat(os.fstat(stream.fileno())) == reconcile_stat(info),
+                     'UPLOAD_RECONCILE_FILE_CHANGED')
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        require_that(digest == expected['sha256'], 'UPLOAD_RECONCILE_DIGEST_CHANGED')
+        stream.seek(0)
+        manifest, entries, total = None, {}, 0
+        with tarfile.open(fileobj=stream, mode='r|gz') as tar:
+            for entry in tar:
+                total += entry.size
+                require_that(manifest is None and entry.name not in entries and len(entries) <= expected['files'] and
+                             entry.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and not entry.issparse() and
+                             not entry.linkname and 0 <= entry.size <= 100_000_000 and total <= 532_000_000,
+                             'UPLOAD_RECONCILE_ARCHIVE_CHANGED')
+                if entry.name == 'payload-manifest.json':
+                    require_that(entry.size <= 20_000_000, 'UPLOAD_RECONCILE_ARCHIVE_CHANGED')
+                    manifest = tar.extractfile(entry).read()
+                else:
+                    entries[entry.name] = entry.size
+        require_that(reconcile_stat(os.fstat(stream.fileno())) == reconcile_stat(info) and
+                     reconcile_stat(archive.lstat()) == reconcile_stat(info) and
+                     reconcile_stat(folder.lstat()) == reconcile_stat(parent), 'UPLOAD_RECONCILE_FILE_CHANGED')
+    require_that(manifest is not None and hashlib.sha256(manifest).hexdigest() == expected['manifestSha256'],
+                 'UPLOAD_RECONCILE_MANIFEST_CHANGED')
+    record = json.loads(manifest)
+    require_that(set(record) == {'release', 'source', 'files'} and record['release'] == RECONCILE_RELEASE and
+                 record['source'] == expected['source'] and len(entries) == expected['files'] and
+                 {name: metadata['bytes'] for name, metadata in record['files'].items()} == entries,
+                 'UPLOAD_RECONCILE_MANIFEST_CHANGED')
+    return dict(uploadStatus='COMPLETE', release=RECONCILE_RELEASE, artifactSha256=digest, bytes=info.st_size,
+                files=len(entries), manifestSha256=expected['manifestSha256'])
+
+
+def phase_02_reconcile(ctx):
+    reconcile_baseline(ctx)
+    reconcile_no_uploader()
+    root = Path('/var/tmp')
+    require_that(root.resolve(strict=True) == root and root.is_dir(), 'UPLOAD_RECONCILE_ROOT_CHANGED')
+    folder = root / RECONCILE_RELEASE
+    if os.path.lexists(folder):
+        result = reconcile_complete(folder, ctx['approvedUpload'])
+    else:
+        result = dict(uploadStatus='ABSENT', release=RECONCILE_RELEASE)
+    reconcile_no_uploader()
+    reconcile_baseline(ctx)
+    require_that(os.path.lexists(folder) == (result['uploadStatus'] == 'COMPLETE'), 'UPLOAD_RECONCILE_FOLDER_CHANGED')
+    return result
+
+
+def phase_02_upload_confirmed_absent(ctx):
+    require_that(phase_02_reconcile(ctx)['uploadStatus'] == 'ABSENT', 'UPLOAD_CONFIRMED_ABSENCE_CHANGED')
+    return phase_02(ctx)

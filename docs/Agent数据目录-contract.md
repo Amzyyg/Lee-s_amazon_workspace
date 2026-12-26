@@ -1,6 +1,6 @@
 # Agent 数据目录契约
 
-`agent/catalog.mjs` 负责只读目录与合计，`agent/catalog-batch2a.mjs`、`agent/catalog-batch2b.mjs` 和 `agent/catalog-queries.mjs` 负责新增数据集。旧 11 项仍走 `agent/queries.mjs`。目录仅供智能体服务内部使用，尚未接入页面。
+`agent/catalog.mjs` 负责只读目录与合计，`agent/catalog-batch2a.mjs`、`agent/catalog-batch2b.mjs` 和 `agent/catalog-queries.mjs` 负责新增数据集。旧 11 项仍走 `agent/queries.mjs`。经营台通过[功能包接口](Agent功能包-contract.md)显示目录说明和可选字段。实际取数限于服务端按已校验的功能包执行。
 
 ## 接口
 - `listDatasets()`：返回全部数据集说明。每项含 `id`、`version`、`title`、`description`、`inputSchema`、`grain`、`time`、`paging`、`freshness`、`fields`、`notAdditive`、`gaps`，不含接口地址、Cookie 和密钥。

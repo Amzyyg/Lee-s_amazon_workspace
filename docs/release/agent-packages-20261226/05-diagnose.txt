@@ -1,0 +1,425 @@
+# Coordinator's read-only diagnosis after the unsuccessful cutover. No staged services are started or contacted.
+from collections import Counter
+from datetime import datetime
+
+DIAG_STAGE = 'agent-packages-20261226-r1'
+DIAG_LOG_ROOT = ROOT / 'shared/logs'
+DIAG_ROUTES = {
+    '/login': 'login',
+    '/api/agent/v2/tools': 'tools',
+    '/api/agent/v2/packages': 'packages',
+    '/api/health': 'health',
+    '/api/auth/verify': 'authVerify',
+}
+
+
+def diagnosed(action):
+    try:
+        return action()
+    except StepError as exc:
+        return str(exc)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError,
+            http.client.HTTPException, subprocess.SubprocessError):
+        return 'UNAVAILABLE'
+
+
+def diag_check(action):
+    def run():
+        action()
+        return 'OK'
+    return diagnosed(run)
+
+
+def diag_compare_file(path, metadata):
+    return sha256(path) == metadata['sha256'] and path.stat().st_size == metadata['bytes']
+
+
+def diag_worker(web):
+    children = (web['proc'] / 'task' / str(web['pid']) / 'children').read_text().split()
+    workers = []
+    for pid in children:
+        require_that(pid.isascii() and pid.isdecimal() and int(pid) > 0, 'NGINX_WORKER_ID_UNVERIFIED')
+        proc = Path('/proc') / pid
+        title = (proc / 'cmdline').read_bytes().split(b'\0', 1)[0].strip()
+        if title != b'nginx: worker process':
+            continue
+        require_that((proc / 'exe').resolve(strict=True) == Path('/usr/sbin/nginx'), 'NGINX_WORKER_EXEC_CHANGED')
+        fields = dict(line.split(':', 1) for line in (proc / 'status').read_text().splitlines() if ':' in line)
+        uid, gid = (tuple(map(int, fields[key].split())) for key in ('Uid', 'Gid'))
+        require_that(len(set(uid)) == len(set(gid)) == 1 and uid[0] > 0,
+                     'NGINX_WORKER_CREDENTIALS_UNVERIFIED')
+        workers.append((pid, uid[0], gid[0], tuple(fields['Groups'].split())))
+    require_that(bool(workers) and len({worker[1:] for worker in workers}) == 1,
+                 'NGINX_WORKER_CREDENTIALS_UNVERIFIED')
+    return workers
+
+
+DIAG_DAC = """
+import json, os, sys
+from pathlib import Path
+result={}
+for label, path in zip(('old','candidate'), map(Path, sys.argv[1:3])):
+    result[label+'ParentsTraversable']=all(os.access(parent,os.X_OK) for parent in path.parents)
+    result[label+'ReleaseTraversable']=os.access(path,os.X_OK)
+    result[label+'FrontendTraversable']=os.access(path/'frontend',os.X_OK)
+    result[label+'IndexReadable']=os.access(path/'frontend/index.html',os.R_OK)
+    result[label+'AssetsTraversable']=os.access(path/'frontend/assets',os.X_OK)
+result['sampleAssetsReadable']=all(os.access(path,os.R_OK) for path in sys.argv[3:])
+print(json.dumps(result))
+"""
+
+
+def diag_worker_access(worker, old, candidate, assets):
+    pid, uid, gid, groups = worker
+    credentials = ('--groups', ','.join(groups)) if groups else ('--clear-groups',)
+    output = command('nsenter', '--target', pid, '--mount', '--', 'setpriv', '--reuid', str(uid),
+                     '--regid', str(gid), *credentials, '--no-new-privs', '/usr/bin/python3', '-I', '-B', '-c',
+                     DIAG_DAC, str(old), str(candidate), *(str(path) for path in assets))
+    return json.loads(output)
+
+
+def diag_lsm(pid):
+    enforce = Path('/sys/fs/selinux/enforce')
+    apparmor = Path('/proc') / pid / 'attr/apparmor/current'
+    mode = enforce.read_text().strip() if enforce.exists() else ''
+    profile = diagnosed(lambda: apparmor.read_text().strip()) if apparmor.exists() else 'UNAVAILABLE'
+    aa = ('UNCONFINED' if profile == 'unconfined' else 'ENFORCE' if profile.endswith(' (enforce)') else
+          'COMPLAIN' if profile.endswith(' (complain)') else 'UNAVAILABLE')
+    return {'selinux': {'1': 'ENFORCING', '0': 'PERMISSIVE'}.get(mode, 'UNAVAILABLE'), 'apparmor': aa}
+
+
+def diag_filesystem(old, candidate, manifest, web):
+    result = {}
+    for label, suffix in (('release', ''), ('frontend', 'frontend'), ('index', 'frontend/index.html'),
+                          ('assets', 'frontend/assets')):
+        old_info, new_info = ((release / suffix).lstat() for release in (old, candidate))
+        result[label + 'OwnerMatches'] = old_info.st_uid == new_info.st_uid
+        result[label + 'GroupMatches'] = old_info.st_gid == new_info.st_gid
+        result[label + 'IsSymlink'] = stat.S_ISLNK(new_info.st_mode)
+        result[label + 'Setgid'] = bool(new_info.st_mode & stat.S_ISGID)
+        result[label + 'OldMode'] = stat.S_IMODE(old_info.st_mode)
+        result[label + 'CandidateMode'] = stat.S_IMODE(new_info.st_mode)
+    files = manifest['files']
+    result['candidateIndexDigestMatches'] = diagnosed(
+        lambda: diag_compare_file(candidate / 'frontend/index.html', files['frontend/index.html']))
+    samples = []
+    for extension in ('.js', '.css'):
+        name = next((name for name in sorted(files)
+                     if re.fullmatch(r'frontend/assets/[A-Za-z0-9._/-]+', name) and name.endswith(extension)), None)
+        if name and not any(part in ('', '.', '..', 'private') for part in name.split('/')):
+            samples.append(candidate / name)
+    result['sampleAssetCount'] = len(samples)
+    result['sampleAssetDigestsMatch'] = diagnosed(
+        lambda: len(samples) == 2 and all(diag_compare_file(path, files[path.relative_to(candidate).as_posix()])
+                                         for path in samples))
+    workers = diagnosed(lambda: diag_worker(web))
+    if not isinstance(workers, list):
+        result['workerProbe'] = workers
+        return result
+    result['workerCount'] = len(workers)
+    worker = workers[0]
+    result['workerUserMatches'] = diagnosed(lambda: worker[1] == pwd.getpwnam('www-data').pw_uid)
+    result.update(diag_lsm(worker[0]))
+    access = diagnosed(lambda: diag_worker_access(worker, old, candidate, samples))
+    if isinstance(access, dict):
+        result.update(access)
+    else:
+        result['workerProbe'] = access
+    return result
+
+
+def diag_nginx_scope(text):
+    root, fields = [], []
+    stack = [root]
+    lex = r"""#[^\n]*|\s+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[{};]|(?:\\.|[^\s{};#'"\\])+"""
+    end = 0
+    for token in re.finditer(lex, text):
+        require_that(token.start() == end, 'NGINX_MAIN_SCOPE_UNVERIFIED')
+        end = token.end()
+        token = token[0]
+        if token.isspace() or token.startswith('#'):
+            continue
+        if token == '}':
+            require_that(len(stack) > 1 and not fields, 'NGINX_MAIN_SCOPE_UNVERIFIED')
+            stack.pop()
+        elif token in ('{', ';'):
+            require_that(bool(fields), 'NGINX_MAIN_SCOPE_UNVERIFIED')
+            children = [] if token == '{' else None
+            stack[-1].append((fields, children))
+            if children is not None:
+                stack.append(children)
+            fields = []
+        else:
+            fields.append(token)
+    require_that(end == len(text) and len(stack) == 1 and not fields, 'NGINX_MAIN_SCOPE_UNVERIFIED')
+    return root
+
+
+def diag_args(scope, key):
+    return [fields[1:] for fields, children in scope if children is None and fields[0] == key]
+
+
+def diag_effective_config(old, candidate):
+    root = diag_nginx_scope(GATEWAY.read_text())
+    http = [children for fields, children in root if fields == ['http'] and children is not None]
+    require_that(len(http) == 1 and not diag_args(root, 'include'), 'NGINX_MAIN_SCOPE_UNVERIFIED')
+    http = http[0]
+    host, port = GATEWAY_HOST.split(':')
+    servers = [children for fields, children in http if fields == ['server'] and children is not None and
+               any(host in args for args in diag_args(children, 'server_name')) and
+               any(args and args[0].rsplit(':', 1)[-1] == port for args in diag_args(children, 'listen'))]
+    require_that(len(servers) == 1 and all(args == ['/etc/nginx/mime.types'] for args in diag_args(http, 'include'))
+                 and not diag_args(servers[0], 'include'), 'NGINX_SERVER_SCOPE_UNVERIFIED')
+    server, route = servers[0], '/login'
+    locations = [(fields[1:], children) for fields, children in server
+                 if fields[0] == 'location' and children is not None]
+    exact = [child for args, child in locations if args == ['=', route]]
+    prefixes = [(args, child) for args, child in locations
+                if len(args) == 1 or len(args) == 2 and args[0] == '^~']
+    matched = [(args, child) for args, child in prefixes if route.startswith(args[-1])]
+    matched.sort(key=lambda pair: len(pair[0][-1]), reverse=True)
+    pattern = []
+    if not exact and (not matched or matched[0][0][0] != '^~'):
+        for args, child in locations:
+            if len(args) == 2 and args[0] in ('~', '~*') and re.search(
+                    args[1].strip("'\""), route, re.I if args[0] == '~*' else 0):
+                pattern.append(child)
+    location = (exact or pattern or [child for _, child in matched] or [[]])[0]
+    require_that(not diag_args(location, 'include') and
+                 not any(fields[0] == 'location' for fields, _ in location), 'NGINX_LOGIN_SCOPE_UNVERIFIED')
+    static = next((values for scope in (location, server, http) if (values := diag_args(scope, 'root'))), [])
+    require_that(len(static) == 1 and len(static[0]) == 1 and
+                 not diag_args(location, 'alias') and '$' not in static[0][0], 'NGINX_LOGIN_ROOT_UNVERIFIED')
+    configured = Path(static[0][0].strip("'\""))
+    classification = {
+        CURRENT / 'frontend': 'TRACKS_CURRENT',
+        old / 'frontend': 'PINNED_OLD',
+        candidate / 'frontend': 'PINNED_CANDIDATE',
+    }.get(configured, 'OTHER_ROOT')
+    access = next((values for scope in (location, server, http) if (values := diag_args(scope, 'access_log'))), [])
+    formats = {args[0]: ' '.join(args[1:]) for args in diag_args(http, 'log_format') if args}
+    timed = False
+    if len(access) == 1 and access[0] and access[0][0] == str(DIAG_LOG_ROOT / 'nginx-access.log'):
+        access_format = formats.get(access[0][1] if len(access[0]) > 1 else 'combined', '')
+        timed = access[0][1:] == [] or bool(re.search(r'\$(?:time_local|time_iso8601|msec)\b', access_format))
+    return {
+        'staticRoot': classification,
+        'staticRootResolvesOld': diagnosed(lambda: configured.resolve(strict=True) == old / 'frontend'),
+        'exactHostConfigured': True,
+        'loginFallsBackToIndex': any('/index.html' in args for args in diag_args(location, 'try_files')),
+        'timestampedAccessConfigured': timed,
+        'knownErrorLogConfigured': any(args and args[0] == str(DIAG_LOG_ROOT / 'nginx-error.log')
+                                        for scope in (location, server, http, root)
+                                        for args in diag_args(scope, 'error_log')),
+    }
+
+
+def diag_http(port, route):
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=1.5)
+    try:
+        headers = {'Host': GATEWAY_HOST} if port == 18080 else {}
+        connection.request('GET', route, headers=headers)
+        response = connection.getresponse()
+        data = response.read(2_000_000) if route in ('/login', '/api/health') and response.status == 200 else b''
+        return response.status, data
+    finally:
+        connection.close()
+
+
+def diag_gateway(old, candidate):
+    result = diagnosed(lambda: diag_effective_config(old, candidate))
+    result = result if isinstance(result, dict) else {'configProbe': result}
+    login = diagnosed(lambda: diag_http(18080, '/login'))
+    result['loginStatus'] = login[0] if isinstance(login, tuple) else login
+    result['loginBytesMatchOld'] = isinstance(login, tuple) and login[0] == 200 and diagnosed(
+        lambda: hashlib.sha256(login[1]).hexdigest() == sha256(old / 'frontend/index.html'))
+    for port, route, label in ((18080, '/api/agent/v2/tools', 'gatewayToolsStatus'),
+                               (5092, '/api/agent/v2/tools', 'agentToolsStatus'),
+                               (5080, '/api/health', 'apiHealthStatus')):
+        reply = diagnosed(lambda: diag_http(port, route))
+        result[label] = reply[0] if isinstance(reply, tuple) else reply
+        if route == '/api/health' and isinstance(reply, tuple) and reply[0] == 200:
+            result['apiHealthReady'] = diagnosed(lambda: json.loads(reply[1]) ==
+                                                 {'status': 'ok', 'mode': 'server-preview'})
+    return result
+
+
+def diag_journal(window, kernel=False):
+    flags = ['journalctl', '--no-pager', '-o', 'json', '-n', '160',
+             '--since', '@' + str(window['since']), '--until', '@' + str(window['until'])]
+    if kernel:
+        flags.append('-k')
+    else:
+        for unit in (WEB, API, BUSINESS, BROKER):
+            flags.extend(('-u', unit))
+    lines = command(*flags).splitlines()
+    counts = Counter(journalEntries=0, journalLimitReached=int(len(lines) >= 160))
+    for line in lines:
+        row = json.loads(line)
+        stamp = int(row.get('__REALTIME_TIMESTAMP', '0')) / 1_000_000
+        if not window['since'] <= stamp < window['until']:
+            continue
+        counts['journalEntries'] += 1
+        message = row.get('MESSAGE')
+        if not isinstance(message, str):
+            continue
+        text = message.lower()
+        if 'nginx' in text and 'denied' in text and ('apparmor=' in text or 'avc:' in text):
+            counts['nginxSecurityDenials'] += 1
+        if kernel:
+            continue
+        label = {WEB: 'gateway', API: 'api', BUSINESS: 'business', BROKER: 'broker'}.get(
+            row.get('_SYSTEMD_UNIT') or row.get('UNIT'))
+        if label:
+            for kind, terms in (
+                ('Starts', ('starting ', 'started ', 'start worker')),
+                ('Stops', ('stopping ', 'stopped ', 'deactivated successfully')),
+                ('Failures', ('failed', 'exited', 'emerg')),
+                ('Timeouts', ('timed out', 'timeout')),
+            ):
+                if any(term in text for term in terms):
+                    counts[label + kind] += 1
+        matched = re.search(r'\bAPI (?:GET|HEAD) (/api/auth/verify|/api/health) ([1-5][0-9]{2})\b', message)
+        if matched:
+            counts[DIAG_ROUTES[matched[1]] + matched[2]] += 1
+    return dict(counts)
+
+
+def diag_log_tail(name):
+    path = DIAG_LOG_ROOT / name
+    require_that(DIAG_LOG_ROOT.resolve(strict=True) == DIAG_LOG_ROOT, 'NGINX_LOG_ROOT_UNVERIFIED')
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        metadata = os.fstat(stream.fileno())
+        require_that(stat.S_ISREG(metadata.st_mode), 'NGINX_LOG_TYPE_UNVERIFIED')
+        start = max(0, metadata.st_size - 262144)
+        stream.seek(start)
+        lines = stream.read(metadata.st_size - start).decode('utf-8', 'replace').splitlines()
+    return (lines[1:] if start else lines), bool(start)
+
+
+def diag_nginx_errors(window):
+    counts = Counter(errorEntries=0, errorTailLimited=0, errorCurrentAvailable=0)
+    for name in ('nginx-error.log', 'nginx-error.log.1'):
+        read = diagnosed(lambda: diag_log_tail(name))
+        if not isinstance(read, tuple):
+            continue
+        lines, limited = read
+        counts['errorCurrentAvailable'] |= int(name == 'nginx-error.log')
+        counts['errorTailLimited'] |= int(limited)
+        for line in lines:
+            if not re.match(r'\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} ', line):
+                continue
+            stamp = datetime.strptime(line[:19], '%Y/%m/%d %H:%M:%S').timestamp()
+            if not window['since'] <= stamp < window['until']:
+                continue
+            counts['errorEntries'] += 1
+            text = line.lower()
+            relevant = any(path in line for path in ('/login', '/frontend/', '/api/agent/v2/', '/api/auth/verify'))
+            if relevant and ('permission denied' in text or '(13:' in text):
+                counts['gatewayPermissionDenied'] += 1
+            if relevant and ('directory index' in text or 'no such file' in text or '(2:' in text):
+                counts['gatewayStaticPathError'] += 1
+            if relevant and ('upstream' in text or 'auth request unexpected status' in text):
+                counts['gatewayUpstreamError'] += 1
+            if relevant and ('timed out' in text or 'timeout' in text):
+                counts['gatewayErrorTimeout'] += 1
+            if '[emerg]' in text:
+                counts['gatewayEmergencyErrors'] += 1
+    return dict(counts)
+
+
+def diag_access_time(line):
+    match = re.search(r'\[(\d{2}/[A-Za-z]{3}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\]', line)
+    if match:
+        return datetime.strptime(match[1], '%d/%b/%Y:%H:%M:%S %z').timestamp()
+    match = re.search(r'\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2}))\b', line)
+    if match:
+        return datetime.fromisoformat(match[1]).timestamp()
+    match = re.search(r'(?<!\S)(1[0-9]{9}\.[0-9]{3})(?!\S)', line)
+    return float(match[1]) if match else None
+
+
+def diag_access(window, gateway):
+    timed = gateway.get('timestampedAccessConfigured')
+    if timed is not True:
+        return {'historicalAccess': 'UNTIMESTAMPED_OR_CONFIG_UNVERIFIED'}
+    read = diagnosed(lambda: diag_log_tail('nginx-access.log'))
+    if not isinstance(read, tuple):
+        return {'historicalAccess': 'UNAVAILABLE'}
+    lines, limited = read
+    counts = Counter(accessEntries=0, accessTailLimited=int(limited))
+    for line in lines:
+        stamp = diag_access_time(line)
+        if stamp is None or not window['since'] <= stamp < window['until']:
+            continue
+        matched = re.search(r'\b(?:GET|HEAD) ([^ ?"	]+)(?:\?[^ "	]*)?(?: HTTP/[\d.]+")? ([1-5][0-9]{2})\b', line)
+        if matched and matched[1] in DIAG_ROUTES:
+            counts[DIAG_ROUTES[matched[1]] + matched[2]] += 1
+            counts['accessEntries'] += 1
+    return dict(counts, historicalAccess='FILTERED')
+
+
+def diag_unit(unit, digest, check):
+    info = unit_info(unit)
+    require_that(info['digest'] == digest, 'RESTORED_UNIT_DIGEST_CHANGED')
+    check(info)
+    return info
+
+
+def diag_task_idle(base):
+    result = check_task_129(scheduler_session())
+    require_that(result['taskCommandSha256'] == base['taskCommandSha256'], 'RESTORED_TASK_IDENTITY_CHANGED')
+
+
+def phase_05_diagnose(ctx):
+    base, canary, window = ctx['baseline'], ctx['previous'], ctx['attemptWindow']
+    require_that(type(window['since']) is int and type(window['until']) is int and
+                 0 < window['until'] - window['since'] <= 24, 'DIAGNOSIS_WINDOW_INVALID')
+    old, candidate = live_release(), RELEASES / DIAG_STAGE
+    require_that(old.name == base['release'] and old != candidate and
+                 sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                 'DIAGNOSIS_PRIOR_RELEASE_NOT_RESTORED')
+    require_that(canary['release'] == candidate.name and canary['canaryPassed'] is True and
+                 candidate.resolve(strict=True) == candidate and
+                 sha256(candidate / 'release-manifest.json') == canary['manifestSha256'],
+                 'DIAGNOSIS_STAGE_CHANGED')
+    manifest = json.loads((candidate / 'release-manifest.json').read_bytes())
+    require_that(manifest['baseline'] == old.name and manifest['release'] == candidate.name and
+                 manifest['baseManifestSha256'] == base['manifestSha256'], 'DIAGNOSIS_STAGE_CHANGED')
+    api = diagnosed(lambda: diag_unit(API, base['apiUnitSha256'], lambda info: check_api(old, info)))
+    business = diagnosed(lambda: diag_unit(BUSINESS, base['businessUnitSha256'],
+                                           lambda info: check_business(old, info, 'business')))
+    web = diagnosed(lambda: diag_unit(WEB, base['webUnitSha256'], check_gateway))
+
+    def broker_check(info):
+        require_that(info['pid'] == base['brokerPid'] and check_broker(info, business) == base['brokerRelease'],
+                     'RESTORED_BROKER_CHANGED')
+
+    baseline = {
+        'priorRestored': True, 'api': 'OK' if isinstance(api, dict) else api,
+        'business': 'OK' if isinstance(business, dict) else business,
+        'web': 'OK' if isinstance(web, dict) else web,
+        'gatewayDigestMatches': diagnosed(lambda: sha256(GATEWAY) == base['gatewaySha256']),
+        'broker': diag_check(lambda: diag_unit(BROKER, base['brokerUnitSha256'], broker_check))
+                  if isinstance(business, dict) else 'BUSINESS_UNAVAILABLE',
+        'agentIdle': diag_check(check_agent_quiet),
+        'task129Idle': diag_check(lambda: diag_task_idle(base)),
+        'windowSeconds': window['until'] - window['since'],
+    }
+    gateway = diag_gateway(old, candidate)
+    files = diagnosed(lambda: diag_filesystem(old, candidate, manifest, web)) if isinstance(web, dict) else web
+    journal = diagnosed(lambda: diag_journal(window))
+    journal = journal if isinstance(journal, dict) else {'journalProbe': journal}
+    errors = diagnosed(lambda: diag_nginx_errors(window)) if gateway.get('knownErrorLogConfigured') else 'PATH_UNVERIFIED'
+    journal.update(errors if isinstance(errors, dict) else {'errorLogProbe': errors})
+    security = diagnosed(lambda: diag_journal(window, kernel=True))
+    if isinstance(security, dict):
+        journal['kernelNginxSecurityDenials'] = security.get('nginxSecurityDenials', 0)
+    else:
+        journal['kernelJournalProbe'] = security
+    access = diagnosed(lambda: diag_access(window, gateway))
+    require_that(live_release() == old, 'DIAGNOSIS_PRIOR_RELEASE_CHANGED')
+    return {'diagnostics': {'baseline': baseline, 'filesystem': files if isinstance(files, dict) else {'probe': files},
+                           'gateway': gateway, 'journal': journal,
+                           'access': access if isinstance(access, dict) else {'historicalAccess': access}}}

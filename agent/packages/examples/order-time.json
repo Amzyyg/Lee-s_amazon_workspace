@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "order-time",
+  "version": 1,
+  "title": "出单时间分布",
+  "description": "查看指定周数内按各站点当地时间统计的出单时段。总订单包含出单小时未知的订单，小时折线只统计时刻已知的订单。",
+  "inputs": [
+    { "id": "weeks", "label": "统计周数", "type": "enum", "options": [4, 8, 12], "default": 4 }
+  ],
+  "steps": [
+    {
+      "id": "distribution",
+      "title": "读取出单时间统计",
+      "dataset": { "id": "order_time", "version": 1 },
+      "params": { "periodMode": "week", "weeks": { "input": "weeks" } },
+      "fields": [
+        "current.total.orders",
+        "current.missingHour.orders",
+        "current.byHour[].orders",
+        "current.period.start",
+        "current.period.end",
+        "current.period.calendarDays"
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "metric", "title": "总订单", "stepId": "distribution", "fields": ["current.total.orders"], "labels": ["订单数"] },
+    { "type": "line", "title": "当地各小时出单", "stepId": "distribution", "fields": ["$index", "current.byHour[].orders"], "labels": ["当地小时", "订单数"] },
+    {
+      "type": "table",
+      "title": "统计日期与时间缺口",
+      "stepId": "distribution",
+      "fields": ["current.period.start", "current.period.end", "current.period.calendarDays", "current.missingHour.orders"],
+      "labels": ["开始日期", "结束日期", "纳入天数", "小时未知订单数"]
+    }
+  ]
+}

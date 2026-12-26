@@ -15,7 +15,7 @@
 - 库存余额不能跨天相加。
 - 建表与授权：`database/migrations/0055_daily_snapshot_retention.sql`。`yfn_collector` 可读、写、删，`yfn_reader` 只读 `mart` 视图。
 
-## 查询历史（第 2B 批，本地）
+## 查询历史（第 2B 批，12-26 随[经营台](release/agent-packages-20261226/RESULT.md)上线，实数待验）
 
 `backend/Modules/DailySnapshotHistoryQueries.cs` 通过现有登录与本地密钥校验，用同一个数据库读取快照查范围、覆盖、筛选总数和当前页。三个 POST 入口只读取 `mart`，对应[数据目录](Agent数据目录-contract.md)的同名 v1 数据集。
 

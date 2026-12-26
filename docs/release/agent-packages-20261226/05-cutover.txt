@@ -1,0 +1,264 @@
+# Coordinator's cutover after the isolated 04 receipt. Only the application link and business unit are replaced.
+import tempfile
+import time
+
+CUTOVER_RELEASE = 'agent-packages-20261226-r1'
+CUTOVER_UNIT = Path('/etc/systemd/system') / BUSINESS
+CUTOVER_BOOT = '/run/yfn-workbench-business/private/service.json'
+
+
+def cutover_manifest(old, new, base, canary):
+    require_that(canary['release'] == CUTOVER_RELEASE and canary['staged'] is True and
+                 canary['canaryPassed'] is True and canary['privateLinkVerified'] is True and
+                 canary['brokerRuntimeSha256'] == base['brokerRuntimeSha256'] and
+                 new.resolve(strict=True) == new and sha256(new / 'release-manifest.json') == canary['manifestSha256'],
+                 'CUTOVER_CANARY_OR_STAGE_CHANGED')
+    manifest = json.loads((new / 'release-manifest.json').read_bytes())
+    files = manifest['files']
+    require_that(manifest['release'] == new.name and manifest['baseline'] == old.name and
+                 manifest['baseManifestSha256'] == base['manifestSha256'] and
+                 manifest['artifactSha256'] == canary['artifactSha256'] and len(files) == canary['files'] and
+                 files['ops/business.service']['sha256'] == canary['businessUnitSha256'] and
+                 files['ops/previous-business.service']['sha256'] == base['businessUnitSha256'],
+                 'CUTOVER_MANIFEST_CHANGED')
+    for name, metadata in files.items():
+        path = new / name
+        require_that(not any(part in ('', '.', '..', 'private') or part.startswith('.env')
+                             for part in name.split('/')) and path.is_relative_to(new) and
+                     sha256(path) == metadata['sha256'] and path.stat().st_size == metadata['bytes'],
+                     'CUTOVER_STAGED_FILE_CHANGED')
+    check_private_link(new)
+    require_that(os.readlink(new / 'private') == str(SHARED_API), 'CUTOVER_PRIVATE_LINK_CHANGED')
+    return files
+
+
+def cutover_dependencies(old, new, base):
+    modules = old / 'node_modules'
+    broker = RELEASES / base['brokerRelease']
+    for name, target in (('node_modules', modules), ('broker-venv', broker / 'broker-venv')):
+        link = new / name
+        require_that(link.is_symlink() and os.readlink(link) == str(target) and
+                     link.resolve(strict=True) == target, 'CUTOVER_RETAINED_LINK_CHANGED')
+    index = json.loads((new / 'ops/dependency-files.json').read_bytes())
+    seen = set()
+    for path in modules.rglob('*'):
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            continue
+        name = path.relative_to(old).as_posix()
+        require_that(stat.S_ISREG(info.st_mode) and name in index and
+                     info.st_size == index[name]['bytes'] and sha256(path) == index[name]['sha256'],
+                     'CUTOVER_DEPENDENCY_CHANGED')
+        seen.add(name)
+    require_that(bool(seen) and seen == index.keys(), 'CUTOVER_DEPENDENCY_SET_CHANGED')
+    digest, _ = broker_runtime(broker)
+    require_that(digest == base['brokerRuntimeSha256'] and
+                 sha256(new / 'ops/broker-runtime.json') == digest, 'CUTOVER_BROKER_RUNTIME_CHANGED')
+
+
+def cutover_unit_bytes(old, new, base, canary):
+    installed = CUTOVER_UNIT.lstat()
+    require_that(stat.S_ISREG(installed.st_mode) and installed.st_uid == 0 and
+                 not installed.st_mode & 0o022 and sha256(CUTOVER_UNIT) == base['businessUnitSha256'],
+                 'CUTOVER_INSTALLED_UNIT_CHANGED')
+    original = (new / 'ops/previous-business.service').read_bytes()
+    proposed = (new / 'ops/business.service').read_bytes()
+    old_dir, new_dir = old / 'business', new / 'agent'
+    workdir = f'WorkingDirectory={old_dir}\n'.encode()
+    entry = f'ExecStart={NODE} {old_dir / "server.mjs"} {CUTOVER_BOOT}\n'.encode()
+    require_that(hashlib.sha256(original).hexdigest() == base['businessUnitSha256'] and
+                 hashlib.sha256(proposed).hexdigest() == canary['businessUnitSha256'] and
+                 original.count(workdir) == original.count(entry) == 1 and
+                 proposed == original.replace(workdir, f'WorkingDirectory={new_dir}\n'.encode()).replace(
+                     entry, f'ExecStart={NODE} {new_dir / "server.mjs"} {CUTOVER_BOOT}\n'.encode()),
+                 'CUTOVER_UNIT_DIFF_CHANGED')
+    return original, proposed, (installed.st_uid, installed.st_gid, stat.S_IMODE(installed.st_mode))
+
+
+def cutover_state():
+    paths = (STATE, STATE / 'research', STATE / 'voc', STATE / 'settings', STATE / 'settings/packages',
+             SHARED_API, BROKER_STATE, BROKER_SOCKET)
+    identity = {}
+    for path in paths:
+        if path == STATE / 'settings/packages' and not os.path.lexists(path):
+            continue
+        info = path.lstat()
+        require_that(not stat.S_ISLNK(info.st_mode), 'CUTOVER_STATE_LINK_CHANGED')
+        identity[path] = (info.st_dev, info.st_ino, info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
+    return identity
+
+
+def cutover_quiet():
+    check_agent_quiet()
+    store = STATE / 'settings/packages/index.json'
+    require_that(store.parent.resolve() == store.parent, 'CUTOVER_PACKAGE_STATE_CHANGED')
+    if os.path.lexists(store):
+        fd = os.open(store, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, encoding='utf-8') as stream:
+            info = os.fstat(stream.fileno())
+            require_that(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'CUTOVER_PACKAGE_STATE_CHANGED')
+            runs = json.load(stream)['runs']
+        require_that(isinstance(runs, list) and all(isinstance(run.get('state'), str) and
+                     run['state'] not in ('running', 'queued') for run in runs), 'CUTOVER_PACKAGE_ACTIVE')
+
+
+def move_current(before, after):
+    require_that(live_release() == before and os.readlink(CURRENT) == str(before),
+                 'CUTOVER_CURRENT_LINK_CHANGED')
+    with tempfile.TemporaryDirectory(prefix='.agent-packages-current-', dir=ROOT) as folder:
+        link = Path(folder) / 'current'
+        link.symlink_to(after, target_is_directory=True)
+        os.replace(link, CURRENT)
+
+
+def replace_business_unit(contents, allowed, mode):
+    current = CUTOVER_UNIT.lstat()
+    require_that((current.st_uid, current.st_gid, stat.S_IMODE(current.st_mode)) == mode and
+                 sha256(CUTOVER_UNIT) == allowed, 'CUTOVER_UNIT_REPLACEMENT_CHANGED')
+    with tempfile.TemporaryDirectory(prefix='.agent-packages-unit-', dir=CUTOVER_UNIT.parent) as folder:
+        temporary = Path(folder) / BUSINESS
+        temporary.write_bytes(contents)
+        os.chown(temporary, *mode[:2])
+        temporary.chmod(mode[2])
+        os.replace(temporary, CUTOVER_UNIT)
+
+
+def cutover_wait(check, seconds, failure):
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return check()
+        except (StepError, OSError, ValueError, http.client.HTTPException, subprocess.TimeoutExpired):
+            if time.monotonic() >= deadline:
+                raise StepError(failure) from None
+            time.sleep(0.25)
+
+
+def close_cutover_web(seconds=12):
+    command('systemctl', '--no-block', 'stop', WEB)
+
+    def inactive():
+        require_that(command('systemctl', 'show', '-p', 'ActiveState', '--value', WEB) == 'inactive',
+                     'CUTOVER_WEB_ACTIVE')
+
+    cutover_wait(inactive, seconds, 'CUTOVER_WEB_DRAIN_TIMEOUT')
+
+
+def cutover_open_web(release, base, seconds=12):
+    start = subprocess.run(['systemctl', 'start', WEB], capture_output=True, timeout=seconds, check=False)
+    require_that(start.returncode == 0, 'CUTOVER_GATEWAY_START_FAILED')
+
+    def ready():
+        web = unit_info(WEB)
+        require_that(web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                     'CUTOVER_GATEWAY_CHANGED')
+        check_gateway(web)
+        check_http(release)
+
+    cutover_wait(ready, 6, 'CUTOVER_GATEWAY_NOT_READY')
+
+
+def cutover_login_gate(route):
+    body = json.loads(http_read(5092, '/api/agent/v2/' + route, 401))
+    require_that(body.get('error', {}).get('code', body.get('code')) == 'loginRequired',
+                 'CUTOVER_AGENT_GATE_CHANGED')
+
+
+def cutover_apps(release, folder, business_digest, base):
+    api, business, broker = (unit_info(name) for name in (API, BUSINESS, BROKER))
+    require_that(live_release() == release and api['digest'] == base['apiUnitSha256'] and
+                 business['FragmentPath'] == str(CUTOVER_UNIT) and business['digest'] == business_digest and
+                 broker['digest'] == base['brokerUnitSha256'] and broker['pid'] == base['brokerPid'] and
+                 check_broker(broker, business) == base['brokerRelease'], 'CUTOVER_SERVICES_CHANGED')
+    check_api(release, api)
+    check_business(release, business, folder)
+    check_private_link(release)
+    check_settings(business)
+    health = json.loads(http_read(5080, '/api/health'))
+    require_that(health.get('status') == 'ok' and health.get('mode') == 'server-preview',
+                 'CUTOVER_API_NOT_READY')
+    cutover_login_gate('tools')
+    if folder == 'agent':
+        cutover_login_gate('packages')
+
+
+def restart_cutover_apps():
+    command('systemctl', 'daemon-reload')
+    command('systemctl', 'reset-failed', API, BUSINESS)
+    command('systemctl', 'restart', API, BUSINESS)
+
+
+def restore_cutover(old, new, base, candidate_digest, original, mode, state, changing):
+    if changing:
+        close_cutover_web(32)
+        cutover_quiet()
+        live, digest = live_release(), sha256(CUTOVER_UNIT)
+        require_that(live in (old, new) and digest in (base['businessUnitSha256'], candidate_digest),
+                     'CUTOVER_RECOVERY_BASELINE_CHANGED')
+        if live == new:
+            move_current(new, old)
+        if digest == candidate_digest:
+            replace_business_unit(original, candidate_digest, mode)
+        restart_cutover_apps()
+    cutover_wait(lambda: cutover_apps(old, 'business', base['businessUnitSha256'], base),
+                 15, 'CUTOVER_RESTORED_APP_NOT_READY')
+    require_that(cutover_state() == state, 'CUTOVER_PERSISTENT_STATE_CHANGED')
+    cutover_open_web(old, base, 32)
+
+
+def phase_05(ctx):
+    base, canary = ctx['baseline'], ctx['previous']
+    old, new = live_release(), RELEASES / CUTOVER_RELEASE
+    require_that(os.geteuid() == 0 and old.name == base['release'] and old != new and
+                 os.readlink(CURRENT) == str(old) and sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                 'CUTOVER_BASELINE_CHANGED')
+    cutover_manifest(old, new, base, canary)
+    cutover_dependencies(old, new, base)
+    original, proposed, mode = cutover_unit_bytes(old, new, base, canary)
+    candidate_digest = canary['businessUnitSha256']
+    require_that(candidate_digest != base['businessUnitSha256'], 'CUTOVER_UNIT_DIFF_CHANGED')
+    web = unit_info(WEB)
+    require_that(web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                 'CUTOVER_GATEWAY_CHANGED')
+    check_gateway(web)
+    cutover_apps(old, 'business', base['businessUnitSha256'], base)
+    check_http(old)
+    state = cutover_state()
+    token = scheduler_session()
+    require_that(check_task_129(token)['taskCommandSha256'] == base['taskCommandSha256'],
+                 'CUTOVER_TASK_IDENTITY_CHANGED')
+    cutover_quiet()
+    changing = False
+    try:
+        close_cutover_web()
+        require_that(check_task_129(token)['taskCommandSha256'] == base['taskCommandSha256'],
+                     'CUTOVER_TASK_IDENTITY_CHANGED')
+        cutover_quiet()
+        require_that(cutover_state() == state and sha256(old / 'release-manifest.json') == base['manifestSha256'] and
+                     sha256(new / 'release-manifest.json') == canary['manifestSha256'] and
+                     sha256(CUTOVER_UNIT) == base['businessUnitSha256'], 'CUTOVER_BASELINE_CHANGED')
+        check_private_link(new)
+        changing = True
+        move_current(old, new)
+        replace_business_unit(proposed, base['businessUnitSha256'], mode)
+        restart_cutover_apps()
+        cutover_wait(lambda: cutover_apps(new, 'agent', candidate_digest, base), 15, 'CUTOVER_CANDIDATE_NOT_READY')
+        require_that(cutover_state() == state, 'CUTOVER_PERSISTENT_STATE_CHANGED')
+        cutover_open_web(new, base)
+    except Exception as error:
+        try:
+            restore_cutover(old, new, base, candidate_digest, original, mode, state, changing)
+        except Exception:
+            try:
+                close_cutover_web()
+            except Exception:
+                raise StepError('CUTOVER_RECOVERY_AND_INGRESS_UNVERIFIED') from None
+            raise StepError('CUTOVER_RECOVERY_UNVERIFIED_INGRESS_CLOSED') from None
+        code = str(error) if isinstance(error, StepError) else 'STEP_FAILED'
+        raise StepError('CUTOVER_RESTORED_' + code) from None
+    return dict(release=new.name, cutoverPassed=True, apiHealthy=True, gatewayHealthy=True,
+                privateLinkVerified=True, brokerHealthy=True, settingsWritable=True, taskId=TASK_ID,
+                taskActive=0, taskDisabled=False, brokerPid=base['brokerPid'], brokerRelease=base['brokerRelease'],
+                manifestSha256=canary['manifestSha256'], businessUnitSha256=candidate_digest,
+                brokerRuntimeSha256=base['brokerRuntimeSha256'], artifactSha256=canary['artifactSha256'],
+                files=canary['files'], bytes=canary['bytes'])

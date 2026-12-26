@@ -9,7 +9,8 @@
 | `settings.mjs`、`channel-store.mjs`、`channel-routes.mjs` | 运行设置和渠道管理 |
 | `mcp.mjs` | MCP 状态、设置和探测 |
 | `research/`、`voc/` | 类目调研、指定产品调研和 VOC 分析 |
-| `queries.mjs` | 11 个只读查询的参数、后端路由和结果投影，尚无服务运行时调用方 |
+| `catalog.mjs`、`queries.mjs` | 只读数据目录、参数和字段投影，含原 11 项查询 |
+| `packages/` | [功能包](../docs/Agent功能包-contract.md)校验、按版本试跑和运行、权限变化、报告与历史 |
 
 ## 本地运行与验证
 

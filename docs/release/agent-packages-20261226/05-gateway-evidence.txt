@@ -1,0 +1,201 @@
+# Coordinator's read-only upstream evidence. Uses the original cutover window and the first diagnosis receipt.
+EVIDENCE_ROUTES = {
+    '/_auth_verify': 'authSubrequest',
+    '/api/auth/verify': 'authVerify',
+    '/api/agent/v2/tools': 'tools',
+    '/login': 'login',
+}
+EVIDENCE_EXCEPTIONS = (
+    'AmbiguousMatchException', 'ArgumentException', 'ArgumentNullException', 'BadHttpRequestException',
+    'CryptographicException', 'FileNotFoundException', 'FormatException', 'HttpRequestException',
+    'InvalidOperationException', 'IOException', 'JsonException', 'KeyNotFoundException',
+    'NotSupportedException', 'NullReferenceException', 'ObjectDisposedException',
+    'OperationCanceledException', 'SocketException', 'TimeoutException', 'TypeLoadException',
+    'UnauthorizedAccessException',
+)
+EVIDENCE_MODULES = (
+    ('AdminAuthQueries', 'adminAuthQueries'), ('AdminAuthPipeline', 'adminAuthPipeline'),
+    ('AdminSessionStore', 'adminSessionStore'), ('AdminAuthService', 'adminAuthService'),
+    ('RequestDelegateFactory', 'requestDelegateFactory'), ('EndpointMiddleware', 'endpointMiddleware'),
+    ('ExceptionHandlerMiddleware', 'exceptionMiddleware'), ('Kestrel', 'kestrel'),
+)
+
+
+def evidence_nginx(window):
+    counts = Counter(errorEntries=0, datedLogsRead=0, tailLimited=0, classifiedUpstreamErrors=0)
+    for filename in ('nginx-error.log', 'nginx-error.log.1'):
+        read = diagnosed(lambda: diag_log_tail(filename))
+        if not isinstance(read, tuple):
+            continue
+        lines, limited = read
+        counts['datedLogsRead'] += 1
+        counts['tailLimited'] |= int(limited)
+        for line in lines:
+            if not re.match(r'\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} ', line):
+                continue
+            stamp = datetime.strptime(line[:19], '%Y/%m/%d %H:%M:%S').timestamp()
+            if not window['since'] <= stamp < window['until']:
+                continue
+            counts['errorEntries'] += 1
+            endpoints = set()
+            request = re.search(r', request: "[A-Z]+ ([^ ?"]+)', line)
+            subrequest = re.search(r', subrequest: "([^?"]+)', line)
+            upstream = re.search(r', upstream: "https?://(?:127\.0\.0\.1|localhost|\[::1\]):(5080|5092)([^?"]*)', line)
+            if request and request[1] in EVIDENCE_ROUTES:
+                endpoints.add(EVIDENCE_ROUTES[request[1]])
+            if subrequest and subrequest[1] in EVIDENCE_ROUTES:
+                endpoints.add(EVIDENCE_ROUTES[subrequest[1]])
+            if upstream:
+                counts['loopback' + upstream[1]] += 1
+                if upstream[2] in EVIDENCE_ROUTES:
+                    endpoints.add(EVIDENCE_ROUTES[upstream[2]])
+            elif ', upstream: "' in line:
+                counts['otherUpstream'] += 1
+            reason = re.split(r', (?:client|server|request|upstream):', line, maxsplit=1)[0].lower()
+            status = re.search(r'auth request unexpected status:?\s+([1-5]\d{2})\b', reason)
+            if status:
+                endpoints.add('authSubrequest')
+                counts['authUnexpected' + status[1]] += 1
+                for endpoint in endpoints:
+                    counts[endpoint + 'Unexpected' + status[1]] += 1
+            for endpoint in endpoints:
+                counts[endpoint + 'Errors'] += 1
+            categories = (
+                ('refused', ('connection refused', '(111:')),
+                ('reset', ('connection reset', '(104:')),
+                ('prematureClose', ('prematurely closed',)),
+                ('invalidHeader', ('invalid header', 'no valid http', 'invalid status')),
+                ('bigHeader', ('too big header',)),
+                ('missingUpstream', ('no live upstreams', 'host not found in upstream', 'no resolver defined')),
+                ('readFailure', ('reading response header from upstream', 'reading upstream', 'recv() failed')),
+                ('timeout', ('timed out', 'timeout')),
+            )
+            hit = [label for label, terms in categories if any(term in reason for term in terms)]
+            for label in hit:
+                counts[label] += 1
+                for endpoint in endpoints:
+                    counts[endpoint + label[0].upper() + label[1:]] += 1
+            counts['classifiedUpstreamErrors'] += int(bool(status or hit))
+    return dict(counts)
+
+
+def evidence_api(window):
+    lines = command('journalctl', '--no-pager', '-o', 'json', '-n', '2000', '-u', API,
+                    '--since', '@' + str(window['since']), '--until', '@' + str(window['until'])).splitlines()
+    counts = Counter(entries=0, journalLimitReached=int(len(lines) >= 2000))
+    status_seen = []
+    for line in lines:
+        row = json.loads(line)
+        stamp = int(row.get('__REALTIME_TIMESTAMP', '0')) / 1_000_000
+        if not window['since'] <= stamp < window['until']:
+            continue
+        counts['entries'] += 1
+        message = row.get('MESSAGE')
+        if not isinstance(message, str):
+            continue
+        status = re.search(r'\bAPI (?:GET|HEAD) /api/auth/verify ([1-5]\d{2})\b', message)
+        if status:
+            status_seen.append(int(status[1]))
+            counts['authVerify' + status[1]] += 1
+        text = message.lower()
+        checks = (
+            ('registrationErrors', ('unable to resolve service', 'no service for type', 'failure to infer',
+                                    'body was inferred', 'service of type')),
+            ('routingErrors', ('ambiguousmatchexception', 'matched multiple endpoints', 'did not match any endpoints',
+                               'reached the end of the middleware pipeline', 'duplicate route')),
+            ('exceptionEvents', ('unhandled exception', 'an exception was thrown', 'exception occurred')),
+            ('transportErrors', ('connection reset', 'connection refused', 'failed to bind', 'address already in use')),
+        )
+        hit = [key for key, terms in checks if any(term in text for term in terms)]
+        exceptions = [name for name in EVIDENCE_EXCEPTIONS if re.search(r'\b' + name + r'\b', message)]
+        modules = [label for name, label in EVIDENCE_MODULES if re.search(r'\b' + name + r'\b', message)]
+        counts.update(hit)
+        if '/api/auth/verify' in message or any(label.startswith('admin') for label in modules):
+            counts.update('authScoped' + key[0].upper() + key[1:] for key in hit)
+            if exceptions:
+                counts['authScopedExceptions'] += 1
+        counts.update('exception' + name for name in exceptions)
+        counts.update('module' + name for name in modules)
+        priority = row.get('PRIORITY')
+        if priority in ('0', '1', '2', '3', 0, 1, 2, 3) and not hit and not exceptions:
+            counts['otherErrorEvents'] += 1
+    result = dict(counts)
+    if status_seen:
+        result.update(firstAuthVerifyStatus=status_seen[0], lastAuthVerifyStatus=status_seen[-1],
+                      firstLastAuthVerifyMismatch=status_seen[0] != status_seen[-1])
+    return result
+
+
+def evidence_routes():
+    root = diag_nginx_scope(GATEWAY.read_text())
+    host, port = GATEWAY_HOST.split(':')
+    servers = [server for fields, http in root if fields == ['http'] and http is not None
+               for scope, server in http if scope == ['server'] and server is not None and
+               any(host in args for args in diag_args(server, 'server_name')) and
+               any(args and args[0].rsplit(':', 1)[-1] == port for args in diag_args(server, 'listen'))]
+    require_that(len(servers) == 1, 'GATEWAY_ROUTE_SCOPE_UNVERIFIED')
+    scopes = {tuple(fields): child for fields, child in servers[0] if fields[0] == 'location' and child is not None}
+    auth = scopes.get(('location', '=', '/_auth_verify'), [])
+    agent = scopes.get(('location', '^~', '/api/agent/v2/'), [])
+    return {
+        'authProxyMatches5080': diag_args(auth, 'proxy_pass') == [['http://127.0.0.1:5080/api/auth/verify']],
+        'agentProxyMatches5092': diag_args(agent, 'proxy_pass') == [['http://127.0.0.1:5092']],
+        'agentUsesAuthSubrequest': diag_args(agent, 'auth_request') == [['/_auth_verify']],
+    }
+
+
+def evidence_cause(nginx, api, routing):
+    if any(routing.get(key) is False for key in
+           ('authProxyMatches5080', 'agentProxyMatches5092', 'agentUsesAuthSubrequest')):
+        return 'GATEWAY_ROUTE_MISMATCH'
+    if any(nginx.get('authUnexpected' + str(code)) for code in range(500, 600)):
+        if api.get('authScopedRegistrationErrors'):
+            return 'AUTH_API_REGISTRATION_ERROR'
+        if api.get('authScopedRoutingErrors'):
+            return 'AUTH_API_ROUTING_ERROR'
+        if api.get('authScopedExceptions'):
+            return 'AUTH_API_EXCEPTION'
+        return 'AUTH_UPSTREAM_RETURNED_5XX'
+    if nginx.get('authUnexpected404') or nginx.get('authUnexpected405'):
+        return 'AUTH_UPSTREAM_ROUTE_FAILURE'
+    for label, cause in (
+        ('authSubrequestRefused', 'AUTH_UPSTREAM_CONNECTION_REFUSED'),
+        ('authSubrequestReset', 'AUTH_UPSTREAM_CONNECTION_RESET'),
+        ('authSubrequestPrematureClose', 'AUTH_UPSTREAM_PREMATURE_CLOSE'),
+        ('authSubrequestBigHeader', 'AUTH_UPSTREAM_HEADER_TOO_LARGE'),
+        ('authSubrequestInvalidHeader', 'AUTH_UPSTREAM_INVALID_HEADER'),
+        ('authSubrequestMissingUpstream', 'AUTH_UPSTREAM_MISSING'),
+        ('authSubrequestTimeout', 'AUTH_UPSTREAM_TIMEOUT'),
+        ('authSubrequestReadFailure', 'AUTH_UPSTREAM_READ_FAILURE'),
+    ):
+        if nginx.get(label):
+            return cause
+    return 'UPSTREAM_CAUSE_UNVERIFIED'
+
+
+def phase_05_gateway_evidence(ctx):
+    base, canary, window = ctx['baseline'], ctx['previous'], ctx['attemptWindow']
+    require_that(0 < window['until'] - window['since'] <= 24, 'GATEWAY_EVIDENCE_WINDOW_INVALID')
+    old, staged = live_release(), RELEASES / DIAG_STAGE
+    require_that(old.name == base['release'] and old != staged and
+                 sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                 'GATEWAY_EVIDENCE_PRIOR_RELEASE_CHANGED')
+    require_that(canary['release'] == staged.name and canary['canaryPassed'] is True and
+                 sha256(staged / 'release-manifest.json') == canary['manifestSha256'],
+                 'GATEWAY_EVIDENCE_CANARY_CHANGED')
+    baseline = {'priorRestored': True, 'canaryUnchanged': True,
+                'gatewayDigestMatches': diagnosed(lambda: sha256(GATEWAY) == base['gatewaySha256']),
+                'apiRuntime': diag_check(lambda: diag_unit(API, base['apiUnitSha256'], lambda info: check_api(old, info))),
+                'agentRuntime': diag_check(lambda: diag_unit(BUSINESS, base['businessUnitSha256'],
+                                                             lambda info: check_business(old, info, 'business')))}
+    for port, route, key in ((18080, '/login', 'oldLoginStatus'), (18080, '/api/agent/v2/tools', 'oldGatewayToolsStatus'),
+                             (5092, '/api/agent/v2/tools', 'oldDirectToolsStatus'), (5080, '/api/health', 'oldApiHealthStatus')):
+        value = diagnosed(lambda: diag_http(port, route))
+        baseline[key] = value[0] if isinstance(value, tuple) else value
+    routing, nginx, api = diagnosed(evidence_routes), diagnosed(lambda: evidence_nginx(window)), diagnosed(lambda: evidence_api(window))
+    routing = routing if isinstance(routing, dict) else {'probe': routing}
+    nginx = nginx if isinstance(nginx, dict) else {'probe': nginx}
+    api = api if isinstance(api, dict) else {'probe': api}
+    routing['cause'] = evidence_cause(nginx, api, routing)
+    require_that(live_release() == old, 'GATEWAY_EVIDENCE_PRIOR_RELEASE_CHANGED')
+    return {'diagnostics': {'baseline': baseline, 'nginx': nginx, 'api': api, 'routing': routing}}

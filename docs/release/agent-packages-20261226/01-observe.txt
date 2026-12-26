@@ -1,0 +1,308 @@
+# Read-only diagnostics after an unsuccessful phase 01. Output contains fixed labels and safe values.
+import shlex
+
+UNIT_DIRECTORIES = (Path('/etc/systemd/system'), Path('/lib/systemd/system'), Path('/usr/lib/systemd/system'))
+BUSINESS_CONFIG_ARG = '/run/yfn-workbench-business/private/service.json'
+
+
+def observed(action):
+    try:
+        return action()
+    except StepError as exc:
+        return str(exc)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, StopIteration,
+            RuntimeError, http.client.HTTPException, subprocess.SubprocessError):
+        return 'UNAVAILABLE'
+
+
+def predicate(action):
+    def run():
+        action()
+        return 'OK'
+    return observed(run)
+
+
+def release_artifact(file):
+    try:
+        real = file.resolve(strict=True)
+    except FileNotFoundError:
+        return 'MISSING', None
+    if not real.is_relative_to(RELEASES) or any(
+        part == 'private' or part.startswith('.env') for part in real.relative_to(RELEASES).parts
+    ):
+        return 'OUTSIDE_RELEASE_TREE', None
+    if not real.is_file():
+        return 'NOT_REGULAR', None
+    return ('DIRECT' if real == file else 'INHERITED_LINK'), real
+
+
+def fragment_file(props):
+    fragment = Path(props['FragmentPath'])
+    require_that(fragment.name == BUSINESS and fragment.parent in UNIT_DIRECTORIES,
+                 'UNEXPECTED_UNIT_FRAGMENT')
+    real = fragment.resolve(strict=True)
+    require_that(real.parent in UNIT_DIRECTORIES or release_artifact(real)[1] is not None,
+                 'UNEXPECTED_UNIT_FRAGMENT')
+    return real
+
+
+def argv_facts(result, label, args, expected):
+    result[label + 'ArgCount'] = len(args) if args is not None else 'UNAVAILABLE'
+    result[label + 'ExactArgv'] = args == expected
+    for index, suffix in enumerate(('NodePath', 'ServerPath', 'ConfigPath')):
+        result[label + suffix] = bool(args and len(args) > index and args[index] == expected[index])
+
+
+def effective_business_ids(proc):
+    status = dict(line.split(':', 1) for line in (proc / 'status').read_text().splitlines() if ':' in line)
+    return {
+        'processUserMatches': int(status['Uid'].split()[1]) == pwd.getpwnam(SERVICE_USER).pw_uid,
+        'processGroupMatches': int(status['Gid'].split()[1]) == grp.getgrnam(SERVICE_USER).gr_gid,
+        'processSupplementaryGroupPresent': str(grp.getgrnam('yfn-agent-mcp').gr_gid) in status['Groups'].split(),
+    }
+
+
+def observe_business(release):
+    props = unit_properties(BUSINESS)
+    cwd = release / 'business' if isinstance(release, Path) else Path('/nonexistent')
+    expected = [str(NODE), str(cwd / 'server.mjs'), BUSINESS_CONFIG_ARG]
+    fragment = observed(lambda: fragment_file(props))
+    pid = props['MainPID']
+    proc = Path('/proc') / pid if pid.isdigit() and int(pid) > 0 else None
+    result = {
+        'active': props['ActiveState'] == 'active',
+        'mainPidPresent': proc is not None,
+        'fragmentAllowed': isinstance(fragment, Path),
+        'dropInsEmpty': not props['DropInPaths'],
+        'userMatches': props['User'] == SERVICE_USER,
+        'groupMatches': props['Group'] == SERVICE_USER,
+        'supplementaryGroupPresent': 'yfn-agent-mcp' in props['SupplementaryGroups'].split(),
+        'stateDirectoryMatches': props['StateDirectory'] == STATE.name,
+        'protectSystemStrict': props['ProtectSystem'] == 'strict',
+        'workingDirectoryLiteral': props['WorkingDirectory'] == str(cwd),
+        'workingDirectoryCanonical': observed(lambda: Path(props['WorkingDirectory']).resolve(strict=True) == cwd),
+        'processWorkingDirectory': observed(lambda: (proc / 'cwd').resolve(strict=True) == cwd),
+        'processNodeExecutable': observed(lambda: (proc / 'exe').resolve(strict=True) == NODE.resolve(strict=True)),
+    }
+    ids = observed(lambda: effective_business_ids(proc))
+    result.update(ids if isinstance(ids, dict) else {'processIds': ids})
+    if isinstance(fragment, Path):
+        result['installedUnitSha256'] = observed(lambda: sha256(fragment))
+        exec_lines = [line.partition('=')[2] for line in fragment.read_text().splitlines()
+                      if line.startswith('ExecStart=')]
+        declared = observed(lambda: shlex.split(exec_lines[0])) if len(exec_lines) == 1 else None
+        argv_facts(result, 'unit', declared if isinstance(declared, list) else None, expected)
+
+    args = observed(lambda: process_args({'proc': proc}))
+    args = args if isinstance(args, list) else None
+    argv_facts(result, 'process', args, expected)
+    result['processNodeCanonical'] = observed(lambda: Path(args[0]).resolve(strict=True) == NODE.resolve(strict=True))
+    result['processServerCanonical'] = observed(
+        lambda: (cwd / args[1]).resolve(strict=True) == (cwd / 'server.mjs').resolve(strict=True))
+
+    raw = props['ExecStart']
+    systemd_path = re.search(r'(?:^|[ {])path=([^;]+);', raw)
+    result['systemdExecutableField'] = bool(systemd_path and systemd_path[1].strip() == str(NODE))
+    result['systemdOriginalFormatMatches'] = bool(args and f'argv[]={" ".join(args)} ;' in raw)
+    systemd_argv = re.search(r'argv\[\]=(.*?)(?:\s*;\s*(?=[a-zA-Z_]+=)|\s*\}\s*$)', raw)
+    argv = observed(lambda: shlex.split(systemd_argv[1])) if systemd_argv else None
+    argv = argv if isinstance(argv, list) else None
+    argv_facts(result, 'systemd', argv, expected)
+    result['systemdMatchesProcess'] = args is not None and argv == args
+    return result
+
+
+def observe_manifest(release, business):
+    files = (
+        ('manifest', 'release-manifest.json'), ('api', API_DLL), ('frontend', 'frontend/index.html'),
+        ('businessEntry', 'business/server.mjs'), ('businessUnit', 'ops/business.service'),
+        ('channelGenerator', 'ops/channel-config.py'), ('brokerUnit', 'ops/broker.service'),
+        ('dependencies', 'ops/dependency-files.json'), ('brokerRuntime', 'ops/broker-runtime.json'),
+    )
+    index = release_artifact(release / 'release-manifest.json')[1]
+    manifest = observed(lambda: json.loads(index.read_bytes()))
+    metadata = manifest.get('files', {}) if isinstance(manifest, dict) else {}
+    metadata = metadata if isinstance(metadata, dict) else {}
+    result = {'releaseMatches': isinstance(manifest, dict) and manifest.get('release') == release.name}
+    for label, name in files:
+        kind, real = release_artifact(release / name)
+        result[label + 'Layout'] = kind
+        digest = observed(lambda: sha256(real)) if real is not None else None
+        if label == 'businessUnit' and digest and re.fullmatch(r'[a-f0-9]{64}', digest):
+            result['releaseBusinessUnitSha256'] = digest
+            result['installedUnitMatchesRelease'] = business.get('installedUnitSha256') == digest
+        if label not in ('manifest', 'brokerRuntime'):
+            entry = metadata.get(name)
+            expected = entry.get('sha256') if isinstance(entry, dict) else None
+            result[label + 'MatchesManifest'] = bool(digest and expected == digest)
+            if label == 'businessUnit':
+                result['installedUnitMatchesManifest'] = bool(expected and business.get('installedUnitSha256') == expected)
+    return result
+
+
+def nginx_scope(text):
+    root = []
+    stack = [root]
+    fields = []
+    lex = r"""#[^\n]*|\s+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[{};]|(?:\\.|[^\s{};#'"\\])+"""
+    end = 0
+    for match in re.finditer(lex, text):
+        require_that(match.start() == end, 'GATEWAY_CONFIG_UNPARSED')
+        end = match.end()
+        token = match[0]
+        if token.isspace() or token.startswith('#'):
+            continue
+        if token == '}':
+            require_that(len(stack) > 1 and not fields, 'GATEWAY_CONFIG_UNPARSED')
+            stack.pop()
+        elif token in ('{', ';'):
+            require_that(bool(fields), 'GATEWAY_CONFIG_UNPARSED')
+            children = [] if token == '{' else None
+            stack[-1].append((fields, children))
+            if children is not None:
+                stack.append(children)
+            fields = []
+        else:
+            fields.append(token)
+    require_that(end == len(text) and len(stack) == 1 and not fields, 'GATEWAY_CONFIG_UNPARSED')
+    return root
+
+
+def nginx_args(scope, directive):
+    return [fields[1:] for fields, children in scope if fields[0] == directive and children is None]
+
+
+def package_body_limit():
+    require_that(GATEWAY.resolve(strict=True) == GATEWAY, 'GATEWAY_CONFIG_PATH_CHANGED')
+    root = nginx_scope(GATEWAY.read_text())
+    http = [children for fields, children in root if fields == ['http'] and children is not None]
+    require_that(len(http) == 1 and not nginx_args(root, 'include'), 'GATEWAY_BODY_SCOPE_UNVERIFIED')
+    http = http[0]
+    require_that(all(args == ['/etc/nginx/mime.types'] for args in nginx_args(http, 'include')),
+                 'GATEWAY_BODY_SCOPE_UNVERIFIED')
+    host, port = GATEWAY_HOST.split(':')
+    servers = [children for fields, children in http if fields == ['server'] and children is not None and
+               any(host in args for args in nginx_args(children, 'server_name')) and
+               any(args and args[0].rsplit(':', 1)[-1] == port for args in nginx_args(children, 'listen'))]
+    require_that(len(servers) == 1 and not nginx_args(servers[0], 'include'), 'GATEWAY_BODY_SCOPE_UNVERIFIED')
+    server = servers[0]
+    route = '/api/agent/v2/packages'
+    locations = [(fields[1:], children) for fields, children in server
+                 if fields[0] == 'location' and children is not None]
+    exact = [(args, children) for args, children in locations if args == ['=', route]]
+    prefixes = [(args, children) for args, children in locations if args and
+                (len(args) == 1 or args[0] == '^~') and route.startswith(args[-1])]
+    best_length = max((len(args[-1]) for args, _ in prefixes), default=0)
+    selected = exact or [(args, children) for args, children in prefixes if len(args[-1]) == best_length]
+    require_that(len(selected) == 1, 'GATEWAY_PACKAGE_LOCATION_UNVERIFIED')
+    args, location = selected[0]
+    require_that((args[0] in ('=', '^~') or not any(a[0] in ('~', '~*') for a, _ in locations if a)) and
+                 not nginx_args(location, 'include') and
+                 not any(fields[0] == 'location' for fields, _ in location), 'GATEWAY_BODY_SCOPE_UNVERIFIED')
+    for scope in (location, server, http):
+        size = nginx_args(scope, 'client_max_body_size')
+        if size:
+            require_that(len(size) == 1 and len(size[0]) == 1, 'GATEWAY_BODY_SCOPE_UNVERIFIED')
+            match = re.fullmatch(r'([0-9]{1,12})([kKmMgG]?)', size[0][0])
+            require_that(match is not None, 'GATEWAY_BODY_LIMIT_UNPARSED')
+            return int(match[1]) * {'': 1, 'k': 1024, 'm': 1024 ** 2, 'g': 1024 ** 3}[match[2].lower()]
+    return 1024 * 1024
+
+
+def observe_scheduler():
+    auth = observed(lambda: (scheduler_session(),))
+    result = {}
+    if not isinstance(auth, tuple):
+        result['schedulerConnection'] = auth
+        return result
+    token = auth[0]
+    tasks = observed(lambda: scheduler_rows('/open/crons', token))
+    result['taskList'] = 'OK' if isinstance(tasks, list) else tasks
+    if isinstance(tasks, list):
+        matches = [task for task in tasks if isinstance(task, dict) and str(task.get('id')) == str(TASK_ID)]
+        result['taskMatches'] = len(matches)
+        if len(matches) == 1:
+            task = matches[0]
+            result.update(commandMatches=task.get('command') == TASK_COMMAND,
+                          scheduleMatches=task.get('schedule') == TASK_SCHEDULE,
+                          enabled=(type(task.get('isDisabled')) in (int, bool) and task['isDisabled'] == 0),
+                          singleInstance=(type(task.get('allow_multiple_instances')) in (int, bool) and
+                                          task['allow_multiple_instances'] == 0),
+                          statusIdle=type(task.get('status')) is int and task['status'] in (1, 2))
+    instances = (observed(lambda: scheduler_rows(f'/open/crons/{TASK_ID}/instances', token))
+                 if isinstance(tasks, list) else 'TASK_LIST_UNAVAILABLE')
+    result['instanceList'] = 'OK' if isinstance(instances, list) else instances
+    if isinstance(instances, list):
+        result['instanceCount'] = len(instances)
+        settled = sum(isinstance(entry, dict) and
+                      type(instance_id := observed(lambda: scheduler_integer(entry.get('id')))) is int and
+                      instance_id > 0 and
+                      type(finished := observed(lambda: scheduler_integer(entry.get('finished_at')))) is int and
+                      finished > 0 and
+                      type(observed(lambda: scheduler_integer(entry.get('exit_code')))) is int
+                      for entry in instances)
+        result['unsettledInstances'] = len(instances) - settled
+    rows = observed(lambda: command('docker', 'top', 'yfn-qinglong', '-eo', 'pid,args').splitlines())
+    result['matchingProcesses'] = (sum(TASK_SCRIPT in row for row in rows[1:])
+                                   if isinstance(rows, list) and rows and rows[0].split()[:1] == ['PID']
+                                   else 'UNAVAILABLE')
+    return result
+
+
+def healthy_api():
+    body = json.loads(http_read(5080, '/api/health'))
+    require_that(body.get('status') == 'ok' and body.get('mode') == 'server-preview', 'API_HEALTH_CHANGED')
+
+
+def login_gate(port):
+    body = json.loads(http_read(port, '/api/agent/v2/tools', 401))
+    require_that(body.get('error', {}).get('code', body.get('code')) == 'loginRequired',
+                 'AGENT_LOGIN_GATE_CHANGED')
+
+
+def gateway_index(release):
+    _, index = release_artifact(release / 'frontend/index.html')
+    require_that(index is not None, 'GATEWAY_INDEX_UNAVAILABLE')
+    require_that(hashlib.sha256(http_read(18080, '/login')).hexdigest() == sha256(index),
+                 'GATEWAY_RELEASE_CHANGED')
+
+
+def phase_01_observe(ctx):
+    release = observed(live_release)
+    api, business_unit, web, broker = (observed(lambda: unit_info(name)) for name in (API, BUSINESS, WEB, BROKER))
+    business = observed(lambda: observe_business(release))
+    business = business if isinstance(business, dict) else {'probe': business}
+    broker_release = observed(lambda: (check_broker(broker, business_unit),))
+    body = observed(package_body_limit)
+    host = {
+        'currentLink': 'OK' if isinstance(release, Path) else release,
+        'privateLink': predicate(lambda: check_private_link(release)),
+        'apiUnit': predicate(lambda: check_api(release, api)) if isinstance(api, dict) else api,
+        'apiHealth': predicate(healthy_api),
+        'businessUnit': predicate(lambda: check_business(release, business_unit, 'business'))
+                        if isinstance(business_unit, dict) else business_unit,
+        'gatewayUnit': predicate(lambda: check_gateway(web)) if isinstance(web, dict) else web,
+        'gatewayIndex': predicate(lambda: gateway_index(release)),
+        'gatewayLoginGate': predicate(lambda: login_gate(18080)),
+        'businessLoginGate': predicate(lambda: login_gate(5092)),
+        'gatewayBodyLimitBytes': body,
+        'gatewayBodyLimitSufficient': (body == 0 or body >= 16384) if type(body) is int else 'UNAVAILABLE',
+        'broker': 'OK' if isinstance(broker_release, tuple) else broker_release,
+        'brokerUnit': 'OK' if isinstance(broker, dict) else broker,
+        'settingsWritable': predicate(lambda: check_settings(business_unit)),
+        'agentQuiet': predicate(check_agent_quiet),
+        'releaseFreeBytes': observed(lambda: shutil.disk_usage(RELEASES).free),
+        'stageFreeBytes': observed(lambda: shutil.disk_usage('/var/tmp').free),
+    }
+    if not isinstance(broker_release, tuple):
+        baseline = 'BROKER_BASELINE_UNAVAILABLE'
+    else:
+        baseline = observed(lambda: baseline_manifest(release, business_unit, broker, broker_release[0]))
+    manifest = observed(lambda: observe_manifest(release, business))
+    manifest = manifest if isinstance(manifest, dict) else {'probe': manifest}
+    manifest['preflightPredicate'] = 'OK' if isinstance(baseline, dict) else baseline
+    host['capacity'] = (predicate(lambda: capacities(baseline['releaseBytes']))
+                        if isinstance(baseline, dict) else 'BASELINE_UNAVAILABLE')
+    scheduler = observe_scheduler()
+    host['releaseStable'] = observed(lambda: live_release() == release) if isinstance(release, Path) else False
+    return {'diagnostics': {'business': business, 'host': host, 'manifest': manifest, 'scheduler': scheduler}}

@@ -1,6 +1,6 @@
 # Agent 经营台契约（公共设置与报告导出）
 
-一个页面放三个智能体：类目市场调研 `category`、指定产品调研 `product`、VOC 分析 `voc`。各智能体自己的会话接口、口径和报告内容不变，见[选品契约](选品Agent-contract.md)和[VOC 契约](运营VOC-contract.md)。本页只写三者共用的部分。
+经营台保留类目市场调研 `category`、指定产品调研 `product` 和 VOC 分析 `voc` 三个专用入口。见[选品契约](选品Agent-contract.md)和[VOC 契约](运营VOC-contract.md)。新增的[功能包与数据来源](Agent功能包-contract.md)使用单独的参数表单、步骤、报告和历史记录，共用管理员登录与运行名额。下文的模型设置与导出规则适用于三个专用入口。
 
 ## 设置
 

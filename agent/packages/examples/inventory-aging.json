@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "inventory-aging",
+  "version": 1,
+  "title": "库存库龄",
+  "description": "按店铺和区域查看最新发布的履约库存快照。在售库存为可用库存加预留库存。库龄区间是同一份库存的切分，缺失数量显示未知。",
+  "inputs": [
+    { "id": "shop", "label": "店铺", "type": "enum", "options": ["all", "AZ01", "AZ12"], "default": "all" },
+    { "id": "region", "label": "区域", "type": "enum", "options": ["all", "UK", "EU"], "default": "all" }
+  ],
+  "steps": [
+    {
+      "id": "snapshot",
+      "title": "读取最新库存快照",
+      "dataset": { "id": "inventory_aging", "version": 1 },
+      "params": { "shop": { "input": "shop" }, "region": { "input": "region" } },
+      "fields": [
+        "summary.sellingQuantity.value",
+        "buckets[].key",
+        "buckets[].minDays",
+        "buckets[].maxDays",
+        "buckets[].quantity.value",
+        "buckets[].quantity.missingRows"
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "metric", "title": "在售库存（可用加预留）", "stepId": "snapshot", "fields": ["summary.sellingQuantity.value"], "labels": ["数量"] },
+    { "type": "bar", "title": "各库龄区间库存", "stepId": "snapshot", "fields": ["buckets[].key", "buckets[].quantity.value"], "labels": ["库龄区间", "数量"] },
+    {
+      "type": "table",
+      "title": "库龄区间明细",
+      "stepId": "snapshot",
+      "fields": ["buckets[].key", "buckets[].minDays", "buckets[].maxDays", "buckets[].quantity.value", "buckets[].quantity.missingRows"],
+      "labels": ["库龄区间", "最少天数", "最多天数", "库存数量", "数量缺失行数"]
+    }
+  ]
+}

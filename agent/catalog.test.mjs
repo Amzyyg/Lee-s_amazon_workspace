@@ -393,6 +393,45 @@ const readFixture = (id, params, fixture) => readDataset({ id, version: 1, param
 const readSales = (rows, total = rows.length) => readFixture('sales', dates, { rows, total });
 const request = result => ({ result, field: 'rows[].metrics.sales.value', operation: 'sum' });
 
+test('order-time projection only exempts null comparison blocks when comparison is off', async () => {
+  const params = { weeks: 4, countryCodes: ['GB'] };
+  const coverage = { state: 'complete', verifiedThrough: '2024-01-29', gapDates: [] };
+  const current = { ...distribution, period: { ...distribution.period, start: '2024-01-02', end: '2024-01-29' } };
+  const site = { code: 'GB', current: orderBlock, comparison: null };
+  const fixture = { asOf: '2024-01-30T01:00:00Z', current, comparison: null, sites: [site], coverage };
+  for (const query of [params, { ...params, compare: 'none' }]) {
+    const { data } = await readFixture('order_time', query, fixture);
+    assert.equal(data.missingEvidence, false);
+    assert.equal(data.comparison, null);
+    assert.equal(data.sites[0].comparison, null);
+    assert.deepEqual(data.current, current);
+    assert.deepEqual(data.coverage, coverage);
+  }
+
+  const top = await readFixture('order_time', { ...params, compare: 'previous' }, {
+    ...fixture, sites: [{ ...site, comparison: orderBlock }],
+  });
+  assert.equal(top.data.comparison, null);
+  assert.equal(top.data.missingEvidence, true);
+
+  const siteRead = await readFixture('order_time', { ...params, compare: 'lastYear' }, { ...fixture, comparison: current });
+  assert.equal(siteRead.data.sites[0].comparison, null);
+  assert.equal(siteRead.data.missingEvidence, true);
+
+  const missing = await readFixture('order_time', params, {
+    ...fixture, current: { ...current, total: { ...current.total, orders: null } },
+  });
+  assert.equal(missing.data.current.total.orders, null);
+  assert.equal(missing.data.missingEvidence, true);
+
+  for (const state of ['partial', 'unknown']) {
+    const incomplete = { ...coverage, state, verifiedThrough: null };
+    const { data } = await readFixture('order_time', params, { ...fixture, coverage: incomplete });
+    assert.deepEqual(data.coverage, incomplete);
+    assert.equal(data.missingEvidence, true);
+  }
+});
+
 test('legacy sales and transit routing keep their row caps while newer versions have independent paging', async () => {
   for (const [id, version, params, expectedSize] of [
     ['sales', 1, dates, 10], ['sales', 2, { ...salesV2, pageSize: 200 }, 200],

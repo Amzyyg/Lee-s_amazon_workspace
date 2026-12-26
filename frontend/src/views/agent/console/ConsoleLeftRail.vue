@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { buildHistoryGroups, type UnifiedHistoryItem } from './consoleHistory'
+import {
+  classifyHistoryGroup,
+  HISTORY_GROUP_LABELS,
+  HISTORY_GROUP_ORDER,
+  parseHistoryTimestamp,
+  type HistoryGroupKey,
+} from './consoleHistory'
+import type { PackageRunSummary } from './packageTypes'
 import type { AgentId, ConsoleAgentItem, HistoryMark } from './useAgentConsole'
 
 export interface RailSessionItem {
@@ -10,6 +17,18 @@ export interface RailSessionItem {
   updatedAt?: number | string
 }
 
+interface RailHistoryEntry {
+  kind: 'agent' | 'package'
+  key: string
+  id: string
+  agent?: AgentId
+  packageId?: string
+  title: string
+  modeLabel: string
+  state: string
+  updatedAt?: number | string | null
+}
+
 const props = withDefaults(
   defineProps<{
     agents: readonly ConsoleAgentItem[]
@@ -17,10 +36,18 @@ const props = withDefaults(
     activeSessionId: string | null
     inHome: boolean
     inSettings: boolean
+    inPackages?: boolean
+    inSources?: boolean
+    inPackageRun?: boolean
+    activePackageRunId?: string | null
     collapsed: boolean
     sessionsByAgent: Record<AgentId, readonly RailSessionItem[]>
     loadingByAgent?: Partial<Record<AgentId, boolean>>
     errorByAgent?: Partial<Record<AgentId, string>>
+    packageRuns?: readonly PackageRunSummary[]
+    packageTitlesById?: Record<string, string>
+    packageRunsLoading?: boolean
+    packageRunsError?: string
     resolveMark: (
       agent: AgentId,
       sessionId: string,
@@ -30,14 +57,25 @@ const props = withDefaults(
     ) => HistoryMark | null
   }>(),
   {
+    inPackages: false,
+    inSources: false,
+    inPackageRun: false,
+    activePackageRunId: null,
     loadingByAgent: () => ({}),
     errorByAgent: () => ({}),
+    packageRuns: () => [],
+    packageTitlesById: () => ({}),
+    packageRunsLoading: false,
+    packageRunsError: '',
   },
 )
 
 const emit = defineEmits<{
   (e: 'new-analysis'): void
   (e: 'select-session', agent: AgentId, sessionId: string): void
+  (e: 'select-package-run', runId: string): void
+  (e: 'open-packages'): void
+  (e: 'open-sources'): void
   (e: 'open-settings'): void
 }>()
 
@@ -51,32 +89,91 @@ const AGENT_LABELS: Record<AgentId, string> = {
 
 const searchQuery = ref('')
 
-const allHistoryItems = computed<UnifiedHistoryItem[]>(() => {
-  const merged: UnifiedHistoryItem[] = []
+const allHistoryItems = computed<RailHistoryEntry[]>(() => {
+  const merged: RailHistoryEntry[] = []
   for (const agent of AGENT_IDS) {
     for (const item of props.sessionsByAgent[agent] ?? []) {
       merged.push({
-        agent,
+        kind: 'agent',
+        key: `${agent}:${item.id}`,
         id: item.id,
+        agent,
         title: item.title || '未命名记录',
+        modeLabel: AGENT_LABELS[agent],
         state: item.state,
         updatedAt: item.updatedAt,
       })
     }
   }
+  for (const run of props.packageRuns) {
+    if (run.mode !== 'run') continue
+    const pkgTitle = props.packageTitlesById[run.packageId] || run.packageId
+    merged.push({
+      kind: 'package',
+      key: `pkg:${run.id}`,
+      id: run.id,
+      packageId: run.packageId,
+      title: run.title || pkgTitle,
+      modeLabel: `${pkgTitle} · 第 ${run.version} 版`,
+      state: run.state,
+      updatedAt: run.updatedAt,
+    })
+  }
   return merged
 })
 
-const historyGroups = computed(() => buildHistoryGroups(allHistoryItems.value, searchQuery.value))
+const historyGroups = computed<Array<{ key: HistoryGroupKey; label: string; items: RailHistoryEntry[] }>>(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  const filtered = q
+    ? allHistoryItems.value.filter((item) => {
+        if (item.title.toLowerCase().includes(q)) return true
+        return item.kind === 'package' && item.modeLabel.toLowerCase().includes(q)
+      })
+    : allHistoryItems.value
+  const decorated = filtered.map((item, idx) => ({
+    item,
+    idx,
+    ts: parseHistoryTimestamp(item.updatedAt),
+  }))
+  decorated.sort((a, b) => {
+    if (a.ts !== null && b.ts !== null) {
+      if (b.ts !== a.ts) return b.ts - a.ts
+      return a.idx - b.idx
+    }
+    if (a.ts !== null) return -1
+    if (b.ts !== null) return 1
+    return a.idx - b.idx
+  })
+  const nowMs = Date.now()
+  const buckets: Record<HistoryGroupKey, RailHistoryEntry[]> = {
+    today: [],
+    recent7: [],
+    earlier: [],
+  }
+  for (const entry of decorated) {
+    buckets[classifyHistoryGroup(entry.item.updatedAt, nowMs)].push(entry.item)
+  }
+  const groups: Array<{ key: HistoryGroupKey; label: string; items: RailHistoryEntry[] }> = []
+  for (const key of HISTORY_GROUP_ORDER) {
+    if (buckets[key].length > 0) {
+      groups.push({ key, label: HISTORY_GROUP_LABELS[key], items: buckets[key] })
+    }
+  }
+  return groups
+})
 
-const anyLoading = computed(() => AGENT_IDS.some((id) => Boolean(props.loadingByAgent[id])))
+const anyLoading = computed(
+  () => props.packageRunsLoading || AGENT_IDS.some((id) => Boolean(props.loadingByAgent[id])),
+)
 
-const errorMessages = computed(() =>
-  AGENT_IDS.map((id) => {
+const errorMessages = computed(() => {
+  const msgs = AGENT_IDS.map((id) => {
     const msg = props.errorByAgent[id]
     return msg ? `${AGENT_LABELS[id]}：${msg}` : ''
-  }).filter(Boolean),
-)
+  }).filter(Boolean)
+  if (props.packageRunsError) msgs.push(`功能包历史：${props.packageRunsError}`)
+  return msgs
+})
 
 function markClass(mark: HistoryMark): string {
   if (mark.kind === 'waiting') return 'hist-mark--wait'
@@ -92,23 +189,43 @@ function dotClass(mark: HistoryMark): string {
   return 'dot-unread'
 }
 
-function isCurrentRow(agentId: AgentId, sessionId: string): boolean {
+function isCurrentEntry(item: RailHistoryEntry): boolean {
+  if (props.inSettings || props.inHome || props.inPackages || props.inSources) return false
+  if (item.kind === 'package') {
+    return props.inPackageRun && props.activePackageRunId === item.id
+  }
   return (
-    !props.inSettings &&
-    !props.inHome &&
-    props.activeAgent === agentId &&
-    props.activeSessionId === sessionId
+    !props.inPackageRun &&
+    item.agent !== undefined &&
+    props.activeAgent === item.agent &&
+    props.activeSessionId === item.id
   )
 }
 
-function getRowMark(item: UnifiedHistoryItem): HistoryMark | null {
+function getRowMark(item: RailHistoryEntry): HistoryMark | null {
+  if (item.kind === 'package') {
+    if (item.state === 'queued') return { kind: 'waiting', text: '排队中' }
+    if (item.state === 'running') return { kind: 'running', text: '运行中' }
+    if (item.state === 'partial') return { kind: 'waiting', text: '部分完成' }
+    if (item.state === 'failed' || item.state === 'interrupted') return { kind: 'error', text: '出错' }
+    return null
+  }
+  if (!item.agent) return null
   return props.resolveMark(
     item.agent,
     item.id,
     item.state,
-    isCurrentRow(item.agent, item.id),
+    isCurrentEntry(item),
     item.updatedAt ?? undefined,
   )
+}
+
+function selectHistoryEntry(item: RailHistoryEntry): void {
+  if (item.kind === 'package') {
+    emit('select-package-run', item.id)
+    return
+  }
+  if (item.agent) emit('select-session', item.agent, item.id)
 }
 </script>
 
@@ -122,7 +239,7 @@ function getRowMark(item: UnifiedHistoryItem): HistoryMark | null {
       <button
         type="button"
         class="rail-new"
-        :aria-current="inHome && !inSettings ? 'page' : undefined"
+        :aria-current="inHome && !inSettings && !inPackages && !inSources ? 'page' : undefined"
         aria-label="新建分析"
         @click="emit('new-analysis')"
       >
@@ -166,12 +283,12 @@ function getRowMark(item: UnifiedHistoryItem): HistoryMark | null {
         <div v-for="group in historyGroups" :key="group.key" class="hist-group">
           <div class="hist-grp-hd">{{ group.label }}</div>
           <ul class="hist-group-list" :aria-label="`${group.label}历史记录`">
-            <li v-for="item in group.items" :key="`${item.agent}:${item.id}`" class="hist-item">
+            <li v-for="item in group.items" :key="item.key" class="hist-item">
               <button
                 type="button"
                 class="hist-btn"
-                :aria-current="isCurrentRow(item.agent, item.id) ? 'true' : undefined"
-                @click="emit('select-session', item.agent, item.id)"
+                :aria-current="isCurrentEntry(item) ? 'true' : undefined"
+                @click="selectHistoryEntry(item)"
               >
                 <span class="hist-row-top">
                   <span class="hist-name">{{ item.title }}</span>
@@ -184,7 +301,7 @@ function getRowMark(item: UnifiedHistoryItem): HistoryMark | null {
                     <span>{{ getRowMark(item)!.text }}</span>
                   </span>
                 </span>
-                <span class="hist-mode">{{ AGENT_LABELS[item.agent] }}</span>
+                <span class="hist-mode">{{ item.modeLabel }}</span>
               </button>
             </li>
           </ul>
@@ -193,6 +310,39 @@ function getRowMark(item: UnifiedHistoryItem): HistoryMark | null {
     </div>
 
     <div class="rail-foot">
+      <button
+        type="button"
+        class="rail-nav-btn"
+        :aria-current="inPackages ? 'page' : undefined"
+        aria-label="打开功能包管理"
+        @click="emit('open-packages')"
+      >
+        <span class="rail-nav-l">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 2L13.5 5v6L8 14l-5.5-3V5L8 2z" />
+            <path d="M8 8l5.5-3M8 8L2.5 5M8 8v6" />
+          </svg>
+          <span>功能包</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        class="rail-nav-btn"
+        :aria-current="inSources ? 'page' : undefined"
+        aria-label="查看数据来源"
+        @click="emit('open-sources')"
+      >
+        <span class="rail-nav-l">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <ellipse cx="8" cy="4" rx="5" ry="2" />
+            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4" />
+            <path d="M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
+          </svg>
+          <span>数据来源</span>
+        </span>
+      </button>
+
       <button
         type="button"
         class="rail-nav-btn"

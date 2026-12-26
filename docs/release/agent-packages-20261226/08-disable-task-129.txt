@@ -1,0 +1,30 @@
+# Python phase source. Run through deploy/server-workbench/agent-packages-20261226.cjs.
+# This deliberately disables the schedule without stopping any running process.
+
+def phase_08(ctx):
+    baseline, verified = ctx['baseline'], ctx['verified']
+    release = live_release()
+    require_that(verified['verified'] and release.name == verified['release'] and
+                 release.name != baseline['release'], 'VERIFIED_RELEASE_CHANGED')
+    check_private_link(release)
+    api, business, web = (unit_info(name) for name in (API, BUSINESS, WEB))
+    check_api(release, api)
+    check_business(release, business, 'agent')
+    check_gateway(web)
+    check_http(release)
+    require_that(web['digest'] == baseline['webUnitSha256'] and
+                 sha256(GATEWAY) == baseline['gatewaySha256'], 'GATEWAY_BASELINE_CHANGED')
+
+    token = scheduler_session()
+    hour_minute = command('docker', 'exec', 'yfn-qinglong', 'date', '+%H:%M')
+    require_that(re.fullmatch(r'\d{2}:\d{2}', hour_minute) and
+                 hour_minute not in ('06:44', '06:45', '06:46'), 'TASK_129_SCHEDULE_WINDOW')
+    task = check_task_129(token)
+    require_that(task['taskCommandSha256'] == baseline['taskCommandSha256'] and
+                 live_release() == release, 'TASK_129_PREFLIGHT_CHANGED')
+    try:
+        scheduler_request('/open/crons/disable', token, 'PUT', '[129]')
+        disabled = check_task_129(token, disabled=True)
+    except Exception:
+        raise StepError('TASK_DISABLE_RESULT_UNKNOWN') from None
+    return dict(disabled, release=release.name)

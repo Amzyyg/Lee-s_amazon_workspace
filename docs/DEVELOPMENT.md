@@ -14,6 +14,8 @@
 - 数据目录 2A 实数核对（Windows）。先装好 agent 锁定依赖，用项目 SDK 构建 `tools/catalog-check/CatalogCheck.csproj`（Debug），在项目根用上面的 Python 3.12 运行 `tools/catalog-check/reconcile.py --root "<主目录>" --self-test` 离线自检。已授权查库时把 `--self-test` 换为 `--case all` 或单项数据集 ID。只走临时隧道与只读 yfn_reader，进程内核对 13 个页面查询与目录字段，仅输出汇总。评论查 2026-11-27 至 12-24，销售、广告、台账、变动和退货查 12-23 至 12-24，其他窗口和结果解释见[契约](Agent数据目录-contract.md)。不查 0055。
 - 真实接口校验：`tmp/51-adapter-integration.mjs`读取主前端适配器，私有代理密钥留本机；仅获准必要验证时运行，通过只代表选定日期和响应约定。
 
+- [功能包](Agent功能包-contract.md)隔离预览用 `node tools/agent/preview-packages.mjs`。需 agent 和 frontend 的锁定依赖。仅接本机 5187、临时目录、模拟登录和示例数据，不连真实后端。
+
 ## 2. 服务器与本机预览
 
 网页/API已独立部署到现有数据库服务器：HTTP18080＋网关密码，API本机5080；配置持久目录与程序版本分离。访问/秘密位置、分步命令、验收和限制见[服务器部署](./server-workbench-deployment.md)。服务器设置是配置真值，不把本地旧Key文件随更新覆盖；共享数据库写入会影响服务器，新写功能/迁移先在隔离测试库验证。

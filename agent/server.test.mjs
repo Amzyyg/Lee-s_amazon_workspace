@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import { createAgentHandler } from './server.mjs';
@@ -32,6 +32,7 @@ function fixture(overrides = {}, create = createAgentHandler) {
         state.vocRequests.push({ url: String(url), options });
         return state.vocApi ? state.vocApi(new URL(url).pathname.split('/').at(-1)) : state.vocResponse;
       }
+      if (state.packageRead && new URL(url).pathname !== '/api/auth/verify') return state.packageRead(new URL(url), options);
       if (state.auth === 'offline') throw new Error('transport');
       return { status: typeof state.auth === 'function' ? state.auth(options.headers.Cookie) : state.auth };
     },
@@ -60,7 +61,10 @@ function fixture(overrides = {}, create = createAgentHandler) {
     state.response = res;
     await handler(req, res);
     assert.equal(res.headers['Cache-Control'], 'no-store');
-    assert.doesNotMatch(res.text.replaceAll('"providerId":', ''), /transport|provider|yfn_admin_session|broker-fixture\.sock|fixture-key/);
+    const secretPattern = path === '/packages/sources'
+      ? /"transport"|"provider"|yfn_admin_session|broker-fixture\.sock|fixture-key/
+      : /transport|provider|yfn_admin_session|broker-fixture\.sock|fixture-key/;
+    assert.doesNotMatch(res.text.replaceAll('"providerId":', ''), secretPattern);
     if (path !== '/channels') assert.doesNotMatch(res.text, /relay\.example|updated\.example/);
     if (res.headers['Content-Type']?.startsWith('application/json')) res.json = JSON.parse(res.text);
     return res;
@@ -85,6 +89,463 @@ test('verify uses the isolated cookie and local transport key, writes require ex
   f.auth = 'offline';
   assert.equal((await f.request('/probe', streamProbe)).status, 503);
   assert.equal(f.checks.length, 8);
+});
+
+const packagesPath = '/packages';
+const sampleDate = '2024-02-01T04:30:00Z';
+
+function packageFixtureDirectory(t) {
+  const base = realpathSync(tmpdir());
+  const directory = realpathSync(mkdtempSync(join(base, 'mounted-packages-')));
+  assert.equal(dirname(directory), base);
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function packageExample(name) {
+  return JSON.parse(readFileSync(new URL('./packages/examples/' + name + '.json', import.meta.url), 'utf8'));
+}
+
+function sampleBusinessData(url, options) {
+  assert.equal(url.origin, 'http://127.0.0.1:5080');
+  assert.equal(options.headers.Cookie, cookie);
+  assert.equal(options.headers['X-Yfn-Local-Key'], config.localKey);
+  assert.equal(options.redirect, 'error');
+  if (url.pathname === '/api/inventory/aging') {
+    return Response.json({
+      asOf: sampleDate, completeness: 'complete',
+      summary: { sellingQuantity: { value: '800.25' }, over90Ratio: '0.2' },
+      buckets: [
+        { key: 'age0To30', minDays: 0, maxDays: 30, quantity: { value: '300.25', missingRows: 0 } },
+        { key: 'ageOver180', minDays: 181, maxDays: null, quantity: { value: '160.05', missingRows: 0 } },
+      ],
+      extra: 'fixture-key',
+    });
+  }
+  assert.equal(url.pathname, '/api/sales/order-time/query');
+  assert.equal(JSON.parse(options.body).weeks, 8);
+  return Response.json({
+    asOf: sampleDate, coverage: { state: 'unknown', verifiedThrough: null },
+    current: { total: { orders: 42 }, missingHour: { orders: 2 },
+      byHour: Array.from({ length: 24 }, (_, hour) => ({ orders: hour === 7 ? 40 : 0 })),
+      period: { start: '2023-12-07', end: '2024-01-31', calendarDays: 56 } },
+  });
+}
+
+async function packageRevision(f) {
+  return (await f.request(packagesPath)).json.revision;
+}
+
+async function waitForPackageRun(f, id, desired = ['done', 'partial', 'failed', 'stopped', 'interrupted']) {
+  let current;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await f.request(packagesPath + '/runs/' + id);
+    assert.equal(response.status, 200);
+    current = response.json.run;
+    if (desired.includes(current.state)) return current;
+    await setImmediate();
+  }
+  assert.fail('Unexpected package run state: ' + current?.state);
+}
+
+async function savePackage(f, manifest) {
+  const revision = await packageRevision(f);
+  const saved = await f.request(packagesPath + '/drafts', { revision, manifest });
+  assert.equal(saved.status, 200);
+  return saved.json;
+}
+
+async function packageTrial(f, manifest, inputs) {
+  const revision = await packageRevision(f);
+  const accepted = await f.request(packagesPath + '/' + manifest.id + '/trial', { revision, version: manifest.version, inputs });
+  assert.equal(accepted.status, 202);
+  return waitForPackageRun(f, accepted.json.run.id);
+}
+
+async function enablePackage(f, manifest, trial) {
+  const revision = await packageRevision(f);
+  const response = await f.request(packagesPath + '/' + manifest.id + '/enable',
+    { revision, version: manifest.version, trialRunId: trial.id, acceptAdded: true });
+  assert.equal(response.status, 200);
+  return response.json;
+}
+
+async function normalPackageRun(f, manifest, inputs, headers) {
+  const response = await f.request(packagesPath + '/' + manifest.id + '/run', { version: manifest.version, inputs }, headers);
+  assert.equal(response.status, 202);
+  return response.json.run;
+}
+
+test('real package routes inventory and order examples through trial, enable, run and reload', async t => {
+  const directory = packageFixtureDirectory(t);
+  const staleWarning = '本次读取的快照早于昨天';
+  let externalCalls = 0;
+  const f = fixture({ settingsDirectory: directory }, (settings, dependencies) => createAgentHandler(settings, {
+    ...dependencies,
+    mcpRequest() { externalCalls++; throw new Error('unexpected broker'); },
+    runTurn() { externalCalls++; throw new Error('unexpected turn'); },
+  }));
+  const reads = [];
+  let failRead = true;
+  f.packageRead = (url, options) => {
+    reads.push(url.pathname);
+    if (failRead) return Response.json({ error: 'fixture-key' }, { status: 502 });
+    return sampleBusinessData(url, options);
+  };
+  const initial = (await f.request(packagesPath)).json;
+  assert.equal(initial.management, 'login');
+  assert.equal(initial.writable, true);
+  assert.deepEqual(initial.examples.map(example => example.id), ['inventory-aging', 'order-time']);
+  const list = (await f.request(packagesPath + '/sources')).json.sources;
+  assert.equal(list.length, 27);
+  assert(list.every(source => source.asOf === null && source.availability === 'unknown'));
+  const history = list.find(source => source.id === 'buyer_voice_daily');
+  assert(history.fields.some(field => field.id === 'rows[].scopeId'));
+  assert.equal(reads.length, 0);
+
+  const aging = initial.examples[0];
+  const order = initial.examples[1];
+  const preview = await f.request(packagesPath + '/validate', { manifest: aging });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.json.revision, initial.revision);
+  assert(preview.json.version.added[0].includes('inventory_aging@1'));
+  assert.equal(existsSync(join(directory, 'packages', 'index.json')), false);
+  await savePackage(f, aging);
+  const failed = await packageTrial(f, aging, {});
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.steps[0].state, 'failed');
+  assert.equal(failed.report.blocks[0].rows[0][0], null);
+  const denied = await f.request(packagesPath + '/inventory-aging/enable', {
+    revision: await packageRevision(f), version: 1, trialRunId: failed.id, acceptAdded: true,
+  });
+  assert.equal(denied.json.error.code, 'packageTrialRequired');
+  failRead = false;
+
+  const saved = [];
+  for (const [manifest, inputs, expected] of [[aging, { shop: 'AZ12' }, '800.25'], [order, { weeks: 8 }, 42]]) {
+    if (manifest === order) await savePackage(f, order);
+    const trial = await packageTrial(f, manifest, inputs);
+    assert.equal(trial.state, manifest === order ? 'partial' : 'done');
+    assert.equal(trial.report.blocks[0].rows[0][0], expected);
+    assert.equal(trial.gaps.includes(staleWarning), manifest === aging);
+    const enabled = await enablePackage(f, manifest, trial);
+    const version = enabled.packages.find(pkg => pkg.id === manifest.id).versions[0];
+    assert.equal(version.trialRunId, trial.id);
+    assert.deepEqual(version.delayed, manifest === aging ? ['inventory_aging@1'] : []);
+    const normal = await normalPackageRun(f, manifest, inputs);
+    const completed = await waitForPackageRun(f, normal.id);
+    assert.equal(completed.report.blocks[0].asOf, sampleDate);
+    assert.equal(completed.report.blocks[0].rows[0][0], expected);
+    assert.equal(completed.report.blocks[0].stepId, completed.steps[0].id);
+    assert.equal(completed.report.blocks[0].gaps.includes(staleWarning), manifest === aging);
+    if (manifest === aging) {
+      assert.equal(completed.report.blocks[0].title, '在售库存（可用加预留）');
+      assert.deepEqual(completed.report.blocks[1].rows[1], ['超过 180 天', '160.05']);
+    } else {
+      assert.deepEqual(completed.report.blocks[1].rows[7], [7, 40]);
+    }
+    saved.push(completed);
+  }
+  const sources = (await f.request(packagesPath + '/sources')).json.sources;
+  for (const sample of ['inventory_aging', 'order_time']) {
+    const source = sources.find(item => item.id === sample);
+    assert.equal(source.asOf, sampleDate);
+    assert.equal(source.availability, sample === 'inventory_aging' ? 'delayed' : 'observed');
+  }
+  assert.equal(reads.length, 5);
+  assert.equal(externalCalls, 0);
+
+  const persisted = readFileSync(join(directory, 'packages', 'index.json'), 'utf8');
+  assert.doesNotMatch(persisted, /fixture-key|transport|yfn_admin_session|a{64}/);
+  const reopened = fixture({ settingsDirectory: directory });
+  const listed = (await reopened.request(packagesPath + '/runs')).json.runs;
+  assert.deepEqual(new Set(listed.map(run => run.id)), new Set(saved.map(run => run.id)));
+  assert(listed.every(run => run.mode === 'run' && !Object.hasOwn(run, 'report')));
+  const reloaded = await waitForPackageRun(reopened, saved[1].id);
+  assert.deepEqual(reloaded.report, saved[1].report);
+  const isolated = fixture({ settingsDirectory: packageFixtureDirectory(t) });
+  assert.deepEqual((await isolated.request(packagesPath + '/runs')).json.runs, []);
+  assert.equal((await isolated.request(packagesPath + '/runs/' + saved[1].id)).status, 404);
+});
+
+test('package routes enforce login, origin, exact fields and scoped body limits', async t => {
+  const directory = packageFixtureDirectory(t);
+  const f = fixture({ settingsDirectory: directory });
+  const aging = packageExample('inventory-aging');
+  const validate = packagesPath + '/validate';
+  const drafts = packagesPath + '/drafts';
+  assert.equal((await f.request(packagesPath, null, { cookie: '' })).json.error.code, 'loginRequired');
+  assert.equal((await f.request(validate, { manifest: aging }, { origin: 'https://other.example' })).status, 403);
+  assert.equal((await f.request(validate, { manifest: aging }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  async function* revokedBody() {
+    f.auth = 401;
+    yield Buffer.from(JSON.stringify({ manifest: aging }));
+  }
+  assert.equal((await f.request(validate, revokedBody())).json.error.code, 'loginRequired');
+  f.auth = 204;
+  assert.equal((await f.request(validate, { manifest: aging }, { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await f.request(validate, { manifest: aging, managementPasscode: 'extra' })).status, 400);
+  assert.equal((await f.request(drafts, { revision: 0, manifest: aging, paid: true })).status, 400);
+  assert.equal((await f.request(packagesPath + '/%2e%2e/run', { version: 1, inputs: {} })).status, 404);
+  assert.equal((await f.request(packagesPath + '/runs/../stop', {})).status, 404);
+  const paid = structuredClone(aging);
+  paid.steps[0].dataset = { id: 'mcp', version: 1 };
+  assert.equal((await f.request(validate, { manifest: paid })).json.error.code, 'invalidManifest');
+
+  const warehouseIds = [...Array(30).fill('仓'.repeat(160)), ''];
+  const large = {
+    ...aging, id: 'large-package', inputs: [], steps: [{
+      id: 'stock', title: '按仓库读取库存', dataset: { id: 'domestic_inventory_skus', version: 1 },
+      params: { warehouseIds }, fields: ['rows[].warehouseCount'],
+    }],
+    blocks: [{ type: 'table', title: '仓库数量', stepId: 'stock', fields: ['rows[].warehouseCount'] }],
+  };
+  const remaining = 15360 - Buffer.byteLength(JSON.stringify(large));
+  assert(remaining > 0);
+  warehouseIds[30] = '仓'.repeat(Math.floor(remaining / 3)) + 'A'.repeat(remaining % 3);
+  const compact = JSON.stringify(large);
+  assert.equal(Buffer.byteLength(compact), 15360);
+  assert(compact.length < 15360);
+  async function* padded(body, bytes) {
+    const json = Buffer.from(JSON.stringify(body));
+    yield json;
+    yield Buffer.alloc(bytes - json.length, 0x20);
+  }
+  assert.equal((await f.request(validate, padded({ manifest: large }, 16384))).status, 200);
+  assert.equal((await f.request(drafts, padded({ revision: 0, manifest: large }, 16384))).status, 200);
+  assert.equal((await f.request(drafts, { revision: 0, manifest: large })).json.error.code, 'packagesConflict');
+  assert.equal((await f.request(drafts, { revision: await packageRevision(f), manifest: large })).json.error.code, 'packageVersionExists');
+  const revision = await packageRevision(f);
+  assert.equal((await f.request(validate, padded({ manifest: large }, 16385))).status, 413);
+  assert.equal((await f.request(drafts, padded({ revision, manifest: large }, 16385))).status, 413);
+  const tooLarge = structuredClone(large);
+  tooLarge.steps[0].params.warehouseIds[30] += 'A';
+  assert.equal(Buffer.byteLength(JSON.stringify(tooLarge)), 15361);
+  assert.equal((await f.request(validate, { manifest: tooLarge })).json.error.code, 'invalidManifest');
+  assert.equal((await f.request(drafts, { revision, manifest: tooLarge })).json.error.code, 'invalidManifest');
+  assert.equal((await f.request(packagesPath + '/large-package/run', { inputs: { pad: 'x'.repeat(17000) } })).status, 413);
+  assert(f.checks.every(check => new URL(check.url).pathname === '/api/auth/verify'));
+});
+
+test('package runs pin versions and share FIFO slots with existing routes through stop and rollback', async t => {
+  const f = fixture({ settingsDirectory: packageFixtureDirectory(t) });
+  f.packageRead = sampleBusinessData;
+  const aging = packageExample('inventory-aging');
+  await savePackage(f, aging);
+  await enablePackage(f, aging, await packageTrial(f, aging, {}));
+  const newer = structuredClone(aging);
+  newer.version = 2;
+  newer.steps[0].fields.push('summary.over90Ratio');
+  newer.steps[0].params.region = 'EU';
+  newer.blocks.push({ type: 'metric', title: '超过九十天的比例', stepId: 'snapshot', fields: ['summary.over90Ratio'] });
+  const saved = await savePackage(f, newer);
+  assert.match(saved.packages[0].versions[0].added.join(''), /summary\.over90Ratio/);
+  assert.match(saved.packages[0].versions[0].added.join(''), /"region":"EU"/);
+  const previousRevision = saved.revision;
+  const upgrade = await packageTrial(f, newer, {});
+  const enable = { revision: await packageRevision(f), version: 2, trialRunId: upgrade.id, acceptAdded: true };
+  assert.equal((await f.request(packagesPath + '/inventory-aging/enable', { ...enable, revision: previousRevision }))
+    .json.error.code, 'packagesConflict');
+  assert.equal((await f.request(packagesPath + '/inventory-aging/enable', { ...enable, acceptAdded: false })).status, 400);
+
+  const pending = [];
+  f.probe = () => {
+    const probe = Promise.withResolvers();
+    pending.push(probe);
+    return probe.promise;
+  };
+  const probes = [f.request('/probe', streamProbe), f.request('/probe', streamProbe)];
+  const calls = [];
+  let releaseRead;
+  f.packageRead = (url, options) => {
+    calls.push(url.searchParams.get('region'));
+    if (calls.length > 1) return sampleBusinessData(url, options);
+    const read = Promise.withResolvers();
+    releaseRead = () => read.resolve(sampleBusinessData(url, options));
+    options.signal.addEventListener('abort', () => read.reject(new Error('stopped')), { once: true });
+    return read.promise;
+  };
+
+  try {
+    await setImmediate();
+    assert.equal(pending.length, 2);
+    const pinned = await normalPackageRun(f, aging, { region: 'UK' });
+    assert.equal(pinned.queuePosition, 1);
+    await enablePackage(f, newer, upgrade);
+    assert.equal((await f.request(packagesPath + '/inventory-aging/run', { version: 1, inputs: {} }))
+      .json.error.code, 'packageInactive');
+    const cancelled = await normalPackageRun(f, newer, {});
+    assert.equal(cancelled.queuePosition, 2);
+    const trailing = await normalPackageRun(f, newer, {});
+    assert.equal(trailing.queuePosition, 3);
+    assert.equal((await f.request(packagesPath + '/runs/' + cancelled.id + '/stop', {})).json.run.state, 'stopped');
+    assert.equal((await f.request(packagesPath + '/runs/' + trailing.id)).json.run.queuePosition, 2);
+    assert.deepEqual((await f.request('/console')).json.running, { active: 2, limit: 2, queued: 2 });
+    assert.deepEqual(calls, []);
+
+    pending[0].resolve({ ok: true, latencyMs: 1 });
+    await probes[0];
+    const executing = await waitForPackageRun(f, pinned.id, ['running']);
+    assert.equal(executing.version, 1);
+    assert.equal(executing.steps[0].state, 'running');
+    assert.deepEqual(calls, ['UK']);
+    assert.equal((await f.request(packagesPath + '/runs/' + pinned.id + '/stop', {})).json.run.state, 'stopped');
+    const completed = await waitForPackageRun(f, trailing.id);
+    assert.equal(completed.version, 2);
+    assert.deepEqual(calls, ['UK', 'EU']);
+    assert.equal(completed.report.blocks.at(-1).rows[0][0], '0.2');
+
+    assert.equal((await f.request(packagesPath + '/inventory-aging/disable', { revision: await packageRevision(f) }))
+      .json.packages[0].activeVersion, null);
+    assert.equal((await f.request(packagesPath + '/inventory-aging/run', { version: 2, inputs: {} })).status, 409);
+    assert.equal((await f.request(packagesPath + '/inventory-aging/rollback', {
+      revision: await packageRevision(f), version: 1, acceptAdded: true,
+    })).json.packages[0].activeVersion, 1);
+  } finally {
+    pending.forEach(probe => probe.resolve({ ok: true, latencyMs: 1 }));
+    releaseRead?.();
+    await Promise.all(probes);
+  }
+  assert.deepEqual((await f.request('/console')).json.running, { active: 0, limit: 2, queued: 0 });
+});
+
+test('package session revocation stops a running read and removes its queued peer', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = fixture({ settingsDirectory: packageFixtureDirectory(t) });
+  f.packageRead = sampleBusinessData;
+  const aging = packageExample('inventory-aging');
+  await savePackage(f, aging);
+  await enablePackage(f, aging, await packageTrial(f, aging, {}));
+
+  const revokedCookie = 'yfn_admin_session=' + 'b'.repeat(64);
+  const queuedCookie = 'yfn_admin_session=' + 'c'.repeat(64);
+  const pending = new Map();
+  f.packageRead = (url, options) => {
+    const read = Promise.withResolvers();
+    pending.set(options.headers.Cookie, () => read.resolve(sampleBusinessData(url, {
+      ...options, headers: { ...options.headers, Cookie: cookie },
+    })));
+    options.signal.addEventListener('abort', () => read.reject(new Error('revoked')), { once: true });
+    return read.promise;
+  };
+  try {
+    const safe = await normalPackageRun(f, aging, {});
+    const revoked = await normalPackageRun(f, aging, {}, { cookie: revokedCookie });
+    const queued = await normalPackageRun(f, aging, {}, { cookie: queuedCookie });
+    assert.equal(queued.queuePosition, 1);
+    assert.equal(pending.size, 2);
+    f.auth = value => value === cookie ? 204 : 401;
+    t.mock.timers.tick(10000);
+    assert.equal((await waitForPackageRun(f, revoked.id)).state, 'failed');
+    assert.match((await waitForPackageRun(f, queued.id)).error, /登录已失效/);
+    assert.equal(pending.has(queuedCookie), false);
+    assert.deepEqual((await f.request('/console')).json.running, { active: 1, limit: 2, queued: 0 });
+    pending.get(cookie)();
+    assert.equal((await waitForPackageRun(f, safe.id)).report.blocks[0].rows[0][0], '800.25');
+    assert.deepEqual((await f.request('/console')).json.running, { active: 0, limit: 2, queued: 0 });
+  } finally {
+    pending.forEach(release => release());
+  }
+});
+
+test('package routes keep configured and rotated channel keys out of responses and reports', async t => {
+  const directory = packageFixtureDirectory(t);
+  const firstKey = 'sample-access-123';
+  const updatedKey = 'rotated-access-456';
+  const keys = [firstKey, updatedKey];
+  const f = fixture({ settingsDirectory: directory, channels: [{ ...config.channels[0], apiKey: firstKey }] });
+  const manifest = {
+    ...packageExample('inventory-aging'), id: 'key-guard-test',
+    inputs: [{ id: 'source', label: '来源账号', type: 'string' }],
+    steps: [{
+      id: 'stock', title: '按来源读取库存', dataset: { id: 'domestic_inventory_skus', version: 1 },
+      params: { sourceAccount: { input: 'source' } }, fields: ['rows[].sku', 'rows[].warehouseCount'],
+    }],
+    blocks: [{ type: 'table', title: '库存明细', stepId: 'stock', fields: ['rows[].sku', 'rows[].warehouseCount'] }],
+  };
+  const base = packagesPath + '/' + manifest.id;
+  const validate = packagesPath + '/validate';
+  const drafts = packagesPath + '/drafts';
+  function safe(response) {
+    for (const key of keys) assert(!response.text.includes(key));
+    return response;
+  }
+  async function rejectTitle(key) {
+    const unsafe = { ...manifest, title: '库存 ' + key };
+    const preview = safe(await f.request(validate, { manifest: unsafe }));
+    assert.equal(preview.status, 400);
+    assert.equal(preview.json.error.code, 'invalidInputs');
+    const draft = safe(await f.request(drafts, { revision: await packageRevision(f), manifest: unsafe }));
+    assert.equal(draft.status, 400);
+    assert.equal(draft.json.error.code, 'invalidInputs');
+  }
+
+  await rejectTitle(firstKey);
+  await savePackage(f, manifest);
+  const revision = await packageRevision(f);
+  const blocked = safe(await f.request(base + '/trial', { revision, version: 1, inputs: { source: firstKey } }));
+  assert.equal(blocked.status, 400);
+  assert.equal(blocked.json.error.code, 'invalidInputs');
+
+  const pending = Promise.withResolvers();
+  let reads = 0;
+  f.packageRead = (url, options) => {
+    reads++;
+    assert.equal(url.pathname, '/api/inventory/domestic/skus');
+    assert.equal(JSON.parse(options.body).sourceAccount, 'sample-account');
+    return pending.promise;
+  };
+  const accepted = safe(await f.request(base + '/trial', { revision, version: 1, inputs: { source: 'sample-account' } }));
+  assert.equal(accepted.status, 202);
+  assert.equal(reads, 1);
+  const trialId = accepted.json.run.id;
+  try {
+    const changed = safe(await f.request('/channels', {
+      revision: 0, op: 'updateChannel', channelId: 'one', patch: { key: updatedKey },
+    }));
+    assert.equal(changed.status, 200);
+  } finally {
+    pending.resolve(Response.json({
+      asOf: sampleDate, completeness: 'complete',
+      rows: [{ sku: firstKey, warehouseCount: 2 }, { sku: 'sku ' + updatedKey, warehouseCount: 3 },
+        { sku: 'ordinary-sku', warehouseCount: 4 }], total: 3,
+    }));
+  }
+  const finished = await waitForPackageRun(f, trialId);
+  assert.equal(finished.state, 'partial');
+  assert.deepEqual(finished.report.blocks[0].rows, [[null, 2], [null, 3], ['ordinary-sku', 4]]);
+  safe(await f.request(packagesPath + '/runs/' + trialId));
+  await enablePackage(f, manifest, finished);
+
+  for (const key of keys) {
+    await rejectTitle(key);
+    const denied = safe(await f.request(base + '/run', { version: 1, inputs: { source: key } }));
+    assert.equal(denied.status, 400);
+    assert.equal(denied.json.error.code, 'invalidInputs');
+  }
+  assert.equal(reads, 1);
+  safe(await f.request(packagesPath));
+  const index = readFileSync(join(directory, 'packages', 'index.json'), 'utf8');
+  for (const key of keys) assert(!index.includes(key));
+});
+
+test('package storage unavailability leaves all three existing agent routes available', async t => {
+  const directory = packageFixtureDirectory(t);
+  writeFileSync(join(directory, 'packages'), 'occupied');
+  const f = fixture({ settingsDirectory: directory, researchDirectory: join(directory, 'research'),
+    vocDirectory: join(directory, 'voc') });
+  const invalidStore = await f.request(packagesPath);
+  assert.equal(invalidStore.status, 503);
+  assert.equal(invalidStore.json.error.code, 'packagesUnavailable');
+  assert.deepEqual((await f.request('/console')).json.agents, [
+    { id: 'category', available: true }, { id: 'product', available: true }, { id: 'voc', available: true },
+  ]);
+  for (const path of ['/research/category/sessions', '/research/product/sessions', '/voc/sessions']) {
+    assert.equal((await f.request(path)).status, 200);
+  }
+  const noStorage = fixture();
+  assert.equal((await noStorage.request(packagesPath)).json.management, 'unavailable');
+  assert.equal((await noStorage.request(packagesPath + '/drafts', { revision: 0, manifest: packageExample('order-time') })).status, 503);
 });
 
 test('settings routes check authentication and origin and report an unconfigured store', async () => {

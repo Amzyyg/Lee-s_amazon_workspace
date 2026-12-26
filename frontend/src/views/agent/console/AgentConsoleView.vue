@@ -9,8 +9,14 @@ import ConsoleHome from './ConsoleHome.vue'
 import ConsoleLeftRail, { type RailSessionItem } from './ConsoleLeftRail.vue'
 import ConsoleReportPanel from './ConsoleReportPanel.vue'
 import ConsoleSettingsPane from './ConsoleSettingsPane.vue'
+import DataSourcesPane from './DataSourcesPane.vue'
+import PackageManagerPane from './PackageManagerPane.vue'
+import PackageReportView from './PackageReportView.vue'
+import PackageRunPane from './PackageRunPane.vue'
 import ResearchPane from './ResearchPane.vue'
 import VocPane from './VocPane.vue'
+import type { PackageInputsMap, PackageRecord } from './packageTypes'
+import { usePackageConsole } from './usePackageConsole'
 import {
   loadLastUsedAgent,
   loadRailCollapsed,
@@ -31,6 +37,28 @@ const AGENT_LABELS: Record<AgentId, string> = {
   voc: 'VOC 分析',
 }
 
+const LAST_PACKAGE_STORAGE_KEY = 'yfn.agentConsole.lastPackage.v1'
+
+function loadLastUsedPackage(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(LAST_PACKAGE_STORAGE_KEY)
+    return raw && raw.trim() !== '' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function saveLastUsedPackage(packageId: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (packageId) window.localStorage.setItem(LAST_PACKAGE_STORAGE_KEY, packageId)
+    else window.localStorage.removeItem(LAST_PACKAGE_STORAGE_KEY)
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
 function parseExplicitAgentParam(raw: unknown): AgentId | null {
   if (raw === 'product' || raw === 'voc' || raw === 'category') return raw
   return null
@@ -40,14 +68,23 @@ const route = useRoute()
 const router = useRouter()
 
 const consoleStore = useAgentConsole()
+const pkgConsole = usePackageConsole()
 const categoryAgent = useResearchAgent('category')
 const productAgent = useResearchAgent('product')
 const vocAgent = useVocAgent()
 
 const initialRouteAgent = parseExplicitAgentParam(route.params.agent)
 const activeAgent = ref<AgentId>(initialRouteAgent ?? loadLastUsedAgent() ?? 'category')
-const inHome = ref<boolean>(true)
-const inSettings = ref(false)
+const consoleMode = ref<'home' | 'agent' | 'package' | 'packages' | 'sources' | 'settings'>('home')
+const inHome = computed(() => consoleMode.value === 'home')
+const inSettings = computed(() => consoleMode.value === 'settings')
+const inPackages = computed(() => consoleMode.value === 'packages')
+const inSources = computed(() => consoleMode.value === 'sources')
+const inPackageRun = computed(() => consoleMode.value === 'package')
+const selectedPackageId = ref<string | null>(null)
+const homePackageSubmitting = ref(false)
+const packageFocusStepId = ref<string | null>(null)
+const packageFocusSeq = ref(0)
 const settingsTab = ref<'agent' | 'global'>('global')
 const storedRailCollapsed = loadRailCollapsed()
 const leftCollapsed = ref<boolean>(
@@ -105,13 +142,31 @@ const activeVocSession = computed(() =>
   activeAgent.value === 'voc' ? vocAgent.currentSession.value : null,
 )
 
+const packageTitlesById = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const pkg of pkgConsole.packages.value) map[pkg.id] = pkg.title
+  return map
+})
+
+const selectedPackageRecord = computed<PackageRecord | null>(() => {
+  const id = selectedPackageId.value ?? pkgConsole.currentRun.value?.packageId ?? null
+  if (!id) return null
+  return pkgConsole.packages.value.find((p) => p.id === id) ?? null
+})
+
 const hasActiveReport = computed(() => {
+  if (inPackageRun.value) return Boolean(pkgConsole.currentRun.value?.report)
   if (activeAgent.value === 'voc') return Boolean(activeVocSession.value?.report)
   return Boolean(activeResearchSession.value?.report)
 })
 
 const showTopReportBtn = computed(
-  () => !inSettings.value && !inHome.value && hasActiveReport.value,
+  () =>
+    !inSettings.value &&
+    !inPackages.value &&
+    !inSources.value &&
+    !inHome.value &&
+    hasActiveReport.value,
 )
 
 const showReportPanel = computed(
@@ -122,7 +177,12 @@ const topTitle = computed(() => {
   if (inSettings.value) {
     return settingsTab.value === 'global' ? '设置 · 全局默认' : `设置 · ${activeAgentName.value}`
   }
+  if (inPackages.value) return '功能包管理'
+  if (inSources.value) return '数据来源'
   if (inHome.value) return '开始分析'
+  if (inPackageRun.value) {
+    return pkgConsole.currentRun.value?.title || selectedPackageRecord.value?.title || '功能包运行'
+  }
   if (activeAgent.value === 'voc') {
     const s = vocAgent.currentSession.value
     if (!s) return 'VOC 分析'
@@ -133,7 +193,19 @@ const topTitle = computed(() => {
 })
 
 const topStatusChip = computed<{ text: string; cls: string } | null>(() => {
-  if (inSettings.value || inHome.value) return null
+  if (inSettings.value || inPackages.value || inSources.value || inHome.value) return null
+  if (inPackageRun.value) {
+    const st = pkgConsole.currentRun.value?.state
+    if (!st) return null
+    if (st === 'running') return { text: '运行中', cls: 'chip-brand' }
+    if (st === 'queued') return { text: '排队中', cls: 'chip-warn' }
+    if (st === 'partial') return { text: '部分完成', cls: 'chip-warn' }
+    if (st === 'failed') return { text: '出错', cls: 'chip-danger' }
+    if (st === 'interrupted') return { text: '已中断', cls: 'chip-danger' }
+    if (st === 'stopped') return { text: '已停止', cls: '' }
+    if (st === 'done') return { text: '✓ 已完成', cls: '' }
+    return null
+  }
   if (activeAgent.value !== 'voc' && activeResearchSession.value?.waiting) {
     return { text: '待处理', cls: 'chip-warn' }
   }
@@ -269,7 +341,7 @@ function handleToggleReport(): void {
   reportOpen.value = true
   reportFull.value = false
   downloadError.value = ''
-  if (reportTab.value === 'onepage') void loadOnePage(false)
+  if (!inPackageRun.value && reportTab.value === 'onepage') void loadOnePage(false)
 }
 
 function handleReportTabChange(nextTab: 'onepage' | 'full'): void {
@@ -292,8 +364,12 @@ function toggleLeftRail(): void {
   saveRailCollapsed(leftCollapsed.value)
 }
 
+const returnMode = ref<'home' | 'agent' | 'package'>('home')
+
 function selectAgent(id: AgentId): void {
   saveLastUsedAgent(id)
+  saveLastUsedPackage(null)
+  selectedPackageId.value = null
   if (activeAgent.value !== id) {
     activeAgent.value = id
     closeReportPanel(false)
@@ -301,8 +377,7 @@ function selectAgent(id: AgentId): void {
     onePageError.value = ''
     loadedOnePageKey.value = ''
   }
-  inHome.value = false
-  inSettings.value = false
+  consoleMode.value = 'agent'
   if (route.params.agent !== id) {
     void router.replace({ name: 'agent-console', params: { agent: id }, query: route.query })
   }
@@ -338,22 +413,125 @@ function hasAgentContent(id: AgentId): boolean {
 
 function handleSelectHomeAgent(id: AgentId): void {
   activeAgent.value = id
+  selectedPackageId.value = null
   saveLastUsedAgent(id)
+  saveLastUsedPackage(null)
   homeError.value = ''
   if (route.params.agent && route.params.agent !== id) {
     void router.replace({ name: 'agent-console', params: { agent: id }, query: route.query })
   }
 }
 
-function handleNewAnalysis(): void {
-  inHome.value = true
-  inSettings.value = false
+function handleSelectHomePackage(packageId: string): void {
+  selectedPackageId.value = packageId
+  saveLastUsedPackage(packageId)
   homeError.value = ''
+}
+
+function handleNewAnalysis(): void {
+  consoleMode.value = 'home'
+  homeError.value = ''
+  packageFocusStepId.value = null
   closeReportPanel(false)
   if (route.params.agent) {
     void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
   }
   if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+}
+
+async function handleHomeSubmitPackage(payload: {
+  packageId: string
+  version: number
+  inputs: PackageInputsMap
+}): Promise<void> {
+  if (homePackageSubmitting.value) return
+  homePackageSubmitting.value = true
+  homeError.value = ''
+  selectedPackageId.value = payload.packageId
+  saveLastUsedPackage(payload.packageId)
+  packageFocusStepId.value = null
+  closeReportPanel(false)
+  try {
+    const res = await pkgConsole.startRun(payload.packageId, {
+      version: payload.version,
+      inputs: payload.inputs,
+    })
+    if (!res.ok) {
+      homeError.value = res.message || '启动功能包失败，请稍后重试'
+      return
+    }
+    consoleMode.value = 'package'
+    if (route.params.agent) {
+      void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
+    }
+    handleRunStarted()
+  } finally {
+    homePackageSubmitting.value = false
+  }
+}
+
+async function handleSelectPackageRun(runId: string): Promise<void> {
+  if (pkgConsole.currentRun.value?.id !== runId) {
+    closeReportPanel(false)
+    packageFocusStepId.value = null
+  }
+  consoleMode.value = 'package'
+  const summary = pkgConsole.runs.value.find((r) => r.id === runId)
+  selectedPackageId.value = summary?.packageId ?? null
+  if (route.params.agent) {
+    void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
+  }
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  await pkgConsole.openRun(runId)
+  if (pkgConsole.currentRun.value) {
+    selectedPackageId.value = pkgConsole.currentRun.value.packageId
+  }
+}
+
+function handleOpenPackageFromManager(packageId: string): void {
+  selectedPackageId.value = packageId
+  saveLastUsedPackage(packageId)
+  pkgConsole.clearCurrentRun()
+  packageFocusStepId.value = null
+  closeReportPanel(false)
+  consoleMode.value = 'package'
+  if (route.params.agent) {
+    void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
+  }
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+}
+
+function openPackages(): void {
+  if (consoleMode.value === 'home' || consoleMode.value === 'agent' || consoleMode.value === 'package') {
+    returnMode.value = consoleMode.value
+  }
+  closeReportPanel(false)
+  consoleMode.value = 'packages'
+  void pkgConsole.loadPackages()
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+}
+
+function openSources(): void {
+  if (consoleMode.value === 'home' || consoleMode.value === 'agent' || consoleMode.value === 'package') {
+    returnMode.value = consoleMode.value
+  }
+  closeReportPanel(false)
+  consoleMode.value = 'sources'
+  if (!pkgConsole.sourcesLoaded.value && !pkgConsole.sourcesLoading.value) {
+    void pkgConsole.loadSources()
+  }
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+}
+
+function closeOverlayPane(): void {
+  consoleMode.value = returnMode.value
+}
+
+function handleLocatePackageStep(stepId: string): void {
+  if (reportFull.value) reportFull.value = false
+  if (typeof window !== 'undefined' && window.innerWidth <= 960) closeReportPanel(false)
+  packageFocusStepId.value = stepId
+  packageFocusSeq.value += 1
 }
 
 async function handleHomeSubmit(payload: {
@@ -401,7 +579,7 @@ async function handleHomeSubmit(payload: {
       if (res.state === 'running' || res.state === 'queued') handleRunStarted()
     } else if (!target.currentSession.value) {
       homeError.value = target.actionError.value || '启动分析失败，请稍后重试'
-      inHome.value = true
+      consoleMode.value = 'home'
     }
   } finally {
     homeSubmitting.value = false
@@ -409,7 +587,7 @@ async function handleHomeSubmit(payload: {
 }
 
 async function handleSelectSession(id: AgentId, sessionId: string): Promise<void> {
-  if (activeAgent.value !== id || inHome.value || inSettings.value) selectAgent(id)
+  if (activeAgent.value !== id || consoleMode.value !== 'agent') selectAgent(id)
   if (activeSessionId.value !== sessionId) {
     closeReportPanel(false)
     onePageHtml.value = ''
@@ -429,23 +607,26 @@ function openSettings(tab: 'agent' | 'global'): void {
     settingsTriggerEl.value = document.activeElement
   }
   const curId = activeSessionId.value
-  if (curId && !inSettings.value && !inHome.value) {
+  if (curId && consoleMode.value === 'agent') {
     const summary = sessionsByAgent.value[activeAgent.value].find((s) => s.id === curId)
     consoleStore.markSessionSeen(activeAgent.value, curId, summary?.updatedAt)
   }
+  if (consoleMode.value === 'home' || consoleMode.value === 'agent' || consoleMode.value === 'package') {
+    returnMode.value = consoleMode.value
+  }
   settingsTab.value = tab
-  inSettings.value = true
+  closeReportPanel(false)
+  consoleMode.value = 'settings'
   consoleStore.settingsError.value = ''
   consoleStore.settingsConflict.value = false
   void consoleStore.loadConsole()
   if (typeof window !== 'undefined' && window.innerWidth <= 960) {
-    closeReportPanel(false)
     leftCollapsed.value = true
   }
 }
 
 function closeSettings(): void {
-  inSettings.value = false
+  consoleMode.value = returnMode.value
   if (settingsTriggerEl.value?.isConnected) {
     void nextTick(() => settingsTriggerEl.value?.focus())
   }
@@ -499,7 +680,7 @@ function watchAgentRunOutcome(
           return
         }
         const watching =
-          !inSettings.value && !inHome.value && activeAgent.value === id && activeSessionId.value === sessId
+          consoleMode.value === 'agent' && activeAgent.value === id && activeSessionId.value === sessId
         if (watching) {
           const s = getSess()
           const preSummary = sessionsByAgent.value[id].find((item) => item.id === sessId)
@@ -530,16 +711,55 @@ watchAgentRunOutcome('product', () => productAgent.currentSession.value, () => p
 watchAgentRunOutcome('voc', () => vocAgent.currentSession.value, () => vocAgent.listSessions())
 
 watch(
+  () => {
+    const r = pkgConsole.currentRun.value
+    return [r?.id ?? null, r?.state ?? null, r?.report ? 1 : 0] as const
+  },
+  ([runId, nextState, hasRep], [prevId, prevState]) => {
+    if (!runId || prevId !== runId) return
+    const wasLive = prevState === 'running' || prevState === 'queued'
+    const nowLive = nextState === 'running' || nextState === 'queued'
+    if (prevState !== nextState && (wasLive || nowLive)) {
+      void consoleStore.loadConsole()
+    }
+    if (
+      wasLive &&
+      (nextState === 'done' || nextState === 'partial') &&
+      hasRep === 1 &&
+      consoleMode.value === 'package'
+    ) {
+      reportOpen.value = true
+      reportFull.value = false
+    }
+  },
+)
+
+watch(
+  () => pkgConsole.activePackages.value,
+  (active) => {
+    if (
+      inHome.value &&
+      selectedPackageId.value &&
+      !active.some((p) => p.id === selectedPackageId.value)
+    ) {
+      selectedPackageId.value = null
+      saveLastUsedPackage(null)
+    }
+  },
+)
+
+watch(
   () => route.params.agent,
   (raw) => {
     const next = parseExplicitAgentParam(raw)
     if (next === null) {
-      inHome.value = true
-      inSettings.value = false
-      closeReportPanel(false)
+      if (consoleMode.value === 'agent') {
+        consoleMode.value = 'home'
+        closeReportPanel(false)
+      }
       return
     }
-    inSettings.value = false
+    selectedPackageId.value = null
     if (next !== activeAgent.value) {
       activeAgent.value = next
       closeReportPanel(false)
@@ -549,7 +769,9 @@ watch(
       ensureAgentListLoaded(next)
     }
     if (!homeSubmitting.value && !hasAgentContent(next)) {
-      inHome.value = true
+      consoleMode.value = 'home'
+    } else if (consoleMode.value !== 'agent') {
+      consoleMode.value = 'agent'
     }
   },
 )
@@ -587,6 +809,15 @@ function onDocumentKeydown(e: KeyboardEvent): void {
   }
 }
 
+async function initPackagesSafe(): Promise<void> {
+  const [snap] = await Promise.all([pkgConsole.loadPackages(), pkgConsole.loadRuns()])
+  if (!snap || !inHome.value || initialRouteAgent !== null) return
+  const lastPkg = loadLastUsedPackage()
+  if (lastPkg && pkgConsole.activePackages.value.some((p) => p.id === lastPkg)) {
+    selectedPackageId.value = lastPkg
+  }
+}
+
 async function initConsole(): Promise<void> {
   const boot = await consoleStore.loadConsole()
   if (!boot) return
@@ -598,6 +829,7 @@ async function initConsole(): Promise<void> {
   for (const item of boot.agents) {
     if (item.available && item.id !== activeAgent.value) ensureAgentListLoaded(item.id)
   }
+  void initPackagesSafe()
 }
 
 onMounted(() => {
@@ -678,13 +910,24 @@ onBeforeUnmount(() => {
             :active-session-id="activeSessionId"
             :in-home="inHome"
             :in-settings="inSettings"
+            :in-packages="inPackages"
+            :in-sources="inSources"
+            :in-package-run="inPackageRun"
+            :active-package-run-id="pkgConsole.currentRun.value?.id ?? null"
             :collapsed="leftCollapsed"
             :sessions-by-agent="sessionsByAgent"
             :loading-by-agent="loadingByAgent"
             :error-by-agent="errorByAgent"
+            :package-runs="pkgConsole.runs.value"
+            :package-titles-by-id="packageTitlesById"
+            :package-runs-loading="pkgConsole.runsLoading.value"
+            :package-runs-error="pkgConsole.runsError.value"
             :resolve-mark="consoleStore.resolveHistoryMark"
             @new-analysis="handleNewAnalysis"
             @select-session="handleSelectSession"
+            @select-package-run="handleSelectPackageRun"
+            @open-packages="openPackages"
+            @open-sources="openSources"
             @open-settings="openSettings('global')"
           />
         </div>
@@ -737,6 +980,22 @@ onBeforeUnmount(() => {
               @close="closeSettings"
             />
 
+            <PackageManagerPane
+              v-else-if="inPackages"
+              :client="pkgConsole"
+              @close="closeOverlayPane"
+              @open-package="handleOpenPackageFromManager"
+            />
+
+            <DataSourcesPane
+              v-else-if="inSources"
+              :sources="pkgConsole.sources.value"
+              :loading="pkgConsole.sourcesLoading.value"
+              :error="pkgConsole.sourcesError.value"
+              @refresh="pkgConsole.loadSources()"
+              @close="closeOverlayPane"
+            />
+
             <ConsoleHome
               v-else-if="inHome"
               :agents="consoleStore.agents.value"
@@ -746,11 +1005,30 @@ onBeforeUnmount(() => {
               :run-override="consoleStore.runOverrides.value[activeAgent]"
               :submitting="homeSubmitting"
               :error="homeError"
+              :active-packages="pkgConsole.activePackages.value"
+              :selected-package-id="selectedPackageId"
+              :packages-loading="pkgConsole.packagesLoading.value"
+              :packages-error="pkgConsole.packagesError.value"
+              :package-submitting="homePackageSubmitting"
               @select-agent="handleSelectHomeAgent"
+              @select-package="handleSelectHomePackage"
               @submit="handleHomeSubmit"
+              @submit-package="handleHomeSubmitPackage"
+              @open-packages="openPackages"
               @update:run-override="consoleStore.setRunOverride(activeAgent, $event)"
               @clear-run-override="consoleStore.clearRunOverride(activeAgent)"
               @go-settings="openSettings"
+            />
+
+            <PackageRunPane
+              v-else-if="inPackageRun"
+              :client="pkgConsole"
+              :package-record="selectedPackageRecord"
+              :report-open="showReportPanel"
+              :focus-step-id="packageFocusStepId"
+              :focus-seq="packageFocusSeq"
+              @toggle-report="handleToggleReport"
+              @run-started="handleRunStarted"
             />
 
             <div
@@ -767,8 +1045,7 @@ onBeforeUnmount(() => {
             <div
               v-show="
                 !(consoleStore.consoleError.value && !consoleStore.bootstrap.value) &&
-                !inSettings &&
-                !inHome &&
+                consoleMode === 'agent' &&
                 activeAgent === 'category' &&
                 isAgentAvailable('category')
               "
@@ -780,8 +1057,8 @@ onBeforeUnmount(() => {
                 :models="consoleStore.models.value"
                 :effective-run="consoleStore.resolveEffectiveRun('category')"
                 :run-override="consoleStore.runOverrides.value.category"
-                :report-open="showReportPanel && activeAgent === 'category'"
-                :active="!inSettings && !inHome && activeAgent === 'category' && isAgentAvailable('category')"
+                :report-open="showReportPanel && consoleMode === 'agent' && activeAgent === 'category'"
+                :active="consoleMode === 'agent' && activeAgent === 'category' && isAgentAvailable('category')"
                 @toggle-report="handleToggleReport"
                 @update:run-override="consoleStore.setRunOverride('category', $event)"
                 @clear-run-override="consoleStore.clearRunOverride('category')"
@@ -793,8 +1070,7 @@ onBeforeUnmount(() => {
             <div
               v-show="
                 !(consoleStore.consoleError.value && !consoleStore.bootstrap.value) &&
-                !inSettings &&
-                !inHome &&
+                consoleMode === 'agent' &&
                 activeAgent === 'product' &&
                 isAgentAvailable('product')
               "
@@ -806,8 +1082,8 @@ onBeforeUnmount(() => {
                 :models="consoleStore.models.value"
                 :effective-run="consoleStore.resolveEffectiveRun('product')"
                 :run-override="consoleStore.runOverrides.value.product"
-                :report-open="showReportPanel && activeAgent === 'product'"
-                :active="!inSettings && !inHome && activeAgent === 'product' && isAgentAvailable('product')"
+                :report-open="showReportPanel && consoleMode === 'agent' && activeAgent === 'product'"
+                :active="consoleMode === 'agent' && activeAgent === 'product' && isAgentAvailable('product')"
                 @toggle-report="handleToggleReport"
                 @update:run-override="consoleStore.setRunOverride('product', $event)"
                 @clear-run-override="consoleStore.clearRunOverride('product')"
@@ -819,8 +1095,7 @@ onBeforeUnmount(() => {
             <div
               v-show="
                 !(consoleStore.consoleError.value && !consoleStore.bootstrap.value) &&
-                !inSettings &&
-                !inHome &&
+                consoleMode === 'agent' &&
                 activeAgent === 'voc' &&
                 isAgentAvailable('voc')
               "
@@ -831,8 +1106,8 @@ onBeforeUnmount(() => {
                 :models="consoleStore.models.value"
                 :effective-run="consoleStore.resolveEffectiveRun('voc')"
                 :run-override="consoleStore.runOverrides.value.voc"
-                :report-open="showReportPanel && activeAgent === 'voc'"
-                :active="!inSettings && !inHome && activeAgent === 'voc' && isAgentAvailable('voc')"
+                :report-open="showReportPanel && consoleMode === 'agent' && activeAgent === 'voc'"
+                :active="consoleMode === 'agent' && activeAgent === 'voc' && isAgentAvailable('voc')"
                 @toggle-report="handleToggleReport"
                 @update:run-override="consoleStore.setRunOverride('voc', $event)"
                 @clear-run-override="consoleStore.clearRunOverride('voc')"
@@ -843,25 +1118,77 @@ onBeforeUnmount(() => {
           </section>
 
           <div v-if="showReportPanel" ref="reportWrapEl" class="ac-report-slot">
-            <div v-if="downloadError" class="inline-banner is-err ac-dl-err" role="alert">
-              <span>{{ downloadError }}</span>
-            </div>
-            <ConsoleReportPanel
-              :agent-id="activeAgent"
-              :research-session="activeResearchSession"
-              :voc-session="activeVocSession"
-              :tab="reportTab"
-              :full="reportFull"
-              :one-page-html="onePageHtml"
-              :one-page-loading="onePageLoading"
-              :one-page-error="onePageError"
-              :downloading="downloading"
-              @update:tab="handleReportTabChange"
-              @toggle-full="reportFull = !reportFull"
-              @close="closeReportPanel(true)"
-              @download="handleDownload"
-              @reload-onepage="loadOnePage(true)"
-            />
+            <section
+              v-if="inPackageRun && pkgConsole.currentRun.value?.report"
+              class="report-area"
+              aria-label="功能包报告面板"
+            >
+              <header class="rep-head">
+                <div class="ctl-grp">
+                  <button
+                    type="button"
+                    class="btn narrow-back-btn"
+                    aria-label="返回步骤"
+                    @click="closeReportPanel(true)"
+                  >
+                    ← 步骤
+                  </button>
+                  <strong class="ac-pkg-rep-title">{{ pkgConsole.currentRun.value.report.title }}</strong>
+                </div>
+                <div class="ctl-grp">
+                  <button
+                    type="button"
+                    class="btn"
+                    :aria-pressed="reportFull ? 'true' : 'false'"
+                    :aria-label="reportFull ? '退出占满主区' : '报告占满主区'"
+                    @click="reportFull = !reportFull"
+                  >
+                    {{ reportFull ? '还原分栏' : '占满主区' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-icon"
+                    aria-label="关闭报告面板"
+                    title="关闭报告面板"
+                    @click="closeReportPanel(true)"
+                  >
+                    ×
+                  </button>
+                </div>
+              </header>
+              <div class="rep-scroll">
+                <PackageReportView
+                  :report="pkgConsole.currentRun.value.report"
+                  :steps="pkgConsole.currentRun.value.steps"
+                  :run-state="pkgConsole.currentRun.value.state"
+                  :run-gaps="pkgConsole.currentRun.value.gaps"
+                  :updated-at="pkgConsole.currentRun.value.updatedAt"
+                  @locate-step="handleLocatePackageStep"
+                />
+              </div>
+            </section>
+
+            <template v-else>
+              <div v-if="downloadError" class="inline-banner is-err ac-dl-err" role="alert">
+                <span>{{ downloadError }}</span>
+              </div>
+              <ConsoleReportPanel
+                :agent-id="activeAgent"
+                :research-session="activeResearchSession"
+                :voc-session="activeVocSession"
+                :tab="reportTab"
+                :full="reportFull"
+                :one-page-html="onePageHtml"
+                :one-page-loading="onePageLoading"
+                :one-page-error="onePageError"
+                :downloading="downloading"
+                @update:tab="handleReportTabChange"
+                @toggle-full="reportFull = !reportFull"
+                @close="closeReportPanel(true)"
+                @download="handleDownload"
+                @reload-onepage="loadOnePage(true)"
+              />
+            </template>
           </div>
         </main>
       </div>
@@ -874,4 +1201,5 @@ onBeforeUnmount(() => {
 .ac-pane-slot { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .ac-report-slot { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ac-dl-err { margin: 8px 12px 0; flex: none; }
+.ac-pkg-rep-title { font-size: var(--yfn-fs-base); color: var(--yfn-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
 </style>

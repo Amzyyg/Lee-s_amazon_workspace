@@ -6,8 +6,10 @@ import { createMcpClient, handleMcpRoutes } from './mcp.mjs';
 import { createSettingsStore } from './settings.mjs';
 import { createResearchHandler } from './research/handler.mjs';
 import { createVocHandler } from './voc/handler.mjs';
+import { createPackageHandler } from './packages/handler.mjs';
 
 const prefix = '/api/agent/v2';
+const packagesPath = prefix + '/packages';
 const sharedErrors = {
   loginRequired: '请登录后继续。', authUnavailable: '登录验证暂不可用。',
   originRejected: '请求来源不符合要求。', invalidRequest: '请求格式无效。',
@@ -71,6 +73,10 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
   const runtime = createAgentRuntime(config, { listModels, runTurn, fetchImpl, getChannels });
   const { describeModels, bindSelection, authenticate, acceptsOrigin, verify, watch, reserve, enqueue,
     redact, complete: completeTurn } = runtime;
+  const packages = createPackageHandler({
+    settingsDirectory: config.settingsDirectory, packagesDirectory: config.packagesDirectory, localKey, fetchImpl,
+    getChannels, configuredChannelKeys: channels.map(({ apiKey }) => apiKey),
+  });
 
   function resolveRun(agentId, override) {
     if (override !== undefined && (!override || typeof override !== 'object' || Array.isArray(override) ||
@@ -153,7 +159,9 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     const channelModelsRoute = req.url === prefix + '/channels/models';
     const channelRoute = req.url === prefix + '/channels' || channelModelsRoute;
     const mcpRoute = req.url.startsWith(prefix + '/mcps/');
-    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute || channelRoute || mcpRoute
+    const packageRoute = req.url === packagesPath || req.url.startsWith(packagesPath + '/') ||
+      req.url.startsWith(packagesPath + '?');
+    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute || channelRoute || mcpRoute || packageRoute
       ? { error: { code, message: sharedErrors[code] } } : { code });
     const { cookie, status } = await authenticate(req);
     if (status === 401) return fail(401, 'loginRequired');
@@ -169,6 +177,13 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
       if (status === 401) return fail(401, 'loginRequired');
       if (status !== 204) return fail(503, 'authUnavailable');
       return body;
+    }
+
+    if (packageRoute) {
+      return packages({
+        path: req.url.slice(packagesPath.length), req, res, json, readWriteBody, cookie, reserve, enqueue,
+        verifyQueued: () => verify(cookie), watch: cancel => watch(cookie, cancel),
+      });
     }
 
     if (mcpRoute) return handleMcpRoutes({ req, res, json, readWriteBody, mcp, reserve });

@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RunConfigPicker from './RunConfigPicker.vue'
+import {
+  buildDefaultInputs,
+  normalizeTypedInputs,
+  type PackageInputField,
+  type PackageInputsMap,
+  type PackageRecord,
+  type PackageScalar,
+  type PackageVersion,
+} from './packageTypes'
 import type {
   AgentId,
   ConsoleAgentItem,
@@ -107,16 +116,29 @@ const props = withDefaults(
     runOverride: RunOverride | null
     submitting?: boolean
     error?: string
+    activePackages?: readonly PackageRecord[]
+    selectedPackageId?: string | null
+    packagesLoading?: boolean
+    packagesError?: string
+    packageSubmitting?: boolean
   }>(),
   {
     submitting: false,
     error: '',
+    activePackages: () => [],
+    selectedPackageId: null,
+    packagesLoading: false,
+    packagesError: '',
+    packageSubmitting: false,
   },
 )
 
 const emit = defineEmits<{
   (e: 'select-agent', agent: AgentId): void
+  (e: 'select-package', packageId: string): void
   (e: 'submit', payload: { agent: AgentId; text: string; vocMarket: string }): void
+  (e: 'submit-package', payload: { packageId: string; version: number; inputs: PackageInputsMap }): void
+  (e: 'open-packages'): void
   (e: 'update:run-override', value: RunOverride | null): void
   (e: 'clear-run-override'): void
   (e: 'go-settings', tab: 'agent' | 'global'): void
@@ -128,6 +150,93 @@ const pickerOpen = ref(false)
 const isComposing = ref(false)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const pickerWrapEl = ref<HTMLElement | null>(null)
+const pkgInputs = ref<Record<string, PackageScalar | ''>>({})
+const pkgFieldErrors = ref<Record<string, string>>({})
+const pkgFormError = ref('')
+
+function activeVersionOf(pkg: PackageRecord): PackageVersion | null {
+  if (pkg.activeVersion === null) return null
+  return pkg.versions.find((v) => v.manifest.version === pkg.activeVersion) ?? null
+}
+
+const selectedPackage = computed<PackageRecord | null>(() => {
+  if (!props.selectedPackageId) return null
+  return props.activePackages.find((p) => p.id === props.selectedPackageId) ?? null
+})
+
+const selectedPackageVersion = computed<PackageVersion | null>(() =>
+  selectedPackage.value ? activeVersionOf(selectedPackage.value) : null,
+)
+
+const isPackageSelected = computed(
+  () => selectedPackage.value !== null && selectedPackageVersion.value !== null,
+)
+
+const DATASET_ZH_TITLES: Record<string, string> = {
+  shops: '店铺清单',
+  overview: '经营总览',
+  sales: '商品销售',
+  diagnostics: '店铺经营诊断',
+  asin_diagnostics: '单品经营诊断',
+  order_time: '出单时间',
+  ads: '广告总览',
+  ads_campaigns: '广告活动列表',
+  ads_campaign_detail: '广告活动明细',
+  domestic_inventory: '国内库存',
+  domestic_inventory_skus: '国内库存按 SKU',
+  fba_current: 'FBA 库存',
+  inventory_aging: '库存库龄',
+  inventory_evidence: '库存单据依据',
+  inventory_reconciliation: '库存对账',
+  fba_transit: 'FBA 头程时效',
+  fba_daily_ledger: 'FBA 每日台账',
+  fba_movements: 'FBA 库存流水',
+  promotion_calendar: '促销活动日历',
+  after_sales_returns: '售后退货',
+  after_sales_reviews: '售后评论',
+  after_sales_buyer_voice: '买家之声',
+  domestic_inventory_daily: '国内库存每日留存',
+  fba_inventory_age_daily: 'FBA 库龄每日留存',
+  buyer_voice_daily: '买家之声每日留存',
+}
+
+function formatDatasetName(id: string, version: number): string {
+  const base = DATASET_ZH_TITLES[id] ?? id
+  return version > 1 ? `${base}（第 ${version} 版）` : base
+}
+
+function formatDatasetKeyName(rawKey: string): string {
+  const [id, ver] = rawKey.split('@')
+  const num = Number(ver)
+  if (!id) return rawKey
+  return formatDatasetName(id, Number.isSafeInteger(num) && num > 0 ? num : 1)
+}
+
+function formatOptionLabel(opt: PackageScalar): string {
+  if (typeof opt === 'boolean') return opt ? '是' : '否'
+  if (opt === 'all') return '全部'
+  if (opt === 'week') return '按周'
+  if (opt === 'month') return '按月'
+  if (opt === 'year') return '按年'
+  if (opt === 'previous') return '上一周期'
+  if (opt === 'lastYear') return '去年同期'
+  return String(opt)
+}
+
+const selectedPackageDatasets = computed<Array<{ label: string; rawId: string }>>(() => {
+  const ver = selectedPackageVersion.value
+  if (!ver) return []
+  const seen = new Set<string>()
+  const list: Array<{ label: string; rawId: string }> = []
+  for (const st of ver.manifest.steps) {
+    const rawId = `${st.dataset.id}@${st.dataset.version}`
+    if (!seen.has(rawId)) {
+      seen.add(rawId)
+      list.push({ label: formatDatasetName(st.dataset.id, st.dataset.version), rawId })
+    }
+  }
+  return list
+})
 
 const availabilityMap = computed<Record<AgentId, boolean>>(() => {
   const map: Record<AgentId, boolean> = { category: false, product: false, voc: false }
@@ -201,6 +310,61 @@ function onDocumentKeydown(e: KeyboardEvent): void {
   })
 }
 
+function selectPackageCard(packageId: string): void {
+  pickerOpen.value = false
+  pkgFormError.value = ''
+  pkgFieldErrors.value = {}
+  emit('select-package', packageId)
+}
+
+function enumSelectedIndex(field: PackageInputField): number {
+  const opts = field.options ?? []
+  const current = pkgInputs.value[field.id]
+  return opts.findIndex((opt) => opt === current || String(opt) === String(current))
+}
+
+function onPkgEnumChange(field: PackageInputField, event: Event): void {
+  const select = event.target as HTMLSelectElement | null
+  const idx = Number(select?.value ?? -1)
+  const opts = field.options ?? []
+  if (idx >= 0 && idx < opts.length) {
+    pkgInputs.value = { ...pkgInputs.value, [field.id]: opts[idx]! }
+  }
+}
+
+function onPkgBooleanChange(field: PackageInputField, event: Event): void {
+  const select = event.target as HTMLSelectElement | null
+  pkgInputs.value = { ...pkgInputs.value, [field.id]: select?.value === 'true' }
+}
+
+function handlePackageSubmit(): void {
+  if (!selectedPackage.value || !selectedPackageVersion.value || props.packageSubmitting) return
+  pkgFormError.value = ''
+  const checked = normalizeTypedInputs(selectedPackageVersion.value.manifest.inputs, pkgInputs.value)
+  if (!checked.ok) {
+    pkgFieldErrors.value = checked.errors
+    pkgFormError.value = '请先检查并补全下方参数'
+    return
+  }
+  pkgFieldErrors.value = {}
+  emit('submit-package', {
+    packageId: selectedPackage.value.id,
+    version: selectedPackageVersion.value.manifest.version,
+    inputs: checked.values,
+  })
+}
+
+watch(
+  () => [selectedPackage.value?.id ?? '', selectedPackageVersion.value?.manifest.version ?? 0] as const,
+  () => {
+    const fields = selectedPackageVersion.value?.manifest.inputs ?? []
+    pkgInputs.value = buildDefaultInputs(fields)
+    pkgFieldErrors.value = {}
+    pkgFormError.value = ''
+  },
+  { immediate: true },
+)
+
 watch(
   () => props.selectedAgent,
   () => {
@@ -227,10 +391,136 @@ onBeforeUnmount(() => {
         <p>先选一种分析方式，再输入要调研的类目、产品或自家 ASIN / SKU。</p>
       </div>
 
-      <div v-if="error" class="inline-banner is-err home-err" role="alert">
-        <span>{{ error }}</span>
+      <div v-if="error || pkgFormError" class="inline-banner is-err home-err" role="alert">
+        <span>{{ error || pkgFormError }}</span>
       </div>
 
+      <form
+        v-if="isPackageSelected && selectedPackage && selectedPackageVersion"
+        class="home-composer home-pkg-launch"
+        aria-label="运行所选功能包"
+        @submit.prevent="handlePackageSubmit"
+      >
+        <div class="home-pkg-top">
+          <span class="chip chip-brand">已选功能包：{{ selectedPackage.title }}</span>
+          <span class="tag">第 {{ selectedPackageVersion.manifest.version }} 版</span>
+          <span class="tag">付费调用 0 次 · 只读数据</span>
+          <span v-if="selectedPackageVersion.delayed.length > 0" class="chip chip-warn">部分数据延迟</span>
+        </div>
+
+        <p v-if="selectedPackageVersion.manifest.description" class="home-pkg-desc">
+          {{ selectedPackageVersion.manifest.description }}
+        </p>
+
+        <div v-if="selectedPackageVersion.delayed.length > 0" class="inline-banner home-pkg-warn" role="status">
+          <span>该功能包依赖的部分数据来源有延迟记录（{{ selectedPackageVersion.delayed.map(formatDatasetKeyName).join('、') }}），仍可基于最新已观测数据运行。</span>
+        </div>
+
+        <div v-if="selectedPackageVersion.manifest.inputs.length > 0" class="home-pkg-grid">
+          <div
+            v-for="field in selectedPackageVersion.manifest.inputs"
+            :key="field.id"
+            class="home-pkg-field"
+          >
+            <label :for="`home-pkg-${field.id}`" class="home-pkg-lbl">
+              <span>{{ field.label }}</span>
+              <span v-if="field.type === 'integer' && (field.min !== undefined || field.max !== undefined)" class="home-pkg-range num">
+                ({{ field.min ?? '-∞' }} ~ {{ field.max ?? '+∞' }})
+              </span>
+            </label>
+
+            <select
+              v-if="field.type === 'enum'"
+              :id="`home-pkg-${field.id}`"
+              class="field-select"
+              :value="enumSelectedIndex(field)"
+              :disabled="packageSubmitting"
+              @change="onPkgEnumChange(field, $event)"
+            >
+              <option value="-1" disabled>请选择</option>
+              <option
+                v-for="(opt, oIdx) in field.options ?? []"
+                :key="`${field.id}-${oIdx}`"
+                :value="oIdx"
+              >
+                {{ formatOptionLabel(opt) }}
+              </option>
+            </select>
+
+            <select
+              v-else-if="field.type === 'boolean'"
+              :id="`home-pkg-${field.id}`"
+              class="field-select"
+              :value="pkgInputs[field.id] === true ? 'true' : 'false'"
+              :disabled="packageSubmitting"
+              @change="onPkgBooleanChange(field, $event)"
+            >
+              <option value="true">是</option>
+              <option value="false">否</option>
+            </select>
+
+            <input
+              v-else-if="field.type === 'integer'"
+              :id="`home-pkg-${field.id}`"
+              v-model="pkgInputs[field.id]"
+              type="number"
+              step="1"
+              :min="field.min"
+              :max="field.max"
+              class="field-input num"
+              :disabled="packageSubmitting"
+            />
+
+            <input
+              v-else-if="field.type === 'date'"
+              :id="`home-pkg-${field.id}`"
+              v-model="pkgInputs[field.id]"
+              type="date"
+              class="field-input num"
+              :disabled="packageSubmitting"
+            />
+
+            <input
+              v-else
+              :id="`home-pkg-${field.id}`"
+              v-model="pkgInputs[field.id]"
+              type="text"
+              class="field-input"
+              :disabled="packageSubmitting"
+            />
+
+            <span v-if="pkgFieldErrors[field.id]" class="home-pkg-ferr" role="alert">
+              {{ pkgFieldErrors[field.id] }}
+            </span>
+          </div>
+        </div>
+
+        <div class="home-composer-row">
+          <span class="home-pkg-sources">
+            只读来源：
+            <template v-if="selectedPackageDatasets.length === 0">系统数据目录</template>
+            <template v-else>
+              <span
+                v-for="(ds, dIdx) in selectedPackageDatasets"
+                :key="ds.rawId"
+                :title="ds.rawId"
+              >
+                {{ ds.label }}<template v-if="dIdx < selectedPackageDatasets.length - 1">、</template>
+              </span>
+            </template>
+          </span>
+          <span class="spacer"></span>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="packageSubmitting"
+          >
+            {{ packageSubmitting ? '正在启动…' : '开始运行' }}
+          </button>
+        </div>
+      </form>
+
+      <template v-else>
       <div class="home-composer">
         <textarea
           ref="inputEl"
@@ -298,6 +588,7 @@ onBeforeUnmount(() => {
           {{ ex.label }}
         </button>
       </div>
+      </template>
 
       <div class="home-group">
         <h3>分析方式 <small>保留各自专用流程与报告结构</small></h3>
@@ -307,7 +598,7 @@ onBeforeUnmount(() => {
             :key="card.id"
             type="button"
             class="acard"
-            :aria-pressed="selectedAgent === card.id ? 'true' : 'false'"
+            :aria-pressed="!isPackageSelected && selectedAgent === card.id ? 'true' : 'false'"
             :aria-disabled="isAvailable(card.id) ? undefined : 'true'"
             :disabled="!isAvailable(card.id)"
             @click="selectCard(card.id)"
@@ -323,6 +614,150 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+
+      <div class="home-group">
+        <div class="home-pkg-sec-hd">
+          <h3>已启用功能包 <small>按固定口径只读分析，不调用付费服务</small></h3>
+          <button type="button" class="btn btn-ghost btn-sm" @click="emit('open-packages')">
+            管理功能包
+          </button>
+        </div>
+
+        <div v-if="packagesError" class="inline-banner is-err" role="alert">
+          <span>功能包暂不可用：{{ packagesError }}</span>
+        </div>
+
+        <div v-else-if="packagesLoading && activePackages.length === 0" class="home-pkg-empty" role="status">
+          正在加载已启用功能包…
+        </div>
+
+        <div v-else-if="activePackages.length === 0" class="home-pkg-empty" role="status">
+          <span>当前还没有已启用的功能包。可在“功能包”中载入内置示例或上传 JSON 文件试跑启用。</span>
+          <button type="button" class="btn btn-sm" @click="emit('open-packages')">
+            导入示例 / 管理功能包
+          </button>
+        </div>
+
+        <div v-else class="home-cards" role="group" aria-label="选择已启用功能包">
+          <button
+            v-for="pkg in activePackages"
+            :key="pkg.id"
+            type="button"
+            class="acard"
+            :aria-pressed="isPackageSelected && selectedPackage?.id === pkg.id ? 'true' : 'false'"
+            @click="selectPackageCard(pkg.id)"
+          >
+            <div class="acard-hd">
+              <strong>{{ pkg.title }}</strong>
+              <span v-if="(activeVersionOf(pkg)?.delayed.length ?? 0) > 0" class="chip chip-warn">
+                数据延迟
+              </span>
+            </div>
+            <span class="acard-desc">
+              {{ activeVersionOf(pkg)?.manifest.description || '按固定口径读取系统数据并生成报告。' }}
+            </span>
+            <div class="acard-foot">
+              <span class="chip">功能包</span>
+              <span class="tag">第 {{ pkg.activeVersion }} 版</span>
+              <span class="tag">只读</span>
+            </div>
+          </button>
+        </div>
+      </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.home-pkg-launch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-pkg-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.home-pkg-desc {
+  margin: 0;
+  font-size: var(--yfn-fs-base);
+  color: var(--yfn-text-secondary);
+}
+
+.home-pkg-warn {
+  font-size: var(--yfn-fs-xs);
+}
+
+.home-pkg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.home-pkg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-pkg-lbl {
+  font-size: var(--yfn-fs-xs);
+  font-weight: var(--yfn-fw-semibold);
+  color: var(--yfn-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.home-pkg-range {
+  font-weight: var(--yfn-fw-regular);
+  color: var(--yfn-text-muted);
+}
+
+.home-pkg-ferr {
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-rose-hi);
+}
+
+.home-pkg-sources {
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-secondary);
+  min-width: 0;
+}
+
+.home-pkg-sec-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.home-pkg-sec-hd h3 {
+  margin: 0;
+}
+
+.home-pkg-empty {
+  padding: 12px 14px;
+  border: 1px solid var(--yfn-border);
+  border-radius: var(--yfn-radius-panel);
+  background: var(--yfn-surface-pure);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: var(--yfn-fs-base);
+  color: var(--yfn-text-secondary);
+}
+
+@media (max-width: 600px) {
+  .home-pkg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

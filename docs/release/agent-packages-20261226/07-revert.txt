@@ -1,0 +1,335 @@
+# Manual application revert. The coordinator needs explicit authorization before running this phase.
+import tempfile
+import time
+
+REVERT_RELEASE = 'agent-packages-20261226-r1'
+REVERT_UNIT = Path('/etc/systemd/system') / BUSINESS
+
+
+def revert_quiet():
+    check_agent_quiet()
+    store = STATE / 'settings/packages/index.json'
+    require_that(store.parent.resolve() == store.parent, 'REVERT_PACKAGE_STATE_CHANGED')
+    if os.path.lexists(store):
+        fd = os.open(store, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, encoding='utf-8') as stream:
+            info = os.fstat(stream.fileno())
+            require_that(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'REVERT_PACKAGE_STATE_CHANGED')
+            runs = json.load(stream)['runs']
+        require_that(isinstance(runs, list) and all(isinstance(run.get('state'), str) and
+                     run['state'] not in ('running', 'queued') for run in runs), 'REVERT_PACKAGE_ACTIVE')
+
+
+def revert_state():
+    folders = (STATE, STATE / 'research', STATE / 'voc', STATE / 'settings', STATE / 'settings/packages')
+    paths = (*folders, SHARED_API, BROKER_STATE, BROKER_SOCKET)
+    owner = pwd.getpwnam(SERVICE_USER).pw_uid
+    identity = {}
+    for path in paths:
+        if path == STATE / 'settings/packages' and not os.path.lexists(path):
+            continue
+        info = path.lstat()
+        require_that(not stat.S_ISLNK(info.st_mode), 'REVERT_STATE_LINK_CHANGED')
+        if path in folders:
+            require_that(path.resolve(strict=True) == path and stat.S_ISDIR(info.st_mode) and info.st_uid == owner and
+                         info.st_mode & 0o300 == 0o300, 'REVERT_PERSISTENT_STATE_CHANGED')
+        identity[path] = (info.st_dev, info.st_ino, info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
+    return identity
+
+
+def revert_wait(check, seconds, failure):
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return check()
+        except (StepError, OSError, ValueError, http.client.HTTPException, subprocess.TimeoutExpired):
+            if time.monotonic() >= deadline:
+                raise StepError(failure) from None
+            time.sleep(0.25)
+
+
+def revert_close_web():
+    command('systemctl', '--no-block', 'stop', WEB)
+
+    def inactive():
+        require_that(command('systemctl', 'show', '-p', 'ActiveState', '--value', WEB) == 'inactive',
+                     'REVERT_WEB_ACTIVE')
+
+    revert_wait(inactive, 12, 'REVERT_WEB_DRAIN_TIMEOUT')
+
+
+def revert_open_web(release, base, seconds=12, apps_active=True):
+    start = subprocess.run(['systemctl', 'start', WEB], capture_output=True, timeout=seconds, check=False)
+    require_that(start.returncode == 0, 'REVERT_GATEWAY_START_FAILED')
+
+    def ready():
+        web = unit_info(WEB)
+        require_that(web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                     'REVERT_GATEWAY_CHANGED')
+        check_gateway(web)
+        if apps_active:
+            check_http(release)
+        else:
+            require_that(hashlib.sha256(http_read(18080, '/login')).hexdigest() ==
+                         sha256(release / 'frontend/index.html'), 'REVERT_GATEWAY_INDEX_CHANGED')
+
+    revert_wait(ready, 6, 'REVERT_GATEWAY_NOT_READY')
+
+
+def revert_apps(release, folder, business_digest, base):
+    api, business, broker = (unit_info(name) for name in (API, BUSINESS, BROKER))
+    require_that(live_release() == release and os.readlink(CURRENT) == str(release) and
+                 api['digest'] == base['apiUnitSha256'] and business['FragmentPath'] == str(REVERT_UNIT) and
+                 business['digest'] == business_digest and broker['digest'] == base['brokerUnitSha256'] and
+                 broker['pid'] == base['brokerPid'] and check_broker(broker, business) == base['brokerRelease'],
+                 'REVERT_SERVICES_CHANGED')
+    check_api(release, api)
+    check_business(release, business, folder)
+    check_private_link(release)
+    check_settings(business)
+
+
+def revert_no_competitor(name, port):
+    require_that(not command('ss', '-Hltn', f'sport = :{port}'), 'REVERT_CANDIDATE_LISTENER_PRESENT')
+    runtime = DOTNET if name == API else NODE
+    result = subprocess.run(['ps', '-C', runtime.name, '-o', 'pid='],
+                            capture_output=True, text=True, timeout=5, check=False)
+    require_that(not result.stderr and (result.returncode == 0 or result.returncode == 1 and not result.stdout.strip()),
+                 'REVERT_CANDIDATE_PROCESS_SCAN_FAILED')
+    app_dir = 'backend' if name == API else 'agent'
+    for pid in result.stdout.split():
+        require_that(pid.isascii() and pid.isdecimal() and int(pid) > 0, 'REVERT_CANDIDATE_PROCESS_SCAN_FAILED')
+        proc = Path('/proc') / pid
+        try:
+            args = process_args({'proc': proc})
+            cwd = (proc / 'cwd').resolve(strict=True)
+            competing = cwd.is_relative_to(RELEASES) and cwd.name in (app_dir, 'business')
+            if name == API:
+                competing |= any(Path(arg).name == Path(API_DLL).name for arg in args[1:])
+            else:
+                for arg in args[1:]:
+                    if Path(arg).name == 'server.mjs':
+                        script = (cwd / arg).resolve()
+                        competing |= script.is_relative_to(RELEASES) and script.parent.name in ('agent', 'business')
+            require_that(not competing, 'REVERT_CANDIDATE_PROCESS_PRESENT')
+        except (FileNotFoundError, ProcessLookupError):
+            require_that(not proc.exists(), 'REVERT_CANDIDATE_PROCESS_SCAN_FAILED')
+
+
+def revert_down_service(name, props, release, digest):
+    fragment = Path(props['FragmentPath'])
+    allowed = (Path('/etc/systemd/system'), Path('/lib/systemd/system'), Path('/usr/lib/systemd/system'))
+    require_that(props['ActiveState'] in ('inactive', 'failed') and props['MainPID'] == '0' and
+                 not props['DropInPaths'] and fragment.name == name and fragment.parent in allowed and
+                 fragment.resolve(strict=True).parent in allowed and
+                 sha256(fragment.resolve(strict=True)) == digest and props['User'] == props['Group'] == SERVICE_USER,
+                 'REVERT_CANDIDATE_UNIT_CHANGED')
+    if name == API:
+        cwd = CURRENT / 'backend'
+        expected = f'{DOTNET} {CURRENT / API_DLL} --contentRoot {cwd}'
+        port = 5080
+    else:
+        cwd = release / 'agent'
+        expected = f'{NODE} {cwd / "server.mjs"} /run/yfn-workbench-business/private/service.json'
+        port = 5092
+        require_that(fragment == REVERT_UNIT and props['ProtectSystem'] == 'strict' and
+                     props['StateDirectory'] == STATE.name and 'yfn-agent-mcp' in props['SupplementaryGroups'].split(),
+                     'REVERT_CANDIDATE_UNIT_CHANGED')
+    require_that(props['WorkingDirectory'] == str(cwd) and cwd.resolve(strict=True) == release / cwd.name and
+                 props['ExecStart'].count('argv[]=') == 1 and f'argv[]={expected} ;' in props['ExecStart'],
+                 'REVERT_CANDIDATE_UNIT_CHANGED')
+    keys = ('Id', 'LoadState', 'ActiveState', 'MainPID', 'ControlPID', 'ControlGroup', 'NeedDaemonReload')
+    output = command('systemctl', 'show', name, *[f'--property={key}' for key in keys])
+    state = dict(line.split('=', 1) for line in output.splitlines())
+    group = '/system.slice/' + name
+    require_that(state['Id'] == name and state['LoadState'] == 'loaded' and
+                 state['ActiveState'] == props['ActiveState'] and state['MainPID'] == state['ControlPID'] == '0' and
+                 state['ControlGroup'] in ('', group) and state['NeedDaemonReload'] == 'no',
+                 'REVERT_CANDIDATE_PROCESS_STATE_CHANGED')
+    jobs = command('systemctl', 'list-jobs', '--no-legend', '--full', '--no-pager')
+    require_that(not any(name in job.split() for job in jobs.splitlines()), 'REVERT_CANDIDATE_JOB_PENDING')
+    hierarchy = Path('/sys/fs/cgroup')
+    cgroup = hierarchy / group.removeprefix('/')
+    require_that((hierarchy / 'cgroup.controllers').is_file(), 'REVERT_CANDIDATE_CGROUP_UNVERIFIED')
+    if os.path.lexists(cgroup):
+        require_that(cgroup.resolve(strict=True) == cgroup and
+                     'populated 0' in (cgroup / 'cgroup.events').read_text().splitlines(),
+                     'REVERT_CANDIDATE_CGROUP_BUSY')
+    revert_no_competitor(name, port)
+    return 0
+
+
+def revert_broker_without_business(broker, base):
+    cwd = RELEASES / base['brokerRelease']
+    group = grp.getgrnam('yfn-agent-mcp').gr_gid
+    owner = pwd.getpwnam('yfn-agent-mcp').pw_uid
+    socket, state = BROKER_SOCKET.lstat(), BROKER_STATE.lstat()
+    args = process_args(broker)
+    require_that((broker['proc'] / 'cwd').resolve(strict=True) == cwd and broker['WorkingDirectory'] == str(cwd) and
+                 broker['User'] == broker['Group'] == 'yfn-agent-mcp' and len(args) == 4 and
+                 args[:3] == [str(cwd / 'broker-venv/bin/python'), '-B', str(cwd / 'collectors/agent_mcp.py')] and
+                 stat.S_ISSOCK(socket.st_mode) and socket.st_gid == group and stat.S_IMODE(socket.st_mode) == 0o660 and
+                 stat.S_ISREG(state.st_mode) and state.st_uid == owner and
+                 str(BROKER_SOCKET) in command('ss', '-Hxl').split(), 'REVERT_BROKER_BASELINE_CHANGED')
+
+
+def revert_candidate(release, business_digest, base):
+    require_that(live_release() == release and os.readlink(CURRENT) == str(release), 'REVERT_CURRENT_LINK_CHANGED')
+    api_props, business_props = (unit_properties(name) for name in (API, BUSINESS))
+    broker = unit_info(BROKER)
+    require_that(broker['digest'] == base['brokerUnitSha256'] and broker['pid'] == base['brokerPid'],
+                 'REVERT_BROKER_BASELINE_CHANGED')
+    if api_props['ActiveState'] == 'active':
+        api = unit_info(API)
+        require_that(api['digest'] == base['apiUnitSha256'], 'REVERT_SERVICES_CHANGED')
+        check_api(release, api)
+        api_pid = api['pid']
+    else:
+        api_pid = revert_down_service(API, api_props, release, base['apiUnitSha256'])
+    if business_props['ActiveState'] == 'active':
+        business = unit_info(BUSINESS)
+        require_that(business['FragmentPath'] == str(REVERT_UNIT) and business['digest'] == business_digest and
+                     check_broker(broker, business) == base['brokerRelease'], 'REVERT_SERVICES_CHANGED')
+        check_business(release, business, 'agent')
+        check_settings(business)
+        business_pid = business['pid']
+    else:
+        business_pid = revert_down_service(BUSINESS, business_props, release, business_digest)
+        revert_broker_without_business(broker, base)
+    check_private_link(release)
+    return (api_pid, business_pid)
+
+
+def restore_app_unit(original, allowed, mode):
+    info = REVERT_UNIT.lstat()
+    require_that(sha256(REVERT_UNIT) == allowed and
+                 (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == mode, 'REVERT_INSTALLED_UNIT_CHANGED')
+    with tempfile.TemporaryDirectory(prefix='.agent-packages-unit-', dir=REVERT_UNIT.parent) as folder:
+        next_unit = Path(folder) / BUSINESS
+        next_unit.write_bytes(original)
+        os.chown(next_unit, *mode[:2])
+        next_unit.chmod(mode[2])
+        os.replace(next_unit, REVERT_UNIT)
+
+
+def restore_app_current(new, old):
+    require_that(live_release() == new and os.readlink(CURRENT) == str(new), 'REVERT_CURRENT_LINK_CHANGED')
+    with tempfile.TemporaryDirectory(prefix='.agent-packages-current-', dir=ROOT) as folder:
+        link = Path(folder) / 'current'
+        link.symlink_to(old, target_is_directory=True)
+        os.replace(link, CURRENT)
+
+
+def restored_app_ready(old, base):
+    revert_apps(old, 'business', base['businessUnitSha256'], base)
+    health = json.loads(http_read(5080, '/api/health'))
+    need_login = json.loads(http_read(5092, '/api/agent/v2/tools', 401))
+    require_that(health.get('status') == 'ok' and health.get('mode') == 'server-preview' and
+                 need_login.get('error', {}).get('code', need_login.get('code')) == 'loginRequired',
+                 'REVERT_APP_NOT_READY')
+
+
+def revert_baseline(old, base):
+    require_that(old.resolve(strict=True) == old and sha256(old / 'release-manifest.json') == base['manifestSha256'] and
+                 sha256(old / API_DLL) == base['apiSha256'] and
+                 sha256(old / 'frontend/index.html') == base['frontendSha256'] and
+                 sha256(old / 'business/server.mjs') == base['businessSha256'] and
+                 sha256(old / 'ops/business.service') == base['businessUnitSha256'], 'REVERT_BASELINE_CHANGED')
+    check_private_link(old)
+    manifest = json.loads((old / 'release-manifest.json').read_bytes())['files']
+    for name, metadata in manifest.items():
+        file = old / name
+        require_that(file.is_relative_to(old) and not any(
+            part.lower() in ('', '.', '..', 'private') or part.lower().startswith('.env')
+            for part in name.split('/')), 'REVERT_BASELINE_FILE_CHANGED')
+        actual = file.resolve(strict=True)
+        require_that(actual.is_relative_to(RELEASES) and not any(
+            part.lower() == 'private' or part.lower().startswith('.env') for part in actual.relative_to(RELEASES).parts
+        ) and sha256(actual) == metadata['sha256'] and actual.stat().st_size == metadata['bytes'],
+                     'REVERT_BASELINE_FILE_CHANGED')
+    index = old / 'ops/dependency-files.json'
+    modules = old / 'node_modules'
+    require_that(sha256(index) == manifest['ops/dependency-files.json']['sha256'] and
+                 modules.resolve(strict=True) == modules, 'REVERT_DEPENDENCY_INDEX_CHANGED')
+    expected, seen = json.loads(index.read_bytes()), set()
+    for path in modules.rglob('*'):
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            continue
+        name = path.relative_to(old).as_posix()
+        require_that(stat.S_ISREG(info.st_mode) and name in expected and
+                     info.st_size == expected[name]['bytes'] and sha256(path) == expected[name]['sha256'],
+                     'REVERT_DEPENDENCY_CHANGED')
+        seen.add(name)
+    require_that(bool(seen) and seen == expected.keys(), 'REVERT_DEPENDENCY_SET_CHANGED')
+    digest, _ = broker_runtime(RELEASES / base['brokerRelease'])
+    require_that(digest == base['brokerRuntimeSha256'], 'REVERT_BROKER_RUNTIME_CHANGED')
+
+
+def phase_07(ctx):
+    base, cut = ctx['baseline'], ctx['previous']
+    new, old = live_release(), RELEASES / base['release']
+    require_that(os.geteuid() == 0 and cut['cutoverPassed'] is True and cut['release'] == new.name == REVERT_RELEASE and
+                 os.readlink(CURRENT) == str(new) and
+                 sha256(new / 'release-manifest.json') == cut['manifestSha256'], 'REVERT_CUTOVER_RECEIPT_CHANGED')
+    manifest = json.loads((new / 'release-manifest.json').read_bytes())
+    require_that(manifest['baseline'] == old.name and manifest['release'] == new.name and
+                 manifest['baseManifestSha256'] == base['manifestSha256'] and
+                 manifest['artifactSha256'] == cut['artifactSha256'] and
+                 manifest['files']['ops/business.service']['sha256'] == cut['businessUnitSha256'] and
+                 manifest['files']['ops/previous-business.service']['sha256'] == base['businessUnitSha256'],
+                 'REVERT_MANIFEST_CHANGED')
+    revert_baseline(old, base)
+    backup = new / 'ops/previous-business.service'
+    require_that(sha256(backup) == base['businessUnitSha256'], 'REVERT_UNIT_BACKUP_CHANGED')
+    original = backup.read_bytes()
+    info = REVERT_UNIT.lstat()
+    require_that(hashlib.sha256(original).hexdigest() == base['businessUnitSha256'] and
+                 stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022 and
+                 sha256(REVERT_UNIT) == cut['businessUnitSha256'], 'REVERT_INSTALLED_UNIT_CHANGED')
+    mode = (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
+    web = unit_info(WEB)
+    require_that(web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                 'REVERT_GATEWAY_CHANGED')
+    check_gateway(web)
+    candidate_pids = revert_candidate(new, cut['businessUnitSha256'], base)
+    state = revert_state()
+    revert_quiet()
+    try:
+        revert_close_web()
+        require_that(revert_candidate(new, cut['businessUnitSha256'], base) == candidate_pids,
+                     'REVERT_CANDIDATE_PROCESS_STATE_CHANGED')
+        revert_quiet()
+        require_that(revert_state() == state and sha256(old / 'release-manifest.json') == base['manifestSha256'] and
+                     sha256(new / 'release-manifest.json') == cut['manifestSha256'] and
+                     sha256(REVERT_UNIT) == cut['businessUnitSha256'], 'REVERT_BASELINE_CHANGED')
+        check_private_link(old)
+        restore_app_current(new, old)
+        restore_app_unit(original, cut['businessUnitSha256'], mode)
+        command('systemctl', 'daemon-reload')
+        command('systemctl', 'reset-failed', API, BUSINESS)
+        command('systemctl', 'restart', API, BUSINESS)
+        revert_wait(lambda: restored_app_ready(old, base), 15, 'REVERT_RESTORED_APP_NOT_READY')
+        require_that(revert_state() == state, 'REVERT_PERSISTENT_STATE_CHANGED')
+        revert_open_web(old, base)
+    except Exception as error:
+        try:
+            if live_release() == new and sha256(REVERT_UNIT) == cut['businessUnitSha256']:
+                require_that(revert_candidate(new, cut['businessUnitSha256'], base) == candidate_pids and
+                             sha256(new / 'frontend/index.html') == manifest['files']['frontend/index.html']['sha256'],
+                             'REVERT_CANDIDATE_PROCESS_STATE_CHANGED')
+                revert_open_web(new, base, 32, apps_active=all(candidate_pids))
+            else:
+                raise StepError('REVERT_APP_CHANGED')
+        except Exception:
+            try:
+                revert_close_web()
+            except Exception:
+                raise StepError('REVERT_APP_AND_INGRESS_UNVERIFIED') from None
+            raise StepError('REVERT_APP_UNVERIFIED_INGRESS_CLOSED') from None
+        code = str(error) if isinstance(error, StepError) else 'STEP_FAILED'
+        raise StepError('REVERT_ABORTED_' + code) from None
+    return dict(release=old.name, restored=True, apiHealthy=True, gatewayHealthy=True,
+                privateLinkVerified=True, brokerHealthy=True, settingsWritable=True, brokerPid=base['brokerPid'],
+                brokerRelease=base['brokerRelease'], manifestSha256=base['manifestSha256'],
+                businessUnitSha256=base['businessUnitSha256'], brokerRuntimeSha256=base['brokerRuntimeSha256'])
