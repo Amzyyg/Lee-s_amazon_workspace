@@ -7,6 +7,17 @@ import {
   parseHistoryTimestamp,
   type HistoryGroupKey,
 } from './consoleHistory'
+import {
+  CONSOLE_SPACES,
+  filterHistoryBySpace,
+  mapSessionRailStatus,
+  RESERVED_SPACE_BADGE,
+  RESERVED_SPACE_LABEL,
+  spaceForPackage,
+  type ConsoleSpaceId,
+  type RailStatusDisplay,
+} from './consoleSpaces'
+import type { JijiaState } from './internalData'
 import type { PackageRecord, PackageRunSummary } from './packageTypes'
 import type { AgentId, ConsoleAgentItem, HistoryMark } from './useAgentConsole'
 
@@ -31,6 +42,7 @@ interface RailHistoryEntry {
 
 const props = withDefaults(
   defineProps<{
+    activeSpace: ConsoleSpaceId
     agents: readonly ConsoleAgentItem[]
     activeAgent: AgentId
     activeSessionId: string | null
@@ -43,6 +55,8 @@ const props = withDefaults(
     activePackageRunId?: string | null
     selectedPackageId?: string | null
     activePackages?: readonly PackageRecord[]
+    packagesById?: Readonly<Record<string, PackageRecord | undefined>>
+    jijiaState?: JijiaState | null
     collapsed: boolean
     sessionsByAgent: Record<AgentId, readonly RailSessionItem[]>
     loadingByAgent?: Partial<Record<AgentId, boolean>>
@@ -67,6 +81,8 @@ const props = withDefaults(
     activePackageRunId: null,
     selectedPackageId: null,
     activePackages: () => [],
+    packagesById: () => ({}),
+    jijiaState: null,
     loadingByAgent: () => ({}),
     errorByAgent: () => ({}),
     packageRuns: () => [],
@@ -77,12 +93,14 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  (e: 'select-space', space: ConsoleSpaceId): void
   (e: 'new-analysis'): void
   (e: 'select-agent', agent: AgentId): void
   (e: 'select-package', packageId: string): void
   (e: 'open-internal-data'): void
   (e: 'select-session', agent: AgentId, sessionId: string): void
   (e: 'select-package-run', runId: string): void
+  (e: 'retry-history'): void
   (e: 'open-packages'): void
   (e: 'open-sources'): void
   (e: 'open-settings'): void
@@ -91,9 +109,15 @@ const emit = defineEmits<{
 const AGENT_IDS: readonly AgentId[] = ['category', 'product', 'voc']
 
 const AGENT_LABELS: Record<AgentId, string> = {
+  category: '① 类目市场调研',
+  product: '② 指定产品调研',
+  voc: '单 ASIN VOC',
+}
+
+const AGENT_MODE_LABELS: Record<AgentId, string> = {
   category: '类目市场调研',
   product: '指定产品调研',
-  voc: 'VOC 分析',
+  voc: '单 ASIN VOC',
 }
 
 const SELECTION_AGENTS: readonly AgentId[] = ['category', 'product']
@@ -126,6 +150,14 @@ function isPackageNavCurrent(packageId: string): boolean {
   return props.inPackageRun && props.selectedPackageId === packageId && !props.activePackageRunId
 }
 
+const spacePackages = computed(() =>
+  props.activePackages.filter((pkg) => spaceForPackage(pkg) === props.activeSpace),
+)
+
+const spaceAgents = computed<readonly AgentId[]>(() =>
+  props.activeSpace === 'selection' ? SELECTION_AGENTS : ['voc'],
+)
+
 const searchQuery = ref('')
 const railEl = ref<HTMLElement | null>(null)
 
@@ -151,7 +183,7 @@ const allHistoryItems = computed<RailHistoryEntry[]>(() => {
         id: item.id,
         agent,
         title: item.title || '未命名记录',
-        modeLabel: AGENT_LABELS[agent],
+        modeLabel: AGENT_MODE_LABELS[agent],
         state: item.state,
         updatedAt: item.updatedAt,
       })
@@ -174,14 +206,18 @@ const allHistoryItems = computed<RailHistoryEntry[]>(() => {
   return merged
 })
 
+const spaceHistoryItems = computed<RailHistoryEntry[]>(() =>
+  filterHistoryBySpace(allHistoryItems.value, props.activeSpace, props.packagesById),
+)
+
 const historyGroups = computed<Array<{ key: HistoryGroupKey; label: string; items: RailHistoryEntry[] }>>(() => {
   const q = searchQuery.value.trim().toLowerCase()
   const filtered = q
-    ? allHistoryItems.value.filter((item) => {
+    ? spaceHistoryItems.value.filter((item) => {
         if (item.title.toLowerCase().includes(q)) return true
-        return item.kind === 'package' && item.modeLabel.toLowerCase().includes(q)
+        return item.modeLabel.toLowerCase().includes(q)
       })
-    : allHistoryItems.value
+    : spaceHistoryItems.value
   const decorated = filtered.map((item, idx) => ({
     item,
     idx,
@@ -214,32 +250,23 @@ const historyGroups = computed<Array<{ key: HistoryGroupKey; label: string; item
   return groups
 })
 
-const anyLoading = computed(
-  () => props.packageRunsLoading || AGENT_IDS.some((id) => Boolean(props.loadingByAgent[id])),
-)
-
-const errorMessages = computed(() => {
-  const msgs = AGENT_IDS.map((id) => {
-    const msg = props.errorByAgent[id]
-    return msg ? `${AGENT_LABELS[id]}：${msg}` : ''
-  }).filter(Boolean)
-  if (props.packageRunsError) msgs.push(`功能包历史：${props.packageRunsError}`)
-  return msgs
+const anyLoading = computed(() => {
+  const pkgLoad = props.activeSpace === 'ops' && props.packageRunsLoading
+  return pkgLoad || spaceAgents.value.some((id) => Boolean(props.loadingByAgent[id]))
 })
 
-function markClass(mark: HistoryMark): string {
-  if (mark.kind === 'waiting') return 'hist-mark--wait'
-  if (mark.kind === 'error') return 'hist-mark--err'
-  if (mark.kind === 'running') return 'hist-mark--run'
-  return 'hist-mark--unread'
-}
-
-function dotClass(mark: HistoryMark): string {
-  if (mark.kind === 'waiting') return 'dot-wait'
-  if (mark.kind === 'error') return 'dot-err'
-  if (mark.kind === 'running') return 'dot-live'
-  return 'dot-unread'
-}
+const errorMessages = computed(() => {
+  const msgs = spaceAgents.value
+    .map((id) => {
+      const msg = props.errorByAgent[id]
+      return msg ? `${AGENT_MODE_LABELS[id]}：${msg}` : ''
+    })
+    .filter(Boolean)
+  if (props.activeSpace === 'ops' && props.packageRunsError) {
+    msgs.push(`功能包历史：${props.packageRunsError}`)
+  }
+  return msgs
+})
 
 function isCurrentEntry(item: RailHistoryEntry): boolean {
   if (props.inSettings || props.inHome || props.inPackages || props.inSources || props.inInternalData) {
@@ -256,22 +283,25 @@ function isCurrentEntry(item: RailHistoryEntry): boolean {
   )
 }
 
-function getRowMark(item: RailHistoryEntry): HistoryMark | null {
-  if (item.kind === 'package') {
-    if (item.state === 'queued') return { kind: 'waiting', text: '排队中' }
-    if (item.state === 'running') return { kind: 'running', text: '运行中' }
-    if (item.state === 'partial') return { kind: 'waiting', text: '部分完成' }
-    if (item.state === 'failed' || item.state === 'interrupted') return { kind: 'error', text: '出错' }
-    return null
+function getRowStatus(item: RailHistoryEntry): RailStatusDisplay {
+  const current = isCurrentEntry(item)
+  let unread = false
+  if (item.kind === 'agent' && item.agent) {
+    const mark = props.resolveMark(
+      item.agent,
+      item.id,
+      item.state,
+      current,
+      item.updatedAt ?? undefined,
+    )
+    unread = mark?.kind === 'unread'
   }
-  if (!item.agent) return null
-  return props.resolveMark(
-    item.agent,
-    item.id,
-    item.state,
-    isCurrentEntry(item),
-    item.updatedAt ?? undefined,
-  )
+  return mapSessionRailStatus({
+    kind: item.kind,
+    agent: item.agent,
+    state: item.state,
+    unread,
+  })
 }
 
 function selectHistoryEntry(item: RailHistoryEntry): void {
@@ -288,8 +318,47 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
     ref="railEl"
     class="left-rail"
     :aria-hidden="collapsed ? 'true' : undefined"
-    aria-label="导航与历史记录"
+    aria-label="岗位空间与历史记录"
   >
+    <!-- 岗位空间切换 -->
+    <div class="ac-space-block" role="region" aria-label="岗位空间切换">
+      <div class="ac-space-hd">
+        <span>岗位空间</span>
+        <span>{{ CONSOLE_SPACES.length }} 已启用</span>
+      </div>
+      <div class="ac-space-list" role="group" aria-label="选择岗位空间">
+        <button
+          v-for="sp in CONSOLE_SPACES"
+          :key="sp.id"
+          type="button"
+          class="ac-space-btn"
+          :class="{ 'is-active': activeSpace === sp.id }"
+          :aria-pressed="activeSpace === sp.id ? 'true' : 'false'"
+          @click="emit('select-space', sp.id)"
+        >
+          <span class="ac-space-btn-l">
+            <span class="ac-space-ic" aria-hidden="true">{{ sp.icon }}</span>
+            <span class="ac-space-name">{{ sp.label }}</span>
+          </span>
+          <span class="ac-space-tag">{{ sp.badge }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="ac-space-btn is-disabled"
+          disabled
+          aria-disabled="true"
+          title="二期预留，暂未开放"
+        >
+          <span class="ac-space-btn-l">
+            <span class="ac-space-ic" aria-hidden="true">综</span>
+            <span class="ac-space-name">{{ RESERVED_SPACE_LABEL }}</span>
+          </span>
+          <span class="ac-space-reserved">{{ RESERVED_SPACE_BADGE }}</span>
+        </button>
+      </div>
+    </div>
+
     <div class="rail-top">
       <button
         type="button"
@@ -320,9 +389,52 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
     </div>
 
     <div class="rail-body">
-      <nav class="rail-nav" aria-label="功能板块">
-        <div class="rail-sec">
-          <div class="rail-sec-hd">选品</div>
+      <nav class="rail-nav" aria-label="本空间专项直达">
+        <!-- 运营空间专项 -->
+        <div v-if="activeSpace === 'ops'" class="rail-sec">
+          <div class="rail-sec-hd">运营专项直达</div>
+          <div class="rail-sec-list">
+            <button
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="isAgentNavCurrent('voc') ? 'page' : undefined"
+              :disabled="!isAgentAvailable('voc')"
+              @click="emit('select-agent', 'voc')"
+            >
+              <span class="rail-sec-name">{{ AGENT_LABELS.voc }}</span>
+              <span v-if="!isAgentAvailable('voc')" class="rail-sec-meta">未配置</span>
+              <span v-else class="rail-sec-meta">自家库</span>
+            </button>
+
+            <button
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="inInternalData ? 'page' : undefined"
+              @click="emit('open-internal-data')"
+            >
+              <span class="rail-sec-name">内部数据查询</span>
+              <span class="rail-sec-meta">
+                {{ jijiaState === 'unconfigured' ? '库 · 积加未接入' : '库 + 积加' }}
+              </span>
+            </button>
+
+            <button
+              v-for="pkg in spacePackages"
+              :key="pkg.id"
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="isPackageNavCurrent(pkg.id) ? 'page' : undefined"
+              @click="emit('select-package', pkg.id)"
+            >
+              <span class="rail-sec-name">{{ pkg.title }}</span>
+              <span class="rail-sec-meta">功能包</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 选品空间专项 -->
+        <div v-else class="rail-sec">
+          <div class="rail-sec-hd">选品专项直达</div>
           <div class="rail-sec-list">
             <button
               v-for="id in SELECTION_AGENTS"
@@ -336,25 +448,9 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
               <span class="rail-sec-name">{{ AGENT_LABELS[id] }}</span>
               <span v-if="!isAgentAvailable(id)" class="rail-sec-meta">未配置</span>
             </button>
-          </div>
-        </div>
-
-        <div class="rail-sec">
-          <div class="rail-sec-hd">运营</div>
-          <div class="rail-sec-list">
-            <button
-              type="button"
-              class="rail-sec-btn"
-              :aria-current="isAgentNavCurrent('voc') ? 'page' : undefined"
-              :disabled="!isAgentAvailable('voc')"
-              @click="emit('select-agent', 'voc')"
-            >
-              <span class="rail-sec-name">{{ AGENT_LABELS.voc }}</span>
-              <span v-if="!isAgentAvailable('voc')" class="rail-sec-meta">未配置</span>
-            </button>
 
             <button
-              v-for="pkg in activePackages"
+              v-for="pkg in spacePackages"
               :key="pkg.id"
               type="button"
               class="rail-sec-btn"
@@ -366,66 +462,59 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
             </button>
           </div>
         </div>
-
-        <div class="rail-sec">
-          <div class="rail-sec-hd">内部数据</div>
-          <div class="rail-sec-list">
-            <button
-              type="button"
-              class="rail-sec-btn"
-              :aria-current="inInternalData ? 'page' : undefined"
-              @click="emit('open-internal-data')"
-            >
-              <span class="rail-sec-name">内部数据查询</span>
-              <span class="rail-sec-meta">库 / 积加</span>
-            </button>
-          </div>
-        </div>
       </nav>
 
-      <div class="rail-hist" aria-label="历史分析记录">
-      <div v-for="(err, idx) in errorMessages" :key="idx" class="rail-err" role="alert">
-        {{ err }}
-      </div>
-
-      <div v-if="anyLoading && allHistoryItems.length === 0" class="hist-empty">
-        正在加载历史记录…
-      </div>
-      <div v-else-if="allHistoryItems.length === 0" class="hist-empty">
-        暂无历史记录
-      </div>
-      <div v-else-if="historyGroups.length === 0" class="hist-empty">
-        没有匹配的历史记录
-      </div>
-
-      <template v-else>
-        <div v-for="group in historyGroups" :key="group.key" class="hist-group">
-          <div class="hist-grp-hd">{{ group.label }}</div>
-          <ul class="hist-group-list" :aria-label="`${group.label}历史记录`">
-            <li v-for="item in group.items" :key="item.key" class="hist-item">
-              <button
-                type="button"
-                class="hist-btn"
-                :aria-current="isCurrentEntry(item) ? 'true' : undefined"
-                @click="selectHistoryEntry(item)"
-              >
-                <span class="hist-row-top">
-                  <span class="hist-name">{{ item.title }}</span>
-                  <span
-                    v-if="getRowMark(item)"
-                    class="hist-mark"
-                    :class="markClass(getRowMark(item)!)"
-                  >
-                    <span class="dot" :class="dotClass(getRowMark(item)!)" aria-hidden="true"></span>
-                    <span>{{ getRowMark(item)!.text }}</span>
-                  </span>
-                </span>
-                <span class="hist-mode">{{ item.modeLabel }}</span>
-              </button>
-            </li>
-          </ul>
+      <div class="rail-hist" aria-label="本空间会话记录">
+        <div class="rail-sec-hd rail-hist-hd">
+          <span>{{ activeSpace === 'ops' ? '运营会话' : '选品会话' }}</span>
         </div>
-      </template>
+
+        <div v-if="errorMessages.length > 0" class="rail-err-box" role="alert">
+          <div v-for="(err, idx) in errorMessages" :key="idx" class="rail-err">{{ err }}</div>
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="anyLoading"
+            @click="emit('retry-history')"
+          >
+            {{ anyLoading ? '重试中…' : '重试加载' }}
+          </button>
+        </div>
+
+        <div v-if="anyLoading && spaceHistoryItems.length === 0" class="hist-empty">
+          正在加载历史记录…
+        </div>
+        <div v-else-if="spaceHistoryItems.length === 0" class="hist-empty">
+          本空间暂无历史记录
+        </div>
+        <div v-else-if="historyGroups.length === 0" class="hist-empty">
+          没有匹配的历史记录
+        </div>
+
+        <template v-else>
+          <div v-for="group in historyGroups" :key="group.key" class="hist-group">
+            <div class="hist-grp-hd">{{ group.label }}</div>
+            <ul class="hist-group-list" :aria-label="`${group.label}历史记录`">
+              <li v-for="item in group.items" :key="item.key" class="hist-item">
+                <button
+                  type="button"
+                  class="hist-btn"
+                  :aria-current="isCurrentEntry(item) ? 'true' : undefined"
+                  @click="selectHistoryEntry(item)"
+                >
+                  <span class="hist-row-top">
+                    <span class="dot" :class="getRowStatus(item).dotClass" aria-hidden="true"></span>
+                    <span class="hist-name">{{ item.title }}</span>
+                    <span class="hist-mark" :class="getRowStatus(item).badgeClass">
+                      {{ getRowStatus(item).text }}
+                    </span>
+                  </span>
+                  <span class="hist-mode">{{ item.modeLabel }}</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </template>
       </div>
     </div>
 

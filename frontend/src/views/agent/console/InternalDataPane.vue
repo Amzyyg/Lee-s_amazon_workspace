@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import ConsoleStatusCard from './ConsoleStatusCard.vue'
+import type { StatusCardModel, StatusStageChip } from './consoleSpaces'
 import {
   buildDefaultFormValues,
   buildOutboundParamPreview,
   describeZeroRowsNotice,
   formatCapabilityOptionLabel,
-  formatCellValue,
   formatDisplayTime,
   formatEnumOptionLabel,
   normalizeFormParams,
@@ -24,15 +25,18 @@ const props = withDefaults(
   defineProps<{
     client: InternalDataClient
     delayedDatasetKeys?: readonly string[]
+    reportOpen?: boolean
   }>(),
   {
     delayedDatasetKeys: () => [],
+    reportOpen: false,
   },
 )
 
 const emit = defineEmits<{
   (e: 'go-settings'): void
   (e: 'open-sources'): void
+  (e: 'open-report'): void
 }>()
 
 const mode = ref<InternalQueryMode>('internal')
@@ -75,7 +79,7 @@ const jijiaRunnable = computed(
 const jijiaStateLabel = computed(() => {
   if (jijiaState.value === 'ready') return '已就绪'
   if (jijiaState.value === 'pendingApproval') return '待服务端开通'
-  if (jijiaState.value === 'unconfigured') return '未配置'
+  if (jijiaState.value === 'unconfigured') return '未接入'
   if (jijiaState.value === 'unavailable') return '暂不可用'
   return '未知'
 })
@@ -339,14 +343,129 @@ async function handleDiscover(): Promise<void> {
 function resultStateChip(slot: SourceQuerySlot): { text: string; cls: string } | null {
   const st = slot.result?.state
   if (!st) return null
-  if (st === 'ok') return { text: '已返回', cls: 'chip-brand' }
-  if (st === 'empty') return { text: '无匹配数据', cls: '' }
-  return { text: '数据不完整', cls: 'chip-warn' }
+  if (st === 'incomplete' || slot.result?.truncated) return { text: '部分结果', cls: 'chip-warn' }
+  if (st === 'ok') return { text: '已返回', cls: 'chip-ok' }
+  return { text: '无匹配数据', cls: '' }
 }
 
 function slotNeedsRefresh(slot: SourceQuerySlot): boolean {
   return slot.errorCode === 'revisionConflict' || slot.errorCode === 'conflict' || slot.error.includes('已更新')
 }
+
+const hasAnySlotOutput = computed(() => {
+  const i = props.client.slots.internal
+  const j = props.client.slots.jijia
+  return Boolean(i.loading || i.result || i.error || j.loading || j.result || j.error)
+})
+
+const hasAnyReportResult = computed(() =>
+  Boolean(props.client.slots.internal.result || props.client.slots.jijia.result),
+)
+
+const internalStatusCard = computed<StatusCardModel | null>(() => {
+  if (!hasAnySlotOutput.value) return null
+  const intSlot = props.client.slots.internal
+  const jjSlot = props.client.slots.jijia
+  const loading = intSlot.loading || jjSlot.loading
+  const hasErr = Boolean(intSlot.error || jjSlot.error)
+  const hasPartial = Boolean(
+    (intSlot.result && (intSlot.result.state === 'incomplete' || intSlot.result.truncated)) ||
+      (jjSlot.result && (jjSlot.result.state === 'incomplete' || jjSlot.result.truncated)),
+  )
+
+  const stages: StatusStageChip[] = []
+  if (showInternalPanel.value || intSlot.result || intSlot.error || intSlot.loading) {
+    stages.push({
+      key: 'internal',
+      label: intSlot.loading
+        ? '内部库：查询中'
+        : intSlot.error
+          ? '内部库：失败'
+          : intSlot.result
+            ? `内部库：${intSlot.result.rows.length} 行`
+            : '内部库：未查询',
+      tone: intSlot.loading
+        ? 'now'
+        : intSlot.error
+          ? 'err'
+          : intSlot.result
+            ? intSlot.result.state === 'incomplete' || intSlot.result.truncated
+              ? 'wait'
+              : 'done'
+            : 'pending',
+    })
+  }
+  if (showJijiaPanel.value || jjSlot.result || jjSlot.error || jjSlot.loading) {
+    stages.push({
+      key: 'jijia',
+      label: jjSlot.loading
+        ? '积加：查询中'
+        : jjSlot.error
+          ? '积加：失败'
+          : jjSlot.result
+            ? `积加：${jjSlot.result.rows.length} 行`
+            : jijiaState.value === 'unconfigured'
+              ? '积加：未接入'
+              : '积加：未查询',
+      tone: jjSlot.loading
+        ? 'now'
+        : jjSlot.error
+          ? 'err'
+          : jjSlot.result
+            ? jjSlot.result.state === 'incomplete' || jjSlot.result.truncated
+              ? 'wait'
+              : 'done'
+            : 'pending',
+    })
+  }
+
+  if (loading) {
+    return {
+      title: '内部数据查询 · 正在取数',
+      badgeText: '查询中',
+      badgeTone: 'info',
+      highlightWarn: false,
+      summary: '完成后可点击「打开报告」在右侧面板查看，两边口径不同、上下叠放不合并。',
+      stages,
+      canOpenReport: hasAnyReportResult.value,
+      parallel: true,
+    }
+  }
+  if (hasErr && !hasAnyReportResult.value) {
+    return {
+      title: '内部数据查询 · 查询失败',
+      badgeText: '失败',
+      badgeTone: 'err',
+      highlightWarn: false,
+      summary: '请查看下方错误信息或刷新目录后重试。',
+      stages,
+      canOpenReport: false,
+      parallel: true,
+    }
+  }
+  if (hasPartial || hasErr) {
+    return {
+      title: '内部数据查询 · 部分结果已就绪',
+      badgeText: '部分结果',
+      badgeTone: 'warn',
+      highlightWarn: false,
+      summary: '点击「打开报告」在右侧查看上下分块结果表，支持固定首列、展开更多列与一键放大。',
+      stages,
+      canOpenReport: true,
+      parallel: true,
+    }
+  }
+  return {
+    title: '内部数据查询 · 结果已就绪',
+    badgeText: '已完成',
+    badgeTone: 'ok',
+    highlightWarn: false,
+    summary: '点击「打开报告」在右侧面板查看；两边口径不同，未合并，不设跨源合计。',
+    stages,
+    canOpenReport: true,
+    parallel: true,
+  }
+})
 
 onMounted(() => {
   if (!props.client.optionsLoaded.value && !props.client.optionsLoading.value) {
@@ -879,185 +998,63 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Results Area (One Independent Card + Table Per Source; Stacked on Narrow Viewports) -->
-        <div class="id-results" :class="{ 'is-dual': mode === 'combo' }">
-          <!-- Internal Result Card -->
-          <article v-if="showInternalPanel" class="id-res-card id-res-card--db" aria-label="内部库查询结果">
-            <header class="id-res-hd">
-              <div class="ctl-grp">
-                <span class="chip chip-brand">来源：内部库</span>
-                <strong>{{ client.slots.internal.capabilityLabel || selectedInternalCap?.label || '内部库' }}</strong>
-                <span v-if="client.slots.internal.reused" class="tag tag-brand">复用已查</span>
-                <span v-if="resultStateChip(client.slots.internal)" class="chip" :class="resultStateChip(client.slots.internal)!.cls">
-                  {{ resultStateChip(client.slots.internal)!.text }}
-                </span>
-                <span v-if="client.slots.internal.result?.truncated" class="chip chip-warn">已截断</span>
-                <span v-if="isInternalDelayed(client.slots.internal.capabilityId ?? selectedInternalId)" class="chip chip-warn">
-                  数据延迟
-                </span>
-              </div>
-              <span v-if="client.slots.internal.result" class="id-row-cnt num">
-                {{ client.slots.internal.result.rows.length }} 行
-              </span>
-            </header>
-
-            <div class="id-res-body">
-              <div v-if="client.slots.internal.loading" class="id-empty" role="status">
-                正在查询内部库…
-              </div>
-
-              <div v-else-if="client.slots.internal.error" class="inline-banner is-err" role="alert">
-                <span>{{ client.slots.internal.error }}</span>
-                <div v-if="slotNeedsRefresh(client.slots.internal)" class="ctl-grp">
-                  <button type="button" class="btn btn-sm" @click="handleRefreshOptions">刷新目录</button>
-                </div>
-              </div>
-
-              <div v-else-if="!client.slots.internal.result" class="id-empty">
-                选好数据集并填好条件后点击查询。
-              </div>
-
-              <template v-else>
-                <div class="id-meta-strip">
-                  <span><strong>范围：</strong>{{ client.slots.internal.result.scope || '未标明' }}</span>
-                  <span><strong>数据时间：</strong><span class="num">{{ formatDisplayTime(client.slots.internal.result.asOf) }}</span></span>
-                  <span><strong>查询时间：</strong><span class="num">{{ formatDisplayTime(client.slots.internal.result.fetchedAt) }}</span></span>
-                </div>
-
-                <div v-if="client.slots.internal.result.gaps.length > 0" class="inline-banner id-gap-box" role="status">
-                  <strong>数据缺口与口径提示：</strong>
-                  <ul class="id-gap-list">
-                    <li v-for="(gap, gIdx) in client.slots.internal.result.gaps" :key="gIdx">{{ gap }}</li>
-                  </ul>
-                </div>
-
-                <div
-                  v-if="client.slots.internal.result.rows.length === 0"
-                  :class="describeZeroRowsNotice(client.slots.internal.result).isWarning ? 'inline-banner' : 'id-empty'"
-                  :role="describeZeroRowsNotice(client.slots.internal.result).isWarning ? 'status' : undefined"
-                >
-                  {{ describeZeroRowsNotice(client.slots.internal.result).text }}
-                </div>
-
-                <div v-else class="id-table-wrap">
-                  <table class="id-table">
-                    <thead>
-                      <tr>
-                        <th v-for="col in client.slots.internal.result.columns" :key="col.id" scope="col">
-                          {{ col.label }}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="(row, rIdx) in client.slots.internal.result.rows" :key="rIdx">
-                        <td
-                          v-for="col in client.slots.internal.result.columns"
-                          :key="col.id"
-                          :class="{
-                            'is-num': formatCellValue(row[col.id]).isNumeric,
-                            'is-empty': formatCellValue(row[col.id]).isEmpty,
-                          }"
-                        >
-                          {{ formatCellValue(row[col.id]).text }}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </template>
+        <!-- Persistent Status Card & Summary (Full Wide Tables Open On Demand in Right Artifact Pane) -->
+        <ConsoleStatusCard
+          v-if="internalStatusCard"
+          :model="internalStatusCard"
+          :report-open="reportOpen"
+          open-button-text="打开报告 →"
+          @open-report="emit('open-report')"
+        >
+          <div v-if="client.slots.internal.error" class="inline-banner is-err" role="alert">
+            <span>内部库：{{ client.slots.internal.error }}</span>
+            <div v-if="slotNeedsRefresh(client.slots.internal)" class="ctl-grp">
+              <button type="button" class="btn btn-sm" @click="handleRefreshOptions">刷新目录</button>
             </div>
-          </article>
+          </div>
 
-          <!-- Jijia Result Card -->
-          <article v-if="showJijiaPanel" class="id-res-card id-res-card--jj" aria-label="积加查询结果">
-            <header class="id-res-hd">
-              <div class="ctl-grp">
-                <span class="chip id-chip-jj">来源：积加 MCP</span>
-                <strong>{{ client.slots.jijia.capabilityLabel || selectedJijiaCap?.label || '积加自有只读' }}</strong>
-                <span v-if="jijiaPreview" class="chip chip-warn">模拟数据</span>
-                <span v-if="resultStateChip(client.slots.jijia)" class="chip" :class="resultStateChip(client.slots.jijia)!.cls">
-                  {{ resultStateChip(client.slots.jijia)!.text }}
-                </span>
-                <span v-if="client.slots.jijia.result?.truncated" class="chip chip-warn">已截断</span>
-              </div>
-              <span v-if="client.slots.jijia.result" class="id-row-cnt num">
-                {{ client.slots.jijia.result.rows.length }} 行
-              </span>
-            </header>
-
-            <div class="id-res-body">
-              <div v-if="client.slots.jijia.loading" class="id-empty" role="status">
-                正在查询积加…
-              </div>
-
-              <div v-else-if="client.slots.jijia.error" class="inline-banner is-err" role="alert">
-                <span>{{ client.slots.jijia.error }}</span>
-                <div v-if="slotNeedsRefresh(client.slots.jijia)" class="ctl-grp">
-                  <button type="button" class="btn btn-sm" @click="handleRefreshOptions">刷新目录</button>
-                </div>
-              </div>
-
-              <div v-else-if="!client.slots.jijia.result" class="id-empty">
-                {{
-                  jijiaRunnable
-                    ? mode === 'combo' && canReuseInternalInCombo
-                      ? '可点「只补查积加」补齐积加结果。'
-                      : '选好工具并填好条件后点击查询。'
-                    : '积加尚未就绪，就绪后可在此查看结果。'
-                }}
-              </div>
-
-              <template v-else>
-                <div class="id-meta-strip">
-                  <span><strong>范围：</strong>{{ client.slots.jijia.result.scope || '未标明' }}</span>
-                  <span><strong>数据时间：</strong><span class="num">{{ formatDisplayTime(client.slots.jijia.result.asOf) }}</span></span>
-                  <span><strong>查询时间：</strong><span class="num">{{ formatDisplayTime(client.slots.jijia.result.fetchedAt) }}</span></span>
-                </div>
-
-                <div v-if="client.slots.jijia.result.gaps.length > 0" class="inline-banner id-gap-box" role="status">
-                  <strong>数据缺口与口径提示：</strong>
-                  <ul class="id-gap-list">
-                    <li v-for="(gap, gIdx) in client.slots.jijia.result.gaps" :key="gIdx">{{ gap }}</li>
-                  </ul>
-                </div>
-
-                <div
-                  v-if="client.slots.jijia.result.rows.length === 0"
-                  :class="describeZeroRowsNotice(client.slots.jijia.result).isWarning ? 'inline-banner' : 'id-empty'"
-                  :role="describeZeroRowsNotice(client.slots.jijia.result).isWarning ? 'status' : undefined"
-                >
-                  {{ describeZeroRowsNotice(client.slots.jijia.result).text }}
-                </div>
-
-                <div v-else class="id-table-wrap">
-                  <table class="id-table">
-                    <thead>
-                      <tr>
-                        <th v-for="col in client.slots.jijia.result.columns" :key="col.id" scope="col">
-                          {{ col.label }}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="(row, rIdx) in client.slots.jijia.result.rows" :key="rIdx">
-                        <td
-                          v-for="col in client.slots.jijia.result.columns"
-                          :key="col.id"
-                          :class="{
-                            'is-num': formatCellValue(row[col.id]).isNumeric,
-                            'is-empty': formatCellValue(row[col.id]).isEmpty,
-                          }"
-                        >
-                          {{ formatCellValue(row[col.id]).text }}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </template>
+          <div v-if="client.slots.jijia.error" class="inline-banner is-err" role="alert">
+            <span>积加：{{ client.slots.jijia.error }}</span>
+            <div v-if="slotNeedsRefresh(client.slots.jijia)" class="ctl-grp">
+              <button type="button" class="btn btn-sm" @click="handleRefreshOptions">刷新目录</button>
             </div>
-          </article>
-        </div>
+          </div>
+
+          <div
+            v-if="client.slots.internal.result && client.slots.internal.result.rows.length === 0"
+            :class="describeZeroRowsNotice(client.slots.internal.result).isWarning ? 'inline-banner' : 'id-muted'"
+            :role="describeZeroRowsNotice(client.slots.internal.result).isWarning ? 'status' : undefined"
+          >
+            {{ describeZeroRowsNotice(client.slots.internal.result).text }}
+          </div>
+
+          <div
+            v-if="client.slots.jijia.result && client.slots.jijia.result.rows.length === 0"
+            :class="describeZeroRowsNotice(client.slots.jijia.result).isWarning ? 'inline-banner' : 'id-muted'"
+            :role="describeZeroRowsNotice(client.slots.jijia.result).isWarning ? 'status' : undefined"
+          >
+            {{ describeZeroRowsNotice(client.slots.jijia.result).text }}
+          </div>
+
+          <div v-if="hasAnyReportResult" class="id-summary-meta">
+            <span v-if="client.slots.internal.result">
+              内部库（{{ client.slots.internal.capabilityLabel || '内部库' }}）：
+              <strong>{{ client.slots.internal.result.rows.length }} 行</strong> ·
+              数据时间 <span class="num">{{ formatDisplayTime(client.slots.internal.result.asOf) }}</span>
+              <span v-if="resultStateChip(client.slots.internal)" class="chip" :class="resultStateChip(client.slots.internal)!.cls">
+                {{ resultStateChip(client.slots.internal)!.text }}
+              </span>
+            </span>
+            <span v-if="client.slots.jijia.result">
+              积加（{{ client.slots.jijia.capabilityLabel || '积加只读' }}）：
+              <strong>{{ client.slots.jijia.result.rows.length }} 行</strong> ·
+              数据时间 <span class="num">{{ formatDisplayTime(client.slots.jijia.result.asOf) }}</span>
+              <span v-if="resultStateChip(client.slots.jijia)" class="chip" :class="resultStateChip(client.slots.jijia)!.cls">
+                {{ resultStateChip(client.slots.jijia)!.text }}
+              </span>
+            </span>
+          </div>
+        </ConsoleStatusCard>
       </template>
     </div>
   </section>
@@ -1477,6 +1474,21 @@ onMounted(() => {
 
 .id-table td.is-empty {
   color: var(--yfn-vs-missing-fg);
+}
+
+.id-summary-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--yfn-fs-xs);
+  color: var(--yfn-text-secondary);
+}
+
+.id-summary-meta > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 @media (max-width: 960px) {

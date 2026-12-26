@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RunConfigPicker from './RunConfigPicker.vue'
+import { getSpaceMeta, spaceForAgent, spaceForPackage, type ConsoleSpaceId } from './consoleSpaces'
+import type { JijiaState } from './internalData'
 import {
   buildDefaultInputs,
   normalizeTypedInputs,
@@ -109,6 +111,7 @@ const VOC_MARKETS: ReadonlyArray<{ code: string; label: string }> = [
 
 const props = withDefaults(
   defineProps<{
+    activeSpace: ConsoleSpaceId
     agents: readonly ConsoleAgentItem[]
     selectedAgent: AgentId
     models: readonly ConsoleModel[]
@@ -121,6 +124,10 @@ const props = withDefaults(
     packagesLoading?: boolean
     packagesError?: string
     packageSubmitting?: boolean
+    jijiaState?: JijiaState | null
+    draftText?: string
+    vocMarket?: string
+    packageInputsByKey?: Readonly<Record<string, Record<string, PackageScalar | ''>>>
   }>(),
   {
     submitting: false,
@@ -130,6 +137,10 @@ const props = withDefaults(
     packagesLoading: false,
     packagesError: '',
     packageSubmitting: false,
+    jijiaState: null,
+    draftText: undefined,
+    vocMarket: undefined,
+    packageInputsByKey: undefined,
   },
 )
 
@@ -143,10 +154,27 @@ const emit = defineEmits<{
   (e: 'update:run-override', value: RunOverride | null): void
   (e: 'clear-run-override'): void
   (e: 'go-settings', tab: 'agent' | 'global'): void
+  (e: 'update:draft-text', value: string): void
+  (e: 'update:voc-market', value: string): void
+  (e: 'update:package-inputs', key: string, values: Record<string, PackageScalar | ''>): void
 }>()
 
-const inputText = ref('')
-const vocMarket = ref('DE')
+const draftBySpace = ref<Record<ConsoleSpaceId, string>>({ ops: '', selection: '' })
+const inputText = computed<string>({
+  get: () => (props.draftText !== undefined ? props.draftText : draftBySpace.value[props.activeSpace] ?? ''),
+  set: (val: string) => {
+    draftBySpace.value = { ...draftBySpace.value, [props.activeSpace]: val }
+    emit('update:draft-text', val)
+  },
+})
+const localVocMarket = ref('DE')
+const vocMarket = computed<string>({
+  get: () => (props.vocMarket !== undefined ? props.vocMarket : localVocMarket.value),
+  set: (val: string) => {
+    localVocMarket.value = val
+    emit('update:voc-market', val)
+  },
+})
 const pickerOpen = ref(false)
 const isComposing = ref(false)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
@@ -249,11 +277,32 @@ function isAvailable(id: AgentId): boolean {
   return availabilityMap.value[id]
 }
 
-const activeMeta = computed<AgentCardMeta>(
-  () => AGENT_CARDS.find((c) => c.id === props.selectedAgent) ?? AGENT_CARDS[0]!,
+const spaceMeta = computed(() => getSpaceMeta(props.activeSpace))
+
+const spaceAgentCards = computed(() =>
+  AGENT_CARDS.filter((card) => spaceForAgent(card.id) === props.activeSpace),
 )
 
-const activeAvailable = computed(() => isAvailable(props.selectedAgent))
+const spacePackages = computed(() =>
+  props.activePackages.filter((pkg) => spaceForPackage(pkg) === props.activeSpace),
+)
+
+const jijiaChipText = computed(() => {
+  if (props.jijiaState === 'ready') return '积加已就绪'
+  if (props.jijiaState === 'unconfigured') return '积加未接入'
+  if (props.jijiaState === 'pendingApproval') return '积加待开通'
+  if (props.jijiaState === 'unavailable') return '积加暂不可用'
+  return '内部库 + 积加'
+})
+
+const activeMeta = computed<AgentCardMeta>(
+  () =>
+    spaceAgentCards.value.find((c) => c.id === props.selectedAgent) ??
+    spaceAgentCards.value[0] ??
+    AGENT_CARDS[0]!,
+)
+
+const activeAvailable = computed(() => isAvailable(activeMeta.value.id))
 
 const canSubmit = computed(
   () => !props.submitting && activeAvailable.value && inputText.value.trim() !== '',
@@ -279,7 +328,7 @@ function handleSubmit(): void {
   if (!canSubmit.value) return
   pickerOpen.value = false
   emit('submit', {
-    agent: props.selectedAgent,
+    agent: activeMeta.value.id,
     text: inputText.value.trim(),
     vocMarket: vocMarket.value,
   })
@@ -324,18 +373,36 @@ function enumSelectedIndex(field: PackageInputField): number {
   return opts.findIndex((opt) => opt === current || String(opt) === String(current))
 }
 
+function pkgDraftKey(): string {
+  const id = selectedPackage.value?.id ?? ''
+  const ver = selectedPackageVersion.value?.manifest.version ?? 0
+  return id && ver > 0 ? `${id}@${ver}` : ''
+}
+
+function updatePkgField(fieldId: string, val: PackageScalar | ''): void {
+  const next = { ...pkgInputs.value, [fieldId]: val }
+  pkgInputs.value = next
+  const key = pkgDraftKey()
+  if (key) emit('update:package-inputs', key, next)
+}
+
 function onPkgEnumChange(field: PackageInputField, event: Event): void {
   const select = event.target as HTMLSelectElement | null
   const idx = Number(select?.value ?? -1)
   const opts = field.options ?? []
   if (idx >= 0 && idx < opts.length) {
-    pkgInputs.value = { ...pkgInputs.value, [field.id]: opts[idx]! }
+    updatePkgField(field.id, opts[idx]!)
   }
 }
 
 function onPkgBooleanChange(field: PackageInputField, event: Event): void {
   const select = event.target as HTMLSelectElement | null
-  pkgInputs.value = { ...pkgInputs.value, [field.id]: select?.value === 'true' }
+  updatePkgField(field.id, select?.value === 'true')
+}
+
+function onPkgInputChange(field: PackageInputField, event: Event): void {
+  const raw = (event.target as HTMLInputElement | null)?.value ?? ''
+  updatePkgField(field.id, raw)
 }
 
 function handlePackageSubmit(): void {
@@ -357,9 +424,11 @@ function handlePackageSubmit(): void {
 
 watch(
   () => [selectedPackage.value?.id ?? '', selectedPackageVersion.value?.manifest.version ?? 0] as const,
-  () => {
+  ([pkgId, ver]) => {
     const fields = selectedPackageVersion.value?.manifest.inputs ?? []
-    pkgInputs.value = buildDefaultInputs(fields)
+    const key = pkgId && ver > 0 ? `${pkgId}@${ver}` : ''
+    const saved = key ? props.packageInputsByKey?.[key] : undefined
+    pkgInputs.value = saved ? { ...buildDefaultInputs(fields), ...saved } : buildDefaultInputs(fields)
     pkgFieldErrors.value = {}
     pkgFormError.value = ''
   },
@@ -388,8 +457,8 @@ onBeforeUnmount(() => {
   <section class="home-stage" aria-label="开始分析">
     <div class="home-wrap">
       <div class="home-head">
-        <h2>想分析什么？</h2>
-        <p>先选一种分析方式，再输入要调研的类目、产品或自家 ASIN / SKU。</p>
+        <h2>{{ spaceMeta.label }} · 开始分析</h2>
+        <p>{{ spaceMeta.description }}</p>
       </div>
 
       <div v-if="error || pkgFormError" class="inline-banner is-err home-err" role="alert">
@@ -463,31 +532,34 @@ onBeforeUnmount(() => {
             <input
               v-else-if="field.type === 'integer'"
               :id="`home-pkg-${field.id}`"
-              v-model="pkgInputs[field.id]"
+              :value="pkgInputs[field.id] ?? ''"
               type="number"
               step="1"
               :min="field.min"
               :max="field.max"
               class="field-input num"
               :disabled="packageSubmitting"
+              @input="onPkgInputChange(field, $event)"
             />
 
             <input
               v-else-if="field.type === 'date'"
               :id="`home-pkg-${field.id}`"
-              v-model="pkgInputs[field.id]"
+              :value="pkgInputs[field.id] ?? ''"
               type="date"
               class="field-input num"
               :disabled="packageSubmitting"
+              @input="onPkgInputChange(field, $event)"
             />
 
             <input
               v-else
               :id="`home-pkg-${field.id}`"
-              v-model="pkgInputs[field.id]"
+              :value="pkgInputs[field.id] ?? ''"
               type="text"
               class="field-input"
               :disabled="packageSubmitting"
+              @input="onPkgInputChange(field, $event)"
             />
 
             <span v-if="pkgFieldErrors[field.id]" class="home-pkg-ferr" role="alert">
@@ -540,7 +612,7 @@ onBeforeUnmount(() => {
           <div class="home-picked">
             <span class="chip chip-brand">已选：{{ activeMeta.name }}</span>
             <select
-              v-if="selectedAgent === 'voc'"
+              v-if="activeMeta.id === 'voc'"
               v-model="vocMarket"
               class="field-select home-market-select"
               :disabled="submitting || !activeAvailable"
@@ -592,14 +664,17 @@ onBeforeUnmount(() => {
       </template>
 
       <div class="home-group">
-        <h3>分析方式 <small>保留各自流程与报告结构</small></h3>
+        <h3>
+          {{ activeSpace === 'ops' ? '运营专项' : '选品专项' }}
+          <small>{{ activeSpace === 'ops' ? '各专项保持独立流程与口径' : '①② 各自独立，互不读取结果' }}</small>
+        </h3>
         <div class="home-cards" role="group" aria-label="选择分析方式">
           <button
-            v-for="card in AGENT_CARDS"
+            v-for="card in spaceAgentCards"
             :key="card.id"
             type="button"
             class="acard"
-            :aria-pressed="!isPackageSelected && selectedAgent === card.id ? 'true' : 'false'"
+            :aria-pressed="!isPackageSelected && activeMeta.id === card.id ? 'true' : 'false'"
             :aria-disabled="isAvailable(card.id) ? undefined : 'true'"
             :disabled="!isAvailable(card.id)"
             @click="selectCard(card.id)"
@@ -613,10 +688,35 @@ onBeforeUnmount(() => {
               <span class="chip">{{ card.group }}</span>
             </div>
           </button>
+
+          <button
+            v-if="activeSpace === 'ops'"
+            type="button"
+            class="acard"
+            @click="emit('open-internal-data')"
+          >
+            <div class="acard-hd">
+              <strong>内部数据查询</strong>
+              <span
+                class="chip"
+                :class="jijiaState === 'unconfigured' || jijiaState === 'unavailable' ? 'chip-warn' : 'chip-brand'"
+              >
+                {{ jijiaChipText }}
+              </span>
+            </div>
+            <span class="acard-desc">
+              支持单查内部库、单查积加，或两边一起查询对照；结果在右侧面板上下分块展示，不合并求和。
+            </span>
+            <div class="acard-foot">
+              <span class="chip">只读 · 0 付费</span>
+              <span class="tag">内部库</span>
+              <span class="tag">积加 MCP</span>
+            </div>
+          </button>
         </div>
       </div>
 
-      <div class="home-group">
+      <div v-if="activeSpace === 'ops' || spacePackages.length > 0" class="home-group">
         <div class="home-pkg-sec-hd">
           <h3>已启用功能包 <small>按固定口径只读分析，不调用付费服务</small></h3>
           <button type="button" class="btn btn-ghost btn-sm" @click="emit('open-packages')">
@@ -628,12 +728,12 @@ onBeforeUnmount(() => {
           <span>功能包暂不可用：{{ packagesError }}</span>
         </div>
 
-        <div v-else-if="packagesLoading && activePackages.length === 0" class="home-pkg-empty" role="status">
+        <div v-else-if="packagesLoading && spacePackages.length === 0" class="home-pkg-empty" role="status">
           正在加载已启用功能包…
         </div>
 
-        <div v-else-if="activePackages.length === 0" class="home-pkg-empty" role="status">
-          <span>当前还没有已启用的功能包。可在“功能包”中载入内置示例或上传 JSON 文件试跑启用。</span>
+        <div v-else-if="spacePackages.length === 0" class="home-pkg-empty" role="status">
+          <span>当前空间还没有已启用的功能包。可在“功能包”中载入内置示例或上传 JSON 文件试跑启用。</span>
           <button type="button" class="btn btn-sm" @click="emit('open-packages')">
             导入示例 / 管理功能包
           </button>
@@ -641,7 +741,7 @@ onBeforeUnmount(() => {
 
         <div v-else class="home-cards" role="group" aria-label="选择已启用功能包">
           <button
-            v-for="pkg in activePackages"
+            v-for="pkg in spacePackages"
             :key="pkg.id"
             type="button"
             class="acard"
@@ -661,30 +761,6 @@ onBeforeUnmount(() => {
               <span class="chip">功能包</span>
               <span class="tag">第 {{ pkg.activeVersion }} 版</span>
               <span class="tag">只读</span>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      <div class="home-group">
-        <h3>内部数据 <small>直查内部库，可与积加只读一起对照</small></h3>
-        <div class="home-cards" role="group" aria-label="内部数据查询入口">
-          <button
-            type="button"
-            class="acard"
-            @click="emit('open-internal-data')"
-          >
-            <div class="acard-hd">
-              <strong>内部数据查询</strong>
-              <span class="chip chip-brand">只读 · 0 付费</span>
-            </div>
-            <span class="acard-desc">
-              支持单查内部库、单查积加，或两边一起查询对照，各自标明来源与数据时间。
-            </span>
-            <div class="acard-foot">
-              <span class="chip">内部数据</span>
-              <span class="tag">内部库</span>
-              <span class="tag">积加 MCP</span>
             </div>
           </button>
         </div>

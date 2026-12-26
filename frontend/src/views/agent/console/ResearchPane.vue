@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConsolePaidBar from './ConsolePaidBar.vue'
+import ConsoleStatusCard from './ConsoleStatusCard.vue'
 import ConsoleSteps from './ConsoleSteps.vue'
 import RunConfigPicker from './RunConfigPicker.vue'
+import { buildResearchStatusCard } from './consoleSpaces'
 import {
   buildPaidBarSummary,
   canPerformSessionAction,
@@ -296,6 +298,20 @@ const runSummaryText = computed(() => {
 const hasRunOutcome = computed(() => {
   const st = session.value?.state
   return st === 'reported' || st === 'stopped' || st === 'interrupted' || st === 'failed'
+})
+
+const statusCardModel = computed(() => {
+  const s = session.value
+  if (!s) return null
+  return buildResearchStatusCard({
+    entryLabel: isCategory.value ? '① 类目市场调研' : '② 指定产品调研',
+    state: s.state,
+    hasPaidPlan: hasPlan.value,
+    hasReport: hasReport.value,
+    queuePosition: s.queuePosition ?? null,
+    waiting: Boolean(s.waiting),
+    partial: isPartialReport.value,
+  })
 })
 
 function scrollChatToBottom(): void {
@@ -1176,28 +1192,22 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
         </div>
       </details>
 
-      <!-- 7. Report Result Card -->
-      <div v-if="hasReport && session?.report" class="turn-bot">
-        <div v-if="confirmationVoid" class="inline-banner" role="status">
-          <span>调研范围已修改，下方报告对应修改前的范围，如需最新结果请重新确认生成。</span>
+      <!-- 7. Persistent Status Card (Opens Right Artifact Pane On Demand) -->
+      <div v-if="statusCardModel" class="turn-bot">
+        <div v-if="hasReport && confirmationVoid" class="inline-banner" role="status">
+          <span>调研范围已修改，当前报告对应修改前的范围，如需最新结果请重新确认生成。</span>
         </div>
-        <button
-          type="button"
-          class="result-card"
-          :class="{ 'is-open': reportOpen }"
-          :aria-expanded="reportOpen ? 'true' : 'false'"
-          @click="emit('toggle-report')"
+        <ConsoleStatusCard
+          :model="statusCardModel"
+          :report-open="reportOpen"
+          open-button-text="打开报告 →"
+          @open-report="emit('toggle-report')"
         >
-          <span class="result-card-main">
-            <span class="result-card-title">{{ session.report.title || '调研报告' }}</span>
-            <span class="result-card-sub">
-              观测时间：{{ formatLocalDateTime(session.report.observedAt) }} · 含一页纸与完整报告
-            </span>
-          </span>
-          <span class="tag tag-brand">
-            {{ reportOpen ? '右侧已打开 · 点击收起' : '点击在右侧打开 →' }}
-          </span>
-        </button>
+          <div v-if="hasReport && session?.report" class="ac-status-meta">
+            <span>{{ session.report.title || '调研报告' }}</span>
+            <span>观测时间：{{ formatLocalDateTime(session.report.observedAt) }} · 含一页纸与完整报告</span>
+          </div>
+        </ConsoleStatusCard>
       </div>
     </div>
   </div>

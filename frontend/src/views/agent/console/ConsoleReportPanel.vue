@@ -136,21 +136,22 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
         </button>
         <button
           type="button"
-          class="btn"
+          class="btn btn-sm"
+          data-expand-btn="true"
           :aria-pressed="full ? 'true' : 'false'"
-          :aria-label="full ? '退出占满主区' : '报告占满主区'"
+          :aria-label="full ? '还原窄栏' : '一键放大'"
           @click="emit('toggle-full')"
         >
-          {{ full ? '还原分栏' : '占满主区' }}
+          {{ full ? '还原窄栏' : '一键放大' }}
         </button>
         <button
           type="button"
-          class="btn btn-icon"
-          aria-label="关闭报告面板"
-          title="关闭报告面板"
+          class="btn btn-sm"
+          aria-label="收起报告面板"
+          title="收起报告面板"
           @click="emit('close')"
         >
-          ×
+          收起
         </button>
       </div>
     </header>

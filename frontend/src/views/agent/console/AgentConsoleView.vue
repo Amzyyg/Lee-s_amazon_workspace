@@ -5,19 +5,27 @@ import SessionControl from '../../../components/auth/SessionControl.vue'
 import { planWorkbenchReturn, WORKBENCH_PATH } from '../agentWorkspace'
 import { useResearchAgent } from '../research/useResearchAgent'
 import { useVocAgent } from '../voc/useVocAgent'
+import ConsoleArtifactPane, { type ArtifactPaneKind } from './ConsoleArtifactPane.vue'
 import ConsoleHome from './ConsoleHome.vue'
 import ConsoleLeftRail, { type RailSessionItem } from './ConsoleLeftRail.vue'
-import ConsoleReportPanel from './ConsoleReportPanel.vue'
 import ConsoleSettingsPane from './ConsoleSettingsPane.vue'
+import ConsoleSpaceBanner from './ConsoleSpaceBanner.vue'
 import DataSourcesPane from './DataSourcesPane.vue'
 import InternalDataPane from './InternalDataPane.vue'
 import PackageManagerPane from './PackageManagerPane.vue'
-import PackageReportView from './PackageReportView.vue'
 import PackageRunPane from './PackageRunPane.vue'
 import ResearchPane from './ResearchPane.vue'
 import VocPane from './VocPane.vue'
+import {
+  defaultAgentForSpace,
+  loadLastSpace,
+  saveLastSpace,
+  spaceForAgent,
+  spaceForPackage,
+  type ConsoleSpaceId,
+} from './consoleSpaces'
 import { useInternalData } from './internalData'
-import type { PackageInputsMap, PackageRecord } from './packageTypes'
+import type { PackageInputsMap, PackageRecord, PackageScalar } from './packageTypes'
 import { usePackageConsole } from './usePackageConsole'
 import {
   loadLastUsedAgent,
@@ -77,8 +85,29 @@ const productAgent = useResearchAgent('product')
 const vocAgent = useVocAgent()
 
 const initialRouteAgent = parseExplicitAgentParam(route.params.agent)
-const activeAgent = ref<AgentId>(initialRouteAgent ?? loadLastUsedAgent() ?? 'category')
+const initialLastAgent = loadLastUsedAgent()
+const initialSpace: ConsoleSpaceId = initialRouteAgent
+  ? spaceForAgent(initialRouteAgent)
+  : (loadLastSpace() ?? (initialLastAgent ? spaceForAgent(initialLastAgent) : 'ops'))
+const activeSpace = ref<ConsoleSpaceId>(initialSpace)
+const activeAgent = ref<AgentId>(
+  initialRouteAgent ??
+    (initialLastAgent && spaceForAgent(initialLastAgent) === initialSpace
+      ? initialLastAgent
+      : defaultAgentForSpace(initialSpace)),
+)
 const consoleMode = ref<'home' | 'agent' | 'package' | 'packages' | 'sources' | 'settings' | 'internal'>('home')
+
+interface SpaceViewSnapshot {
+  mode: 'home' | 'agent' | 'package' | 'internal'
+  agent: AgentId
+  packageId: string | null
+}
+
+const lastViewBySpace = ref<Record<ConsoleSpaceId, SpaceViewSnapshot>>({
+  ops: { mode: 'home', agent: 'voc', packageId: null },
+  selection: { mode: 'home', agent: 'category', packageId: null },
+})
 const inHome = computed(() => consoleMode.value === 'home')
 const inSettings = computed(() => consoleMode.value === 'settings')
 const inPackages = computed(() => consoleMode.value === 'packages')
@@ -99,6 +128,18 @@ const leftCollapsed = ref<boolean>(
 )
 const homeSubmitting = ref(false)
 const homeError = ref('')
+const homeDraftBySpace = ref<Record<ConsoleSpaceId, string>>({ ops: '', selection: '' })
+const homeVocMarket = ref('DE')
+const homePkgInputsByKey = ref<Record<string, Record<string, PackageScalar | ''>>>({})
+
+function updateHomeDraftText(val: string): void {
+  homeDraftBySpace.value = { ...homeDraftBySpace.value, [activeSpace.value]: val }
+}
+
+function updateHomePackageInputs(key: string, values: Record<string, PackageScalar | ''>): void {
+  if (!key) return
+  homePkgInputsByKey.value = { ...homePkgInputsByKey.value, [key]: { ...values } }
+}
 
 const reportOpen = ref(false)
 const reportFull = ref(false)
@@ -154,13 +195,30 @@ const packageTitlesById = computed<Record<string, string>>(() => {
   return map
 })
 
+const packagesById = computed<Record<string, PackageRecord>>(() => {
+  const map: Record<string, PackageRecord> = {}
+  for (const pkg of pkgConsole.packages.value) map[pkg.id] = pkg
+  return map
+})
+
 const selectedPackageRecord = computed<PackageRecord | null>(() => {
   const id = selectedPackageId.value ?? pkgConsole.currentRun.value?.packageId ?? null
   if (!id) return null
   return pkgConsole.packages.value.find((p) => p.id === id) ?? null
 })
 
+const hasInternalReport = computed(() =>
+  Boolean(internalData.slots.internal.result || internalData.slots.jijia.result),
+)
+
+const artifactKind = computed<ArtifactPaneKind>(() => {
+  if (inInternalData.value) return 'internal'
+  if (inPackageRun.value) return 'package'
+  return 'agent'
+})
+
 const hasActiveReport = computed(() => {
+  if (inInternalData.value) return hasInternalReport.value
   if (inPackageRun.value) return Boolean(pkgConsole.currentRun.value?.report)
   if (activeAgent.value === 'voc') return Boolean(activeVocSession.value?.report)
   return Boolean(activeResearchSession.value?.report)
@@ -172,7 +230,6 @@ const showTopReportBtn = computed(
     !inPackages.value &&
     !inSources.value &&
     !inHome.value &&
-    !inInternalData.value &&
     hasActiveReport.value,
 )
 
@@ -350,7 +407,9 @@ function handleToggleReport(): void {
   reportOpen.value = true
   reportFull.value = false
   downloadError.value = ''
-  if (!inPackageRun.value && reportTab.value === 'onepage') void loadOnePage(false)
+  if (!inPackageRun.value && !inInternalData.value && reportTab.value === 'onepage') {
+    void loadOnePage(false)
+  }
 }
 
 function handleReportTabChange(nextTab: 'onepage' | 'full'): void {
@@ -395,7 +454,66 @@ function toggleLeftRail(): void {
 
 const returnMode = ref<'home' | 'agent' | 'package' | 'internal'>('home')
 
+function syncSpace(space: ConsoleSpaceId): void {
+  if (activeSpace.value !== space) {
+    activeSpace.value = space
+  }
+  saveLastSpace(space)
+}
+
+function handleSelectSpace(nextSpace: ConsoleSpaceId): void {
+  if (nextSpace === activeSpace.value) return
+  if (
+    consoleMode.value === 'home' ||
+    consoleMode.value === 'agent' ||
+    consoleMode.value === 'package' ||
+    consoleMode.value === 'internal'
+  ) {
+    lastViewBySpace.value[activeSpace.value] = {
+      mode: consoleMode.value,
+      agent: activeAgent.value,
+      packageId: selectedPackageId.value,
+    }
+  }
+  syncSpace(nextSpace)
+  closeReportPanel(false)
+
+  const restored = lastViewBySpace.value[nextSpace]
+  const fallbackAgent = defaultAgentForSpace(nextSpace, consoleStore.agents.value)
+  const targetAgent =
+    spaceForAgent(restored.agent) === nextSpace ? restored.agent : fallbackAgent
+
+  activeAgent.value = targetAgent
+  selectedPackageId.value = restored.packageId
+  consoleMode.value = restored.mode
+  if (restored.mode === 'internal') {
+    internalVisited.value = true
+  }
+  if (restored.mode === 'agent') {
+    if (route.params.agent !== targetAgent) {
+      void router.replace({ name: 'agent-console', params: { agent: targetAgent }, query: route.query })
+    }
+  } else if (route.params.agent) {
+    void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
+  }
+  collapseLeftRailIfNarrow(true)
+}
+
+function handleRetryHistory(): void {
+  const ids: readonly AgentId[] = activeSpace.value === 'selection' ? ['category', 'product'] : ['voc']
+  for (const id of ids) {
+    if (!isAgentAvailable(id)) continue
+    if (id === 'category') void categoryAgent.listSessions()
+    else if (id === 'product') void productAgent.listSessions()
+    else void vocAgent.listSessions()
+  }
+  if (activeSpace.value === 'ops') {
+    void pkgConsole.loadRuns()
+  }
+}
+
 function selectAgent(id: AgentId): void {
+  syncSpace(spaceForAgent(id))
   saveLastUsedAgent(id)
   saveLastUsedPackage(null)
   selectedPackageId.value = null
@@ -441,6 +559,7 @@ function hasAgentContent(id: AgentId): boolean {
 }
 
 function handleSelectHomeAgent(id: AgentId): void {
+  syncSpace(spaceForAgent(id))
   activeAgent.value = id
   selectedPackageId.value = null
   saveLastUsedAgent(id)
@@ -452,6 +571,7 @@ function handleSelectHomeAgent(id: AgentId): void {
 }
 
 function handleSelectHomePackage(packageId: string): void {
+  syncSpace(spaceForPackage(packagesById.value[packageId]))
   selectedPackageId.value = packageId
   saveLastUsedPackage(packageId)
   homeError.value = ''
@@ -461,6 +581,10 @@ function handleNewAnalysis(): void {
   consoleMode.value = 'home'
   homeError.value = ''
   packageFocusStepId.value = null
+  selectedPackageId.value = null
+  if (spaceForAgent(activeAgent.value) !== activeSpace.value) {
+    activeAgent.value = defaultAgentForSpace(activeSpace.value, consoleStore.agents.value)
+  }
   closeReportPanel(false)
   if (route.params.agent) {
     void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
@@ -489,6 +613,12 @@ async function handleHomeSubmitPackage(payload: {
       homeError.value = res.message || '启动功能包失败，请稍后重试'
       return
     }
+    const pkgKey = `${payload.packageId}@${payload.version}`
+    if (Object.hasOwn(homePkgInputsByKey.value, pkgKey)) {
+      const next = { ...homePkgInputsByKey.value }
+      delete next[pkgKey]
+      homePkgInputsByKey.value = next
+    }
     consoleMode.value = 'package'
     if (route.params.agent) {
       void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
@@ -507,6 +637,7 @@ async function handleSelectPackageRun(runId: string): Promise<void> {
   consoleMode.value = 'package'
   const summary = pkgConsole.runs.value.find((r) => r.id === runId)
   selectedPackageId.value = summary?.packageId ?? null
+  syncSpace(spaceForPackage(summary?.packageId ? packagesById.value[summary.packageId] : null))
   if (route.params.agent) {
     void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
   }
@@ -514,10 +645,12 @@ async function handleSelectPackageRun(runId: string): Promise<void> {
   await pkgConsole.openRun(runId)
   if (pkgConsole.currentRun.value) {
     selectedPackageId.value = pkgConsole.currentRun.value.packageId
+    syncSpace(spaceForPackage(packagesById.value[pkgConsole.currentRun.value.packageId]))
   }
 }
 
 function handleOpenPackageFromManager(packageId: string): void {
+  syncSpace(spaceForPackage(packagesById.value[packageId]))
   selectedPackageId.value = packageId
   saveLastUsedPackage(packageId)
   pkgConsole.clearCurrentRun()
@@ -531,6 +664,7 @@ function handleOpenPackageFromManager(packageId: string): void {
 }
 
 function openInternalData(): void {
+  syncSpace('ops')
   internalVisited.value = true
   closeReportPanel(false)
   consoleMode.value = 'internal'
@@ -612,6 +746,7 @@ async function handleHomeSubmit(payload: {
         homeError.value = vocAgent.actionError.value || '查询可用数据失败，请稍后重试'
         return
       }
+      homeDraftBySpace.value = { ...homeDraftBySpace.value, [spaceForAgent('voc')]: '' }
       selectAgent('voc')
       closeReportPanel(false)
       onePageHtml.value = ''
@@ -630,6 +765,7 @@ async function handleHomeSubmit(payload: {
     target.resetToNew()
     const res = await target.sendMessage(text, ov)
     if (res) {
+      homeDraftBySpace.value = { ...homeDraftBySpace.value, [spaceForAgent(agent)]: '' }
       if (ov) consoleStore.clearRunOverride(agent)
       if (res.state === 'running' || res.state === 'queued') handleRunStarted()
     } else if (!target.currentSession.value) {
@@ -746,9 +882,6 @@ function watchAgentRunOutcome(
           if (nextState === 'reported' && hasRep === 1) {
             onePageHtml.value = ''
             loadedOnePageKey.value = ''
-            reportOpen.value = true
-            reportFull.value = false
-            if (reportTab.value === 'onepage') void loadOnePage(true)
           }
           await refreshList()
           const postSummary = sessionsByAgent.value[id].find((item) => item.id === sessId)
@@ -773,21 +906,12 @@ watch(
     const r = pkgConsole.currentRun.value
     return [r?.id ?? null, r?.state ?? null, r?.report ? 1 : 0] as const
   },
-  ([runId, nextState, hasRep], [prevId, prevState]) => {
+  ([runId, nextState], [prevId, prevState]) => {
     if (!runId || prevId !== runId) return
     const wasLive = prevState === 'running' || prevState === 'queued'
     const nowLive = nextState === 'running' || nextState === 'queued'
     if (prevState !== nextState && (wasLive || nowLive)) {
       void consoleStore.loadConsole()
-    }
-    if (
-      wasLive &&
-      (nextState === 'done' || nextState === 'partial') &&
-      hasRep === 1 &&
-      consoleMode.value === 'package'
-    ) {
-      reportOpen.value = true
-      reportFull.value = false
     }
   },
 )
@@ -817,7 +941,11 @@ watch(
       }
       return
     }
-    if (next === activeAgent.value && consoleMode.value === 'agent') return
+    if (next === activeAgent.value && consoleMode.value === 'agent') {
+      syncSpace(spaceForAgent(next))
+      return
+    }
+    syncSpace(spaceForAgent(next))
     selectedPackageId.value = null
     if (next !== activeAgent.value) {
       activeAgent.value = next
@@ -858,7 +986,9 @@ function onDocumentKeydown(e: KeyboardEvent): void {
     e.preventDefault()
     reportFull.value = false
     void nextTick(() => {
-      const expandBtn = reportWrapEl.value?.querySelector<HTMLButtonElement>('button[aria-pressed]')
+      const expandBtn =
+        reportWrapEl.value?.querySelector<HTMLButtonElement>('[data-expand-btn="true"]') ??
+        reportWrapEl.value?.querySelector<HTMLButtonElement>('button[aria-pressed]')
       expandBtn?.focus()
     })
     return
@@ -882,14 +1012,19 @@ async function initConsole(): Promise<void> {
   const boot = await consoleStore.loadConsole()
   if (!boot) return
   if (inHome.value && initialRouteAgent === null && !isAgentAvailable(activeAgent.value)) {
-    const fallback = boot.agents.find((a) => a.available)
-    if (fallback) activeAgent.value = fallback.id
+    const spaceFallback = defaultAgentForSpace(activeSpace.value, boot.agents)
+    if (isAgentAvailable(spaceFallback)) {
+      activeAgent.value = spaceFallback
+    }
   }
   ensureAgentListLoaded(activeAgent.value)
   for (const item of boot.agents) {
     if (item.available && item.id !== activeAgent.value) ensureAgentListLoaded(item.id)
   }
   void initPackagesSafe()
+  if (!internalData.optionsLoaded.value && !internalData.optionsLoading.value) {
+    void internalData.loadOptions()
+  }
 }
 
 onMounted(() => {
@@ -933,8 +1068,7 @@ onBeforeUnmount(() => {
           <span>← 工作台</span>
         </a>
 
-        <h1 class="topbar-title">{{ topTitle }}</h1>
-        <span v-if="topStatusChip" class="chip" :class="topStatusChip.cls">{{ topStatusChip.text }}</span>
+        <h1 class="topbar-title">Agent 经营台</h1>
 
         <div class="spacer"></div>
 
@@ -947,24 +1081,19 @@ onBeforeUnmount(() => {
           <span class="num">{{ runningSlotText }}</span>
         </span>
 
-        <button
-          v-if="showTopReportBtn"
-          type="button"
-          class="btn"
-          :class="{ 'btn-primary': showReportPanel }"
-          :aria-expanded="showReportPanel ? 'true' : 'false'"
-          :aria-label="showReportPanel ? '收起报告面板' : '查看报告面板'"
-          @click="handleToggleReport"
-        >
-          {{ showReportPanel ? '收起报告' : '查看报告' }}
-        </button>
-
         <SessionControl variant="agent" />
       </header>
 
       <div class="workspace" :class="{ 'is-left-collapsed': leftCollapsed }">
+        <div
+          v-if="!leftCollapsed"
+          class="ac-narrow-backdrop"
+          aria-hidden="true"
+          @click="collapseLeftRailIfNarrow(true)"
+        ></div>
         <div ref="leftRailWrapEl" class="ac-rail-wrap">
           <ConsoleLeftRail
+            :active-space="activeSpace"
             :agents="consoleStore.agents.value"
             :active-agent="activeAgent"
             :active-session-id="activeSessionId"
@@ -977,6 +1106,8 @@ onBeforeUnmount(() => {
             :active-package-run-id="pkgConsole.currentRun.value?.id ?? null"
             :selected-package-id="selectedPackageId"
             :active-packages="pkgConsole.activePackages.value"
+            :packages-by-id="packagesById"
+            :jijia-state="internalData.options.value?.jijia.state ?? null"
             :collapsed="leftCollapsed"
             :sessions-by-agent="sessionsByAgent"
             :loading-by-agent="loadingByAgent"
@@ -986,12 +1117,14 @@ onBeforeUnmount(() => {
             :package-runs-loading="pkgConsole.runsLoading.value"
             :package-runs-error="pkgConsole.runsError.value"
             :resolve-mark="consoleStore.resolveHistoryMark"
+            @select-space="handleSelectSpace"
             @new-analysis="handleNewAnalysis"
             @select-agent="selectAgent"
             @select-package="handleOpenPackageFromManager"
             @open-internal-data="openInternalData"
             @select-session="handleSelectSession"
             @select-package-run="handleSelectPackageRun"
+            @retry-history="handleRetryHistory"
             @open-packages="openPackages"
             @open-sources="openSources"
             @open-settings="openSettings('global')"
@@ -1006,6 +1139,14 @@ onBeforeUnmount(() => {
           }"
         >
           <section ref="convAreaEl" class="conv-area" tabindex="-1" aria-label="智能体对话与工作区">
+            <ConsoleSpaceBanner
+              :space="activeSpace"
+              :title="topTitle"
+              :status-chip="topStatusChip"
+              :can-open-report="showTopReportBtn"
+              :report-open="showReportPanel"
+              @toggle-report="handleToggleReport"
+            />
             <div
               v-if="consoleStore.consoleError.value && !consoleStore.bootstrap.value"
               class="conv-scroll"
@@ -1068,6 +1209,7 @@ onBeforeUnmount(() => {
 
             <ConsoleHome
               v-else-if="inHome"
+              :active-space="activeSpace"
               :agents="consoleStore.agents.value"
               :selected-agent="activeAgent"
               :models="consoleStore.models.value"
@@ -1080,6 +1222,13 @@ onBeforeUnmount(() => {
               :packages-loading="pkgConsole.packagesLoading.value"
               :packages-error="pkgConsole.packagesError.value"
               :package-submitting="homePackageSubmitting"
+              :jijia-state="internalData.options.value?.jijia.state ?? null"
+              :draft-text="homeDraftBySpace[activeSpace]"
+              :voc-market="homeVocMarket"
+              :package-inputs-by-key="homePkgInputsByKey"
+              @update:draft-text="updateHomeDraftText"
+              @update:voc-market="homeVocMarket = $event"
+              @update:package-inputs="updateHomePackageInputs"
               @select-agent="handleSelectHomeAgent"
               @select-package="handleSelectHomePackage"
               @submit="handleHomeSubmit"
@@ -1121,8 +1270,10 @@ onBeforeUnmount(() => {
               <InternalDataPane
                 :client="internalData"
                 :delayed-dataset-keys="pkgConsole.delayedSourceKeys.value"
+                :report-open="showReportPanel && inInternalData"
                 @go-settings="openSettings('global')"
                 @open-sources="openSources"
+                @open-report="handleToggleReport"
               />
             </div>
 
@@ -1202,77 +1353,30 @@ onBeforeUnmount(() => {
           </section>
 
           <div v-if="showReportPanel" ref="reportWrapEl" class="ac-report-slot">
-            <section
-              v-if="inPackageRun && pkgConsole.currentRun.value?.report"
-              class="report-area"
-              aria-label="功能包报告面板"
-            >
-              <header class="rep-head">
-                <div class="ctl-grp">
-                  <button
-                    type="button"
-                    class="btn narrow-back-btn"
-                    aria-label="返回步骤"
-                    @click="closeReportPanel(true)"
-                  >
-                    ← 步骤
-                  </button>
-                  <strong class="ac-pkg-rep-title">{{ pkgConsole.currentRun.value.report.title }}</strong>
-                </div>
-                <div class="ctl-grp">
-                  <button
-                    type="button"
-                    class="btn"
-                    :aria-pressed="reportFull ? 'true' : 'false'"
-                    :aria-label="reportFull ? '退出占满主区' : '报告占满主区'"
-                    @click="reportFull = !reportFull"
-                  >
-                    {{ reportFull ? '还原分栏' : '占满主区' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-icon"
-                    aria-label="关闭报告面板"
-                    title="关闭报告面板"
-                    @click="closeReportPanel(true)"
-                  >
-                    ×
-                  </button>
-                </div>
-              </header>
-              <div class="rep-scroll">
-                <PackageReportView
-                  :report="pkgConsole.currentRun.value.report"
-                  :steps="pkgConsole.currentRun.value.steps"
-                  :run-state="pkgConsole.currentRun.value.state"
-                  :run-gaps="pkgConsole.currentRun.value.gaps"
-                  :updated-at="pkgConsole.currentRun.value.updatedAt"
-                  @locate-step="handleLocatePackageStep"
-                />
-              </div>
-            </section>
-
-            <template v-else>
-              <div v-if="downloadError" class="inline-banner is-err ac-dl-err" role="alert">
-                <span>{{ downloadError }}</span>
-              </div>
-              <ConsoleReportPanel
-                :agent-id="activeAgent"
-                :research-session="activeResearchSession"
-                :voc-session="activeVocSession"
-                :tab="reportTab"
-                :full="reportFull"
-                :one-page-html="onePageHtml"
-                :one-page-loading="onePageLoading"
-                :one-page-error="onePageError"
-                :downloading="downloading"
-                @update:tab="handleReportTabChange"
-                @toggle-full="reportFull = !reportFull"
-                @close="closeReportPanel(true)"
-                @download="handleDownload"
-                @reload-onepage="loadOnePage(true)"
-              />
-            </template>
+            <ConsoleArtifactPane
+              :kind="artifactKind"
+              :full="reportFull"
+              :agent-id="activeAgent"
+              :research-session="activeResearchSession"
+              :voc-session="activeVocSession"
+              :report-tab="reportTab"
+              :one-page-html="onePageHtml"
+              :one-page-loading="onePageLoading"
+              :one-page-error="onePageError"
+              :downloading="downloading"
+              :download-error="downloadError"
+              :package-run="pkgConsole.currentRun.value"
+              :internal-slot="internalData.slots.internal"
+              :jijia-slot="internalData.slots.jijia"
+              :jijia-preview="internalData.options.value?.jijia.preview === true"
+              :delayed-dataset-keys="pkgConsole.delayedSourceKeys.value"
+              @update:report-tab="handleReportTabChange"
+              @toggle-full="reportFull = !reportFull"
+              @close="closeReportPanel(true)"
+              @download="handleDownload"
+              @reload-onepage="loadOnePage(true)"
+              @locate-step="handleLocatePackageStep"
+            />
           </div>
         </main>
       </div>

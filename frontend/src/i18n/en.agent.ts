@@ -8,4 +8,12 @@ export const enAgent = {
   'agent.productResearch.title': 'Product Research',
   'agent.nav.vocAnalysis': 'Operations · VOC',
   'agent.vocAnalysis.title': 'VOC analysis',
+  'agent.space.ops': 'Operations Space',
+  'agent.space.selection': 'Product Dev · Selection Space',
+  'agent.space.reserved': 'Review / Finance & Procurement',
+  'agent.space.reservedTag': 'Phase 2',
+  'agent.artifact.open': 'Open Report',
+  'agent.artifact.close': 'Collapse',
+  'agent.artifact.expand': 'Expand',
+  'agent.artifact.restore': 'Restore Split',
 }

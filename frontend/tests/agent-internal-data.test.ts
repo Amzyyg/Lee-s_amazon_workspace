@@ -558,13 +558,13 @@ describe('useInternalData composable workflow and isolation safeguards', () => {
   })
 })
 
-describe('Agent console UI structure for three left-rail sections & internal data pane', () => {
-  it('left rail renders three sections, keeps existing entries, scrolls via rail-body, and omits redundant wording', () => {
+describe('Agent console UI structure for space-based left rail & internal data pane', () => {
+  it('left rail renders space switcher, space-scoped shortcuts, scrolls via rail-body, and omits redundant wording', () => {
     const rail = readSource('ConsoleLeftRail.vue')
     assert.match(rail, /class="rail-body"/)
-    assert.match(rail, /<div class="rail-sec-hd">选品<\/div>/)
-    assert.match(rail, /<div class="rail-sec-hd">运营<\/div>/)
-    assert.match(rail, /<div class="rail-sec-hd">内部数据<\/div>/)
+    assert.match(rail, /岗位空间/)
+    assert.match(rail, /运营专项直达/)
+    assert.match(rail, /选品专项直达/)
     assert.match(rail, /内部数据查询/)
     assert.match(rail, /新建分析/)
     assert.match(rail, /搜索历史记录/)

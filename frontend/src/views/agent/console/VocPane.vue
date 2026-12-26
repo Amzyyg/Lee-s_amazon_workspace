@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ConsoleStatusCard from './ConsoleStatusCard.vue'
 import ConsoleSteps from './ConsoleSteps.vue'
 import RunConfigPicker from './RunConfigPicker.vue'
+import { buildVocStatusCard } from './consoleSpaces'
 import {
   canPerformSessionAction,
   formatReconnectNotice,
@@ -176,6 +178,21 @@ const runSummaryText = computed(() => {
   if (!r) return '未记录'
   const base = `${r.channel} / ${r.model}`
   return r.thinking ? `${base} · 思考:${THINKING_LABELS[r.thinking]}` : `${base} · 无思考档`
+})
+
+const vocStatusCard = computed(() => {
+  const s = session.value
+  if (!s) return null
+  const label = s.scope?.sku ? `单 ASIN VOC（${s.scope.sku} · ${s.scope.market}）` : '单 ASIN VOC'
+  return buildVocStatusCard({
+    title: label,
+    state: s.state,
+    hasReport: Boolean(s.report),
+    queuePosition: s.queuePosition ?? null,
+    done: s.progress?.done ?? 0,
+    total: s.progress?.total ?? 0,
+    partial: isPartialReport.value,
+  })
 })
 
 function formatKnownUnits(returned: number | null, ordered: number | null): string {
@@ -859,26 +876,21 @@ function handleStopRun(): void {
           </div>
         </details>
 
-        <button
-          type="button"
-          class="result-card"
-          :class="{ 'is-open': reportOpen }"
-          :aria-expanded="reportOpen ? 'true' : 'false'"
-          @click="emit('toggle-report')"
+        <ConsoleStatusCard
+          v-if="vocStatusCard"
+          :model="vocStatusCard"
+          :report-open="reportOpen"
+          open-button-text="打开报告 →"
+          @open-report="emit('toggle-report')"
         >
-          <span class="result-card-main">
-            <span class="result-card-title">
-              {{ session.scope?.title || session.scope?.sku || session.request.input || 'VOC 分析报告' }}
-            </span>
-            <span class="result-card-sub">
+          <div class="ac-status-meta">
+            <span>{{ session.scope?.title || session.scope?.sku || session.request.input || 'VOC 分析报告' }}</span>
+            <span>
               站点：{{ session.scope?.market || session.request.market || '未知' }} ·
               时间：{{ session.scope?.from || '未知' }} ~ {{ session.scope?.to || '未知' }} · 含一页纸与完整报告
             </span>
-          </span>
-          <span class="tag tag-brand">
-            {{ reportOpen ? '右侧已打开 · 点击收起' : '点击在右侧打开 →' }}
-          </span>
-        </button>
+          </div>
+        </ConsoleStatusCard>
 
         <div class="ctl-grp">
           <button type="button" class="btn" :disabled="pending" @click="startEditRange">修改范围重新分析</button>
@@ -977,6 +989,14 @@ function handleStopRun(): void {
           </div>
         </div>
       </section>
+      <!-- Persistent Status Card for Active / Queued / Pending States -->
+      <ConsoleStatusCard
+        v-if="!agent.sessionLoading.value && vocStatusCard && session && session.state !== 'reported'"
+        :model="vocStatusCard"
+        :report-open="reportOpen"
+        open-button-text="打开报告 →"
+        @open-report="emit('toggle-report')"
+      />
     </div>
   </div>
 </template>

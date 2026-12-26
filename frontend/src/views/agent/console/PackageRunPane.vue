@@ -87,7 +87,9 @@ export function buildSavedRunInputItems(
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import ConsoleStatusCard from './ConsoleStatusCard.vue'
 import PackageReportView from './PackageReportView.vue'
+import { buildPackageStatusCard } from './consoleSpaces'
 import {
   isTerminalPackageRunState,
   normalizeTypedInputs,
@@ -487,6 +489,20 @@ const stepsSummary = computed(() => {
   return `已完成 ${doneCount} / ${total} 步`
 })
 
+const packageStatusCard = computed(() => {
+  const run = activeRun.value
+  if (!run || isTrial.value) return null
+  const doneSteps = run.steps.filter((s) => s.state === 'done').length
+  return buildPackageStatusCard({
+    title: run.title || manifest.value?.title || '功能包运行',
+    state: run.state,
+    hasReport: Boolean(run.report),
+    queuePosition: run.queuePosition ?? null,
+    doneSteps,
+    totalSteps: run.steps.length,
+  })
+})
+
 async function handleStart(): Promise<void> {
   if (!props.packageRecord || !effectiveVersion.value || !manifest.value) return
   localError.value = ''
@@ -820,27 +836,22 @@ async function handleStop(): Promise<void> {
               </div>
             </div>
 
-            <button
-              v-if="!isTrial && hasReport && !reportOpen"
-              type="button"
-              class="result-card"
-              @click="emit('toggle-report')"
+            <ConsoleStatusCard
+              v-if="packageStatusCard"
+              :model="packageStatusCard"
+              :report-open="reportOpen"
+              open-button-text="打开报告 →"
+              @open-report="emit('toggle-report')"
             >
-              <div class="result-card-main">
-                <span class="result-card-title">{{ activeRun.report!.title }}</span>
-                <span class="result-card-sub">
-                  共 {{ activeRun.report!.blocks.length }} 个结果块 · 点此打开右侧报告面板
+              <div v-if="hasReport && activeRun.report" class="ac-status-meta">
+                <span>{{ activeRun.report.title }}</span>
+                <span>
+                  共 {{ activeRun.report.blocks.length }} 个结果块{{
+                    reportOpen ? ' · 点击报告中的数据来源可定位上方对应步骤' : ''
+                  }}
                 </span>
               </div>
-              <span class="btn btn-sm btn-primary">查看报告</span>
-            </button>
-            <div
-              v-else-if="!isTrial && hasReport && reportOpen"
-              class="prun-open-note"
-              role="status"
-            >
-              <span>已在右侧展示报告（共 {{ activeRun.report!.blocks.length }} 个结果块）；点击报告中的数据来源可定位上方对应步骤。</span>
-            </div>
+            </ConsoleStatusCard>
 
             <div v-if="isTrial && hasReport" class="prun-trial-report">
               <PackageReportView
