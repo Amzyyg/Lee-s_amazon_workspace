@@ -8,7 +8,7 @@ export type ExportFormat = 'md' | 'html'
 export type HistoryMarkKind = 'waiting' | 'error' | 'running' | 'unread'
 export type ChannelProtocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages'
 export type ProbeKind = 'stream' | 'tool' | 'thinking'
-export type McpProviderId = 'sellersprite' | 'xydc'
+export type McpProviderId = 'sellersprite' | 'xydc' | 'jijia'
 export type McpKeyState = 'missing' | 'active' | 'verified' | 'rejected' | 'unavailable'
 
 export const THINKING_LEVELS: readonly ThinkingLevel[] = ['low', 'medium', 'high', 'xhigh']
@@ -264,7 +264,7 @@ function parseProtocol(v: unknown): ChannelProtocol | null {
 
 function parseMcpService(v: unknown): McpService | null {
   const o = asObj(v)
-  if (!o || (o.providerId !== 'sellersprite' && o.providerId !== 'xydc')) return null
+  if (!o || (o.providerId !== 'sellersprite' && o.providerId !== 'xydc' && o.providerId !== 'jijia')) return null
   const ks = o.keyState
   const keyState: McpKeyState =
     ks === 'missing' || ks === 'active' || ks === 'verified' || ks === 'rejected' || ks === 'unavailable'

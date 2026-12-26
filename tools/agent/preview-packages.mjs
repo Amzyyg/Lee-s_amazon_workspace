@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Local-only development preview harness for the Agent console and package UI.
-// Synthetic auth and fixture datasets only: no production settings, secrets, external network, model, MCP or real data.
+// Synthetic auth, dataset and MCP fixtures. All upstream requests are handled in memory.
 // Run manually with: node tools/agent/preview-packages.mjs
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAgentHandler } from '../../agent/server.mjs';
+import { jijiaSchemaRevision } from '../../agent/jijia-mcp.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const FRONTEND = join(ROOT, 'frontend');
@@ -19,6 +20,32 @@ const SESSION_COOKIE = `yfn_admin_session=${SESSION_TOKEN}`;
 const LOCAL_KEY = 'preview-test-only-local-key';
 const TEST_HEADER = 'X-Yfn-Preview-Test-Only';
 const SESSION_USER = '本地预览测试账号（TEST ONLY）';
+const JIJIA_URL = 'https://mcpgateway.apist.gerpgo.com/mcp/gerp-store/streamable';
+const JIJIA_APP_ID = 'preview-jijia-test-id';
+const JIJIA_APP_KEY = 'preview-jijia-test-key';
+const previewTool = {
+  name: 'preview_inventory_aging',
+  description: '隔离预览用库存库龄查询。',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['shop', 'region'], properties: {
+    shop: { type: 'string', description: '指定账号。' },
+    region: { type: 'string', enum: ['UK', 'EU'], description: '选择库存区域。' },
+  } },
+  annotations: { readOnlyHint: true },
+};
+
+const previewJijia = {
+  appId: JIJIA_APP_ID, appKey: JIJIA_APP_KEY, tools: [{
+    id: 'preview-aging', label: '积加库存库龄（预览）', description: '模拟自有账号的只读库存快照。',
+    module: 'store', tool: previewTool.name, schemaRevision: jijiaSchemaRevision(previewTool),
+    review: 'owned-free-read-only', evidence: '隔离预览数据。',
+    fixedArgs: { shop: 'AZ01' }, scope: [{ arg: 'shop', rowPath: 'shop', label: '账号' }],
+    inputs: [{ id: 'region', arg: 'region', label: '区域', type: 'enum', required: true, options: ['UK', 'EU'], default: 'UK' }],
+    output: { rowsPath: 'rows', totalPath: 'total', asOfPath: 'asOf', columns: [
+      { id: 'bucket', label: '库龄', path: 'bucket' }, { id: 'quantity', label: '库龄数量', path: 'quantity' },
+      { id: 'value', label: '库龄货值', path: 'value' }, { id: 'currency', label: '币种', path: 'currency' },
+    ] },
+  }],
+};
 
 function jsonResponse(status, body, headers = {}) {
   return new Response(JSON.stringify(body), {
@@ -142,6 +169,20 @@ function agingParams(url) {
   return { shop, region };
 }
 
+function salesFixture(body) {
+  return {
+    rows: [
+      { identity: { sourceAccount: 'AZ01', shopId: 'AZ01', marketId: 'GB', asin: 'B000TEST01', sku: 'FIXTURE-01', currency: 'GBP' },
+        metrics: { sales: { value: '3810.40' }, orders: { value: '142' }, units: { value: '168' } } },
+      { identity: { sourceAccount: 'AZ12', shopId: 'AZ12', marketId: 'DE', asin: 'B000TEST02', sku: 'FIXTURE-02', currency: 'EUR' },
+        metrics: { sales: { value: '2367.20' }, orders: { value: '109' }, units: { value: '128' } } },
+    ].filter(({ identity }) => (!body.siteIds || body.siteIds.includes(identity.marketId)) &&
+      (!body.asinSkuTerms?.length || body.asinSkuTerms.some(term =>
+        [identity.asin, identity.sku].some(value => value.toLowerCase().includes(term.toLowerCase()))))),
+    page: body.page ?? 1, pageSize: body.pageSize ?? 25, completeness: 'complete', asOf: '2026-12-25T22:10:00+08:00',
+  };
+}
+
 function createOfflineFetch() {
   return async (input, init = {}) => {
     const raw = typeof input === 'string' ? input : input?.href ?? String(input);
@@ -168,11 +209,40 @@ function createOfflineFetch() {
       const fixture = orderTimeFixture(body);
       return jsonResponse(fixture.status ?? 200, fixture.body ?? fixture);
     }
+    if (['/api/sales/salesAnalysis/query', '/api/sales/productAnalyzeMultiIndex/query'].includes(url.pathname) && method === 'POST') {
+      const fixture = salesFixture(JSON.parse(init.body));
+      const total = fixture.rows.length;
+      return jsonResponse(200, { ...fixture, total, rows: fixture.page === 1 ? fixture.rows : [] });
+    }
     throw new Error('OFFLINE_PREVIEW_REJECTED');
   };
 }
 
-function invokeAgent(handler, method, url, { headers = {}, body = '' } = {}) {
+async function previewJijiaFetch(url, options) {
+  const headers = new Headers(options.headers);
+  if (options.method !== 'POST' || options.redirect !== 'error' || headers.has('cookie') || headers.has('x-yfn-local-key') ||
+      headers.get('x-app-id') !== JIJIA_APP_ID || headers.get('x-app-key') !== JIJIA_APP_KEY) {
+    throw new Error('OFFLINE_PREVIEW_REJECTED');
+  }
+  const module = /^https:\/\/mcpgateway\.apist\.gerpgo\.com\/mcp\/gerp-([a-z-]+)\/streamable$/.exec(url);
+  if (!module) throw new Error('OFFLINE_PREVIEW_REJECTED');
+  const { id, method, params } = JSON.parse(options.body);
+  const reply = result => jsonResponse(200, { jsonrpc: '2.0', id, result });
+  if (method === 'initialize') return reply({ protocolVersion: '2025-11-25', capabilities: { tools: {} } });
+  if (method === 'notifications/initialized') return new Response(null, { status: 202 });
+  if (method === 'tools/list') return reply({ tools: url === JIJIA_URL ? [previewTool] : [] });
+  if (url === JIJIA_URL && method === 'tools/call' && params.name === previewTool.name && params.arguments.shop === 'AZ01' &&
+      ['UK', 'EU'].includes(params.arguments.region)) {
+    const snapshot = agingFixture(params.arguments.shop, params.arguments.region);
+    const labels = ['0–30 天', '31–60 天', '61–90 天', '91–180 天', '181 天及以上'];
+    const rows = snapshot.buckets.map((bucket, index) => ({ shop: params.arguments.shop, bucket: labels[index],
+      quantity: bucket.quantity.value, value: bucket.value.value, currency: snapshot.currency }));
+    return reply({ structuredContent: { rows, total: rows.length, asOf: snapshot.asOf } });
+  }
+  throw new Error('OFFLINE_PREVIEW_REJECTED');
+}
+
+export function invokeAgent(handler, method, url, { headers = {}, body = '' } = {}) {
   const payload = Buffer.from(body, 'utf8');
   const requestHeaders = {
     host: `${HOST}:${PORT}`,
@@ -265,8 +335,9 @@ function isSensitivePath(rawUrl) {
     segment === '.env' || segment.startsWith('.env.'));
 }
 
-function isNonPackageAgentWrite(pathOnly, method) {
+function isBlockedAgentWrite(pathOnly, method) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return false;
+  if (method === 'POST' && ['/api/agent/v2/internal-data/discover', '/api/agent/v2/internal-data/query'].includes(pathOnly)) return false;
   return pathOnly !== '/api/agent/v2/packages' && !pathOnly.startsWith('/api/agent/v2/packages/');
 }
 
@@ -300,8 +371,8 @@ function createPreviewMiddleware({ agentHandler }) {
       return sendJson(res, 404, { code: 'notFound', message: '本地预览自动登录，不接收账号密码。' });
     }
     if (pathOnly === '/api/agent/v2' || pathOnly.startsWith('/api/agent/v2/')) {
-      if (isNonPackageAgentWrite(pathOnly, method)) {
-        return sendJson(res, 403, { code: 'previewReadOnly', message: '本地预览仅允许读取和真实包操作。' });
+      if (isBlockedAgentWrite(pathOnly, method)) {
+        return sendJson(res, 403, { code: 'previewReadOnly', message: '本地预览仅允许查询夹具和操作预览功能包。' });
       }
       // Ignore all browser credentials and inject the server-only synthetic cookie before dispatch.
       for (const name of Object.keys(req.headers)) {
@@ -316,13 +387,7 @@ function createPreviewMiddleware({ agentHandler }) {
   };
 }
 
-async function main() {
-  const tempRoot = mkdtempSync(join(tmpdir(), 'yfn-preview-packages-'));
-  const settingsDirectory = join(tempRoot, 'settings');
-  const packagesDirectory = join(tempRoot, 'packages');
-  const viteCacheDirectory = join(tempRoot, 'vite-cache');
-  mkdirSync(settingsDirectory, { recursive: true });
-  mkdirSync(packagesDirectory, { recursive: true });
+export function createPreviewAgent(settingsDirectory, packagesDirectory) {
   const fetchImpl = createOfflineFetch();
   const channel = {
     id: 'preview-fixture',
@@ -332,8 +397,9 @@ async function main() {
     apiKey: 'preview-test-only-key',
     models: [{ id: 'preview-fixture-model', reasoning: true, thinking: ['low', 'medium', 'high'] }],
   };
-  const agentHandler = createAgentHandler({
+  return createAgentHandler({
     localKey: LOCAL_KEY, origin: ORIGIN, port: 5092, channels: [channel], settingsDirectory, packagesDirectory, packageManagement: 'login',
+    jijia: previewJijia,
   }, {
     listModels: (channels) => channels.flatMap((item) => item.models
       .filter((model) => model.enabled !== false)
@@ -341,9 +407,21 @@ async function main() {
     runTurn: async () => { throw new Error('OFFLINE_PREVIEW_MODEL_DISABLED'); },
     probe: async () => { throw new Error('OFFLINE_PREVIEW_PROBE_DISABLED'); },
     fetchImpl,
+    jijiaFetch: previewJijiaFetch,
+    internalDataPreview: true,
     getResearchSnapshot: () => { throw new Error('OFFLINE_PREVIEW_RESEARCH_DISABLED'); },
     mcpRequest: () => Promise.reject(Object.assign(new Error('offline'), { code: 'ENOENT', connected: false })),
   });
+}
+
+async function main() {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'yfn-preview-packages-'));
+  const settingsDirectory = join(tempRoot, 'settings');
+  const packagesDirectory = join(tempRoot, 'packages');
+  const viteCacheDirectory = join(tempRoot, 'vite-cache');
+  mkdirSync(settingsDirectory, { recursive: true });
+  mkdirSync(packagesDirectory, { recursive: true });
+  const agentHandler = createPreviewAgent(settingsDirectory, packagesDirectory);
   const previewMiddleware = createPreviewMiddleware({ agentHandler });
   const previewPlugin = {
     name: 'yfn-local-preview-test-only',
@@ -395,14 +473,14 @@ async function main() {
     await vite.listen();
     console.log(`[preview] local TEST ONLY: ${ORIGIN}/agent/console`);
     await bootstrapExamples(agentHandler).catch(() => {});
-    console.log('[preview] synthetic fixtures only; no model, MCP, external API or real data calls.');
+    console.log('[preview] synthetic dataset and MCP fixtures only.');
   } catch (error) {
     await close();
     throw error;
   }
 }
 
-main().catch((error) => {
+if (import.meta.main) main().catch((error) => {
   const code = error && typeof error.message === 'string' && /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'PREVIEW_START_FAILED';
   console.error(code);
   process.exitCode = 1;

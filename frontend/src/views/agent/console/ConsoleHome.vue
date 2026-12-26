@@ -139,6 +139,7 @@ const emit = defineEmits<{
   (e: 'submit', payload: { agent: AgentId; text: string; vocMarket: string }): void
   (e: 'submit-package', payload: { packageId: string; version: number; inputs: PackageInputsMap }): void
   (e: 'open-packages'): void
+  (e: 'open-internal-data'): void
   (e: 'update:run-override', value: RunOverride | null): void
   (e: 'clear-run-override'): void
   (e: 'go-settings', tab: 'agent' | 'global'): void
@@ -591,7 +592,7 @@ onBeforeUnmount(() => {
       </template>
 
       <div class="home-group">
-        <h3>分析方式 <small>保留各自专用流程与报告结构</small></h3>
+        <h3>分析方式 <small>保留各自流程与报告结构</small></h3>
         <div class="home-cards" role="group" aria-label="选择分析方式">
           <button
             v-for="card in AGENT_CARDS"
@@ -660,6 +661,30 @@ onBeforeUnmount(() => {
               <span class="chip">功能包</span>
               <span class="tag">第 {{ pkg.activeVersion }} 版</span>
               <span class="tag">只读</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <div class="home-group">
+        <h3>内部数据 <small>直查内部库，可与积加只读一起对照</small></h3>
+        <div class="home-cards" role="group" aria-label="内部数据查询入口">
+          <button
+            type="button"
+            class="acard"
+            @click="emit('open-internal-data')"
+          >
+            <div class="acard-hd">
+              <strong>内部数据查询</strong>
+              <span class="chip chip-brand">只读 · 0 付费</span>
+            </div>
+            <span class="acard-desc">
+              支持单查内部库、单查积加，或两边一起查询对照，各自标明来源与数据时间。
+            </span>
+            <div class="acard-foot">
+              <span class="chip">内部数据</span>
+              <span class="tag">内部库</span>
+              <span class="tag">积加 MCP</span>
             </div>
           </button>
         </div>

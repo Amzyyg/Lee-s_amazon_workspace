@@ -23,6 +23,7 @@ const emit = defineEmits<{
 const PROVIDER_NAMES: Record<McpProviderId, string> = {
   sellersprite: '卖家精灵',
   xydc: '西柚',
+  jijia: '积加 ERP',
 }
 
 const KEY_STATE_META: Record<McpKeyState, { label: string; cls: string }> = {
@@ -67,11 +68,13 @@ interface ServiceUiState {
 const drafts = reactive<Record<McpProviderId, ServiceDraft>>({
   sellersprite: { enabled: false, agents: [], tools: [], maxBillableCalls: 0 },
   xydc: { enabled: false, agents: [], tools: [], maxBillableCalls: 0 },
+  jijia: { enabled: false, agents: [], tools: [], maxBillableCalls: 0 },
 })
 
 const ui = reactive<Record<McpProviderId, ServiceUiState>>({
   sellersprite: { saving: false, probing: false, confirmingProbe: false, error: '', conflict: false, probeResult: null },
   xydc: { saving: false, probing: false, confirmingProbe: false, error: '', conflict: false, probeResult: null },
+  jijia: { saving: false, probing: false, confirmingProbe: false, error: '', conflict: false, probeResult: null },
 })
 
 const refreshing = ref(false)
@@ -79,11 +82,13 @@ const refreshing = ref(false)
 const baseDrafts = reactive<Record<McpProviderId, ServiceDraft | null>>({
   sellersprite: null,
   xydc: null,
+  jijia: null,
 })
 
 const baseRevisions = reactive<Record<McpProviderId, number | null>>({
   sellersprite: null,
   xydc: null,
+  jijia: null,
 })
 
 const forceSyncProviders = new Set<McpProviderId>()
@@ -125,8 +130,14 @@ function syncServiceFromServer(svc: McpService): void {
 }
 
 const services = computed<McpService[]>(() => sharedConsoleMcps.value)
+const researchServices = computed<McpService[]>(() =>
+  services.value.filter((s) => s.providerId !== 'jijia'),
+)
+const jijiaService = computed<McpService | null>(
+  () => services.value.find((s) => s.providerId === 'jijia') ?? null,
+)
 const allOffline = computed(
-  () => services.value.length > 0 && services.value.every((s) => s.keyState === 'unavailable'),
+  () => researchServices.value.length > 0 && researchServices.value.every((s) => s.keyState === 'unavailable'),
 )
 
 watch(
@@ -299,12 +310,12 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
       MCP 数据代理服务当前离线，无法保存开关或发起连接测试。对话与仅用已有数据的调研不受影响。
     </div>
 
-    <div v-if="services.length === 0" class="set-sub">
-      当前暂无可用的 MCP 数据服务配置。
+    <div v-if="researchServices.length === 0" class="set-sub">
+      当前暂无可用的调研 MCP 数据服务配置。
     </div>
 
     <div v-else class="ch-stack">
-      <article v-for="svc in services" :key="svc.providerId" class="mcp-card">
+      <article v-for="svc in researchServices" :key="svc.providerId" class="mcp-card">
         <div class="mcp-hd">
           <div class="ch-name-row">
             <span class="ch-name">{{ PROVIDER_NAMES[svc.providerId] }}</span>
@@ -518,6 +529,37 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
         </div>
       </article>
     </div>
+
+    <article class="mcp-card" aria-label="积加 ERP 自有只读说明">
+      <div class="mcp-hd">
+        <div class="ch-name-row">
+          <span class="ch-name">积加 ERP（自有只读）</span>
+          <span class="tag tag-brand">内部数据查询</span>
+          <span v-if="jijiaService" class="tag" :class="KEY_STATE_META[jijiaService.keyState].cls">
+            {{ KEY_STATE_META[jijiaService.keyState].label }}
+          </span>
+          <span class="tag">自有免费 · 全 ERP 共 60 次/分</span>
+        </div>
+      </div>
+      <div class="mcp-body">
+        <div class="mcp-row">
+          <span class="mcp-k">账号与权限口径</span>
+          <div class="mcp-v">
+            <span class="set-sub">
+              请由管理员在经营台服务端通过 jijia 配置项统一配置积加只读账号（不在系统 MCP 密钥页配置）。管理员共用仅授权必要只读的积加账号；部分工具不控数据权限且同令牌权限相同。仅开放服务端核准的自有只读工具，不接第三方付费工具与任何写操作，也不会自动带入内部库数据外发。
+            </span>
+          </div>
+        </div>
+        <div class="mcp-row">
+          <span class="mcp-k">工具查看与授权</span>
+          <div class="mcp-v">
+            <span class="set-sub">
+              可在「内部数据查询」按模块查看待开通的工具名与参数，再由管理员在经营台服务端精确授权；经营台页面不支持直接输入密钥或批准工具。
+            </span>
+          </div>
+        </div>
+      </div>
+    </article>
   </section>
 </template>
 

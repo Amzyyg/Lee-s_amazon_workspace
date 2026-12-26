@@ -10,11 +10,13 @@ import ConsoleLeftRail, { type RailSessionItem } from './ConsoleLeftRail.vue'
 import ConsoleReportPanel from './ConsoleReportPanel.vue'
 import ConsoleSettingsPane from './ConsoleSettingsPane.vue'
 import DataSourcesPane from './DataSourcesPane.vue'
+import InternalDataPane from './InternalDataPane.vue'
 import PackageManagerPane from './PackageManagerPane.vue'
 import PackageReportView from './PackageReportView.vue'
 import PackageRunPane from './PackageRunPane.vue'
 import ResearchPane from './ResearchPane.vue'
 import VocPane from './VocPane.vue'
+import { useInternalData } from './internalData'
 import type { PackageInputsMap, PackageRecord } from './packageTypes'
 import { usePackageConsole } from './usePackageConsole'
 import {
@@ -69,18 +71,21 @@ const router = useRouter()
 
 const consoleStore = useAgentConsole()
 const pkgConsole = usePackageConsole()
+const internalData = useInternalData()
 const categoryAgent = useResearchAgent('category')
 const productAgent = useResearchAgent('product')
 const vocAgent = useVocAgent()
 
 const initialRouteAgent = parseExplicitAgentParam(route.params.agent)
 const activeAgent = ref<AgentId>(initialRouteAgent ?? loadLastUsedAgent() ?? 'category')
-const consoleMode = ref<'home' | 'agent' | 'package' | 'packages' | 'sources' | 'settings'>('home')
+const consoleMode = ref<'home' | 'agent' | 'package' | 'packages' | 'sources' | 'settings' | 'internal'>('home')
 const inHome = computed(() => consoleMode.value === 'home')
 const inSettings = computed(() => consoleMode.value === 'settings')
 const inPackages = computed(() => consoleMode.value === 'packages')
 const inSources = computed(() => consoleMode.value === 'sources')
 const inPackageRun = computed(() => consoleMode.value === 'package')
+const inInternalData = computed(() => consoleMode.value === 'internal')
+const internalVisited = ref(false)
 const selectedPackageId = ref<string | null>(null)
 const homePackageSubmitting = ref(false)
 const packageFocusStepId = ref<string | null>(null)
@@ -109,6 +114,7 @@ const probeResult = ref<ProbeResult | null>(null)
 const probeTarget = ref<ModelChoice | null>(null)
 
 const leftRailWrapEl = ref<HTMLElement | null>(null)
+const convAreaEl = ref<HTMLElement | null>(null)
 const toggleRailBtnEl = ref<HTMLButtonElement | null>(null)
 const settingsTriggerEl = ref<HTMLElement | null>(null)
 const reportOpenerEl = ref<HTMLElement | null>(null)
@@ -166,6 +172,7 @@ const showTopReportBtn = computed(
     !inPackages.value &&
     !inSources.value &&
     !inHome.value &&
+    !inInternalData.value &&
     hasActiveReport.value,
 )
 
@@ -179,6 +186,7 @@ const topTitle = computed(() => {
   }
   if (inPackages.value) return '功能包管理'
   if (inSources.value) return '数据来源'
+  if (inInternalData.value) return '内部数据查询'
   if (inHome.value) return '开始分析'
   if (inPackageRun.value) {
     return pkgConsole.currentRun.value?.title || selectedPackageRecord.value?.title || '功能包运行'
@@ -193,6 +201,7 @@ const topTitle = computed(() => {
 })
 
 const topStatusChip = computed<{ text: string; cls: string } | null>(() => {
+  if (inInternalData.value) return { text: '只读 · 0 付费', cls: 'chip-brand' }
   if (inSettings.value || inPackages.value || inSources.value || inHome.value) return null
   if (inPackageRun.value) {
     const st = pkgConsole.currentRun.value?.state
@@ -359,12 +368,32 @@ async function handleDownload(format: ExportFormat): Promise<void> {
   if (!res.ok && res.error) downloadError.value = res.error
 }
 
+function moveFocusOutOfRail(preferMain: boolean): void {
+  if (typeof document === 'undefined') return
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement)) return
+  if (!leftRailWrapEl.value?.contains(active)) return
+  const target = preferMain
+    ? (convAreaEl.value ?? toggleRailBtnEl.value)
+    : (toggleRailBtnEl.value ?? convAreaEl.value)
+  if (target?.isConnected) target.focus({ preventScroll: true })
+  else active.blur()
+}
+
+function collapseLeftRailIfNarrow(preferMain = true): void {
+  if (typeof window === 'undefined' || window.innerWidth > 960) return
+  moveFocusOutOfRail(preferMain)
+  leftCollapsed.value = true
+}
+
 function toggleLeftRail(): void {
-  leftCollapsed.value = !leftCollapsed.value
+  const next = !leftCollapsed.value
+  if (next) moveFocusOutOfRail(false)
+  leftCollapsed.value = next
   saveRailCollapsed(leftCollapsed.value)
 }
 
-const returnMode = ref<'home' | 'agent' | 'package'>('home')
+const returnMode = ref<'home' | 'agent' | 'package' | 'internal'>('home')
 
 function selectAgent(id: AgentId): void {
   saveLastUsedAgent(id)
@@ -382,7 +411,7 @@ function selectAgent(id: AgentId): void {
     void router.replace({ name: 'agent-console', params: { agent: id }, query: route.query })
   }
   ensureAgentListLoaded(id)
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  collapseLeftRailIfNarrow(true)
 }
 
 function hasAgentContent(id: AgentId): boolean {
@@ -436,7 +465,7 @@ function handleNewAnalysis(): void {
   if (route.params.agent) {
     void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
   }
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  collapseLeftRailIfNarrow(true)
 }
 
 async function handleHomeSubmitPackage(payload: {
@@ -481,7 +510,7 @@ async function handleSelectPackageRun(runId: string): Promise<void> {
   if (route.params.agent) {
     void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
   }
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  collapseLeftRailIfNarrow(true)
   await pkgConsole.openRun(runId)
   if (pkgConsole.currentRun.value) {
     selectedPackageId.value = pkgConsole.currentRun.value.packageId
@@ -498,21 +527,44 @@ function handleOpenPackageFromManager(packageId: string): void {
   if (route.params.agent) {
     void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
   }
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  collapseLeftRailIfNarrow(true)
+}
+
+function openInternalData(): void {
+  internalVisited.value = true
+  closeReportPanel(false)
+  consoleMode.value = 'internal'
+  if (route.params.agent) {
+    void router.replace({ name: 'agent-console', params: { agent: '' }, query: route.query })
+  }
+  if (!pkgConsole.sourcesLoaded.value && !pkgConsole.sourcesLoading.value) {
+    void pkgConsole.loadSources()
+  }
+  collapseLeftRailIfNarrow(true)
 }
 
 function openPackages(): void {
-  if (consoleMode.value === 'home' || consoleMode.value === 'agent' || consoleMode.value === 'package') {
+  if (
+    consoleMode.value === 'home' ||
+    consoleMode.value === 'agent' ||
+    consoleMode.value === 'package' ||
+    consoleMode.value === 'internal'
+  ) {
     returnMode.value = consoleMode.value
   }
   closeReportPanel(false)
   consoleMode.value = 'packages'
   void pkgConsole.loadPackages()
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  collapseLeftRailIfNarrow(true)
 }
 
 function openSources(): void {
-  if (consoleMode.value === 'home' || consoleMode.value === 'agent' || consoleMode.value === 'package') {
+  if (
+    consoleMode.value === 'home' ||
+    consoleMode.value === 'agent' ||
+    consoleMode.value === 'package' ||
+    consoleMode.value === 'internal'
+  ) {
     returnMode.value = consoleMode.value
   }
   closeReportPanel(false)
@@ -520,7 +572,10 @@ function openSources(): void {
   if (!pkgConsole.sourcesLoaded.value && !pkgConsole.sourcesLoading.value) {
     void pkgConsole.loadSources()
   }
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  if (!internalData.optionsLoaded.value && !internalData.optionsLoading.value) {
+    void internalData.loadOptions()
+  }
+  collapseLeftRailIfNarrow(true)
 }
 
 function closeOverlayPane(): void {
@@ -596,7 +651,7 @@ async function handleSelectSession(id: AgentId, sessionId: string): Promise<void
   }
   const summary = sessionsByAgent.value[id].find((s) => s.id === sessionId)
   consoleStore.markSessionSeen(id, sessionId, summary?.updatedAt)
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) leftCollapsed.value = true
+  collapseLeftRailIfNarrow(true)
   if (id === 'category') await categoryAgent.openSession(sessionId)
   else if (id === 'product') await productAgent.openSession(sessionId)
   else await vocAgent.openSession(sessionId)
@@ -611,7 +666,12 @@ function openSettings(tab: 'agent' | 'global'): void {
     const summary = sessionsByAgent.value[activeAgent.value].find((s) => s.id === curId)
     consoleStore.markSessionSeen(activeAgent.value, curId, summary?.updatedAt)
   }
-  if (consoleMode.value === 'home' || consoleMode.value === 'agent' || consoleMode.value === 'package') {
+  if (
+    consoleMode.value === 'home' ||
+    consoleMode.value === 'agent' ||
+    consoleMode.value === 'package' ||
+    consoleMode.value === 'internal'
+  ) {
     returnMode.value = consoleMode.value
   }
   settingsTab.value = tab
@@ -620,9 +680,7 @@ function openSettings(tab: 'agent' | 'global'): void {
   consoleStore.settingsError.value = ''
   consoleStore.settingsConflict.value = false
   void consoleStore.loadConsole()
-  if (typeof window !== 'undefined' && window.innerWidth <= 960) {
-    leftCollapsed.value = true
-  }
+  collapseLeftRailIfNarrow(true)
 }
 
 function closeSettings(): void {
@@ -759,6 +817,7 @@ watch(
       }
       return
     }
+    if (next === activeAgent.value && consoleMode.value === 'agent') return
     selectedPackageId.value = null
     if (next !== activeAgent.value) {
       activeAgent.value = next
@@ -786,6 +845,7 @@ function onDocumentClick(e: MouseEvent): void {
     toggleRailBtnEl.value &&
     !toggleRailBtnEl.value.contains(target)
   ) {
+    moveFocusOutOfRail(false)
     leftCollapsed.value = true
   }
 }
@@ -913,7 +973,10 @@ onBeforeUnmount(() => {
             :in-packages="inPackages"
             :in-sources="inSources"
             :in-package-run="inPackageRun"
+            :in-internal-data="inInternalData"
             :active-package-run-id="pkgConsole.currentRun.value?.id ?? null"
+            :selected-package-id="selectedPackageId"
+            :active-packages="pkgConsole.activePackages.value"
             :collapsed="leftCollapsed"
             :sessions-by-agent="sessionsByAgent"
             :loading-by-agent="loadingByAgent"
@@ -924,6 +987,9 @@ onBeforeUnmount(() => {
             :package-runs-error="pkgConsole.runsError.value"
             :resolve-mark="consoleStore.resolveHistoryMark"
             @new-analysis="handleNewAnalysis"
+            @select-agent="selectAgent"
+            @select-package="handleOpenPackageFromManager"
+            @open-internal-data="openInternalData"
             @select-session="handleSelectSession"
             @select-package-run="handleSelectPackageRun"
             @open-packages="openPackages"
@@ -939,7 +1005,7 @@ onBeforeUnmount(() => {
             'is-report-full': showReportPanel && reportFull,
           }"
         >
-          <section class="conv-area" aria-label="智能体对话与工作区">
+          <section ref="convAreaEl" class="conv-area" tabindex="-1" aria-label="智能体对话与工作区">
             <div
               v-if="consoleStore.consoleError.value && !consoleStore.bootstrap.value"
               class="conv-scroll"
@@ -992,7 +1058,11 @@ onBeforeUnmount(() => {
               :sources="pkgConsole.sources.value"
               :loading="pkgConsole.sourcesLoading.value"
               :error="pkgConsole.sourcesError.value"
-              @refresh="pkgConsole.loadSources()"
+              :jijia-state="internalData.options.value?.jijia.state ?? null"
+              :jijia-capabilities="internalData.options.value?.jijia.capabilities ?? []"
+              :jijia-preview="internalData.options.value?.jijia.preview === true"
+              @refresh="pkgConsole.loadSources(); internalData.loadOptions()"
+              @open-internal-data="openInternalData"
               @close="closeOverlayPane"
             />
 
@@ -1015,6 +1085,7 @@ onBeforeUnmount(() => {
               @submit="handleHomeSubmit"
               @submit-package="handleHomeSubmitPackage"
               @open-packages="openPackages"
+              @open-internal-data="openInternalData"
               @update:run-override="consoleStore.setRunOverride(activeAgent, $event)"
               @clear-run-override="consoleStore.clearRunOverride(activeAgent)"
               @go-settings="openSettings"
@@ -1032,7 +1103,7 @@ onBeforeUnmount(() => {
             />
 
             <div
-              v-else-if="consoleStore.bootstrap.value && !activeAvailable"
+              v-else-if="consoleStore.bootstrap.value && !inInternalData && !activeAvailable"
               class="conv-scroll"
             >
               <div class="conv-stream">
@@ -1040,6 +1111,19 @@ onBeforeUnmount(() => {
                   <span>当前智能体（{{ activeAgentName }}）尚未在服务端配置，暂不可用。</span>
                 </div>
               </div>
+            </div>
+
+            <div
+              v-if="internalVisited"
+              v-show="!(consoleStore.consoleError.value && !consoleStore.bootstrap.value) && inInternalData"
+              class="ac-pane-slot"
+            >
+              <InternalDataPane
+                :client="internalData"
+                :delayed-dataset-keys="pkgConsole.delayedSourceKeys.value"
+                @go-settings="openSettings('global')"
+                @open-sources="openSources"
+              />
             </div>
 
             <div
@@ -1198,6 +1282,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ac-rail-wrap { display: contents; }
+.conv-area:focus:not(:focus-visible) { outline: none; }
 .ac-pane-slot { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .ac-report-slot { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ac-dl-err { margin: 8px 12px 0; flex: none; }

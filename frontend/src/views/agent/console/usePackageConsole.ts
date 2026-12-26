@@ -513,6 +513,11 @@ export function usePackageConsole() {
   const sourcesLoaded = ref(false)
   const sourcesLoading = ref(false)
   const sourcesError = ref('')
+  const delayedSourceKeys = computed<string[]>(() =>
+    sources.value
+      .filter((item) => item.availability === 'delayed')
+      .map((item) => `${item.id}@${item.version}`),
+  )
 
   const runs = shallowRef<PackageRunSummary[]>([])
   const runsLoading = ref(false)
@@ -1035,6 +1040,7 @@ export function usePackageConsole() {
     sourcesLoaded,
     sourcesLoading,
     sourcesError,
+    delayedSourceKeys,
     runs,
     runsLoading,
     runsError,

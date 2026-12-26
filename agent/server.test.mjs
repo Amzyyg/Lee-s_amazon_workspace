@@ -20,6 +20,66 @@ const config = {
     apiKey: 'provider', models: [{ id: 'model', reasoning: false }] }]
 };
 
+test('internal data uses the Agent login and same-origin gates and can read without Jijia', async () => {
+  const f = fixture();
+  const root = '/internal-data';
+  const options = await f.request(root + '/options');
+  assert.equal(options.status, 200);
+  assert.equal(options.json.jijia.state, 'unconfigured');
+  assert.equal(f.checks.length, 1);
+  const request = { source: 'internal', capabilityId: 'inventory_aging@1', revision: '1', params: {} };
+  assert.equal((await f.request(root + '/options', undefined, { cookie: '' })).status, 401);
+  assert.equal((await f.request(root + '/query', request, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await f.request(root + '/query', { ...request, revision: 'old' })).status, 409);
+  assert.equal((await f.request(root + '/query', { ...request, capabilityId: 'unknown@1' })).status, 403);
+  assert.equal((await f.request(root + '/query', { ...request, extra: true })).status, 400);
+  assert.equal((await f.request(root + '/discover', { module: 'store' })).status, 503);
+  f.packageRead = () => Response.json({ rowCount: 0, asOf: '2020-06-01', completeness: 'complete' });
+  const result = await f.request(root + '/query', request);
+  assert.equal(result.status, 200);
+  assert.equal(result.json.state, 'incomplete');
+  assert.equal(result.json.asOf, '2020-06-01');
+  assert.deepEqual(result.json.rows, []);
+  assert.match(result.json.gaps.join(' '), /早于上海昨日/);
+  f.packageRead = () => {
+    f.auth = 401;
+    return Response.json({ rowCount: 0, completeness: 'complete' });
+  };
+  const revoked = await f.request(root + '/query', request);
+  assert.equal(revoked.status, 401);
+  assert.equal(revoked.json.error.code, 'loginRequired');
+  assert.equal(Object.hasOwn(revoked.json, 'rows'), false);
+});
+
+test('internal data uses the shared slots and cancels work when the client disconnects', async () => {
+  const f = fixture();
+  const reads = [];
+  f.packageRead = (_url, { signal }) => {
+    const pending = Promise.withResolvers();
+    signal.addEventListener('abort', () => pending.reject(signal.reason), { once: true });
+    reads.push({ signal, pending, response: f.response });
+    return pending.promise;
+  };
+  const body = { source: 'internal', capabilityId: 'inventory_aging@1', revision: '1', params: {} };
+  const path = '/internal-data/query';
+  const first = f.request(path, body);
+  await setImmediate();
+  const second = f.request(path, body);
+  await setImmediate();
+  assert.equal((await f.request(path, body)).status, 429);
+  reads[0].response.emit('close');
+  assert.equal(reads[0].signal.aborted, true);
+  assert.equal((await first).text, '');
+  const replacement = f.request(path, body);
+  await setImmediate();
+  assert.equal(reads.length, 3);
+  reads.slice(1).forEach(({ pending }) => pending.resolve(Response.json({ rowCount: 0, completeness: 'empty' })));
+  for (const result of await Promise.all([second, replacement])) {
+    assert.equal(result.status, 200);
+    assert.equal(result.json.state, 'empty');
+  }
+});
+
 function fixture(overrides = {}, create = createAgentHandler) {
   const state = { auth: 204, checks: [], turns: [], vocRequests: [] };
   const handler = create({ ...config, ...overrides }, {

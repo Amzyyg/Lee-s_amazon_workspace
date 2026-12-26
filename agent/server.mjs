@@ -7,6 +7,7 @@ import { createSettingsStore } from './settings.mjs';
 import { createResearchHandler } from './research/handler.mjs';
 import { createVocHandler } from './voc/handler.mjs';
 import { createPackageHandler } from './packages/handler.mjs';
+import { createInternalData, internalDataPath } from './internal-data.mjs';
 
 const prefix = '/api/agent/v2';
 const packagesPath = prefix + '/packages';
@@ -62,7 +63,8 @@ async function bodyOf(req, limit) {
   return 400;
 }
 
-export function createAgentHandler(config, { listModels, runTurn, probe, fetchImpl = fetch, getResearchSnapshot, mcpRequest }) {
+export function createAgentHandler(config, { listModels, runTurn, probe, fetchImpl = fetch, getResearchSnapshot, mcpRequest,
+  jijiaFetch, internalDataPreview = false }) {
   if (!configured(config)) throw new Error('Invalid service configuration');
   const { localKey, channels } = config;
   const settingsStore = createSettingsStore({
@@ -76,6 +78,10 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
   const packages = createPackageHandler({
     settingsDirectory: config.settingsDirectory, packagesDirectory: config.packagesDirectory, localKey, fetchImpl,
     getChannels, configuredChannelKeys: channels.map(({ apiKey }) => apiKey),
+  });
+  const internalData = createInternalData({
+    config: config.jijia, localKey, fetchImpl, jijiaFetch, preview: internalDataPreview && typeof jijiaFetch === 'function',
+    getSecrets: () => [...channels, ...getChannels()].map(({ apiKey }) => apiKey),
   });
 
   function resolveRun(agentId, override) {
@@ -159,9 +165,10 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     const channelModelsRoute = req.url === prefix + '/channels/models';
     const channelRoute = req.url === prefix + '/channels' || channelModelsRoute;
     const mcpRoute = req.url.startsWith(prefix + '/mcps/');
+    const internalDataRoute = req.url === internalDataPath || req.url.startsWith(internalDataPath + '/');
     const packageRoute = req.url === packagesPath || req.url.startsWith(packagesPath + '/') ||
       req.url.startsWith(packagesPath + '?');
-    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute || channelRoute || mcpRoute || packageRoute
+    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute || channelRoute || mcpRoute || packageRoute || internalDataRoute
       ? { error: { code, message: sharedErrors[code] } } : { code });
     const { cookie, status } = await authenticate(req);
     if (status === 401) return fail(401, 'loginRequired');
@@ -172,7 +179,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
 
     async function readWriteBody() {
       const body = await bodyOf(req, write && channelRoute && !channelModelsRoute ? 262144 : 16384);
-      if (typeof body === 'number') return fail(channelRoute || mcpRoute ? 400 : body, 'invalidRequest');
+      if (typeof body === 'number') return fail(channelRoute || mcpRoute || internalDataRoute ? 400 : body, 'invalidRequest');
       const status = await verify(cookie);
       if (status === 401) return fail(401, 'loginRequired');
       if (status !== 204) return fail(503, 'authUnavailable');
@@ -183,6 +190,13 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
       return packages({
         path: req.url.slice(packagesPath.length), req, res, json, readWriteBody, cookie, reserve, enqueue,
         verifyQueued: () => verify(cookie), watch: cancel => watch(cookie, cancel),
+      });
+    }
+
+    if (internalDataRoute) {
+      return internalData({
+        path: req.url.slice(internalDataPath.length), req, res, json, cookie, readWriteBody, reserve,
+        watch: cancel => watch(cookie, cancel), verify: () => verify(cookie),
       });
     }
 
@@ -271,7 +285,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     else if (req.url.startsWith(prefix + '/voc/')) json(res, 500, {
       error: { code: 'serviceError', message: '分析服务暂不可用。' },
     });
-    else if (req.url.startsWith(prefix + '/mcps/') ||
+    else if (req.url.startsWith(prefix + '/mcps/') || req.url === internalDataPath || req.url.startsWith(internalDataPath + '/') ||
       ['/console', '/settings', '/channels', '/channels/models'].some(route => req.url === prefix + route)) json(res, 500, {
       error: { code: 'serviceError', message: sharedErrors.serviceError },
     });

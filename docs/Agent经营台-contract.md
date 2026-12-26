@@ -1,6 +1,44 @@
-# Agent 经营台契约（公共设置与报告导出）
+# Agent 经营台契约
 
-经营台保留类目市场调研 `category`、指定产品调研 `product` 和 VOC 分析 `voc` 三个专用入口。见[选品契约](选品Agent-contract.md)和[VOC 契约](运营VOC-contract.md)。新增的[功能包与数据来源](Agent功能包-contract.md)使用单独的参数表单、步骤、报告和历史记录，共用管理员登录与运行名额。下文的模型设置与导出规则适用于三个专用入口。
+经营台 `/agent/console` 左侧分为「选品」「运营」「内部数据」。选品含类目市场调研 `category` 和指定产品调研 `product`，运营含 VOC 分析 `voc` 和已启用功能包。功能包管理、数据来源、历史、设置仍可单独打开。模型设置与报告导出适用于三个专用智能体。经营台共用管理员登录与运行名额。详见[选品契约](选品Agent-contract.md)、[VOC 契约](运营VOC-contract.md)及[功能包契约](Agent功能包-contract.md)。
+
+## 内部数据查询
+
+| 模式 | 用法 |
+|---|---|
+| 内部库 | 选择销售报表、FBA 库存库龄或出单时间分布，填写该数据集的参数后查询。服务端通过现有业务接口读取目录中对应版本。积加未配置时也可使用。 |
+| 积加 MCP | 独立选择积加已获准的能力，填写该能力的参数并查询。 |
+| 组合查询 | 分别填写两侧参数。「一起查询」并行提交两条单源请求。当前页面已有相同内部能力、版本和参数的可用结果时，也可显式复用内部结果、只查积加，或选择重查两边。每侧单独显示结果和错误。 |
+
+结果按来源并排显示范围、读取时间、数据截至、列和缺口。金额保留返回币种，空单元格表示未知或缺失，零值照常显示。比较前需核对账号、站点、日期、币种和单位。页面直接展示结果，两侧各自查询，无跨源自动拼接、换算、汇总或模型调用。内部库的返回内容、登录 Cookie 和本地密钥不会送往积加。目录与查询入口详见[数据目录契约](Agent数据目录-contract.md)。
+
+- 销售明细可按站点筛选。发布时间和日期覆盖只按报表来源整体统计，各站点及来源账号的覆盖尚未确认。查询未返回销售记录时仍显示覆盖未确认。
+- FBA 库存库龄按区间展示库龄数量和货值。来源在售量按可用加预留单独统计。分桶余额不一致时提示受影响的记录数，来源提供在售量时也显示该值。未发布、证据缺失和不完整的空快照显示为 `incomplete`。
+
+### 积加发现与授权
+
+1. 由服务端维护共享的企业自有积加账号凭证，给该账号仅授予必要权限。同一令牌对应同一权限，部分积加工具不执行数据权限控制，因此应用也必须校验范围。只接已确认属于自有免费 ERP 的只读工具，排除第三方收费及有写入副作用的工具。认证方式见[积加官方指引](https://help.jijiaerp.com/docs/iw1fjgdi)。
+2. 在 Agent 服务的启动配置中增加 `jijia: { appId, appKey, tools: [] }`。按本项目约定管理服务端私有配置。凭证仅用于发送 `X-App-Id`、`X-App-Key`。可访问的 Streamable HTTP 地址固定为 `https://mcpgateway.apist.gerpgo.com/mcp/gerp-{模块}/streamable`，模块为 `ads`、`basic-data`、`sale`、`stats`、`store`、`srm`、`ship`、`report`、`order`。
+3. 登录后在「积加 MCP」或「组合查询」打开「查看积加模块工具」，选择一个模块，显式点击发现。此操作进行握手与 `tools/list`，列出工具名称、可展示的参数、版本指纹和批准状态。发现不会执行 `tools/call`。页面没有录入积加凭证或批准工具的入口。
+4. 管理员逐项核对工具的自有免费性质、无写入副作用、输入输出和账号或店铺范围，再在服务端加入白名单。每项填写应用能力编号 `id`、准确的 `module` 和 `tool`、确认依据 `evidence` 及 `review: "owned-free-read-only"`，把**发现结果的** `revision` 填入 `schemaRevision`。用 `fixedArgs` 固定范围参数，用 `scope` 指定每行必须返回且与固定值完全一致的字段。用 `inputs` 映射可输入的参数，用 `output` 映射行路径、可显示列、可确认的数据日期和覆盖证据。分页数据声明总量路径或截断标记，确认无分页时才用 `unpaged: true`。配置结构可直接对照脱敏夹具，夹具里的工具名和凭证都是模拟值。[预览配置示例](../tools/agent/preview-packages.mjs#L23)
+5. 由获授权的维护者加载配置后刷新页面。发起查询时使用**能力列表的** `revision`。服务端每次重新发现并核对已批准的工具指纹和输入 schema。版本变化时返回 409，复核后才能修改批准项。工具未批准、服务端固定范围不符或返回存在越范围行时拒绝整次查询。浏览器只接收批准列和结果状态。
+
+### 查询接口与限制
+
+接口前缀为 `/api/agent/v2/internal-data`。所有请求沿用现有管理员登录，POST 校验同源，操作期间检查会话并处理断连。
+
+| 方法 | 请求和返回 |
+|---|---|
+| `GET /options` | 返回 `{internal, jijia: {state, capabilities, modules, preview?}}`。能力含 `id, label, revision, inputs, description?`，内部编号为 `dataset@version`，模块含 `id, label`。状态为 `unconfigured`、`pendingApproval`、`ready`、`unavailable`。状态描述本地配置与批准情况。打开页或刷新目录不会查询业务数据或积加。 |
+| `POST /discover` | 提交 `{module}`，返回 `{tools, truncated}`，每项含 `name, description, approved, revision?, inputs?`。 |
+| `POST /query` | 提交 `{source: 'internal'|'jijia', capabilityId, revision, params}`。返回该源的 `{source, state, scope, fetchedAt, asOf, columns, rows, truncated, gaps}`。状态为 `ok`、`empty`、`incomplete`，`asOf` 未知为 `null`，列含 `id, label`，行值为字符串、数字、布尔值或 `null`。 |
+
+表单字段含 `id, label, type, required, options?, default?, help?`，支持 `string`、`integer`、`number`、`date`、`boolean`、`enum`、`string[]`、`integer[]`，枚举保留字符串或数值类型。
+
+- 发现和查询占用经营台共享运行名额，满时返回 429 `turnLimit`。积加 ERP 自有接口共 60 次/分钟。Agent 在单进程内对九模块统一限频，握手、发现翻页和工具调用均计入。上游 429 会暂缓该进程的积加请求并尽可能返回 `Retry-After`。同一 ERP 的其他客户端用量需统一核对。
+- 单次积加操作 20 秒，每个上游响应最多 1 MiB，发现最多读取 5 页、展示 100 个工具，查询最多展示 200 行。超限或覆盖不明会报错或显示缺口及裁剪状态。超时和 429 均不自动重放。内部目录查询上限 30 秒。
+- 错误统一为 `{error:{code,message}}`。400 参数无效，401 登录失效，403 来源、凭据、范围或请求来源受拒，409 批准版本变化，429 忙或限流，502 上游失败，503 来源或鉴权暂不可用。
+- 隔离预览返回 `preview: true`。源码和已有离线检查见[进度](agent/PROGRESS.md)。真实租户凭据、工具清单、权限范围、网关协议及 ERP 实际共用配额均待授权验收。
 
 ## 设置
 
@@ -14,7 +52,7 @@
 - 思考档为低、中、高、超高（`low`、`medium`、`high`、`xhigh`），按模型勾选。旧配置导入时没写档位的，`reasoning` 为真的模型只有 `low`，其余没有。
 - 超高档必须真实发送，协议做不到就报错，不降档。
 - `medium`、`high`、`xhigh` 在原有回答长度之外另加 8192、16384、32768 的思考长度，避免挤掉回答导致报告截断。`low` 与现状完全一致。
-- 取数由代码完成，模型不直接调用 MCP。只有选品的两个智能体可在用户确认后经 MCP 取数，见下方“MCP 数据服务”。
+- 取数由代码完成。选品按已确认调研计划使用既有 MCP，内部数据按用户提交的表单使用已批准的积加能力。模型没有直接调用这些接口的权限。
 
 ### 存放
 服务配置加 `settingsDirectory`（持久目录，服务账号可写），一个 JSON 文件，原子改名写入。没有该项时可以读内置默认，保存返回 503 `settingsUnavailable`。渠道和密钥也存在这个目录，Linux 上目录须为 0700、文件 0600。首次读取时导入旧 `settings.json` 和服务配置里的渠道，旧文件不改动，便于回退。
@@ -67,7 +105,7 @@ type Settings = {
 - 正在被设置使用的渠道、模型或思考档不能删除或停用，返回 409 `channelInUse` 和 `usedBy`。改地址没带密钥返回 422 `keyRequired`。
 - `POST /channels/models {protocol, baseUrl, key?, channelId?}` 向上游获取模型列表，不保存。不带 `key` 时用已存密钥，仅限地址未变。参数建议取自 `pi-ai` 自带目录，型号完全一致才填。
 
-## MCP 数据服务
+## 选品 MCP 数据服务
 - 密钥只在“MCP 密钥”页维护。代查服务 `collectors/agent_mcp.py` 读取密钥并记账（SQLite），智能体服务经本机套接字访问，配置项 `mcpSocketPath`，没有该项时服务显示离线，已有数据的调研照常。
 - `McpService` 为 `{providerId, revision, enabled, agents, tools, availableTools, maxBillableCalls, keyState, lastProbe, usage: {monthCalls, monthUncertain}}`，`providerId` 为 `sellersprite` 或 `xydc`。默认停用，单次调研上限 0，最多 100。
 - `POST /mcps/:providerId/settings {revision, enabled, agents, tools, maxBillableCalls}` 保存。`POST /mcps/:providerId/probe {confirmPossibleCharge: true}` 测试连接，可能计费，不计入本月次数。

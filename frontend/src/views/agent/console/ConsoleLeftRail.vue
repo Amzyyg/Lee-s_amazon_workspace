@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   classifyHistoryGroup,
   HISTORY_GROUP_LABELS,
@@ -7,7 +7,7 @@ import {
   parseHistoryTimestamp,
   type HistoryGroupKey,
 } from './consoleHistory'
-import type { PackageRunSummary } from './packageTypes'
+import type { PackageRecord, PackageRunSummary } from './packageTypes'
 import type { AgentId, ConsoleAgentItem, HistoryMark } from './useAgentConsole'
 
 export interface RailSessionItem {
@@ -39,7 +39,10 @@ const props = withDefaults(
     inPackages?: boolean
     inSources?: boolean
     inPackageRun?: boolean
+    inInternalData?: boolean
     activePackageRunId?: string | null
+    selectedPackageId?: string | null
+    activePackages?: readonly PackageRecord[]
     collapsed: boolean
     sessionsByAgent: Record<AgentId, readonly RailSessionItem[]>
     loadingByAgent?: Partial<Record<AgentId, boolean>>
@@ -60,7 +63,10 @@ const props = withDefaults(
     inPackages: false,
     inSources: false,
     inPackageRun: false,
+    inInternalData: false,
     activePackageRunId: null,
+    selectedPackageId: null,
+    activePackages: () => [],
     loadingByAgent: () => ({}),
     errorByAgent: () => ({}),
     packageRuns: () => [],
@@ -72,6 +78,9 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'new-analysis'): void
+  (e: 'select-agent', agent: AgentId): void
+  (e: 'select-package', packageId: string): void
+  (e: 'open-internal-data'): void
   (e: 'select-session', agent: AgentId, sessionId: string): void
   (e: 'select-package-run', runId: string): void
   (e: 'open-packages'): void
@@ -87,7 +96,50 @@ const AGENT_LABELS: Record<AgentId, string> = {
   voc: 'VOC 分析',
 }
 
+const SELECTION_AGENTS: readonly AgentId[] = ['category', 'product']
+
+const availabilityMap = computed<Record<AgentId, boolean>>(() => {
+  const map: Record<AgentId, boolean> = { category: false, product: false, voc: false }
+  for (const item of props.agents) map[item.id] = item.available
+  return map
+})
+
+function isAgentAvailable(id: AgentId): boolean {
+  return availabilityMap.value[id]
+}
+
+const inAgentPane = computed(
+  () =>
+    !props.inHome &&
+    !props.inSettings &&
+    !props.inPackages &&
+    !props.inSources &&
+    !props.inPackageRun &&
+    !props.inInternalData,
+)
+
+function isAgentNavCurrent(id: AgentId): boolean {
+  return inAgentPane.value && props.activeAgent === id
+}
+
+function isPackageNavCurrent(packageId: string): boolean {
+  return props.inPackageRun && props.selectedPackageId === packageId && !props.activePackageRunId
+}
+
 const searchQuery = ref('')
+const railEl = ref<HTMLElement | null>(null)
+
+watch(
+  () => props.collapsed,
+  (isCollapsed) => {
+    if (!isCollapsed || typeof document === 'undefined') return
+    const active = document.activeElement
+    if (active instanceof HTMLElement && railEl.value?.contains(active)) {
+      active.blur()
+    }
+  },
+  { flush: 'sync' },
+)
 
 const allHistoryItems = computed<RailHistoryEntry[]>(() => {
   const merged: RailHistoryEntry[] = []
@@ -190,7 +242,9 @@ function dotClass(mark: HistoryMark): string {
 }
 
 function isCurrentEntry(item: RailHistoryEntry): boolean {
-  if (props.inSettings || props.inHome || props.inPackages || props.inSources) return false
+  if (props.inSettings || props.inHome || props.inPackages || props.inSources || props.inInternalData) {
+    return false
+  }
   if (item.kind === 'package') {
     return props.inPackageRun && props.activePackageRunId === item.id
   }
@@ -231,6 +285,7 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
 
 <template>
   <aside
+    ref="railEl"
     class="left-rail"
     :aria-hidden="collapsed ? 'true' : undefined"
     aria-label="导航与历史记录"
@@ -239,7 +294,7 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
       <button
         type="button"
         class="rail-new"
-        :aria-current="inHome && !inSettings && !inPackages && !inSources ? 'page' : undefined"
+        :aria-current="inHome && !inSettings && !inPackages && !inSources && !inInternalData ? 'page' : undefined"
         aria-label="新建分析"
         @click="emit('new-analysis')"
       >
@@ -264,7 +319,71 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
       </div>
     </div>
 
-    <div class="rail-hist" aria-label="历史分析记录">
+    <div class="rail-body">
+      <nav class="rail-nav" aria-label="功能板块">
+        <div class="rail-sec">
+          <div class="rail-sec-hd">选品</div>
+          <div class="rail-sec-list">
+            <button
+              v-for="id in SELECTION_AGENTS"
+              :key="id"
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="isAgentNavCurrent(id) ? 'page' : undefined"
+              :disabled="!isAgentAvailable(id)"
+              @click="emit('select-agent', id)"
+            >
+              <span class="rail-sec-name">{{ AGENT_LABELS[id] }}</span>
+              <span v-if="!isAgentAvailable(id)" class="rail-sec-meta">未配置</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="rail-sec">
+          <div class="rail-sec-hd">运营</div>
+          <div class="rail-sec-list">
+            <button
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="isAgentNavCurrent('voc') ? 'page' : undefined"
+              :disabled="!isAgentAvailable('voc')"
+              @click="emit('select-agent', 'voc')"
+            >
+              <span class="rail-sec-name">{{ AGENT_LABELS.voc }}</span>
+              <span v-if="!isAgentAvailable('voc')" class="rail-sec-meta">未配置</span>
+            </button>
+
+            <button
+              v-for="pkg in activePackages"
+              :key="pkg.id"
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="isPackageNavCurrent(pkg.id) ? 'page' : undefined"
+              @click="emit('select-package', pkg.id)"
+            >
+              <span class="rail-sec-name">{{ pkg.title }}</span>
+              <span class="rail-sec-meta">功能包</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="rail-sec">
+          <div class="rail-sec-hd">内部数据</div>
+          <div class="rail-sec-list">
+            <button
+              type="button"
+              class="rail-sec-btn"
+              :aria-current="inInternalData ? 'page' : undefined"
+              @click="emit('open-internal-data')"
+            >
+              <span class="rail-sec-name">内部数据查询</span>
+              <span class="rail-sec-meta">库 / 积加</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <div class="rail-hist" aria-label="历史分析记录">
       <div v-for="(err, idx) in errorMessages" :key="idx" class="rail-err" role="alert">
         {{ err }}
       </div>
@@ -307,6 +426,7 @@ function selectHistoryEntry(item: RailHistoryEntry): void {
           </ul>
         </div>
       </template>
+      </div>
     </div>
 
     <div class="rail-foot">

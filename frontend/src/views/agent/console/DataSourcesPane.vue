@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { InternalCapability, JijiaState } from './internalData'
 import type { PackageDataSource, SourceAvailability, SourceFieldSpec } from './packageTypes'
 
 type SourceTimeKind = 'period' | 'current' | 'retention'
@@ -257,17 +258,39 @@ const props = withDefaults(
     sources: readonly PackageDataSource[]
     loading?: boolean
     error?: string
+    jijiaState?: JijiaState | null
+    jijiaCapabilities?: readonly InternalCapability[]
+    jijiaPreview?: boolean
   }>(),
   {
     loading: false,
     error: '',
+    jijiaState: null,
+    jijiaCapabilities: () => [],
+    jijiaPreview: false,
   },
 )
 
 const emit = defineEmits<{
   (e: 'refresh'): void
   (e: 'close'): void
+  (e: 'open-internal-data'): void
 }>()
+
+const jijiaStateText = computed(() => {
+  if (props.jijiaState === 'ready') return '已就绪'
+  if (props.jijiaState === 'pendingApproval') return '待服务端核准工具'
+  if (props.jijiaState === 'unconfigured') return '未配置'
+  if (props.jijiaState === 'unavailable') return '暂不可用'
+  return '尚未读取'
+})
+
+const jijiaStateCls = computed(() => {
+  if (props.jijiaState === 'ready') return 'chip chip-brand'
+  if (props.jijiaState === 'pendingApproval' || props.jijiaState === 'unconfigured') return 'chip chip-warn'
+  if (props.jijiaState === 'unavailable') return 'chip chip-danger'
+  return 'chip'
+})
 
 interface SourceViewItem {
   key: string
@@ -569,6 +592,29 @@ function toggleShowAllFields(key: string): void {
           <button type="button" class="btn btn-sm" :disabled="loading" @click="emit('refresh')">重试</button>
         </div>
       </div>
+
+      <section class="ds-jijia-card" aria-label="积加自有只读数据源">
+        <div class="ds-jijia-hd">
+          <div class="ds-title-line">
+            <strong class="ds-name">积加 ERP MCP（自有只读）</strong>
+            <span :class="jijiaStateCls">{{ jijiaStateText }}</span>
+            <span v-if="jijiaPreview" class="chip chip-warn">模拟数据</span>
+            <span class="tag">自有免费 · 全 ERP 共 60 次/分</span>
+          </div>
+          <button type="button" class="btn btn-sm" @click="emit('open-internal-data')">
+            打开内部数据查询
+          </button>
+        </div>
+        <p class="ds-summary">
+          请由管理员在经营台服务端通过 jijia 配置项统一配置积加只读账号（不在系统 MCP 密钥页配置），管理员共用仅授权必要只读的积加账号；可单查或与内部库一起对照（两边分开展示，不会自动带内部库数据外发）。部分工具不控数据权限且同令牌权限相同，不接三方付费与写操作。
+        </p>
+        <div v-if="jijiaCapabilities.length > 0" class="ds-jijia-caps">
+          <span class="ds-meta-lbl">已核准只读工具（{{ jijiaCapabilities.length }}）：</span>
+          <span v-for="cap in jijiaCapabilities" :key="cap.id" class="tag">
+            {{ cap.label }}（{{ cap.id }}）
+          </span>
+        </div>
+      </section>
 
       <div class="ds-toolbar">
         <div class="seg" role="tablist" aria-label="按时间类型筛选数据来源">
@@ -1012,6 +1058,32 @@ function toggleShowAllFields(key: string): void {
 .ds-field-name {
   font-weight: var(--yfn-fw-semibold);
   color: var(--yfn-text-primary);
+}
+
+.ds-jijia-card {
+  padding: 10px 12px;
+  border: 1px solid var(--yfn-whatif-100);
+  border-left: 3px solid var(--yfn-whatif-600);
+  border-radius: var(--yfn-radius-panel);
+  background: var(--yfn-surface-pure);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-jijia-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ds-jijia-caps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 @media (max-width: 720px) {

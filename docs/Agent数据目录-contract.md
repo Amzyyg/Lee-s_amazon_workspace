@@ -1,10 +1,12 @@
 # Agent 数据目录契约
 
-`agent/catalog.mjs` 负责只读目录与合计，`agent/catalog-batch2a.mjs`、`agent/catalog-batch2b.mjs` 和 `agent/catalog-queries.mjs` 负责新增数据集。旧 11 项仍走 `agent/queries.mjs`。经营台通过[功能包接口](Agent功能包-contract.md)显示目录说明和可选字段。实际取数限于服务端按已校验的功能包执行。
+`agent/catalog.mjs` 负责只读目录与合计，`agent/catalog-batch2a.mjs`、`agent/catalog-batch2b.mjs` 和 `agent/catalog-queries.mjs` 负责新增数据集。旧 11 项仍走 `agent/queries.mjs`。经营台「数据来源」通过功能包接口显示 27 个目录版本及可选字段。功能包按经校验的声明取数，「内部数据查询」按登记的表单能力取数，两条路径共用服务端 `readDataset()` 和现有业务后端。详见[功能包契约](Agent功能包-contract.md)和[经营台契约](Agent经营台-contract.md#内部数据查询)。
+
+内部查询表单首批开放 `sales@2`、`inventory_aging@1`、`order_time@1`。销售按选定报表、上海业务日、站点等条件查询，行上显示来源账号及原币。库存库龄按账号和区域查现状快照。出单时间按国家或地区与 4、8、12 周查询，按站点当地小时展示并单列小时未知记录。独立积加能力和组合查询沿用各自范围，积加能力由经营台单独管理。
 
 ## 接口
 - `listDatasets()`：返回全部数据集说明。每项含 `id`、`version`、`title`、`description`、`inputSchema`、`grain`、`time`、`paging`、`freshness`、`fields`、`notAdditive`、`gaps`，不含接口地址、Cookie 和密钥。
-- `readDataset({ id, version, params }, { cookie, localKey, signal, fetchImpl })`：返回 `{ dataset, params, fetchedAt, data }`。`data` 就是 `callTool` 的原结果，含 `truncated`、`missingEvidence`。
+- `readDataset({ id, version, params }, { cookie, localKey, signal, fetchImpl })`：返回 `{ dataset, params, fetchedAt, data }`。`data` 为旧条目的 `callTool` 结果或新版目录查询的投影，均含 `truncated`、`missingEvidence`。
 - `combine({ result, field, operation, where })`：返回 `{ value, unit, currency, missing }`。`result` 必须是一次完整的 `readDataset` 结果，`operation` 只有 `sum`，`where` 只能按 `currency`、`unit` 精确筛选。
 
 ## 数据集（共 27 项）
