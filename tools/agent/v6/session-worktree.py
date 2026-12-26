@@ -709,6 +709,48 @@ def complete(root, work, store, item, result, persist):
     return dict(result, phase="done", commit=commit, held=item["held"])
 
 
+def brief_output(args, result):
+    if args.action == "status":
+        tasks = {}
+        history = {"done": 0, "cancelled": 0}
+        for task, item in result["tasks"].items():
+            historical = not item["held"] and item["phase"] in history
+            if historical:
+                history[item["phase"]] += 1
+            if (args.id is None and historical) or (args.id is not None and task != args.id):
+                continue
+            summary = {k: item[k] for k in ("owner", "phase", "slot", "held")}
+            summary["paths"] = len(item["paths"])
+            if item.get("review"):
+                review = item["review"]
+                fields = ("state", "risk", "writers", "reviewers", "verified")
+                if review["state"] == "active":
+                    fields += ("started", "progress")
+                summary["review"] = {k: review[k] for k in fields if k in review}
+            if args.id is not None:
+                for field in ("commit", "pending_cleanup", "pending_cleanup_reason"):
+                    if field in item:
+                        summary[field] = item[field]
+            tasks[task] = summary
+        slots = dict(result["slot_summary"], history=history)
+        slots["pending_cleanup"] = len(slots["pending_cleanup"])
+        return dict(root=result["root"], slots=result.get("slots", 2),
+                    slot_summary=slots, tasks=tasks)
+
+    if args.action in ("start", "check", "extend", "handoff", "prepare"):
+        omit = {"root", "main", "nonce", "delta"}
+        if args.action == "prepare":
+            omit.add("paths")
+        return {k: v for k, v in result.items() if k not in omit}
+    return result
+
+
+def output_json(args, result):
+    if args.brief:
+        return json.dumps(brief_output(args, result), ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
 def parser():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("action", choices="status pool start check extend prepare review watch finish handoff cancel release".split())
@@ -724,6 +766,7 @@ def parser():
     p.add_argument("--reviewer", help="begin 或 resume 时指定未实施模型")
     p.add_argument("--event", choices="begin progress resume pass issues verify block".split())
     p.add_argument("--deadline", action="store_true", help="watch 仅等待派出满 10 分钟")
+    p.add_argument("--brief", action="store_true", help="成功时输出精简单行 JSON")
     for name in ("local-ok", "merge-ok", "policy-ok", "release-ok"):
         p.add_argument("--" + name, action="store_true")
     return p
@@ -731,7 +774,8 @@ def parser():
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(execute(parser().parse_args()), ensure_ascii=False, indent=2))
+        args = parser().parse_args()
+        print(output_json(args, execute(args)))
     except (Stop, OSError, ValueError, KeyError, TypeError) as error:
         print("停止：" + (str(error) if isinstance(error, Stop) else "文件、编码或登记异常，保留现场核查"),
               file=sys.stderr)

@@ -159,10 +159,11 @@ class Tests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def call(self, action, **opts):
+    def call(self, action, *, brief=False, **opts):
+        flags = ["--brief"] if brief else []
         a = sw.parser().parse_args([action, "--local-ok", "--root", str(self.root),
                                     "--work", str(self.work), "--main", "main",
-                                    "--owner", "s1", "--id", "r1"])
+                                    "--owner", "s1", "--id", "r1", *flags])
         if action == "start":
             a.path = [FILE]
         if action == "prepare":
@@ -170,12 +171,50 @@ class Tests(unittest.TestCase):
         if action == "finish":
             a.merge_ok = a.policy_ok = True
         vars(a).update(opts)
-        return sw.execute(a)
+        result = sw.execute(a)
+        return sw.output_json(a, result) if brief else result
 
     def ready(self):
         self.call("start")
         self.git.rows[self.work] = " M " + FILE + "\0"
         return self.call("prepare")["accept"]
+
+    def test_brief_dispatch_and_acceptance(self):
+        started = json.loads(self.call("start", brief=True))
+        extended = json.loads(self.call("extend", brief=True, path=["补充.py"]))
+        self.assertEqual(started["paths"], [FILE])
+        self.assertCountEqual(extended["paths"], [FILE, "补充.py"])
+        self.git.rows[self.work] = " M " + FILE + "\0"
+        prepared = json.loads(self.call("prepare", brief=True))
+        checked = self.call("check")
+        for field in ("base", "index", "accept", "review"):
+            self.assertEqual(prepared[field], checked[field])
+        self.assertEqual(prepared["files"], [FILE])
+        self.assertNotIn("paths", prepared)
+        handed = json.loads(self.call("handoff", brief=True, to="s2", release_ok=True))
+        self.assertEqual(handed["owner"], "s2")
+        self.assertNotEqual(handed["accept"], prepared["accept"])
+        for result in (started, extended, prepared, handed):
+            for field in ("id", "work", "branch", "slot", "held", "npm_cache"):
+                self.assertEqual(result[field], checked[field])
+            self.assertTrue(result["owner"] and result["phase"])
+        db = self.git.store / "session-worktree-v6" / "state.json"
+        before = db.read_bytes()
+        legacy = self.call("check", owner="s2")
+        brief = self.call("check", brief=True, owner="s2")
+        args = sw.parser().parse_args(["check", "--root", str(self.root)])
+        legacy_json = sw.output_json(args, legacy)
+        self.assertEqual(legacy_json, json.dumps(legacy, ensure_ascii=False, indent=2))
+        self.assertLess(len(brief), len(legacy_json))
+        self.assertEqual(len(brief.splitlines()), 1)
+        self.assertIn("nonce", legacy)
+        self.assertNotIn("nonce", json.loads(brief))
+        self.assertEqual(json.loads(brief)["paths"], handed["paths"])
+        self.assertEqual(db.read_bytes(), before)
+        with self.assertRaises(sw.Stop):
+            self.call("finish", brief=True, owner="s2", accept=prepared["accept"])
+        finished = json.loads(self.call("finish", brief=True, owner="s2", accept=handed["accept"]))
+        self.assertEqual((finished["phase"], finished["commit"]), ("done", COMMIT))
 
     def test_process_contention(self):
         ctx = multiprocessing.get_context("spawn")
@@ -394,6 +433,9 @@ class Tests(unittest.TestCase):
         original = db.read_bytes()
         self.assertEqual(self.call("status")["slot_summary"],
                          dict(free=0, held_terminal=["r1"], pending_cleanup=[]))
+        held = json.loads(self.call("status", brief=True, id=None))
+        self.assertTrue(held["tasks"]["r1"]["held"])
+        self.assertEqual(held["tasks"]["r1"]["paths"], 1)
         self.assertEqual(db.read_bytes(), original)
 
         (self.work / "tmp/cache").mkdir(parents=True)
@@ -421,6 +463,17 @@ class Tests(unittest.TestCase):
         stored = json.loads(db.read_text(encoding="utf-8"))
         self.assertNotIn("slot_summary", stored)
         self.assertEqual(stored["tasks"]["r1"]["pending_cleanup"], names)
+        before = db.read_bytes()
+        summary = json.loads(self.call("status", brief=True, id=None))
+        self.assertEqual(set(summary), {"root", "slots", "slot_summary", "tasks"})
+        self.assertEqual(set(summary["tasks"]), {"r2"})
+        self.assertEqual(summary["slot_summary"]["history"], {"done": 1, "cancelled": 0})
+        self.assertEqual(summary["slot_summary"]["pending_cleanup"], 1)
+        detail = json.loads(self.call("status", brief=True))["tasks"]
+        self.assertEqual(set(detail), {"r1"})
+        self.assertEqual(detail["r1"]["phase"], "done")
+        self.assertEqual(detail["r1"]["pending_cleanup"], names)
+        self.assertEqual(db.read_bytes(), before)
 
         third = self.call("start", id="r3", owner="s2", path=["c"])
         self.assertEqual(third["slot"], 1)
@@ -530,13 +583,19 @@ class Tests(unittest.TestCase):
 
     def test_one_review_one_repair_one_verify(self):
         old = self.start_audit()
+        active = self.call("status")["tasks"]["r1"]["review"]
+        summary = json.loads(self.call("status", brief=True))["tasks"]["r1"]["review"]
+        self.assertEqual(summary["state"], "active")
+        for field in ("started", "progress"):
+            self.assertEqual(summary[field], active[field])
+        self.assertNotIn("initial", summary)
         with self.assertRaises(sw.Stop):
             self.call("finish", accept=old)
         self.call("review", event="issues", accept=old)
         with self.assertRaises(sw.Stop):
             self.call("review", event="verify", accept=old)
         self.git.revision = "fixed"
-        new = self.call("prepare", risk="routine", writer=["Astra"])
+        new = json.loads(self.call("prepare", brief=True, risk="routine", writer=["Astra"]))
         token = new["accept"]
         self.assertEqual(new["review"]["state"], "repair")
         for event in ("begin", "resume", "issues", "pass"):
