@@ -53,6 +53,23 @@ const reviewScope = {
 const reviewDates = { startDate: date, endDate: date };
 const promotionStatuses = ['active', 'waiting', 'attention', 'draft', 'unknown'];
 
+const optionalHistoryText = { type: ['string', 'null'] };
+const historyDate = { anyOf: [date, { type: 'null' }], description: 'Required in rows mode.' };
+const historySchema = siteFilters => schema({
+  mode: { ...choice('scopes', 'rows'), description: 'Discover scope IDs or read rows for one discovered scope.' },
+  sourceAccount: { type: 'string', minLength: 1, description: 'Exact source account.' },
+  scopeId: { ...optionalHistoryText, description: 'Required in rows mode. Use the ID returned by scopes mode.' },
+  startDate: historyDate, endDate: historyDate,
+  sku: optionalHistoryText, msku: optionalHistoryText, asin: optionalHistoryText, fnsku: optionalHistoryText,
+  ...siteFilters, page: { ...page, default: 1 }, pageSize: reviewPage.pageSize,
+}, ['mode', 'sourceAccount']);
+const inventoryHistorySchema = historySchema({ productId: optionalHistoryText, warehouseId: optionalHistoryText });
+const historySchemas = {
+  domestic_inventory_daily: inventoryHistorySchema,
+  fba_inventory_age_daily: inventoryHistorySchema,
+  buyer_voice_daily: historySchema({ marketId: optionalHistoryText }),
+};
+
 const batch2Routes = {
   domestic_inventory_skus: ['/api/inventory/domestic/skus', 'POST', 50],
   fba_daily_ledger: ['/api/inventory/fba/daily/query', 'POST', 50],
@@ -62,11 +79,15 @@ const batch2Routes = {
   after_sales_returns: ['/api/product-reviews/returns/query', 'POST', 50],
   after_sales_reviews: ['/api/product-reviews/reviews/query', 'POST', 50],
   after_sales_buyer_voice: ['/api/product-reviews/voc/query', 'POST', 50],
+  domestic_inventory_daily: ['/api/inventory/domestic/history', 'POST', 50],
+  fba_inventory_age_daily: ['/api/inventory/fba/age-history', 'POST', 50],
+  buyer_voice_daily: ['/api/product-reviews/voc/history', 'POST', 50],
 };
 
 export const metricNames = { sales: saleNames, ads: adNames, shares: shareNames };
 
 export const schemas = {
+  ...historySchemas,
   sales: schema({ ...period, source: saleSources, page, pageSize, marketId: text(200), term: text(200),
     termField: choice('asin', 'sku'), preset: text(200), includeToday: boolean, comparisonEnabled: boolean,
     ...filters(200, 200, ['siteIds', 'shopIds', 'ownerIds', 'categoryIds', 'asinSkuTerms']),
@@ -177,8 +198,32 @@ function validateBatch2(id, params) {
   }
 }
 
+function validateHistory(params) {
+  const { mode, sourceAccount, scopeId, startDate, endDate, sku, msku, asin, fnsku, productId, warehouseId, marketId } = params;
+  const blank = /^\p{White_Space}*$/u;
+  const filters = [sku, msku, asin, fnsku, productId, warehouseId, marketId];
+  if (blank.test(sourceAccount)) invalid('A source account is required');
+  if (mode === 'scopes') {
+    if ([scopeId, startDate, endDate, ...filters].some(value => value != null)) {
+      invalid('Scope discovery accepts only account and paging');
+    }
+    return;
+  }
+  if (scopeId == null || blank.test(scopeId)) invalid('A scope ID is required');
+  if (filters.some(value => value != null && blank.test(value))) invalid('Invalid exact history filter');
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  if (!validDate(startDate) || !validDate(endDate) || endDate < startDate || endDate > today ||
+      Date.parse(endDate) - Date.parse(startDate) > 30 * 86400000) {
+    invalid('Use an inclusive ISO date range of up to 31 Shanghai days through today');
+  }
+}
+
 function validate(id, params) {
   if (!Check(schemas[id], params)) invalid('Invalid catalog arguments');
+  if (Object.hasOwn(historySchemas, id)) {
+    validateHistory(params);
+    return;
+  }
   for (const key of dates) {
     if (params[key] !== undefined && !validDate(params[key])) invalid('Invalid report date');
   }
@@ -240,6 +285,7 @@ function projectionTree(paths) {
 function project(data, tree, { id, params, cookie, localKey }) {
   const result = { truncated: false, missingEvidence: false };
   const secret = cookie.slice('yfn_admin_session='.length);
+  const history = Object.hasOwn(historySchemas, id);
   function scalar(value) {
     if (typeof value !== 'string') {
       if (value === null) result.missingEvidence = true;
@@ -258,6 +304,8 @@ function project(data, tree, { id, params, cookie, localKey }) {
     return value;
   }
   function visit(value, node, key) {
+    if (history && value === null && (key === 'unavailableReason' ||
+        params.mode === 'scopes' && ['asOf', 'lastPublishedAt', 'coverage'].includes(key))) return null;
     if (value === null || !node.size) return scalar(value);
     if (node.has('[]')) {
       if (!Array.isArray(value)) return [];
@@ -275,8 +323,12 @@ function project(data, tree, { id, params, cookie, localKey }) {
       .map(([name, child]) => [name, visit(value[name], child, name)]));
   }
   Object.assign(result, visit(data, tree));
+  const hasHeaderItem = id === 'ads_campaign_detail' && params.subset === undefined &&
+    result.rows?.length === 0 && result.item != null;
   if ((result.page ?? result.queryEcho?.page ?? params.page) > 1 ||
-      Array.isArray(result.rows) && (result.total ?? result.totalGroups) > result.rows.length) result.truncated = true;
+      Array.isArray(result.rows) && (result.total ?? result.totalGroups) > (hasHeaderItem ? 1 : result.rows.length)) {
+    result.truncated = true;
+  }
   if (result.completeness && result.completeness !== 'complete') result.missingEvidence = true;
   if (Buffer.byteLength(JSON.stringify(result)) > 512 * 1024) return { truncated: true, missingEvidence: true };
   return result;

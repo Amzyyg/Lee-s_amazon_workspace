@@ -162,6 +162,7 @@ public static class AdvertisingDetailQueries
             overview=new{totals=AdvertisingQueries.CurrencyTotals(rows,null),trend,coverage=cover.Coverage};
         }
         response["item"]=new{identity=Identity(identityRow),overview};
+        response["aggregationScope"]=new{marketId,campaignId,allMatchingSourceAccounts=true};
         response["coverage"]=cover.Coverage;return Results.Ok(response);
     }
     // The four reports used by the rebuilt workflow keep the legacy grains and shapes; the older subset names stay

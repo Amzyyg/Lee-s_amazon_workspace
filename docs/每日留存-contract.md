@@ -15,6 +15,30 @@
 - 库存余额不能跨天相加。
 - 建表与授权：`database/migrations/0055_daily_snapshot_retention.sql`。`yfn_collector` 可读、写、删，`yfn_reader` 只读 `mart` 视图。
 
+## 查询历史（第 2B 批，本地）
+
+`backend/Modules/DailySnapshotHistoryQueries.cs` 通过现有登录与本地密钥校验，用同一个数据库读取快照查范围、覆盖、筛选总数和当前页。三个 POST 入口只读取 `mart`，对应[数据目录](Agent数据目录-contract.md)的同名 v1 数据集。
+
+| 数据集 | 入口 | 专用筛选 |
+|---|---|---|
+| `domestic_inventory_daily` | `/api/inventory/domestic/history` | `warehouseId`、`productId` |
+| `fba_inventory_age_daily` | `/api/inventory/fba/age-history` | `warehouseId`、`productId` |
+| `buyer_voice_daily` | `/api/product-reviews/voc/history` | `marketId` |
+
+1. 传 `mode="scopes"` 和精确的 `sourceAccount`，从 `rows` 选择范围。每项含 `scopeId`、分类、未归类标志及适用的仓库或市场编号。范围编号绑定数据集和账号。该模式只接受账号和分页，不接受日期或商品筛选。
+2. 传 `mode="rows"`、原账号、选中的 `scopeId`、`startDate` 和 `endDate`。按上海发布日期，含首尾，单次最多 31 天，可查到今天。可按 `sku`、`msku`、`asin`、`fnsku` 和表内专用字段精确筛选。两种模式的 `page` 从 1 起，最大 100000，`pageSize` 支持 25、50、100，默认 50。非法输入、未知账号或不匹配的范围返回 400。
+3. 按日期倒序，再按批次、源页、行号排序。每行是一条来源记录，数量和比率为十进制字符串或 null。买家之声仅返回主要原因分类与指标等字段，`lastUpdateDay` 是来源更新日。FBA 超过 180 天由三段相加，任一缺失就为空。全部快照指标不允许合计。
+
+| `coverage[]` 每天的状态 | 如何理解 |
+|---|---|
+| `published` | 已确认留存，`rowCount` 为原范围行数，0 表示成功取空。筛选后 `total=0` 可能只是商品未命中 |
+| `absent` | 已知范围当天没有留存，数量和时间为空 |
+| `unclassified` | 库存类别证据不足或冲突，数量和时间为空，不能据此认定该类库存为 0 |
+
+107 同时服务国内和 FBA，0055 没有单独保存库存类别。非空记录按批次核对所属明细表，空批次需要对应批次的发布指针作证。旧空批次在指针更新后可能无法归类。未归类的批次不进明细。`asOf` 取所选时间范围内最近一次已归类的发布时间，`completeness` 为 complete、partial 或 unavailable。筛选和翻页不改变每日覆盖。
+
+离线检查用 `backend.tests` 的 `--only daily-snapshot-history` 和 `agent/catalog-batch2b.test.mjs`。上线记录仅涉及采集与建表。
+
 ## 写入
 - 不新增定时任务。107、057 每次发布成功后由 `collectors/raw_collect.py` 启动 `daily_snapshot_retention.py`，每次采集前先补上次没留成的。
 - 留存用单独进程和单独数据库连接：连接 10 秒、锁 5 秒、单条语句 60 秒、整次 120 秒。失败只打印 `DAILY_SNAPSHOT_RETENTION_FAILED`，不影响发布、回执和退出状态。

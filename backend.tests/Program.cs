@@ -30,7 +30,7 @@ if (onlyIndex >= 0)
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { suite=only, offlineChecks=checks, status="passed", databaseConnections=0 }));
         return;
     }
-    if (only != "keyword-monitoring" && only != "competitor-monitoring" && only != "model-translation" && only != "promotion-calendar" && only != "overview" && only != "overview-anomalies" && only != "advertising-performance" && only != "advertising-parity" && only != "advertising-cumulative" && only != "translation-automation" && only != "jev-judgements" && only != "business-diagnostics" && only != "performance-goals" && only != "daily-review" && only != "fba-distribution" && only != "fba-inventory-options" && only != "sales-personnel" && only != "sales-currency" && only != "sales-presentation" && only != "admin-auth" && only != "admin-http" && only != "feedback" && only != "read-path-performance" && only != "voc-report")
+    if (only != "keyword-monitoring" && only != "competitor-monitoring" && only != "model-translation" && only != "promotion-calendar" && only != "overview" && only != "overview-anomalies" && only != "advertising-performance" && only != "advertising-parity" && only != "advertising-cumulative" && only != "translation-automation" && only != "jev-judgements" && only != "business-diagnostics" && only != "performance-goals" && only != "daily-review" && only != "fba-distribution" && only != "fba-inventory-options" && only != "sales-personnel" && only != "sales-currency" && only != "sales-presentation" && only != "admin-auth" && only != "admin-http" && only != "feedback" && only != "read-path-performance" && only != "voc-report" && only != "daily-snapshot-history")
         throw new Exception("Unknown --only suite: '" + only + "'");
     if (only == "admin-auth") Yfn.Workbench.Checks.AdminAuthChecks.Run(Assert);
     else if (only == "admin-http") Yfn.Workbench.Checks.AdminAuthHttpChecks.Run(Assert);
@@ -56,6 +56,7 @@ if (onlyIndex >= 0)
     else if (only == "feedback") Yfn.Workbench.Checks.FeedbackChecks.Run(Assert);
     else if (only == "read-path-performance") Yfn.Workbench.Checks.ReadPathPerformanceChecks.Run(Assert);
     else if (only == "voc-report") Yfn.Workbench.Checks.VocReportChecks.Run(Assert);
+    else if (only == "daily-snapshot-history") Yfn.Workbench.Checks.DailySnapshotHistoryChecks.Run(Assert);
     else Yfn.Workbench.Checks.KeywordMonitoringChecks.Run(Assert);
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{offlineChecks=checks,status="passed",suite=only,
         networkCalls=(object)(only=="admin-http"?"loopback-http-only":0),databaseConnections=0}));

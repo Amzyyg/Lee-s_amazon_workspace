@@ -1,5 +1,7 @@
 using System.Data;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Yfn.Workbench.Api.Infrastructure;
 using static Yfn.Workbench.Api.Infrastructure.ReadQueries;
@@ -390,10 +392,10 @@ public static class DomesticInventoryQueries
         return prefix + field + " " + direction + " NULLS LAST";
     }
 
-    // A group is one source account and one SKU. The separator keeps two pairs apart even when an account or
-    // a SKU contains a colon.
+    // Hash the JSON tuple to preserve nulls and separators in the exact account and SKU while emitting a short opaque key.
     private static string SkuGroupKey(Dictionary<string, object?> r) =>
-        SkuGrain + ":" + (r.S("source_account") ?? "") + "\u001f" + (r.S("sku") ?? "");
+        SkuGrain + ":" + Convert.ToHexString(SHA256.HashData(
+            JsonSerializer.SerializeToUtf8Bytes(new[] { r.S("source_account"), r.S("sku") })));
 
     private static object MapSkuGroup(Dictionary<string, object?> r, List<object> warehouses)
     {

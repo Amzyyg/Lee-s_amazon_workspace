@@ -56,8 +56,32 @@ public static class DomesticInventoryChecks
         mapped = Json(Call("MapRow", row));
         assert(mapped.GetProperty("quantities").GetProperty("plQuantity").ValueKind == JsonValueKind.Null, "Missing plan quantity is not zero");
 
+        string GroupKey(string? account, string? sku) => (string)Call("SkuGroupKey", new Dictionary<string, object?>
+        {
+            ["source_account"] = account, ["sku"] = sku
+        });
+        const string groupAccount = "account:仓库";
+        const string groupSku = "SKU:https://example.invalid/商品";
+        var groupKey = GroupKey(groupAccount, groupSku);
+        assert(groupKey == GroupKey(groupAccount, groupSku), "The same exact account and SKU produce a stable group key");
+        assert(groupKey != GroupKey("other", groupSku) && groupKey != GroupKey(groupAccount, "other"),
+            "The group key distinguishes both account and SKU scope");
+        assert(GroupKey(null, groupSku) != GroupKey("", groupSku) && GroupKey(groupAccount, null) != GroupKey(groupAccount, ""),
+            "Null and empty account or SKU retain distinct group keys");
+        assert(GroupKey("a\u001fb", "c") != GroupKey("a", "b\u001fc") && GroupKey("a:b", "c") != GroupKey("a", "b:c"),
+            "Embedded delimiters do not conflate distinct account and SKU pairs");
+        assert(GroupKey(groupAccount, "\u00e9") != GroupKey(groupAccount, "e\u0301"), "The group key preserves exact Unicode identity");
+        var longKey = GroupKey(new string('仓', 300), groupSku + "\u001f" + new string('品', 300));
+        assert(longKey.StartsWith("sku:", StringComparison.Ordinal) && longKey.Length == 68 &&
+            longKey[4..].All(Uri.IsHexDigit) && !longKey.Any(char.IsControl) && !longKey.Contains("://", StringComparison.Ordinal),
+            "The group key stays below the catalog length limit and carries no controls or URL markers");
+
         var fields = Field<(string Key, string Column)[]>("SkuQuantityFields");
-        var group = new Dictionary<string, object?> { ["warehouse_count"] = 2, ["unit_variants"] = 1, ["group_unit"] = "pcs" };
+        var group = new Dictionary<string, object?>
+        {
+            ["warehouse_count"] = 2, ["unit_variants"] = 1, ["group_unit"] = "pcs",
+            ["source_account"] = groupAccount, ["sku"] = groupSku
+        };
         foreach (var (_, column) in fields)
         {
             group[column + "_sum"] = null;
@@ -69,7 +93,12 @@ public static class DomesticInventoryChecks
         group["purchase_quantity_reported"] = 2;
         group["pl_quantity_sum"] = 75m;
         group["pl_quantity_reported"] = 1;
-        var totals = Json(Call("MapSkuGroup", group, new List<object>())).GetProperty("totals");
+        var mappedGroup = Json(Call("MapSkuGroup", group, new List<object>()));
+        assert(mappedGroup.GetProperty("groupKey").GetString() == groupKey &&
+            mappedGroup.GetProperty("sourceAccount").GetString() == groupAccount &&
+            mappedGroup.GetProperty("sku").GetString() == groupSku,
+            "SKU group projection emits the production key and preserves the exact account and SKU");
+        var totals = mappedGroup.GetProperty("totals");
         assert(totals.GetProperty("poQuantity").GetProperty("sum").GetString() == "200", "SKU PO sum remains independent");
         assert(totals.GetProperty("poQuantity").GetProperty("missing").GetInt32() == 1, "SKU PO missing count is retained");
         assert(totals.GetProperty("purchaseQuantity").GetProperty("sum").GetString() == "200" && totals.GetProperty("purchaseQuantity").GetProperty("missing").GetInt32() == 0, "SKU purchase sum and completeness remain independent");

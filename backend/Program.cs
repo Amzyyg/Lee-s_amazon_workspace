@@ -144,6 +144,7 @@ app.MapInventoryAgingQueries();
 app.MapDomesticInventoryQueries();
 app.MapInventoryEvidenceQueries();
 app.MapProductReviewQueries();
+app.MapDailySnapshotHistoryQueries();
 app.MapPerformanceGoalQueries();
 app.MapSalesPersonnelQueries();
 app.MapFbaTransitQueries();

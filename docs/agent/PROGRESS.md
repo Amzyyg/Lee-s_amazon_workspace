@@ -5,6 +5,10 @@
 
 ## 现在到哪里了
 
+### 2026-12-26 数据目录第 2B 批（本地）
+
+[数据目录](../Agent数据目录-contract.md)共 27 项。新增国内库存、FBA 库龄和买家之声[历史查询](../每日留存-contract.md)，广告补来源账号和详情汇总范围。仅建表和采集切换已发布，历史查询还需在采集后核实。
+
 ### 单ASIN昨日销量 Skill v0.2：八模块调查与运营报告已本地迭代，仍未运行
 
 - 按用户“把画板整理成可执行调查SOP、建立多模块”的明确要求迭代`asin-yesterday-sales`，保留单店铺/站点/ASIN及已存数据、不涉后台边界。未覆盖既有正式诊断包，未导入正式库、发布、启用或调用经营数据。入口见[Skill](../../agent/skill-sources/asin-yesterday-sales/package/SKILL.md)，[总调度](../../agent/skill-sources/asin-yesterday-sales/package/sops/method.md)与[创作说明](../../agent/skill-sources/asin-yesterday-sales/BRIEF.md)。

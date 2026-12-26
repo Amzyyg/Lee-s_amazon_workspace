@@ -1,5 +1,6 @@
 import { callTool, tools, validateToolArgs } from './queries.mjs';
 import { catalogBatch2A } from './catalog-batch2a.mjs';
+import { catalogBatch2B } from './catalog-batch2b.mjs';
 import { readCatalogQuery } from './catalog-queries.mjs';
 
 const COUNT = 'count';
@@ -347,7 +348,7 @@ const datasets = new Map(tools.map(({ name, description, inputSchema }) => [name
   inputSchema,
   ...entries[name],
 }]));
-const batch = catalogBatch2A(entries);
+const batch = [...catalogBatch2A(entries), ...catalogBatch2B()];
 const versions = new Map();
 for (const { dataset, projection } of batch) {
   if (!versions.has(dataset.id)) versions.set(dataset.id, new Map());

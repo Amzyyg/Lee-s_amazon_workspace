@@ -65,7 +65,7 @@ function readBatch(id, version, params, fixture, fetchImpl = async () => Respons
 
 test('Batch 2A projects backend-shaped fixtures and registers all projected numeric fields', async () => {
   const catalog = listDatasets();
-  assert.equal(catalog.length, 24);
+  assert.equal(catalog.length, 27);
   for (const [id, version, params, route, fixture] of v2Cases) {
     const dataset = catalog.find(entry => entry.id === id && entry.version === version);
     const result = await readBatch(id, version, params, fixture, async (href, request) => {
@@ -425,6 +425,64 @@ test('legacy sales and transit routing keep their row caps while newer versions 
     return Response.json({ ...page, rows: [], item: { identity: { name: 'Sample campaign' }, overview: null } });
   });
   assert.equal(header.data.item.overview, null);
+});
+
+test('campaign list projects row accounts and detail preserves all-account scope with or without facts', async () => {
+  const { rows, totals } = v2Cases[2][4];
+  const campaign = await readBatch('ads_campaigns', 1, dates, {
+    ...page, count: 2, total: 2, totals,
+    rows: [
+      { ...rows[0], sourceAccount: 'sample' },
+      { ...rows[0], sourceAccount: null },
+    ],
+  });
+  assert.deepEqual(campaign.data.rows.map(row => row.sourceAccount), ['sample', null]);
+  assert.ok(campaign.data.rows.every(row => !Object.hasOwn(row.identity, 'sourceAccount')));
+  assert.equal(campaign.data.missingEvidence, true);
+  assert.throws(() => combine({ result: campaign, field: 'rows[].metrics.cost.value', operation: 'sum' }),
+    { code: 'NON_SUMMABLE_FIELD' });
+  assert.equal(combine({ result: campaign, field: 'totals[].metrics.cost.value', operation: 'sum' }).value, '1.25');
+
+  const aggregationScope = { marketId: detail.marketId, campaignId: detail.campaignId, allMatchingSourceAccounts: true };
+  for (const overview of [{ totals, coverage: reportCoverage, trend: [] }, null]) {
+    const header = await readBatch('ads_campaign_detail', 1, detail, {
+      ...page, rows: [],
+      item: { identity: { name: 'Sample campaign', sourceAccount: 'metadata-row-account' }, overview },
+      aggregationScope: { ...aggregationScope, sourceAccount: 'metadata-row-account' },
+    });
+    assert.deepEqual(header.data.aggregationScope, aggregationScope);
+    assert.deepEqual(header.data.item.identity, { name: 'Sample campaign' });
+    assert.equal(header.data.item.overview === null, overview === null);
+    assert.equal(header.data.missingEvidence, overview === null);
+    assert.equal(header.data.truncated, false);
+    if (overview) assert.deepEqual(header.data.item.overview.totals, totals);
+  }
+  const subset = await readBatch('ads_campaign_detail', 1, { ...detail, subset: 'searchTerms', pageSize: 100 }, v2Cases[3][4]);
+  assert.equal(Object.hasOwn(subset.data, 'aggregationScope'), false);
+  assert.throws(() => combine({ result: subset, field: 'rows[].metrics.cost.value', operation: 'sum' }),
+    { code: 'NON_SUMMABLE_FIELD' });
+});
+
+test('campaign detail still flags a missing or clipped header item and incomplete subset pages', async () => {
+  const header = { ...page, rows: [] };
+  const absent = await readBatch('ads_campaign_detail', 1, detail, header);
+  assert.equal(Object.hasOwn(absent.data, 'item'), false);
+  assert.equal(absent.data.truncated, true);
+
+  const clipped = await readBatch('ads_campaign_detail', 1, detail, {
+    ...header, item: { identity: { name: 'x'.repeat(201) }, overview: null },
+  });
+  assert.equal(clipped.data.item.identity.name.length, 200);
+  assert.equal(clipped.data.truncated, true);
+  assert.equal(clipped.data.missingEvidence, true);
+
+  const subset = { ...detail, subset: 'products', pageSize: 1 };
+  for (const [pageNumber, total] of [[1, 2], [2, 1]]) {
+    const result = await readBatch('ads_campaign_detail', 1, { ...subset, page: pageNumber }, {
+      page: pageNumber, pageSize: 1, total, count: total, rows: [{ productAdId: 'sample-product' }],
+    });
+    assert.equal(result.data.truncated, true);
+  }
 });
 
 test('Batch 2A combine respects currency and source boundaries, clipping, non-additive fields and nulls', async () => {

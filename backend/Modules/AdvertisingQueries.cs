@@ -792,7 +792,7 @@ public static class AdvertisingQueries
         var usage = await UsageByCampaign(db, q, currency, start, end,
             previousSummary is null ? null : previousStart,
             previousSummary is null ? null : previousEnd, scopeRows, ct);
-        var data = pageRows.Select(r => new { identity = Identity(r), metrics = Metrics(MetricsFor(r)),
+        var data = pageRows.Select(r => new { identity = Identity(r), sourceAccount = r.S("source_account"), metrics = Metrics(MetricsFor(r)),
             comparison = previousSummary is null ? null : Changes(AdNumbers(r),
                 snapshots is not null && snapshots.TryGetValue(Key(r), out var snapshot) ? AdNumbers(snapshot) : null),
             usage = usage.TryGetValue(Key(r), out var util) ? new { current = util.Current, previous = util.Previous } : null }).ToArray();

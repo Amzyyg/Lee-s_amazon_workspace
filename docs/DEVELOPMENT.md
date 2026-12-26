@@ -11,6 +11,7 @@
 - 后端：项目SDK `build backend/Yfn.Workbench.Api.csproj --no-restore`；API运行时输出到另一个`tmp/`目录，不覆盖在用DLL。离线逻辑检查项目`backend.tests/Yfn.Workbench.Checks.csproj`（含`Top100Checks.cs`，全项目共218项）。单跑一组加 `-- --only <组名>`，如 `voc-report`（VOC 报告与样本对账，13 项）。
 - 采集离线：`collectors/check_raw_contracts.py`（105契约/160合成请求）、`check_raw_coordination.py`、`check_daily_snapshot_retention.py`（每日留存）、`check_reporting_projection.py`、`check_top100.py`（383项断言/25组）；阶段模拟`node tmp/58-check-phase-controller.cjs`。均无ERP请求；离线通过不证明GET参数编码正确（058/061仍blocked）。
 - 本地只读查库（评论与退货覆盖）：`python tools/voc/voc_coverage.py --market DE [--sku <SKU>] [--days 365] [--mature-days 60] [--samples <tmp下文件>]`。脚本自读连接，只用 `yfn_reader` 并强制只读，临时 SSH 通道跑完即关；SKU 带不带 `sku` 前缀都可。标准输出只有汇总，原文样本打码后写本机文件。在副本里跑加 `--root <主目录>`。加 `--api-sql --sku <SKU> [--from --to]` 直接跑后端 `VocSourceQueries.cs` 里的同一份查询，只出汇总数，用来核对 VOC 报告口径。解释器要带 psycopg：`C:/Users/Administrator/AppData/Local/Programs/Python/Python312/python.exe`。
+- 数据目录 2A 实数核对（Windows）。先装好 agent 锁定依赖，用项目 SDK 构建 `tools/catalog-check/CatalogCheck.csproj`（Debug），在项目根用上面的 Python 3.12 运行 `tools/catalog-check/reconcile.py --root "<主目录>" --self-test` 离线自检。已授权查库时把 `--self-test` 换为 `--case all` 或单项数据集 ID。只走临时隧道与只读 yfn_reader，进程内核对 13 个页面查询与目录字段，仅输出汇总。评论查 2026-11-27 至 12-24，销售、广告、台账、变动和退货查 12-23 至 12-24，其他窗口和结果解释见[契约](Agent数据目录-contract.md)。不查 0055。
 - 真实接口校验：`tmp/51-adapter-integration.mjs`读取主前端适配器，私有代理密钥留本机；仅获准必要验证时运行，通过只代表选定日期和响应约定。
 
 ## 2. 服务器与本机预览
