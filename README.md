@@ -8,8 +8,8 @@
 
 ## 规则入口
 - [项目要求](./项目要求.md)：授权、安全、范围、文档与文件归类、交付标准
-- [AGENTS.md](./AGENTS.md)：唯一协作规则（开场自动加载）：分工、查资料、讨论与比稿、施工图、失败处理、审查、派活速查
-- 型号与限时：`tools/agent/models.conf`；子代理规矩：`tools/agent/subagent-rules.md`；派活默认开 Kettu 子会话，备用脚本 `tools/agent/dispatch.sh`（用法见[智能体调用说明](./docs/智能体调用说明.md)）
+- [AGENTS.md](./AGENTS.md) · V6 标准版协作入口，按需查[主模型协作手册](./docs/主模型协作手册.md)和[协作链路图](./docs/协作链路图.md)
+- [模型映射](./tools/agent/v6/models.conf) · [子会话规则](./tools/agent/v6/subagent-rules.md) · [直接开 Kettu 子会话](./docs/智能体调用说明.md)。不用角色预设或代理 CLI。外层原工具只供在途 V5 任务收尾。
 - [开工提示词](./docs/开工提示词.md)：开工时说一句即可，不用粘贴规则
 - [标准](./标准/)：任务委派与验收、后端质量验收、前端完整重做、文档维护（与 AGENTS.md 冲突时以 AGENTS.md 为准）
 
@@ -30,7 +30,7 @@
 | `collectors/` | 青龙 Python 采集与检查脚本 |
 | `database/` | 迁移、数据模型、回填、权限脚本 |
 | `deploy/` | 部署脚本与无秘密配置模板 |
-| `tools/` | 独立小工具（飞书 MCP、Mermaid 画板、Hozelock 采购单 `tools/hozelock-po/`、智能体型号表 `tools/agent/` 等） |
+| `tools/` | 独立小工具（飞书 MCP、Mermaid 画板、Hozelock 采购单 `tools/hozelock-po/`、智能体型号表 `tools/agent/v6/` 等） |
 | `docs/` | 文档：入口四件套、模块文档（`<模块>.md` / `<模块>-contract.md` / `<模块>-frontend.md`）、专题子目录（`release/`、`diagnostics/`、`agent/` 等） |
 | `标准/` | 长期开发标准 |
 | `讨论组/` | 方案讨论、多方讨论材料 |
