@@ -1,4 +1,6 @@
 import { callTool, tools, validateToolArgs } from './queries.mjs';
+import { catalogBatch2A } from './catalog-batch2a.mjs';
+import { readCatalogQuery } from './catalog-queries.mjs';
 
 const COUNT = 'count';
 const MONEY = 'money';
@@ -345,6 +347,12 @@ const datasets = new Map(tools.map(({ name, description, inputSchema }) => [name
   inputSchema,
   ...entries[name],
 }]));
+const batch = catalogBatch2A(entries);
+const versions = new Map();
+for (const { dataset, projection } of batch) {
+  if (!versions.has(dataset.id)) versions.set(dataset.id, new Map());
+  versions.get(dataset.id).set(dataset.version, { dataset, projection });
+}
 
 function fail(code, message) {
   throw Object.assign(new Error(message), { code });
@@ -352,17 +360,25 @@ function fail(code, message) {
 
 function datasetFor(id, version) {
   const dataset = datasets.get(id);
-  if (!dataset) fail('UNKNOWN_DATASET', 'Unknown dataset');
-  if (version !== dataset.version) fail('UNKNOWN_VERSION', 'Unknown dataset version');
-  return dataset;
+  const additions = versions.get(id);
+  if (!dataset && !additions) fail('UNKNOWN_DATASET', 'Unknown dataset');
+  if (dataset && version === dataset.version) return dataset;
+  const match = additions?.get(version);
+  if (!match) fail('UNKNOWN_VERSION', 'Unknown dataset version');
+  return match.dataset;
 }
 
 export function listDatasets() {
-  return structuredClone([...datasets.values()]);
+  return structuredClone([...datasets.values(), ...batch.map(({ dataset }) => dataset)]);
 }
 
 export async function readDataset({ id, version, params }, { cookie, localKey, signal, fetchImpl }) {
-  datasetFor(id, version);
+  const dataset = datasetFor(id, version);
+  const addition = versions.get(id)?.get(version);
+  if (addition) {
+    const data = await readCatalogQuery(id, params, dataset, addition.projection, { cookie, localKey, signal, fetchImpl });
+    return { dataset: { id, version }, params, fetchedAt: new Date().toISOString(), data };
+  }
   try {
     validateToolArgs(id, params);
   } catch (error) {
@@ -425,6 +441,8 @@ export function combine({ result, field, operation, where = {} }) {
   const hasLabel = value => typeof value === 'string' && value.trim() !== '' && value !== 'unknown';
   if (definition.unit === MONEY && selected.some(row => !hasLabel(row.currency))) fail('MISSING_CURRENCY', 'Selected row lacks currency');
   if (definition.unit === QUANTITY && selected.some(row => !hasLabel(row.unit))) fail('MISSING_UNIT', 'Selected row lacks unit');
+  if (dataset.id === 'sales' && dataset.version === 2 && definition.sourcePath &&
+      selected.some(row => !hasLabel(row.source))) fail('MISSING_SOURCE', 'Selected row lacks source account');
   if (new Set(selected.map(row => row.currency)).size > 1) fail('MIXED_CURRENCIES', 'Selected rows have different currencies');
   if (new Set(selected.map(row => row.unit)).size > 1) fail('MIXED_UNITS', 'Selected rows have different units');
   if (new Set(selected.map(row => row.source)).size > 1) fail('MIXED_SOURCES', 'Selected rows have different sources');
