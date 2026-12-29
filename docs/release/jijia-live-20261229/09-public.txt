@@ -1,0 +1,160 @@
+# Coordinator only, from the Windows worktree root after a verified phase 06.
+# python -B -X utf8 docs/release/jijia-live-20261229/09-public.txt
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import threading
+from html.parser import HTMLParser
+
+HOST = '42.194.143.38'
+PORT = 18080
+RELEASE = 'jijia-live-20261229-r1'
+ROOT = Path(__file__).absolute().parents[3]
+LOCAL = ROOT / 'tmp/dec29-jijia-live'
+RECEIPTS = LOCAL / 'receipts'
+API_GATES = (
+    '/api/auth/verify', '/api/modules', '/api/agent/v2/tools',
+    '/api/agent/v2/packages', '/api/agent/v2/packages/sources', '/api/agent/v2/packages/runs',
+    '/api/agent/v2/research/category/sessions', '/api/agent/v2/research/product/sessions',
+    '/api/agent/v2/voc/sessions', '/api/agent/v2/internal-data/options',
+    '/api/agent/v2/jijia/settings',
+)
+DIGEST = re.compile(r'[a-f0-9]{64}')
+ASSET = re.compile(r'/assets/[A-Za-z0-9][A-Za-z0-9_-]{0,126}\.(js|css)')
+
+
+class CheckFailed(Exception):
+    """A fixed result code for a failed public check."""
+
+
+def require(condition, code):
+    if not condition:
+        raise CheckFailed(code)
+
+
+def read_local(path, maximum):
+    require(path.is_file() and path.resolve(strict=True) == path, 'LOCAL_EVIDENCE_REQUIRED')
+    with path.open('rb') as stream:
+        data = stream.read(maximum + 1)
+    require(len(data) <= maximum, 'LOCAL_EVIDENCE_TOO_LARGE')
+    return data
+
+
+def receipt(phase):
+    record = json.loads(read_local(RECEIPTS / (phase + '.json'), 64 * 1024))
+    require(record['ok'] is True and record['phase'] == phase and record['release'] == RELEASE and
+            all(DIGEST.fullmatch(record[key]) for key in ('machineFingerprint', 'artifactSha256', 'manifestSha256')),
+            'RECEIPT_INVALID')
+    return record
+
+
+def approved_manifest():
+    require(not any(os.path.lexists(RECEIPTS / name) for name in ('07-revert.attempt.json', '07-revert.json')),
+            'REVERT_ALREADY_ATTEMPTED')
+    verified = receipt('06-verify')
+    require(verified['verified'] is True, 'RELEASE_NOT_VERIFIED')
+    cut = receipt('05-cutover')
+    require(cut['cutoverPassed'] is True and all(cut[key] == verified[key] for key in
+            ('machineFingerprint', 'artifactSha256', 'manifestSha256')), 'RECEIPT_CUTOVER_MISMATCH')
+    upload = receipt('02-upload')
+    require(all(upload[key] == verified[key] for key in ('machineFingerprint', 'artifactSha256')),
+            'RECEIPT_RELEASE_MISMATCH')
+    data = read_local(LOCAL / 'payload-manifest.json', 20_000_000)
+    require(hashlib.sha256(data).hexdigest() == upload['manifestSha256'], 'PAYLOAD_MANIFEST_MISMATCH')
+    manifest = json.loads(data)
+    require(manifest['release'] == RELEASE and isinstance(manifest['files'], dict), 'PAYLOAD_MANIFEST_INVALID')
+    return manifest['files']
+
+
+class MainAssets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.js = []
+        self.css = []
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(attributes)
+        if tag == 'script' and attrs.get('type') == 'module':
+            self.js.append(attrs.get('src'))
+        if tag == 'link' and 'stylesheet' in (attrs.get('rel') or '').split():
+            self.css.append(attrs.get('href'))
+
+
+def public_get(path, status, counts, size=None):
+    connection = http.client.HTTPConnection(HOST, PORT, timeout=8)
+    try:
+        counts['requests'] += 1
+        connection.request('GET', path, headers={'Accept-Encoding': 'identity'})
+        with connection.getresponse() as response:
+            require(response.status == status, 'PUBLIC_STATUS_MISMATCH')
+            return response.read(size + 1) if size is not None else None
+    finally:
+        connection.close()
+
+
+def metadata(files, name, maximum):
+    record = files[name]
+    size, digest = record['bytes'], record['sha256']
+    require(type(size) is int and 0 < size <= maximum and DIGEST.fullmatch(digest),
+            'PUBLIC_FILE_METADATA_INVALID')
+    return size, digest
+
+
+def verify_file(path, expected, counts):
+    size, digest = expected
+    body = public_get(path, 200, counts, size)
+    require(len(body) == size and hashlib.sha256(body).hexdigest() == digest, 'PUBLIC_CONTENT_MISMATCH')
+    return body
+
+
+def verify(counts):
+    files = approved_manifest()
+    index = metadata(files, 'frontend/index.html', 1024 * 1024)
+    html = verify_file('/agent/console', index, counts)
+    counts['html'] += 1
+    verify_file('/login', index, counts)
+    counts['html'] += 1
+    parser = MainAssets()
+    parser.feed(html.decode('utf-8'))
+    parser.close()
+    assets = []
+    for extension, paths in (('js', parser.js), ('css', parser.css)):
+        require(len(paths) == 1 and isinstance(paths[0], str), 'PUBLIC_MAIN_ASSET_REQUIRED')
+        path = paths[0]
+        match = ASSET.fullmatch(path)
+        require(match is not None and match[1] == extension, 'PUBLIC_ASSET_PATH_INVALID')
+        assets.append((path, metadata(files, 'frontend' + path, 16 * 1024 * 1024)))
+    for path, expected in assets:
+        verify_file(path, expected, counts)
+        counts['assets'] += 1
+    for path in API_GATES:
+        public_get(path, 401, counts)
+        counts['gates'] += 1
+
+
+def run(counts, result):
+    try:
+        verify(counts)
+        result.append(None)
+    except CheckFailed as error:
+        result.append(str(error))
+    except Exception:
+        result.append('PUBLIC_CHECK_FAILED')
+
+
+if __name__ == '__main__':
+    counts = dict(requests=0, html=0, assets=0, gates=0)
+    result = []
+    if len(sys.argv) != 1 or os.name != 'nt':
+        result.append('LOCAL_WINDOWS_COMMAND_REQUIRED')
+    else:
+        thread = threading.Thread(target=run, args=(counts, result), daemon=True)
+        thread.start()
+        thread.join(50)
+    error = result[0] if result else 'PUBLIC_CHECK_TIMEOUT'
+    print(json.dumps(dict(ok=error is None, **counts, **({'error': error} if error else {})), separators=(',', ':')))
+    sys.exit(0 if error is None else 1)

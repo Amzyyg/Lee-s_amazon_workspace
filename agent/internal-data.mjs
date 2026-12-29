@@ -1,5 +1,5 @@
 import { readDataset } from './catalog.mjs';
-import { createJijiaMcp, dataError, inputValues, object, safeCell, sourceDate } from './jijia-mcp.mjs';
+import { dataError, inputValues, jijiaModules, object, safeCell, sourceDate } from './jijia-mcp.mjs';
 
 export const internalDataPath = '/api/agent/v2/internal-data';
 const select = (id, label, options, value) => ({ id, label, type: 'enum', required: false, options, default: value });
@@ -115,21 +115,27 @@ const errors = {
   sourceDenied: [403, '该只读能力、凭据或数据范围未获准。'],
   notFound: [404, '接口不存在。'],
   revisionConflict: [409, '查询能力或积加工具版本已变化，请刷新并核对授权。'],
+  settingsConflict: [409, '积加设置已更新，请刷新后重试。'],
+  invalidCredentials: [422, '积加凭证为空或格式无效。'],
   turnLimit: [429, '当前运行任务已满，请稍后再试。'],
   rateLimited: [429, '积加请求达到共享频率上限，请稍后再试。'],
   upstreamFailed: [502, '数据来源未返回可用结果。'],
   sourceUnavailable: [503, '该数据来源尚未配置或暂不可用。'],
   authUnavailable: [503, '登录验证暂不可用。'],
+  settingsUnavailable: [503, '积加设置无法读取或保存，请检查存储配置和权限。'],
 };
 
-export function createInternalData({ config, localKey, fetchImpl, jijiaFetch, preview, getSecrets, now = Date.now }) {
-  const jijia = createJijiaMcp(config, { fetchImpl: jijiaFetch, now, protectedSecrets: [localKey, ...getSecrets()] });
-
-  async function query(body, { cookie, signal, secrets }) {
+export function createInternalData({ jijia, localKey, fetchImpl, preview, getSecrets, now = Date.now }) {
+  async function query(body, { cookie, signal, secrets, latestSecrets, jijiaContext }) {
     const { source, capabilityId, revision, params } = body;
     if (Object.keys(body).length !== 4 || !['internal', 'jijia'].includes(source) || typeof capabilityId !== 'string' ||
         typeof revision !== 'string' || !object(params)) throw dataError('invalidRequest');
-    if (source === 'jijia') return jijia.query(body, { signal, secrets });
+    if (source === 'jijia') {
+      const { client, document, assertCurrent } = jijiaContext();
+      return client.query(body, { signal, secrets, getSecrets: latestSecrets, assertCurrent,
+        markChanged: id => jijia.markChanged(id, document.revision),
+      });
+    }
     const capability = internal.find(item => item.id === capabilityId);
     if (!capability) throw dataError('sourceDenied');
     if (capability.revision !== revision) throw dataError('revisionConflict');
@@ -147,6 +153,7 @@ export function createInternalData({ config, localKey, fetchImpl, jijiaFetch, pr
     }
 
     const { data } = result;
+    secrets = latestSecrets();
     const rawRows = capability.rows(data);
     const rows = (rawRows ?? []).map(row => Object.fromEntries(capability.columns
       .map(({ id }) => [id, safeCell(row[id], secrets)])));
@@ -164,17 +171,26 @@ export function createInternalData({ config, localKey, fetchImpl, jijiaFetch, pr
       columns: capability.columns, rows, truncated: data.truncated === true, gaps };
   }
 
-  return async function handle({ path, req, res, json, cookie, readWriteBody, reserve, watch, verify }) {
-    const fail = code => {
+  return async function handle({ path, settingsRoute, req, res, json, cookie, readWriteBody, reserve, watch, verify }) {
+    const fail = (code, detail) => {
       const known = Object.hasOwn(errors, code) ? code : 'upstreamFailed';
       const [status, message] = errors[known];
-      return json(res, status, { error: { code: known, message } });
+      return json(res, status, { error: { code: known, message: detail ?? message } });
     };
-    if (path === '/options' && req.method === 'GET') {
-      return json(res, 200, { internal: internal.map(({ id, label, revision, description, inputs }) =>
-        ({ id, label, revision, description, inputs })), jijia: { ...jijia.options(), ...(preview && { preview: true }) } });
+    if (settingsRoute && req.method === 'GET') {
+      try { return json(res, 200, jijia.snapshot().view); } catch { return fail('settingsUnavailable'); }
     }
-    if (req.method !== 'POST' || !['/discover', '/query'].includes(path)) return fail('notFound');
+    if (!settingsRoute && path === '/options' && req.method === 'GET') {
+      let options;
+      try { options = jijia.snapshot([localKey, ...getSecrets()]).options; } catch {
+        options = { state: 'unavailable', modules: jijiaModules, capabilities: [] };
+      }
+      return json(res, 200, { internal: internal.map(({ id, label, revision, description, inputs }) =>
+        ({ id, label, revision, description, inputs })), jijia: { ...options, ...(preview && { preview: true }) } });
+    }
+    if (req.method !== 'POST' || !settingsRoute && !['/discover', '/query'].includes(path)) {
+      return fail(settingsRoute ? 'invalidRequest' : 'notFound');
+    }
     const body = await readWriteBody();
     if (!body || res.destroyed) return;
     const release = reserve();
@@ -184,27 +200,52 @@ export function createInternalData({ config, localKey, fetchImpl, jijiaFetch, pr
     const clear = watch(reason => controller.abort(reason));
     const disconnect = () => controller.abort('disconnected');
     res.once('close', disconnect);
+    async function checkSession() {
+      signal.throwIfAborted();
+      const status = await verify();
+      signal.throwIfAborted();
+      if (status !== 204) throw dataError(status === 401 ? 'loginRequired' : 'authUnavailable');
+    }
     try {
       if (res.destroyed) return;
-      const secrets = [localKey, cookie.slice('yfn_admin_session='.length), ...jijia.credentials, ...getSecrets()];
-      let result;
-      if (path === '/discover') {
-        if (Object.keys(body).length !== 1 || typeof body.module !== 'string') throw dataError('invalidRequest');
-        result = await jijia.discover(body.module, { signal, secrets });
-      } else {
-        result = await query(body, { cookie, signal, secrets });
+      signal.throwIfAborted();
+      const protectedSecrets = [localKey, cookie.slice('yfn_admin_session='.length), ...getSecrets()];
+      const secrets = [...protectedSecrets, ...jijia.secrets()];
+      const latestSecrets = () => [...secrets, ...getSecrets(), ...jijia.secrets()];
+      let jijiaRevision;
+      function assertCurrent() {
+        if (jijiaRevision !== undefined && jijia.snapshot().document.revision !== jijiaRevision) {
+          throw dataError('revisionConflict');
+        }
       }
-      if (signal.aborted) throw signal.reason;
-      const status = await verify();
-      if (signal.aborted) throw signal.reason;
-      if (status !== 204) return fail(status === 401 ? 'loginRequired' : 'authUnavailable');
+      function jijiaContext() {
+        const snapshot = jijia.snapshot(protectedSecrets);
+        jijiaRevision = snapshot.document.revision;
+        return { ...snapshot, assertCurrent };
+      }
+      let result;
+      if (settingsRoute) {
+        result = await jijia.change(body, { signal, verify: checkSession, protectedSecrets });
+      } else if (path === '/discover') {
+        if (Object.keys(body).length !== 1 || typeof body.module !== 'string') throw dataError('invalidRequest');
+        const { client } = jijiaContext();
+        result = await client.discover(body.module, { signal, secrets, getSecrets: latestSecrets });
+      } else {
+        result = await query(body, { cookie, signal, secrets, latestSecrets, jijiaContext });
+      }
+      if (!settingsRoute) await checkSession();
+      signal.throwIfAborted();
+      assertCurrent();
       return json(res, 200, result);
     } catch (error) {
       if (signal.reason === 'disconnected' || res.destroyed) return;
       if (!signal.aborted && error?.code === 'rateLimited' && Number.isSafeInteger(error.retryAfter) && error.retryAfter > 0) {
         res.setHeader('Retry-After', String(error.retryAfter));
       }
-      return fail(signal.aborted ? signal.reason === 'revoked' ? 'loginRequired' : 'authUnavailable' : error?.code);
+      if (signal.aborted) return fail(signal.reason === 'revoked' ? 'loginRequired' : 'authUnavailable');
+      if (settingsRoute && !['invalidRequest', 'invalidCredentials', 'settingsConflict', 'settingsUnavailable',
+        'rateLimited', 'loginRequired', 'authUnavailable'].includes(error?.code)) return fail('settingsUnavailable');
+      return fail(error?.code, error?.code === 'upstreamFailed' ? error.detail : undefined);
     } finally {
       res.off('close', disconnect);
       clear();

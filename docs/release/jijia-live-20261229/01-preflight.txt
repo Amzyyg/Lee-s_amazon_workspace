@@ -1,0 +1,361 @@
+# Python phase source. Run through deploy/server-workbench/jijia-20261229.cjs.
+# The coordinator runs this read-only phase on the pinned application host.
+import grp
+import http.client
+import json
+import os
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+ROOT = Path('/opt/yfn-workbench')
+RELEASES = ROOT / 'releases'
+CURRENT = ROOT / 'current'
+SHARED_API = ROOT / 'shared/private/api'
+STATE = Path('/var/lib/yfn-workbench-business')
+SERVICE_USER = 'yfn-workbench'
+NODE = Path('/opt/yfn-node/current/bin/node')
+DOTNET = ROOT / 'runtime/dotnet'
+API_DLL = 'backend/Yfn.Workbench.Api.dll'
+GATEWAY = ROOT / 'nginx.conf'
+GATEWAY_HOST = '42.194.143.38:18080'
+API = 'yfn-workbench-api.service'
+BUSINESS = 'yfn-workbench-business.service'
+WEB = 'yfn-workbench-web.service'
+BROKER = 'yfn-agent-mcp.service'
+BROKER_SOCKET = Path('/run/yfn-agent-mcp/broker.sock')
+BROKER_STATE = Path('/var/lib/yfn-agent-mcp/broker.sqlite')
+BASELINE = {
+    'machineFingerprint': '54463079ba5edae35d5cbf1d4797402e152da231434e0738c97f9abfa0cd730b',
+    'release': 'console-a-20261229-r1',
+    'manifestSha256': '367adc341804096d7baa7b0bb04649dd779b0e7786ca1fff58becc6091528aef',
+    'businessUnitSha256': '153523473493056f86652d0fb2dc60eb398dbd2f4cabbb2450fdf1c7c82b9b75',
+    'brokerRuntimeSha256': 'acf140b0e083a0ca01245a145643a7fb76201368f97284dca79bd7a15c39bef8',
+    'brokerRelease': 'agent-channels-20261225-r1',
+    'apiUnitSha256': '13473de42413b5c1be644e1c56c8fbb296e1fab155ec16586815c08f13b29e59',
+    'webUnitSha256': '295e4cb79126236e0c7daf773b8162fcf1fde3896ccdc82571c3fd12918687af',
+    'gatewaySha256': '706e92435b3b7b8d9a514d187f9e3955f1011feadbf6d8c951318fbbe1538ce9',
+    'brokerUnitSha256': 'dbaafe46028a4f566800845c7856167dbc6c9cc3902bc7948e928f3d3742983e',
+    'hostSettingsSha256': '66efed1910d67eddbe0850da9d5f689811c4b051973bfaf5bf43270eb9c09f2b',
+}
+CANDIDATE = 'jijia-live-20261229-r1'
+
+
+def command(*args):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=15, check=False)
+    require_that(result.returncode == 0, 'HOST_CHECK_COMMAND_FAILED')
+    return result.stdout.strip()
+
+
+def sha256(file):
+    require_that(file.is_file() and file.resolve(strict=True) == file, 'EXPECTED_FILE_CHANGED')
+    with file.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def live_release():
+    require_that(RELEASES.resolve(strict=True) == RELEASES and CURRENT.is_symlink(),
+                 'CURRENT_LINK_CHANGED')
+    release = CURRENT.resolve(strict=True)
+    require_that(release.parent == RELEASES and release.is_dir() and
+                 re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', release.name), 'RELEASE_PATH_CHANGED')
+    return release
+
+
+def check_private_link(release):
+    link = release / 'private'
+    require_that(link.is_symlink() and link.resolve(strict=True) == SHARED_API and
+                 SHARED_API.is_dir(), 'API_SHARED_LINK_CHANGED')
+
+
+def http_read(port, route, expected_status=200, *, host=None):
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    try:
+        if port == 18080 and host is None:
+            host = GATEWAY_HOST
+        headers = {'Host': host} if host is not None else {}
+        connection.request('GET', route, headers=headers)
+        response = connection.getresponse()
+        require_that(response.status == expected_status, 'HTTP_BASELINE_CHANGED')
+        return response.read(2_000_000)
+    finally:
+        connection.close()
+
+
+def login_gate(port, route):
+    body = json.loads(http_read(port, route, 401))
+    require_that(body.get('error', {}).get('code', body.get('code')) == 'loginRequired',
+                 'HTTP_LOGIN_GATE_CHANGED')
+
+
+def check_http(release):
+    health = json.loads(http_read(5080, '/api/health'))
+    require_that(health.get('status') == 'ok' and health.get('mode') == 'server-preview',
+                 'API_HEALTH_CHANGED')
+    login_gate(5092, '/api/agent/v2/tools')
+    check_gateway_http(release)
+
+
+def check_gateway_http(release):
+    # The gateway supplies the existing transport key. No release step reads it.
+    login_gate(18080, '/api/auth/verify')
+    index = hashlib.sha256(http_read(18080, '/login')).hexdigest()
+    require_that(index == sha256(release / 'frontend/index.html'), 'GATEWAY_RELEASE_CHANGED')
+    login_gate(18080, '/api/agent/v2/tools')
+
+
+def unit_properties(name):
+    keys = ('ActiveState', 'MainPID', 'FragmentPath', 'DropInPaths', 'WorkingDirectory',
+            'ExecStart', 'User', 'Group', 'StateDirectory', 'SupplementaryGroups', 'ProtectSystem')
+    output = command('systemctl', 'show', name, *[f'--property={key}' for key in keys])
+    return dict(line.split('=', 1) for line in output.splitlines())
+
+
+def unit_info(name):
+    props = unit_properties(name)
+    fragment = Path(props['FragmentPath'])
+    require_that(props['ActiveState'] == 'active' and props['MainPID'].isdigit() and
+                 int(props['MainPID']) > 0 and not props['DropInPaths'] and fragment.name == name and
+                 fragment.parent in (Path('/etc/systemd/system'), Path('/lib/systemd/system'),
+                                     Path('/usr/lib/systemd/system')), 'UNIT_BASELINE_CHANGED')
+    props['pid'] = int(props['MainPID'])
+    props['proc'] = Path('/proc') / props['MainPID']
+    fragment = fragment.resolve(strict=True)
+    props['digest'] = sha256(fragment)
+    return props
+
+
+def process_args(info):
+    fields = (info['proc'] / 'cmdline').read_bytes().split(b'\0')
+    require_that(len(fields) > 1 and fields[-1] == b'', 'PROCESS_COMMAND_CHANGED')
+    return [os.fsdecode(field) for field in fields[:-1]]
+
+
+def check_api(release, info):
+    workdir = str(CURRENT / 'backend')
+    expected = [str(DOTNET), str(CURRENT / API_DLL), '--contentRoot', workdir]
+    require_that(info['User'] == info['Group'] == SERVICE_USER and info['WorkingDirectory'] == workdir and
+                 f'argv[]={" ".join(expected)} ;' in info['ExecStart'] and process_args(info) == expected and
+                 (info['proc'] / 'cwd').resolve(strict=True) == release / 'backend' and
+                 (info['proc'] / 'exe').resolve(strict=True) == DOTNET.resolve(strict=True), 'API_UNIT_CHANGED')
+
+
+def business_command(release):
+    return [str(NODE), str(release / 'agent/server.mjs'), '/run/yfn-workbench-business/private/service.json']
+
+
+def check_business_declaration(release, info):
+    declared = business_command(release)
+    require_that(info['User'] == info['Group'] == SERVICE_USER and info['StateDirectory'] == STATE.name and
+                 info['ProtectSystem'] == 'strict' and 'yfn-agent-mcp' in info['SupplementaryGroups'].split() and
+                 info['WorkingDirectory'] == str(release / 'agent') and
+                 info['ExecStart'].count('argv[]=') == 1 and
+                 f'argv[]={" ".join(declared)} ;' in info['ExecStart'], 'BUSINESS_UNIT_CHANGED')
+
+
+def check_business_process(release, info):
+    require_that(process_args(info) == business_command(release) and
+                 (info['proc'] / 'cwd').resolve(strict=True) == release / 'agent' and
+                 (info['proc'] / 'exe').resolve(strict=True) == NODE.resolve(strict=True), 'BUSINESS_PROCESS_CHANGED')
+
+
+def check_business(release, info):
+    check_business_declaration(release, info)
+    check_business_process(release, info)
+
+
+def check_gateway(info):
+    expected = f"/usr/sbin/nginx -c {GATEWAY} -g daemon off;"
+    require_that(f'argv[]={expected} ;' in info['ExecStart'] and
+                 (info['proc'] / 'exe').resolve(strict=True) == Path('/usr/sbin/nginx'),
+                 'GATEWAY_UNIT_CHANGED')
+
+
+def check_broker(info, business):
+    cwd = (info['proc'] / 'cwd').resolve(strict=True)
+    args = process_args(info)
+    group = grp.getgrnam('yfn-agent-mcp').gr_gid
+    owner = pwd.getpwnam('yfn-agent-mcp').pw_uid
+    sock = BROKER_SOCKET.lstat()
+    state = BROKER_STATE.lstat()
+    groups = next(line.split(':', 1)[1].split() for line in
+                  (business['proc'] / 'status').read_text().splitlines() if line.startswith('Groups:'))
+    require_that(cwd.parent == RELEASES and info['WorkingDirectory'] == str(cwd) and
+                 info['User'] == info['Group'] == 'yfn-agent-mcp' and len(args) == 4 and
+                 args[:3] == [str(cwd / 'broker-venv/bin/python'), '-B', str(cwd / 'collectors/agent_mcp.py')] and
+                 str(group) in groups and stat.S_ISSOCK(sock.st_mode) and sock.st_gid == group and
+                 stat.S_IMODE(sock.st_mode) == 0o660 and stat.S_ISREG(state.st_mode) and state.st_uid == owner and
+                 str(BROKER_SOCKET) in command('ss', '-Hxl').split(), 'BROKER_BASELINE_CHANGED')
+    return cwd.name
+
+
+def check_settings(business):
+    settings = STATE / 'settings'
+    packages = settings / 'packages'
+    require_that(settings.resolve(strict=True) == settings and settings.is_dir(), 'SETTINGS_PATH_CHANGED')
+    paths = [settings]
+    if os.path.lexists(packages):
+        require_that(packages.resolve(strict=True) == packages and packages.is_dir(), 'PACKAGE_PATH_CHANGED')
+        paths.append(packages)
+    for folder in paths:
+        command('nsenter', '--target', str(business['pid']), '--mount', '--',
+                'runuser', '-u', SERVICE_USER, '--', 'test', '-d', str(folder), '-a',
+                '-w', str(folder), '-a', '-x', str(folder))
+
+
+def check_agent_quiet():
+    active = 0
+    for folder in (STATE / 'research/category', STATE / 'research/product', STATE / 'voc'):
+        require_that(folder.resolve() == folder, 'SESSION_DIRECTORY_CHANGED')
+        if folder != STATE / 'voc' and not folder.exists():
+            continue
+        require_that(folder.is_dir(), 'SESSION_DIRECTORY_CHANGED')
+        for file in folder.glob('session-*.json'):
+            fd = os.open(file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, encoding='utf-8') as stream:
+                info = os.fstat(stream.fileno())
+                require_that(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'SESSION_STATUS_UNAVAILABLE')
+                session = json.load(stream)
+            run = session.get('run')
+            require_that(isinstance(session.get('state'), str) or
+                         (isinstance(run, dict) and isinstance(run.get('status'), str)),
+                         'SESSION_STATUS_UNAVAILABLE')
+            active += session.get('state') in ('running', 'queued') or (
+                isinstance(run, dict) and run.get('status') in ('running', 'queued'))
+    connections = command('ss', '-Htn', 'state', 'established', 'sport = :5092').splitlines()
+    require_that(active == 0 and not connections, 'AGENT_ACTIVITY_PRESENT')
+    return active, len(connections)
+
+
+def safe_release_path(name):
+    require_that(isinstance(name, str) and not any(
+        part in ('', '.', '..') or '\\' in part or ':' in part or
+        any(ord(char) < 32 for char in part) or part.lower() in ('private', '.git', '.env') or
+        part.lower().startswith('.env.') for part in name.split('/')), 'RELEASE_PATH_INVALID')
+    return name
+
+
+def dependency_target(release, name):
+    link = release / name
+    # Verify the link itself before resolving the expected retained release directory.
+    expected = RELEASES / BASELINE['brokerRelease'] / name
+    require_that((link == expected or link.is_symlink() and os.readlink(link) == str(expected)) and
+                 expected.resolve(strict=True) == expected and expected.is_dir(), 'DEPENDENCY_TARGET_CHANGED')
+    info = expected.lstat()
+    require_that(info.st_uid == 0 and not info.st_mode & 0o022, 'DEPENDENCY_TARGET_CHANGED')
+    return expected
+
+
+def file_metadata(file):
+    return {'sha256': sha256(file), 'bytes': file.stat().st_size}
+
+
+def previous_release_manifest(release):
+    require_that(release == RELEASES / BASELINE['release'] and release.resolve(strict=True) == release,
+                 'RELEASE_BASELINE_CHANGED')
+    file = release / 'release-manifest.json'
+    require_that(sha256(file) == BASELINE['manifestSha256'], 'RELEASE_BASELINE_DIGEST_CHANGED')
+    manifest = json.loads(file.read_bytes())
+    require_that(manifest['release'] == release.name and isinstance(manifest['files'], dict),
+                 'RELEASE_MANIFEST_CHANGED')
+    return manifest
+
+
+def broker_runtime(release):
+    base = dependency_target(release, 'broker-venv')
+    base_info = base.lstat()
+    require_that(stat.S_ISDIR(base_info.st_mode) and base_info.st_uid == 0 and
+                 not base_info.st_mode & 0o022, 'BROKER_RUNTIME_CHANGED')
+    tree = {}
+    for entry in base.rglob('*'):
+        name, info = entry.relative_to(base).as_posix(), entry.lstat()
+        mode = stat.S_IMODE(info.st_mode)
+        require_that(info.st_uid == 0, 'BROKER_RUNTIME_CHANGED')
+        if stat.S_ISLNK(info.st_mode):
+            require_that(name == 'lib64' and os.readlink(entry) == 'lib' and
+                         entry.resolve(strict=True) == base / 'lib', 'BROKER_RUNTIME_LINK_CHANGED')
+            tree[name] = {'link': 'lib'}
+        elif stat.S_ISREG(info.st_mode):
+            require_that(not mode & 0o022, 'BROKER_RUNTIME_CHANGED')
+            tree[name] = {'bytes': info.st_size, 'mode': mode, 'sha256': sha256(entry)}
+        else:
+            require_that(stat.S_ISDIR(info.st_mode) and not mode & 0o022, 'BROKER_RUNTIME_CHANGED')
+            tree[name] = {'mode': mode}
+    index = release / 'ops/broker-runtime.json'
+    index_digest = sha256(index)
+    require_that(index_digest == BASELINE['brokerRuntimeSha256'], 'BROKER_RUNTIME_DIGEST_CHANGED')
+    require_that(tree == json.loads(index.read_bytes()), 'BROKER_RUNTIME_INDEX_CHANGED')
+    return index_digest, sum(item.get('bytes', 0) for item in tree.values())
+
+
+def broker_index_metadata(release):
+    metadata = file_metadata(release / 'ops/broker-runtime.json')
+    require_that(metadata['sha256'] == BASELINE['brokerRuntimeSha256'], 'BROKER_RUNTIME_DIGEST_CHANGED')
+    return metadata
+
+
+def baseline_manifest(release, business, broker, broker_release):
+    manifest = previous_release_manifest(release)
+    digest = BASELINE['manifestSha256']
+    files = manifest['files']
+    paths = (API_DLL, 'frontend/index.html', 'agent/server.mjs', 'ops/business.service',
+             'ops/broker.service', 'ops/dependency-files.json',
+             'backend/appsettings.json', 'agent/package-lock.json')
+    verified = {name: sha256(release / name) for name in paths}
+    require_that(all(files.get(name, {}).get('sha256') == value for name, value in verified.items()) and
+                 business['digest'] == verified['ops/business.service'] and
+                 broker['digest'] == verified['ops/broker.service'] and
+                 verified['backend/appsettings.json'] == BASELINE['hostSettingsSha256'], 'RELEASE_BASELINE_DIGEST_CHANGED')
+    broker_index_metadata(release)
+    dependencies = json.loads((release / 'ops/dependency-files.json').read_bytes())
+    runtime_digest, runtime_bytes = broker_runtime(RELEASES / broker_release)
+    release_bytes = sum(item.get('bytes', 0) for item in {**files, **dependencies}.values()) + runtime_bytes
+    require_that(release_bytes > 0, 'RELEASE_CAPACITY_UNKNOWN')
+    return {'release': release.name, 'manifestSha256': digest, 'releaseBytes': release_bytes,
+            'brokerRuntimeSha256': runtime_digest, 'hostSettingsSha256': verified['backend/appsettings.json'],
+            'apiSha256': verified[API_DLL], 'frontendSha256': verified['frontend/index.html'],
+            'businessSha256': verified['agent/server.mjs']}
+
+
+def capacities(release_bytes):
+    release_free = shutil.disk_usage(RELEASES).free
+    stage_free = shutil.disk_usage('/var/tmp').free
+    same_device = RELEASES.stat().st_dev == Path('/var/tmp').stat().st_dev
+    memory = next(int(line.split()[1]) * 1024 for line in Path('/proc/meminfo').read_text().splitlines()
+                  if line.startswith('MemAvailable:'))
+    require_that(release_free > release_bytes * (2 if same_device else 1) and
+                 stage_free > release_bytes and memory > 0, 'RELEASE_CAPACITY_INSUFFICIENT')
+    return {'freeReleaseBytes': release_free, 'freeStageBytes': stage_free, 'availableMemoryBytes': memory}
+
+
+def phase_01(ctx):
+    release = live_release()
+    previous_release_manifest(release)
+    require_that(not os.path.lexists(RELEASES / CANDIDATE) and
+                 not os.path.lexists(Path('/var/tmp') / CANDIDATE), 'CANDIDATE_ALREADY_EXISTS')
+    check_private_link(release)
+    api, business, web, broker = (unit_info(name) for name in (API, BUSINESS, WEB, BROKER))
+    check_api(release, api)
+    check_business(release, business)
+    check_gateway(web)
+    check_http(release)
+    broker_release = check_broker(broker, business)
+    check_settings(business)
+    active, connections = check_agent_quiet()
+    baseline = baseline_manifest(release, business, broker, broker_release)
+    baseline.update(capacities(baseline['releaseBytes']))
+    require_that(live_release() == release and all(
+        command('systemctl', 'show', '-p', 'MainPID', '--value', name) == unit['MainPID']
+        for name, unit in zip((API, BUSINESS, WEB, BROKER), (api, business, web, broker))),
+        'BASELINE_CHANGED_DURING_PREFLIGHT')
+    result = dict(baseline, apiUnitSha256=api['digest'], businessUnitSha256=business['digest'],
+                webUnitSha256=web['digest'], gatewaySha256=sha256(GATEWAY), brokerUnitSha256=broker['digest'],
+                brokerPid=broker['pid'], brokerRelease=broker_release, agentActive=active,
+                agentConnections=connections, apiHealthy=True, gatewayHealthy=True,
+                privateLinkVerified=True, brokerHealthy=True, settingsWritable=True)
+    require_that(all(result.get(key) == value for key, value in BASELINE.items()
+                     if key != 'machineFingerprint'), 'PINNED_BASELINE_CHANGED')
+    return result

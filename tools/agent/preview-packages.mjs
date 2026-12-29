@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAgentHandler } from '../../agent/server.mjs';
 import { jijiaSchemaRevision } from '../../agent/jijia-mcp.mjs';
+import { jijiaSettingsPath } from '../../agent/jijia-settings.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const FRONTEND = join(ROOT, 'frontend');
@@ -31,6 +32,40 @@ const previewTool = {
     region: { type: 'string', enum: ['UK', 'EU'], description: '选择库存区域。' },
   } },
   annotations: { readOnlyHint: true },
+};
+
+const previewObject = (properties, required = Object.keys(properties)) =>
+  ({ type: 'object', additionalProperties: false, properties, required });
+const previewText = { type: 'string' };
+const previewList = { type: 'array', items: previewText };
+const previewPage = { page: { type: 'integer', minimum: 1 }, pagesize: { type: 'integer' } };
+const previewDates = { beginDate: previewText, endDate: previewText };
+const previewPresets = {
+  stats: {
+    name: 'post_operation_sts_salesAnalysis_page',
+    inputSchema: previewObject({ ...previewPage, ...previewDates, groupByType: previewText,
+      showCurrencyType: { type: 'string', const: 'YUAN' }, asin: previewText, msku: previewText },
+    ['page', 'pagesize', 'beginDate', 'endDate', 'groupByType', 'showCurrencyType']),
+    rows: [
+      { marketId: 'UK', asin: 'B000000001', sku: 'PREVIEW-001', msku: 'PREVIEW-UK-001',
+        orderProductSales: '120.25', orders: 10, unitsOrdered: 12, refunds: 1, returns: 1, returnProductSales: '8.00' },
+      { marketId: 'DE', asin: 'B000000001', sku: 'PREVIEW-001', msku: 'PREVIEW-DE-001',
+        orderProductSales: '45.60', orders: 4, unitsOrdered: 5, refunds: 0, returns: 0, returnProductSales: '0.00' },
+    ],
+  },
+  store: {
+    name: 'post_purchase_store_inventory_page',
+    inputSchema: previewObject({ request: previewObject({ ...previewPage, filterQuantity: { type: 'boolean', const: false },
+      asinList: previewList, mskuList: previewList, skuList: previewList }, ['page', 'pagesize', 'filterQuantity']) }),
+    rows: [
+      { warehouseId: 'W-UK', warehouseType: 'FBA', asin: 'B000000001', msku: 'PREVIEW-UK-001', sku: 'PREVIEW-001',
+        availableQuantity: 32, reservedQuantity: 4, inboundQuantity: 10, inventoryQuantity: 36, defectiveQuantity: 0,
+        inventoryAge0to1Month: '5', inventoryAge1to2Month: 6, inventoryAge2to3Month: 7, inventoryAge3to6Month: 8,
+        inventoryAge6to9Month: '3', inventoryAge9to12Month: '2', inventoryAge12MonthUp: '1' },
+      { warehouseId: 'W-DOM', warehouseType: 'DOMESTIC', asin: 'B000000002', msku: 'PREVIEW-DE-002', sku: 'PREVIEW-002',
+        availableQuantity: 12, reservedQuantity: 0, inboundQuantity: 0, inventoryQuantity: 12, defectiveQuantity: 0 },
+    ],
+  },
 };
 
 const previewJijia = {
@@ -220,9 +255,11 @@ function createOfflineFetch() {
 
 async function previewJijiaFetch(url, options) {
   const headers = new Headers(options.headers);
-  if (options.method !== 'POST' || options.redirect !== 'error' || headers.has('cookie') || headers.has('x-yfn-local-key') ||
-      headers.get('x-app-id') !== JIJIA_APP_ID || headers.get('x-app-key') !== JIJIA_APP_KEY) {
+  if (options.method !== 'POST' || options.redirect !== 'error' || headers.has('cookie') || headers.has('x-yfn-local-key')) {
     throw new Error('OFFLINE_PREVIEW_REJECTED');
+  }
+  if (headers.get('x-app-id') !== JIJIA_APP_ID || headers.get('x-app-key') !== JIJIA_APP_KEY) {
+    return new Response(null, { status: 403 });
   }
   const module = /^https:\/\/mcpgateway\.apist\.gerpgo\.com\/mcp\/gerp-([a-z-]+)\/streamable$/.exec(url);
   if (!module) throw new Error('OFFLINE_PREVIEW_REJECTED');
@@ -230,7 +267,22 @@ async function previewJijiaFetch(url, options) {
   const reply = result => jsonResponse(200, { jsonrpc: '2.0', id, result });
   if (method === 'initialize') return reply({ protocolVersion: '2025-11-25', capabilities: { tools: {} } });
   if (method === 'notifications/initialized') return new Response(null, { status: 202 });
-  if (method === 'tools/list') return reply({ tools: url === JIJIA_URL ? [previewTool] : [] });
+  const preset = previewPresets[module[1]];
+  if (method === 'tools/list') {
+    const tools = url === JIJIA_URL ? [previewTool] : [];
+    if (preset) tools.push({ name: preset.name, inputSchema: preset.inputSchema, annotations: { readOnlyHint: true } });
+    return reply({ tools });
+  }
+  if (method === 'tools/call' && preset && params.name === preset.name) {
+    const { request, ...direct } = params.arguments;
+    const args = request ?? direct;
+    const matching = preset.rows.filter(row =>
+      (!args.asin || row.asin === args.asin) && (!args.asinList || args.asinList.includes(row.asin)) &&
+      (!args.msku || row.msku === args.msku) && (!args.mskuList || args.mskuList.includes(row.msku)) &&
+      (!args.skuList || args.skuList.includes(row.sku)));
+    const start = (args.page - 1) * args.pagesize;
+    return reply({ structuredContent: { code: 200, data: { rows: matching.slice(start, start + args.pagesize), total: matching.length } } });
+  }
   if (url === JIJIA_URL && method === 'tools/call' && params.name === previewTool.name && params.arguments.shop === 'AZ01' &&
       ['UK', 'EU'].includes(params.arguments.region)) {
     const snapshot = agingFixture(params.arguments.shop, params.arguments.region);
@@ -337,7 +389,8 @@ function isSensitivePath(rawUrl) {
 
 function isBlockedAgentWrite(pathOnly, method) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return false;
-  if (method === 'POST' && ['/api/agent/v2/internal-data/discover', '/api/agent/v2/internal-data/query'].includes(pathOnly)) return false;
+  if (method === 'POST' && ['/api/agent/v2/internal-data/discover', '/api/agent/v2/internal-data/query',
+    jijiaSettingsPath].includes(pathOnly)) return false;
   return pathOnly !== '/api/agent/v2/packages' && !pathOnly.startsWith('/api/agent/v2/packages/');
 }
 

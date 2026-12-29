@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createPreviewAgent, invokeAgent } from '../tools/agent/preview-packages.mjs';
 import { createAgentHandler } from './server.mjs';
 
@@ -7,7 +10,8 @@ function requester(handler) {
   const headers = { origin: 'http://127.0.0.1:5187', 'sec-fetch-site': 'same-origin',
     'content-type': 'application/json', cookie: 'yfn_admin_session=' + 'c0'.repeat(32) };
   return async (path, body) => {
-    const result = await invokeAgent(handler, body ? 'POST' : 'GET', '/api/agent/v2/internal-data' + path,
+    const root = path === '/jijia/settings' ? '/api/agent/v2' : '/api/agent/v2/internal-data';
+    const result = await invokeAgent(handler, body ? 'POST' : 'GET', root + path,
       { headers, body: body && JSON.stringify(body) });
     assert.equal(result.status, 200, result.body);
     assert.equal(result.headers['cache-control'], 'no-store');
@@ -16,12 +20,12 @@ function requester(handler) {
   };
 }
 
-function businessFixture(path, data) {
+function businessFixture(path, data, jijia) {
   return requester(createAgentHandler({
     localKey: 'fixture-local-key', origin: 'http://127.0.0.1:5187', port: 5092, channels: [{
       id: 'fixture', api: 'openai-completions', baseUrl: 'http://127.0.0.1:9', apiKey: 'fixture-model-key',
       models: [{ id: 'fixture-model' }],
-    }],
+    }], jijia,
   }, {
     listModels: () => [],
     async fetchImpl(url, options) {
@@ -69,6 +73,34 @@ test('隔离夹具通过实际 Agent 路由支持目录、发现、独立查询�
   assert.deepEqual(empty.rows, []);
 });
 
+test('离线预览配置后即时查询销售和产品库存库龄，清除后恢复原固定范围能力', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'jijia-preview-test-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const request = requester(createPreviewAgent(directory));
+  const settings = '/jijia/settings';
+  const before = await request(settings);
+  assert.equal(before.source, 'server');
+  const saved = await request(settings, { op: 'save', revision: before.revision,
+    appId: 'preview-jijia-test-id', appKey: 'preview-jijia-test-key' });
+  assert.equal(saved.source, 'page');
+  assert.deepEqual(saved.tools.map(tool => tool.status), ['enabled', 'enabled']);
+  const { jijia } = await request('/options');
+  assert.equal(jijia.state, 'ready');
+  const query = (capabilityId, params) => request('/query', { source: 'jijia', capabilityId, params,
+    revision: jijia.capabilities.find(item => item.id === capabilityId).revision });
+  const sales = await query('sales-performance', { beginDate: '2026-12-01', endDate: '2026-12-15' });
+  assert.deepEqual(sales.rows.map(row => row.marketId), ['UK', 'DE']);
+  const inventory = await query('product-inventory', {});
+  assert.deepEqual(inventory.rows.map(({ warehouseType, availableQuantity, ageOver180 }) =>
+    [warehouseType, availableQuantity, ageOver180]), [['FBA', 32, 6], ['DOMESTIC', 12, null]]);
+  assert.equal(inventory.asOf, null);
+  const filtered = await query('product-inventory', { sku: 'PREVIEW-002' });
+  assert.deepEqual(filtered.rows.map(row => row.warehouseId), ['W-DOM']);
+  const cleared = await request(settings, { op: 'clear', revision: saved.revision });
+  assert.equal(cleared.source, 'server');
+  assert.deepEqual((await request('/options')).jijia.capabilities.map(item => item.id), ['preview-aging']);
+});
+
 test('站点 A 发布时，站点 B 的空销售结果仍显示覆盖未确认', async () => {
   const date = '2026-01-02';
   const request = businessFixture('/api/sales/salesAnalysis/query', body => {
@@ -91,6 +123,19 @@ test('站点 A 发布时，站点 B 的空销售结果仍显示覆盖未确认',
   assert.equal(b.state, 'incomplete');
   assert.deepEqual(b.rows, []);
   assert.match(b.gaps.join(' '), /按报表来源整体统计.*所选站点.*覆盖尚未确认.*未返回销售记录.*是否缺报/);
+});
+
+test('积加短数字 ID 保留内部库金额和数量，只遮蔽完全相等的字符串', async () => {
+  const request = businessFixture('/api/sales/salesAnalysis/query', () => ({
+    rows: [
+      { identity: { marketId: '12', asin: 'B000000012', sku: 'sku-fixture-secret-key', currency: 'CNY' },
+        metrics: { sales: { value: '124.50' }, orders: { value: 12 }, units: { value: 120 } } },
+    ], total: 1, completeness: 'complete',
+  }), { appId: '12', appKey: 'fixture-secret-key' });
+  const { rows } = await request('/query', { source: 'internal', capabilityId: 'sales@2', revision: '1',
+    params: { startDate: '2026-01-02', endDate: '2026-01-02' } });
+  assert.deepEqual(rows[0], { sourceAccount: null, marketId: null, asin: 'B000000012', sku: null,
+    currency: 'CNY', sales: '124.50', orders: 12, units: 120 });
 });
 
 test('库龄分桶合计 90 与在售量 100 分列口径，并显示不平衡记录数', async () => {

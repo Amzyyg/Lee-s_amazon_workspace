@@ -279,7 +279,7 @@ const emit = defineEmits<{
 
 const jijiaStateText = computed(() => {
   if (props.jijiaState === 'ready') return '已就绪'
-  if (props.jijiaState === 'pendingApproval') return '待服务端核准工具'
+  if (props.jijiaState === 'pendingApproval') return '待检查开通'
   if (props.jijiaState === 'unconfigured') return '未配置'
   if (props.jijiaState === 'unavailable') return '暂不可用'
   return '尚未读取'
@@ -606,10 +606,10 @@ function toggleShowAllFields(key: string): void {
           </button>
         </div>
         <p class="ds-summary">
-          请由管理员在经营台服务端通过 jijia 配置项统一配置积加只读账号（不在系统 MCP 密钥页配置），管理员共用仅授权必要只读的积加账号；可单查或与内部库一起对照（两边分开展示，不会自动带内部库数据外发）。部分工具不控数据权限且同令牌权限相同，不接三方付费与写操作。
+          管理员可在「设置 → MCP 数据服务 → 积加 ERP」直接填写 X-App-Id 和 X-App-Key 并保存连接；使用积加账号已授权的全部店铺，只开放列出的只读工具，内部库数据不会发给积加。可单查或与内部库一起对照（两边分开展示），不接三方付费与写操作。
         </p>
         <div v-if="jijiaCapabilities.length > 0" class="ds-jijia-caps">
-          <span class="ds-meta-lbl">已核准只读工具（{{ jijiaCapabilities.length }}）：</span>
+          <span class="ds-meta-lbl">已启用只读工具（{{ jijiaCapabilities.length }}）：</span>
           <span v-for="cap in jijiaCapabilities" :key="cap.id" class="tag">
             {{ cap.label }}（{{ cap.id }}）
           </span>

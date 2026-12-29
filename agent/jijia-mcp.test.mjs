@@ -60,7 +60,8 @@ function fixture({ tools = [approved], intercept, now, timeoutMs } = {}) {
 test('积加发现只列工具，批准后按固定范围映射，只返回批准列', async () => {
   const { client, context, calls, query } = fixture();
   assert.equal(client.options().state, 'ready');
-  assert.equal(client.options().modules.length, 9);
+  assert.equal(client.options().modules.length, 10);
+  assert.equal(client.options().modules.some(({ id }) => id === 'data'), false);
   assert.equal(calls.length, 0);
   const { tools } = await client.discover('store', context);
   assert.equal(tools[0].approved, true);
@@ -108,17 +109,49 @@ test('待批准、批准结构有误、工具版本漂移和越范围结果均�
   await assert.rejects(denied.query(), { code: 'sourceDenied' });
 });
 
-test('积加响应超限后取消读取，工具错误绝不回显原文', async () => {
+test('W1c 异常只读标记禁止发现为已批准及固定范围调用', async () => {
+  const invalid = [null, [], 'read-only', { readOnlyHint: 'true' }, { readOnlyHint: 1 },
+    { readOnlyHint: null }, { destructiveHint: 'false' }, { destructiveHint: 0 }, { destructiveHint: null }];
+  const results = [];
+  for (const annotations of [...invalid, {}, { readOnlyHint: true, destructiveHint: false }]) {
+    const tool = { ...beta, annotations };
+    const { client, context, query, calls } = fixture({
+      tools: [{ ...approved, schemaRevision: jijiaSchemaRevision(tool) }],
+      intercept({ method, reply }) {
+        if (method === 'tools/list') return reply({ tools: [tool] });
+      },
+    });
+    const { tools } = await client.discover('store', context);
+    try { await query(); } catch (error) { assert.equal(error.code, 'sourceDenied'); }
+    results.push([tools[0].approved, calls.some(call => call.method === 'tools/call')]);
+  }
+  assert.deepEqual(results, [...invalid.map(() => [false, false]), [true, true], [true, true]]);
+});
+
+test('W1c 预置候选只从批准记录取模块和指纹', () => {
+  const client = createJijiaMcp({ appId, appKey }, { pins: [{
+    id: 'sales-performance', status: 'enabled', module: 'stats', schemaRevision: 'b'.repeat(64),
+    label: 'injected-label', tool: 'injected-tool', columns: [], inputs: [],
+  }] });
+  const [capability] = client.options().capabilities;
+  assert.equal(capability.label, '销售表现');
+  assert.equal(capability.inputs[0].id, 'beginDate');
+});
+
+test('积加目录和查询分别执行 8 MiB 与 1 MiB 上限，工具错误绝不回显原文', async () => {
   let cancelled = false;
-  const oversized = fixture({ intercept({ method }) {
-    if (method !== 'tools/list') return;
-    return new Response(new ReadableStream({
-      start(controller) { controller.enqueue(new Uint8Array(1024 * 1024 + 1)); },
-      cancel() { cancelled = true; },
-    }), { headers: { 'Content-Type': 'application/json' } });
-  } });
-  await assert.rejects(oversized.query(), { message: 'upstreamFailed' });
-  assert.equal(cancelled, true);
+  for (const [target, capMiB] of [['tools/list', 8], ['tools/call', 1]]) {
+    cancelled = false;
+    const oversized = fixture({ intercept({ method }) {
+      if (method !== target) return;
+      return new Response(new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array(capMiB * 1024 * 1024 + 1)); },
+        cancel() { cancelled = true; },
+      }), { headers: { 'Content-Type': 'application/json' } });
+    } });
+    await assert.rejects(oversized.query(), { message: 'upstreamFailed' });
+    assert.equal(cancelled, true);
+  }
   const failed = fixture({ intercept({ method, reply }) {
     if (method === 'tools/call') return reply({ isError: true, content: [{ type: 'text', text: appKey }] });
   } });
@@ -146,6 +179,24 @@ test('SSE 按请求 ID 收取 JSON-RPC 回复并保留空值、裁剪和未知�
   assert.doesNotMatch(JSON.stringify(result), /synthetic-app-key/);
 });
 
+test('大目录多页查询可以命中第六页和展示上限之后的精确工具名', async () => {
+  const { query, client, context, calls } = fixture({ intercept({ method, params, reply }) {
+    if (method !== 'tools/list') return;
+    const page = Number(params.cursor ?? 1);
+    if (page < 6) return reply({ tools: [], nextCursor: String(page + 1) });
+    const tools = Array.from({ length: 404 }, (_, index) => ({
+      name: 'other_tool_' + index, description: 'x'.repeat(12_000), inputSchema: { type: 'object' },
+    }));
+    return reply({ tools: [...tools, beta] });
+  } });
+  assert.equal((await query()).state, 'ok');
+  assert.deepEqual(calls.filter(call => call.method === 'tools/list').map(call => call.params.cursor),
+    [undefined, '2', '3', '4', '5', '6']);
+  const catalog = await client.discover('store', context);
+  assert.equal(catalog.truncated, true);
+  assert.deepEqual(catalog.tools, []);
+});
+
 test('跨模块共用 60 次预算，积加 429 与超时均不会重放', async () => {
   let time = Date.UTC(2026, 11, 26);
   const metered = fixture({ now: () => time });
@@ -168,4 +219,21 @@ test('跨模块共用 60 次预算，积加 429 与超时均不会重放', async
   } });
   await assert.rejects(slow.query(), { code: 'upstreamFailed' });
   assert.equal(slow.calls.filter(call => call.method === 'tools/call').length, 1);
+});
+
+test('积加 SSE 在上游保持连接时仍按连接时限取消读取', async () => {
+  let cancelled = false;
+  const slow = fixture({ timeoutMs: 20, intercept({ method }) {
+    if (method !== 'tools/list') return;
+    let timer;
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(': keepalive\n\n'));
+        timer = setTimeout(() => controller.close(), 1000);
+      },
+      cancel() { cancelled = true; clearTimeout(timer); },
+    }), { headers: { 'Content-Type': 'text/event-stream' } });
+  } });
+  await assert.rejects(slow.query(), { code: 'upstreamFailed' });
+  assert.equal(cancelled, true);
 });

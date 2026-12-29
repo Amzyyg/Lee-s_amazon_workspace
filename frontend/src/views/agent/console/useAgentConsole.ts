@@ -560,12 +560,23 @@ function persistSeenMap(map: Record<string, string>): void {
 
 const sharedMcpsRef = shallowRef<McpService[]>([])
 let activeConsoleReloader: (() => Promise<ConsoleBootstrap | null>) | null = null
+let pendingFocusJijiaSettings = false
 
 export const sharedConsoleMcps = computed<McpService[]>(() => sharedMcpsRef.value)
 
 export async function reloadActiveConsole(): Promise<ConsoleBootstrap | null> {
   if (!activeConsoleReloader) return null
   return activeConsoleReloader()
+}
+
+export function requestFocusJijiaSettings(): void {
+  pendingFocusJijiaSettings = true
+}
+
+export function consumeFocusJijiaSettings(): boolean {
+  const shouldFocus = pendingFocusJijiaSettings
+  pendingFocusJijiaSettings = false
+  return shouldFocus
 }
 
 export async function fetchChannels(signal?: AbortSignal): Promise<ChannelsResult> {

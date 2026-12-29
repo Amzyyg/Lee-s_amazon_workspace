@@ -18,6 +18,7 @@ import {
   type SourceQuerySlot,
   type useInternalData,
 } from './internalData'
+import { requestFocusJijiaSettings } from './useAgentConsole'
 
 type InternalDataClient = ReturnType<typeof useInternalData>
 
@@ -78,7 +79,7 @@ const jijiaRunnable = computed(
 
 const jijiaStateLabel = computed(() => {
   if (jijiaState.value === 'ready') return '已就绪'
-  if (jijiaState.value === 'pendingApproval') return '待服务端开通'
+  if (jijiaState.value === 'pendingApproval') return '待检查开通'
   if (jijiaState.value === 'unconfigured') return '未接入'
   if (jijiaState.value === 'unavailable') return '暂不可用'
   return '未知'
@@ -338,6 +339,11 @@ async function handleRefreshOptions(): Promise<void> {
 async function handleDiscover(): Promise<void> {
   if (!selectedDiscoverModule.value || props.client.discoverLoading.value) return
   await props.client.discoverTools(selectedDiscoverModule.value)
+}
+
+function handleGoJijiaSettings(): void {
+  requestFocusJijiaSettings()
+  emit('go-settings')
 }
 
 function resultStateChip(slot: SourceQuerySlot): { text: string; cls: string } | null {
@@ -718,10 +724,10 @@ onMounted(() => {
               <div v-if="jijiaState === 'unconfigured'" class="inline-banner" role="status">
                 <strong>积加只读账号未配置</strong>
                 <span>
-                  请由管理员在经营台服务端配置积加只读账号（不在系统 MCP 密钥页配置）。未配置时仍可正常查询内部库。
+                  请前往「设置 → MCP 数据服务 → 积加 ERP」填写 X-App-Id 和 X-App-Key 并连接测试。使用积加账号已授权的全部店铺，只开放列出的只读工具，内部库数据不会发给积加；未配置时仍可正常查询内部库。
                 </span>
                 <div class="ctl-grp">
-                  <button type="button" class="btn btn-sm" @click="emit('go-settings')">查看权限说明</button>
+                  <button type="button" class="btn btn-primary btn-sm" @click="handleGoJijiaSettings">前往配置积加账号</button>
                   <button type="button" class="btn btn-ghost btn-sm" @click="emit('open-sources')">查看数据来源</button>
                 </div>
               </div>
@@ -729,26 +735,31 @@ onMounted(() => {
               <!-- Unavailable Explanation -->
               <div v-else-if="jijiaState === 'unavailable'" class="inline-banner is-err" role="alert">
                 <strong>积加暂时连不上</strong>
-                <span>当前无法连接积加服务，不影响查询内部库。</span>
+                <span>当前无法连接积加服务，不影响查询内部库；可刷新重试或前往设置检查积加账号状态。</span>
                 <div class="ctl-grp">
                   <button type="button" class="btn btn-sm" :disabled="client.optionsLoading.value" @click="handleRefreshOptions">
                     重新检测
                   </button>
+                  <button type="button" class="btn btn-ghost btn-sm" @click="handleGoJijiaSettings">前往检查配置</button>
                 </div>
               </div>
 
               <!-- Pending Approval Explanation -->
               <div v-else-if="jijiaState === 'pendingApproval'" class="inline-banner is-info" role="status">
-                <strong>等待服务端开通可用工具</strong>
+                <strong>积加只读工具待检查开通</strong>
                 <span>
-                  可在下方按模块查看工具名与参数，交由管理员在经营台服务端授权（本页不能直接开通或填写密钥）。
+                  请前往「设置 → MCP 数据服务 → 积加 ERP」完成连接检查并启用列出的只读工具；使用积加账号已授权的全部店铺，只开放列出的只读工具，内部库数据不会发给积加。
                 </span>
+                <div class="ctl-grp">
+                  <button type="button" class="btn btn-primary btn-sm" @click="handleGoJijiaSettings">前往配置并检查</button>
+                </div>
               </div>
 
               <!-- Ready Tool Selector & Dynamic Form -->
               <template v-if="jijiaState === 'ready'">
                 <div v-if="jijiaCaps.length === 0" class="id-muted">
-                  当前尚未开通积加只读工具，可点右上角「查看模块工具」核对后在服务端授权。
+                  当前暂无已启用的积加只读工具，可前往「设置 → 积加 ERP」重新检查工具状态。
+                  <button type="button" class="btn btn-ghost btn-sm" @click="handleGoJijiaSettings">前往积加配置</button>
                 </div>
 
                 <template v-else>
@@ -867,10 +878,10 @@ onMounted(() => {
                   <div class="id-outbound-box" aria-label="本次填写的条件">
                     <div class="id-outbound-hd">
                       <strong>本次填写的条件</strong>
-                      <span>积加还会使用管理员设置的固定条件，不会发送内部库结果</span>
+                      <span>使用积加账号已授权的全部店铺，只开放列出的只读工具，内部库数据不会发给积加</span>
                     </div>
                     <div v-if="outboundJijiaPreview.length === 0" class="id-outbound-empty">
-                      未填写筛选条件（积加仍会使用管理员设置的固定条件）。
+                      未填写筛选条件（默认查询积加账号已授权的全部店铺范围）。
                     </div>
                     <div v-else class="id-outbound-tags">
                       <span v-for="item in outboundJijiaPreview" :key="item.id" class="tag">
@@ -889,7 +900,7 @@ onMounted(() => {
               >
                 <div class="id-discover-hd">
                   <strong>查看积加模块工具</strong>
-                  <span class="id-muted">仅列出工具名与参数供服务端授权，不会执行查询</span>
+                  <span class="id-muted">仅列出模块下的工具名与参数供核对，不会执行查询</span>
                 </div>
 
                 <div class="id-discover-ctrl">
@@ -935,7 +946,7 @@ onMounted(() => {
                       <div class="id-tool-top">
                         <code class="mono id-tool-name">{{ tool.name }}</code>
                         <span class="tag" :class="tool.approved ? 'tag-brand' : 'tag-warn'">
-                          {{ tool.approved ? '已开通' : '待服务端开通' }}
+                          {{ tool.approved ? '已启用' : '未启用' }}
                         </span>
                         <span v-if="tool.revision" class="tag mono id-tool-rev">{{ tool.revision }}</span>
                       </div>

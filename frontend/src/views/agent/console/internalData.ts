@@ -1,8 +1,50 @@
-import { onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { buildUrl, noteFirstPageRequestDispatched } from '../../../api/http'
 import { reportUnauthorized } from '../../../auth/authEvents'
 
 export const INTERNAL_DATA_API_BASE = '/agent/v2/internal-data'
+export const JIJIA_SETTINGS_API_PATH = '/agent/v2/jijia/settings'
+
+export type JijiaSettingsSource = 'page' | 'server' | 'none'
+export type JijiaLastCheckStatus = 'ok' | 'partial' | 'failed'
+export type JijiaToolStatus =
+  | 'enabled'
+  | 'unchecked'
+  | 'notFound'
+  | 'schemaMismatch'
+  | 'notReadOnly'
+  | 'changed'
+  | 'error'
+
+export interface JijiaLastCheck {
+  at: string
+  status: JijiaLastCheckStatus
+  code: string | null
+  message: string | null
+}
+
+export interface JijiaSettingsTool {
+  id: string
+  label: string
+  status: JijiaToolStatus
+  module: string | null
+  detail: string | null
+}
+
+export interface JijiaSettingsView {
+  revision: number
+  writable: boolean
+  hasCredentials: boolean
+  source: JijiaSettingsSource
+  state: JijiaState
+  lastCheck: JijiaLastCheck | null
+  tools: JijiaSettingsTool[]
+}
+
+export type JijiaSettingsMutation =
+  | { op: 'save'; revision: number; appId: string; appKey: string }
+  | { op: 'check'; revision: number }
+  | { op: 'clear'; revision: number }
 
 export type InternalDataSource = 'internal' | 'jijia'
 export type InternalQueryMode = 'internal' | 'jijia' | 'combo'
@@ -145,6 +187,179 @@ const VALID_JIJIA_STATES = new Set<JijiaState>([
   'ready',
   'unavailable',
 ])
+
+const VALID_JIJIA_SOURCES = new Set<JijiaSettingsSource>(['page', 'server', 'none'])
+const VALID_JIJIA_CHECK_STATUSES = new Set<JijiaLastCheckStatus>(['ok', 'partial', 'failed'])
+const VALID_JIJIA_TOOL_STATUSES = new Set<JijiaToolStatus>([
+  'enabled',
+  'unchecked',
+  'notFound',
+  'schemaMismatch',
+  'notReadOnly',
+  'changed',
+  'error',
+])
+
+function asNullableStr(v: unknown): { ok: true; value: string | null } | { ok: false } {
+  if (v === null || v === undefined) return { ok: true, value: null }
+  if (typeof v === 'string') return { ok: true, value: v }
+  return { ok: false }
+}
+
+export function parseJijiaSettings(raw: unknown): JijiaSettingsView | null {
+  const root = asObj(raw)
+  if (!root) return null
+  if (
+    typeof root.revision !== 'number' ||
+    !Number.isSafeInteger(root.revision) ||
+    root.revision < 0 ||
+    typeof root.writable !== 'boolean' ||
+    typeof root.hasCredentials !== 'boolean'
+  ) {
+    return null
+  }
+  const source =
+    typeof root.source === 'string' && VALID_JIJIA_SOURCES.has(root.source as JijiaSettingsSource)
+      ? (root.source as JijiaSettingsSource)
+      : null
+  const state =
+    typeof root.state === 'string' && VALID_JIJIA_STATES.has(root.state as JijiaState)
+      ? (root.state as JijiaState)
+      : null
+  if (!source || !state || !Array.isArray(root.tools)) return null
+
+  let lastCheck: JijiaLastCheck | null = null
+  if (root.lastCheck !== null) {
+    const lc = asObj(root.lastCheck)
+    if (!lc || typeof lc.at !== 'string' || lc.at.trim() === '') return null
+    const status =
+      typeof lc.status === 'string' && VALID_JIJIA_CHECK_STATUSES.has(lc.status as JijiaLastCheckStatus)
+        ? (lc.status as JijiaLastCheckStatus)
+        : null
+    const code = asNullableStr(lc.code)
+    const message = asNullableStr(lc.message)
+    if (!status || !code.ok || !message.ok) return null
+    lastCheck = {
+      at: lc.at,
+      status,
+      code: code.value,
+      message: message.value,
+    }
+  }
+
+  const tools: JijiaSettingsTool[] = []
+  for (const item of root.tools) {
+    const o = asObj(item)
+    if (!o || typeof o.id !== 'string' || o.id.trim() === '' || typeof o.label !== 'string') {
+      return null
+    }
+    const status =
+      typeof o.status === 'string' && VALID_JIJIA_TOOL_STATUSES.has(o.status as JijiaToolStatus)
+        ? (o.status as JijiaToolStatus)
+        : null
+    const moduleVal = asNullableStr(o.module)
+    const detailVal = asNullableStr(o.detail)
+    if (!status || !moduleVal.ok || !detailVal.ok) return null
+    tools.push({
+      id: o.id,
+      label: o.label,
+      status,
+      module: moduleVal.value,
+      detail: detailVal.value,
+    })
+  }
+
+  return {
+    revision: root.revision,
+    writable: root.writable,
+    hasCredentials: root.hasCredentials,
+    source,
+    state,
+    lastCheck,
+    tools,
+  }
+}
+
+export function describeJijiaToolStatus(status: JijiaToolStatus): { label: string; cls: string } {
+  switch (status) {
+    case 'enabled':
+      return { label: '已启用', cls: 'tag-brand' }
+    case 'unchecked':
+      return { label: '未检查', cls: '' }
+    case 'notFound':
+      return { label: '未找到工具', cls: 'tag-danger' }
+    case 'schemaMismatch':
+      return { label: '参数结构不匹配', cls: 'tag-danger' }
+    case 'notReadOnly':
+      return { label: '非只读已拦截', cls: 'tag-danger' }
+    case 'changed':
+      return { label: '工具定义已变更', cls: 'tag-warn' }
+    case 'error':
+      return { label: '检查失败', cls: 'tag-danger' }
+  }
+}
+
+export function describeJijiaSettingsState(state: JijiaState): { label: string; cls: string } {
+  switch (state) {
+    case 'ready':
+      return { label: '已就绪', cls: 'tag-brand' }
+    case 'pendingApproval':
+      return { label: '待检查开通', cls: 'tag-warn' }
+    case 'unconfigured':
+      return { label: '未配置', cls: 'tag-warn' }
+    case 'unavailable':
+      return { label: '暂不可用', cls: 'tag-danger' }
+  }
+}
+
+export function describeJijiaLastCheckStatus(status: JijiaLastCheckStatus): { label: string; cls: string } {
+  switch (status) {
+    case 'ok':
+      return { label: '检查通过', cls: 'tag-brand' }
+    case 'partial':
+      return { label: '部分工具可用', cls: 'tag-warn' }
+    case 'failed':
+      return { label: '检查失败', cls: 'tag-danger' }
+  }
+}
+
+export function describeJijiaSettingsError(
+  status: number | null,
+  code: string | null,
+  message: string,
+  fallback: string,
+): string {
+  if (status === 401 || code === 'loginRequired') {
+    return '当前登录已过期或已被撤销，正在返回登录页'
+  }
+  if (status === 403 && code === 'originRejected') {
+    return '请求来源校验未通过，请通过站点同源地址访问'
+  }
+  if (status === 409 || code === 'settingsConflict') {
+    return message || '积加配置已被其他窗口更新，请先刷新最新配置后再重试'
+  }
+  if (status === 422 || code === 'invalidCredentials') {
+    return message || '积加 X-App-Id 或 X-App-Key 无效，请核对后重试'
+  }
+  if (status === 400 || code === 'invalidRequest') {
+    return message || '请求参数无效，请核对已填写内容后重试'
+  }
+  if (status === 429 || code === 'turnLimit' || code === 'rateLimited') {
+    if (message) return message
+    if (code === 'turnLimit') return '当前已有积加连接或检查任务正在执行，请稍后再试'
+    return '操作过于频繁（积加全 ERP 共 60 次/分），请稍后再试'
+  }
+  if (status === 503 || code === 'authUnavailable' || code === 'settingsUnavailable') {
+    if (message) return message
+    if (code === 'authUnavailable') return '登录校验服务暂时不可用，请稍后重试'
+    if (code === 'settingsUnavailable') return '服务端未配置持久化目录，当前无法保存积加账号'
+    return '积加配置服务暂不可用，请稍后重试'
+  }
+  if (status === null) {
+    return '无法连接服务端，请检查网络后重试'
+  }
+  return message || fallback
+}
 
 function asObj(v: unknown): Record<string, unknown> | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
@@ -789,6 +1004,13 @@ function emptySlot(): SourceQuerySlot {
   }
 }
 
+const activeInternalDataReloaders = new Set<() => Promise<InternalDataOptions | null>>()
+
+export async function reloadActiveInternalDataOptions(): Promise<void> {
+  if (activeInternalDataReloaders.size === 0) return
+  await Promise.allSettled(Array.from(activeInternalDataReloaders, (fn) => fn()))
+}
+
 export function useInternalData(fetchImpl: typeof fetch = fetch) {
   const options = shallowRef<InternalDataOptions | null>(null)
   const optionsLoaded = ref(false)
@@ -1107,7 +1329,10 @@ export function useInternalData(fetchImpl: typeof fetch = fetch) {
     queryControllers.jijia?.abort()
   }
 
+  activeInternalDataReloaders.add(loadOptions)
+
   onBeforeUnmount(() => {
+    activeInternalDataReloaders.delete(loadOptions)
     disposed = true
     abortAll()
   })
@@ -1129,6 +1354,326 @@ export function useInternalData(fetchImpl: typeof fetch = fetch) {
     isSlotReusable,
     runSingleQuery,
     runComboQuery,
+    abortAll,
+  }
+}
+
+export function useJijiaSettings(fetchImpl: typeof fetch = fetch) {
+  const settings = shallowRef<JijiaSettingsView | null>(null)
+  const loading = ref(false)
+  const saving = ref(false)
+  const checking = ref(false)
+  const clearing = ref(false)
+  const error = ref('')
+  const errorCode = ref<string | null>(null)
+  const conflict = ref(false)
+
+  const appId = ref('')
+  const appKey = ref('')
+  const editingCredentials = ref(false)
+  const confirmingClear = ref(false)
+
+  const busy = computed(() => loading.value || saving.value || checking.value || clearing.value)
+
+  let disposed = false
+  let activeController: AbortController | null = null
+  let requestSeq = 0
+
+  async function requestSettings(opts: {
+    method: 'GET' | 'POST'
+    body?: JijiaSettingsMutation
+    fallbackError: string
+  }): Promise<InternalDataApiResult<{ data: JijiaSettingsView }>> {
+    activeController?.abort()
+    const controller = new AbortController()
+    activeController = controller
+    const seq = ++requestSeq
+    try {
+      noteFirstPageRequestDispatched(`/api${JIJIA_SETTINGS_API_PATH}`)
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (opts.method === 'POST') headers['Content-Type'] = 'application/json'
+      const res = await fetchImpl(buildUrl(JIJIA_SETTINGS_API_PATH), {
+        method: opts.method,
+        headers,
+        body: opts.method === 'POST' ? JSON.stringify(opts.body) : undefined,
+        signal: controller.signal,
+        credentials: 'same-origin',
+        cache: 'no-store',
+      })
+      const raw = await readSafeJson(res)
+      if (controller.signal.aborted || disposed || seq !== requestSeq) {
+        return { ok: false, status: null, code: 'aborted', message: '' }
+      }
+      if (!res.ok) {
+        const parsed = readServerError(raw)
+        const expired = reportUnauthorized(res.status, parsed.code ? { code: parsed.code } : raw)
+        const code = expired ? 'loginRequired' : parsed.code
+        return {
+          ok: false,
+          status: res.status,
+          code,
+          message: describeJijiaSettingsError(res.status, code, parsed.message, opts.fallbackError),
+        }
+      }
+      const parsedView = parseJijiaSettings(raw)
+      if (!parsedView) {
+        return {
+          ok: false,
+          status: res.status,
+          code: 'invalidResponse',
+          message: '服务端返回的积加配置格式异常，请稍后重试',
+        }
+      }
+      return { ok: true, data: parsedView }
+    } catch (err) {
+      if (controller.signal.aborted || disposed || (err instanceof DOMException && err.name === 'AbortError')) {
+        return { ok: false, status: null, code: 'aborted', message: '' }
+      }
+      return {
+        ok: false,
+        status: null,
+        code: null,
+        message: describeJijiaSettingsError(null, null, '', opts.fallbackError),
+      }
+    } finally {
+      if (activeController === controller) activeController = null
+    }
+  }
+
+  async function loadSettings(): Promise<JijiaSettingsView | null> {
+    if (saving.value || checking.value || clearing.value) return null
+    loading.value = true
+    error.value = ''
+    errorCode.value = null
+    try {
+      const res = await requestSettings({
+        method: 'GET',
+        fallbackError: '读取积加配置失败，请稍后重试',
+      })
+      if (disposed) return null
+      if (!res.ok) {
+        if (res.code === 'aborted') return settings.value
+        error.value = res.message
+        errorCode.value = res.code
+        return null
+      }
+      settings.value = res.data
+      conflict.value = false
+      error.value = ''
+      errorCode.value = null
+      return res.data
+    } finally {
+      if (!disposed) loading.value = false
+    }
+  }
+
+  async function saveCredentials(): Promise<JijiaSettingsView | null> {
+    if (busy.value) return null
+    const current = settings.value
+    if (!current) {
+      error.value = '尚未加载积加配置，请先刷新后重试'
+      return null
+    }
+    const nextId = appId.value.trim()
+    const nextKey = appKey.value.trim()
+    if (!nextId || !nextKey) {
+      error.value = '请填写完整的 X-App-Id 和 X-App-Key'
+      errorCode.value = 'invalidRequest'
+      conflict.value = false
+      return null
+    }
+    saving.value = true
+    error.value = ''
+    errorCode.value = null
+    conflict.value = false
+    confirmingClear.value = false
+    try {
+      const res = await requestSettings({
+        method: 'POST',
+        body: {
+          op: 'save',
+          revision: current.revision,
+          appId: nextId,
+          appKey: nextKey,
+        },
+        fallbackError: '保存并连接积加账号失败，请稍后重试',
+      })
+      if (disposed) return null
+      if (!res.ok) {
+        if (res.code === 'aborted') return null
+        if (res.status === 409 || res.code === 'settingsConflict') {
+          conflict.value = true
+        }
+        error.value = res.message
+        errorCode.value = res.code
+        return null
+      }
+      settings.value = res.data
+      appId.value = ''
+      appKey.value = ''
+      editingCredentials.value = false
+      confirmingClear.value = false
+      conflict.value = false
+      error.value = ''
+      errorCode.value = null
+      void reloadActiveInternalDataOptions()
+      return res.data
+    } finally {
+      if (!disposed) saving.value = false
+    }
+  }
+
+  async function recheck(): Promise<JijiaSettingsView | null> {
+    if (busy.value) return null
+    const current = settings.value
+    if (!current) return null
+    checking.value = true
+    error.value = ''
+    errorCode.value = null
+    conflict.value = false
+    confirmingClear.value = false
+    try {
+      const res = await requestSettings({
+        method: 'POST',
+        body: {
+          op: 'check',
+          revision: current.revision,
+        },
+        fallbackError: '重新检查积加连接失败，请稍后重试',
+      })
+      if (disposed) return null
+      if (!res.ok) {
+        if (res.code === 'aborted') return null
+        if (res.status === 409 || res.code === 'settingsConflict') {
+          conflict.value = true
+        }
+        error.value = res.message
+        errorCode.value = res.code
+        return null
+      }
+      settings.value = res.data
+      conflict.value = false
+      error.value = ''
+      errorCode.value = null
+      void reloadActiveInternalDataOptions()
+      return res.data
+    } finally {
+      if (!disposed) checking.value = false
+    }
+  }
+
+  function requestClear(): void {
+    if (busy.value) return
+    confirmingClear.value = true
+    error.value = ''
+    errorCode.value = null
+    conflict.value = false
+  }
+
+  function cancelClear(): void {
+    if (clearing.value) return
+    confirmingClear.value = false
+  }
+
+  async function confirmClear(): Promise<JijiaSettingsView | null> {
+    if (busy.value || !confirmingClear.value) return null
+    const current = settings.value
+    if (!current) return null
+    clearing.value = true
+    error.value = ''
+    errorCode.value = null
+    conflict.value = false
+    try {
+      const res = await requestSettings({
+        method: 'POST',
+        body: {
+          op: 'clear',
+          revision: current.revision,
+        },
+        fallbackError: '清除积加账号失败，请稍后重试',
+      })
+      if (disposed) return null
+      if (!res.ok) {
+        if (res.code === 'aborted') return null
+        confirmingClear.value = false
+        if (res.status === 409 || res.code === 'settingsConflict') {
+          conflict.value = true
+        }
+        error.value = res.message
+        errorCode.value = res.code
+        return null
+      }
+      settings.value = res.data
+      confirmingClear.value = false
+      editingCredentials.value = false
+      appId.value = ''
+      appKey.value = ''
+      conflict.value = false
+      error.value = ''
+      errorCode.value = null
+      void reloadActiveInternalDataOptions()
+      return res.data
+    } finally {
+      if (!disposed) clearing.value = false
+    }
+  }
+
+  function startReplaceCredentials(): void {
+    if (busy.value) return
+    editingCredentials.value = true
+    confirmingClear.value = false
+    error.value = ''
+    errorCode.value = null
+    conflict.value = false
+  }
+
+  function cancelReplaceCredentials(): void {
+    if (busy.value) return
+    editingCredentials.value = false
+    appId.value = ''
+    appKey.value = ''
+    error.value = ''
+    errorCode.value = null
+    conflict.value = false
+  }
+
+  async function refreshAfterConflict(): Promise<JijiaSettingsView | null> {
+    return loadSettings()
+  }
+
+  function abortAll(): void {
+    activeController?.abort()
+    activeController = null
+  }
+
+  onBeforeUnmount(() => {
+    disposed = true
+    abortAll()
+  })
+
+  return {
+    settings,
+    loading,
+    saving,
+    checking,
+    clearing,
+    busy,
+    error,
+    errorCode,
+    conflict,
+    appId,
+    appKey,
+    editingCredentials,
+    confirmingClear,
+    loadSettings,
+    saveCredentials,
+    recheck,
+    requestClear,
+    cancelClear,
+    confirmClear,
+    startReplaceCredentials,
+    cancelReplaceCredentials,
+    refreshAfterConflict,
     abortAll,
   }
 }

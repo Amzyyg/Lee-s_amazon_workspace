@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { effectScope } from 'vue'
+import { onSessionExpired } from '../src/auth/authEvents'
 import ConsoleHome from '../src/views/agent/console/ConsoleHome.vue'
 import ConsoleLeftRail from '../src/views/agent/console/ConsoleLeftRail.vue'
 import DataSourcesPane from '../src/views/agent/console/DataSourcesPane.vue'
 import InternalDataPane from '../src/views/agent/console/InternalDataPane.vue'
+import JijiaSettingsCard from '../src/views/agent/console/JijiaSettingsCard.vue'
 import McpSettings from '../src/views/agent/console/McpSettings.vue'
 import {
   buildDefaultFormValues,
   buildOutboundParamPreview,
   computeQuerySignature,
   describeInternalDataError,
+  describeJijiaLastCheckStatus,
+  describeJijiaSettingsError,
+  describeJijiaSettingsState,
+  describeJijiaToolStatus,
   describeZeroRowsNotice,
   formatCapabilityOptionLabel,
   formatCellValue,
@@ -19,11 +25,15 @@ import {
   normalizeFormParams,
   parseDiscoverResult,
   parseInternalDataOptions,
+  parseJijiaSettings,
   parseQueryResult,
   shouldShowEmptyEnumOption,
   useInternalData,
+  useJijiaSettings,
   type InternalCapability,
   type InternalInputSpec,
+  type JijiaSettingsView,
+  type JijiaToolStatus,
 } from '../src/views/agent/console/internalData'
 
 const rawSources = import.meta.glob(
@@ -33,7 +43,10 @@ const rawSources = import.meta.glob(
     '../src/views/agent/console/ConsoleHome.vue',
     '../src/views/agent/console/InternalDataPane.vue',
     '../src/views/agent/console/McpSettings.vue',
+    '../src/views/agent/console/JijiaSettingsCard.vue',
     '../src/views/agent/console/DataSourcesPane.vue',
+    '../src/views/agent/console/ConsoleArtifactPane.vue',
+    '../src/views/agent/console/console.css',
   ],
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>
@@ -578,14 +591,16 @@ describe('Agent console UI structure for space-based left rail & internal data p
     assert.doesNotMatch(home, /专用/)
   })
 
-  it('internal data pane supports 3 modes, plain-language copy, server-only jijia config notice, wrappable revision, and no key/approval writes', () => {
+  it('internal data pane supports 3 modes, plain-language copy, direct entry to jijia settings, wrappable revision, and no stale server-only copy', () => {
     const pane = readSource('InternalDataPane.vue')
     assert.match(pane, /内部库/)
     assert.match(pane, /积加 MCP/)
     assert.match(pane, /组合查询/)
-    assert.match(pane, /请由管理员在经营台服务端配置积加只读账号/)
+    assert.match(pane, /前往配置积加账号/)
+    assert.match(pane, /前往配置并检查/)
+    assert.match(pane, /handleGoJijiaSettings/)
     assert.match(pane, /本次填写的条件/)
-    assert.match(pane, /积加还会使用管理员设置的固定条件，不会发送内部库结果/)
+    assert.match(pane, /使用积加账号已授权的全部店铺，只开放列出的只读工具，内部库数据不会发给积加/)
     assert.match(pane, /查看该模块工具/)
     assert.match(pane, /只补查积加/)
     assert.match(pane, /一起查询/)
@@ -602,13 +617,42 @@ describe('Agent console UI structure for space-based left rail & internal data p
     assert.doesNotMatch(pane, /type="password"/)
 
     const settings = readSource('McpSettings.vue')
-    assert.match(settings, /jijia 配置项/)
-    assert.match(settings, /全 ERP 共 60 次\/分/)
-    assert.match(settings, /同令牌权限相同/)
+    assert.match(settings, /JijiaSettingsCard/)
+
+    const jijiaCard = readSource('JijiaSettingsCard.vue')
+    assert.match(jijiaCard, /X-App-Id/)
+    assert.match(jijiaCard, /X-App-Key/)
+    assert.match(jijiaCard, /type="password"/)
+    assert.match(jijiaCard, /autocomplete="new-password"/)
+    assert.match(jijiaCard, /保存并连接/)
+    assert.match(jijiaCard, /已填写，不回显/)
+    assert.match(jijiaCard, /重新检查/)
+    assert.match(jijiaCard, /更换账号/)
+    assert.match(jijiaCard, /确认清除/)
+    assert.match(jijiaCard, /user-select: text/)
+    assert.match(jijiaCard, /使用积加账号已授权的全部店铺，只开放列出的只读工具/)
+    assert.match(jijiaCard, /内部库数据不会发给积加/)
+    assert.match(jijiaCard, /全 ERP 共 60 次\/分/)
+    assert.doesNotMatch(jijiaCard, /localStorage|sessionStorage|console\.log/)
 
     const sources = readSource('DataSourcesPane.vue')
-    assert.match(sources, /jijia 配置项/)
+    assert.match(sources, /使用积加账号已授权的全部店铺，只开放列出的只读工具，内部库数据不会发给积加/)
     assert.match(sources, /全 ERP 共 60 次\/分/)
+
+    // Old server-only wording must not remain in any updated file.
+    const stalePattern =
+      /由管理员在经营台服务端|由服务端配置|页面不支持直接输入密钥或批准工具|页面不支持输入密钥或批准工具|本页不能直接开通或填写密钥|待服务端开通|等待服务端开通|待服务端核准工具|jijia 配置项|本页不填写密钥/
+    for (const file of ['McpSettings.vue', 'JijiaSettingsCard.vue', 'InternalDataPane.vue', 'DataSourcesPane.vue']) {
+      assert.doesNotMatch(readSource(file), stalePattern, `stale copy remained in ${file}`)
+    }
+
+    // Wide Jijia result table keeps horizontal scroll + sticky first column.
+    const artifact = readSource('ConsoleArtifactPane.vue')
+    const css = readSource('console.css')
+    assert.match(artifact, /ac-wide-table-wrap/)
+    assert.match(artifact, /ac-wide-table/)
+    assert.match(css, /\.ac-wide-table-wrap\s*\{[^}]*overflow-x:\s*auto/)
+    assert.match(css, /\.ac-wide-table\s+th:first-child,\s*\.agent-console\s+\.ac-wide-table\s+td:first-child\s*\{[^}]*position:\s*sticky;\s*left:\s*0/)
   })
 
   it('AgentConsoleView integrates InternalDataPane, moves focus out of collapsed narrow rail, and modified SFCs compile', () => {
@@ -622,9 +666,289 @@ describe('Agent console UI structure for space-based left rail & internal data p
     const rail = readSource('ConsoleLeftRail.vue')
     assert.match(rail, /active\.blur\(\)/)
 
-    for (const comp of [ConsoleLeftRail, ConsoleHome, InternalDataPane, DataSourcesPane, McpSettings]) {
+    for (const comp of [ConsoleLeftRail, ConsoleHome, InternalDataPane, DataSourcesPane, McpSettings, JijiaSettingsCard]) {
       assert.equal(typeof comp, 'object')
       assert.equal(typeof (comp as { render?: unknown; setup?: unknown }).setup, 'function')
     }
+  })
+})
+
+describe('Jijia settings parser, status/error mapping, and useJijiaSettings workflow', () => {
+  const SAMPLE_UNCONFIGURED: JijiaSettingsView = {
+    revision: 1,
+    writable: true,
+    hasCredentials: false,
+    source: 'none',
+    state: 'unconfigured',
+    lastCheck: null,
+    tools: [
+      { id: 'get_sales_summary', label: '销售汇总', status: 'unchecked', module: 'sales', detail: null },
+      { id: 'get_fba_stock', label: 'FBA 库存', status: 'unchecked', module: 'inventory', detail: null },
+      { id: 'get_po_list', label: '采购单列表', status: 'unchecked', module: 'purchase', detail: null },
+    ],
+  }
+
+  const SAMPLE_READY: JijiaSettingsView = {
+    revision: 2,
+    writable: true,
+    hasCredentials: true,
+    source: 'page',
+    state: 'ready',
+    lastCheck: {
+      at: '2026-12-29T10:15:00Z',
+      status: 'ok',
+      code: null,
+      message: null,
+    },
+    tools: [
+      { id: 'get_sales_summary', label: '销售汇总', status: 'enabled', module: 'sales', detail: null },
+      { id: 'get_fba_stock', label: 'FBA 库存', status: 'enabled', module: 'inventory', detail: null },
+      { id: 'get_po_list', label: '采购单列表', status: 'enabled', module: 'purchase', detail: null },
+    ],
+  }
+
+  it('strictly parses valid JijiaSettingsView and rejects malformed views', () => {
+    const parsed = parseJijiaSettings(SAMPLE_READY)
+    assert.deepEqual(parsed, SAMPLE_READY)
+
+    assert.equal(parseJijiaSettings(null), null)
+    assert.equal(parseJijiaSettings('bad'), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, revision: -1 }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, revision: 1.5 }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, writable: 'yes' }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, hasCredentials: 1 }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, source: 'env' }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, state: 'broken' }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, lastCheck: { at: '', status: 'ok', code: null, message: null } }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, lastCheck: { at: '2026-12-29T10:00:00Z', status: 'unknown', code: null, message: null } }), null)
+    assert.equal(parseJijiaSettings({ ...SAMPLE_READY, tools: 'not-array' }), null)
+    assert.equal(
+      parseJijiaSettings({
+        ...SAMPLE_READY,
+        tools: [{ id: 't1', label: 'T1', status: 'bogus', module: null, detail: null }],
+      }),
+      null,
+    )
+    assert.equal(
+      parseJijiaSettings({
+        ...SAMPLE_READY,
+        tools: [{ id: '', label: 'T1', status: 'enabled', module: null, detail: null }],
+      }),
+      null,
+    )
+  })
+
+  it('maps all tool statuses, settings states, lastCheck statuses, and HTTP error codes while preserving server messages', () => {
+    const allStatuses: JijiaToolStatus[] = [
+      'enabled',
+      'unchecked',
+      'notFound',
+      'schemaMismatch',
+      'notReadOnly',
+      'changed',
+      'error',
+    ]
+    for (const st of allStatuses) {
+      const meta = describeJijiaToolStatus(st)
+      assert.ok(meta.label.length > 0)
+    }
+    assert.equal(describeJijiaToolStatus('enabled').label, '已启用')
+    assert.equal(describeJijiaToolStatus('unchecked').label, '未检查')
+    assert.equal(describeJijiaToolStatus('notFound').label, '未找到工具')
+    assert.equal(describeJijiaToolStatus('schemaMismatch').label, '参数结构不匹配')
+    assert.equal(describeJijiaToolStatus('notReadOnly').label, '非只读已拦截')
+    assert.equal(describeJijiaToolStatus('changed').label, '工具定义已变更')
+    assert.equal(describeJijiaToolStatus('error').label, '检查失败')
+
+    assert.equal(describeJijiaSettingsState('ready').label, '已就绪')
+    assert.equal(describeJijiaSettingsState('pendingApproval').label, '待检查开通')
+    assert.equal(describeJijiaSettingsState('unconfigured').label, '未配置')
+    assert.equal(describeJijiaSettingsState('unavailable').label, '暂不可用')
+
+    assert.equal(describeJijiaLastCheckStatus('ok').label, '检查通过')
+    assert.equal(describeJijiaLastCheckStatus('partial').label, '部分工具可用')
+    assert.equal(describeJijiaLastCheckStatus('failed').label, '检查失败')
+
+    assert.match(describeJijiaSettingsError(401, 'loginRequired', '', 'fb'), /登录/)
+    assert.match(describeJijiaSettingsError(403, 'originRejected', '', 'fb'), /同源/)
+    assert.equal(describeJijiaSettingsError(400, 'invalidRequest', '缺少 AppKey', 'fb'), '缺少 AppKey')
+    assert.equal(describeJijiaSettingsError(409, 'settingsConflict', '版本冲突请刷新', 'fb'), '版本冲突请刷新')
+    assert.equal(describeJijiaSettingsError(422, 'invalidCredentials', '积加鉴权失败', 'fb'), '积加鉴权失败')
+    assert.equal(describeJijiaSettingsError(429, 'rateLimited', '积加限流中', 'fb'), '积加限流中')
+    assert.match(describeJijiaSettingsError(429, 'turnLimit', '', 'fb'), /正在执行/)
+    assert.match(describeJijiaSettingsError(503, 'authUnavailable', '', 'fb'), /登录校验/)
+    assert.match(describeJijiaSettingsError(503, 'settingsUnavailable', '', 'fb'), /持久化/)
+  })
+
+  it('clears credentials immediately after save, prevents duplicate submit, refreshes internal-data options, and reports 401', async () => {
+    let releaseSave!: () => void
+    let optionsReloadCount = 0
+    const postBodies: unknown[] = []
+    let unauthorizedEvents = 0
+    const offUnauthorized = onSessionExpired(() => {
+      unauthorizedEvents += 1
+    })
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const method = init?.method ?? 'GET'
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
+
+      if (url.endsWith('/internal-data/options')) {
+        optionsReloadCount += 1
+        return makeJsonResponse(200, {
+          internal: [SAMPLE_INTERNAL_CAP],
+          jijia: { state: 'ready', capabilities: [SAMPLE_JIJIA_CAP], modules: [] },
+        })
+      }
+
+      if (url.endsWith('/jijia/settings') && method === 'GET') {
+        return makeJsonResponse(200, SAMPLE_UNCONFIGURED)
+      }
+
+      if (url.endsWith('/jijia/settings') && method === 'POST') {
+        postBodies.push(body)
+        if ((body as { op?: string })?.op === 'save') {
+          await new Promise<void>((resolve) => {
+            releaseSave = resolve
+          })
+          return makeJsonResponse(200, SAMPLE_READY)
+        }
+        if ((body as { op?: string })?.op === 'check') {
+          return makeJsonResponse(401, { error: { code: 'loginRequired', message: '请重新登录' } })
+        }
+      }
+
+      return makeJsonResponse(404, { error: { code: 'notFound', message: 'not found' } })
+    }
+
+    const scope = effectScope()
+    const internalClient = scope.run(() => useInternalData(fakeFetch))!
+    const jijia = scope.run(() => useJijiaSettings(fakeFetch))!
+
+    try {
+      await jijia.loadSettings()
+      assert.equal(jijia.settings.value?.state, 'unconfigured')
+
+      jijia.appId.value = 'app-id-123'
+      jijia.appKey.value = 'secret-key-456'
+
+      // Start save and attempt duplicate submit while in-flight.
+      const pendingSave = jijia.saveCredentials()
+      assert.equal(jijia.saving.value, true)
+      assert.equal(jijia.busy.value, true)
+      const dup = await jijia.saveCredentials()
+      assert.equal(dup, null)
+      assert.equal(postBodies.length, 1)
+
+      releaseSave()
+      const saved = await pendingSave
+      assert.ok(saved)
+      assert.equal(saved.state, 'ready')
+      // Credentials must be cleared immediately after save succeeds.
+      assert.equal(jijia.appId.value, '')
+      assert.equal(jijia.appKey.value, '')
+      assert.equal(jijia.editingCredentials.value, false)
+
+      // Allow background reloadActiveInternalDataOptions() fetch + json parsing to settle.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      assert.equal(optionsReloadCount, 1)
+      assert.equal(internalClient.options.value?.jijia.state, 'ready')
+
+      // 401 on recheck triggers reportUnauthorized.
+      const checked = await jijia.recheck()
+      assert.equal(checked, null)
+      assert.equal(jijia.errorCode.value, 'loginRequired')
+      assert.equal(unauthorizedEvents, 1)
+    } finally {
+      offUnauthorized()
+      scope.stop()
+    }
+  })
+
+  it('preserves typed credentials across 409 settingsConflict and refreshAfterConflict, and enforces 2-step clear confirmation', async () => {
+    let serverRevision = 2
+    const postOps: Array<{ op: string; revision: number }> = []
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const method = init?.method ?? 'GET'
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as { op: string; revision: number }) : null
+
+      if (url.endsWith('/jijia/settings') && method === 'GET') {
+        return makeJsonResponse(200, {
+          ...SAMPLE_READY,
+          revision: serverRevision,
+        })
+      }
+
+      if (url.endsWith('/jijia/settings') && method === 'POST' && body) {
+        postOps.push({ op: body.op, revision: body.revision })
+        if (body.op === 'save' && body.revision < serverRevision) {
+          return makeJsonResponse(409, {
+            error: { code: 'settingsConflict', message: '配置已变更，请刷新后重试' },
+          })
+        }
+        if (body.op === 'clear') {
+          serverRevision += 1
+          return makeJsonResponse(200, {
+            ...SAMPLE_UNCONFIGURED,
+            revision: serverRevision,
+          })
+        }
+      }
+
+      return makeJsonResponse(404, { error: { code: 'notFound', message: 'not found' } })
+    }
+
+    const scope = effectScope()
+    const jijia = scope.run(() => useJijiaSettings(fakeFetch))!
+
+    await jijia.loadSettings()
+    assert.equal(jijia.settings.value?.revision, 2)
+
+    // User opens "更换账号" and types new credentials while server advances to revision 3.
+    jijia.startReplaceCredentials()
+    jijia.appId.value = 'new-app-id'
+    jijia.appKey.value = 'new-app-key'
+    serverRevision = 3
+
+    const failedSave = await jijia.saveCredentials()
+    assert.equal(failedSave, null)
+    assert.equal(jijia.conflict.value, true)
+    assert.equal(jijia.error.value, '配置已变更，请刷新后重试')
+    assert.equal(jijia.appId.value, 'new-app-id', '409 must keep typed appId')
+    assert.equal(jijia.appKey.value, 'new-app-key', '409 must keep typed appKey')
+    assert.equal(jijia.editingCredentials.value, true)
+
+    // Refreshing after conflict updates revision without wiping typed credentials.
+    const refreshed = await jijia.refreshAfterConflict()
+    assert.equal(refreshed?.revision, 3)
+    assert.equal(jijia.conflict.value, false)
+    assert.equal(jijia.error.value, '')
+    assert.equal(jijia.appId.value, 'new-app-id', 'refresh after 409 must keep typed appId')
+    assert.equal(jijia.appKey.value, 'new-app-key', 'refresh after 409 must keep typed appKey')
+
+    // Clear requires explicit two-step confirmation.
+    jijia.cancelReplaceCredentials()
+    const prematureClear = await jijia.confirmClear()
+    assert.equal(prematureClear, null)
+    assert.equal(postOps.filter((p) => p.op === 'clear').length, 0)
+
+    jijia.requestClear()
+    assert.equal(jijia.confirmingClear.value, true)
+    jijia.cancelClear()
+    assert.equal(jijia.confirmingClear.value, false)
+    assert.equal(postOps.filter((p) => p.op === 'clear').length, 0)
+
+    jijia.requestClear()
+    const cleared = await jijia.confirmClear()
+    assert.ok(cleared)
+    assert.equal(cleared.hasCredentials, false)
+    assert.equal(cleared.state, 'unconfigured')
+    assert.equal(jijia.confirmingClear.value, false)
+    assert.deepEqual(postOps.at(-1), { op: 'clear', revision: 3 })
+
+    scope.stop()
   })
 })

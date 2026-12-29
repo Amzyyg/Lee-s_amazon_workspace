@@ -1,0 +1,106 @@
+# Verify only public entry, authentication gates, and pinned service metadata after phase 05.
+from urllib.parse import quote
+
+VERIFY_RELEASE = CANDIDATE
+VERIFY_AGENT_PAGES = ('/agent/category-research', '/agent/product-research', '/agent/voc-analysis')
+VERIFY_AGENT_GATES = (
+    'packages', 'packages/sources', 'packages/runs', 'internal-data/options', 'jijia/settings',
+    'research/category/sessions', 'research/product/sessions', 'voc/sessions',
+)
+
+
+def verify_gateway_file(route, metadata):
+    remaining = metadata['bytes']
+    digest = hashlib.sha256()
+    connection = http.client.HTTPConnection('127.0.0.1', 18080, timeout=4)
+    try:
+        connection.request('GET', quote(route, safe='/'), headers={'Host': GATEWAY_HOST})
+        response = connection.getresponse()
+        require_that(response.status == 200, 'VERIFY_GATEWAY_ASSET_STATUS_CHANGED')
+        while remaining:
+            data = response.read(min(remaining, 1024 * 1024))
+            require_that(bool(data), 'VERIFY_GATEWAY_ASSET_TRUNCATED')
+            digest.update(data)
+            remaining -= len(data)
+        require_that(not response.read(1) and digest.hexdigest() == metadata['sha256'],
+                     'VERIFY_GATEWAY_ASSET_DIGEST_CHANGED')
+    finally:
+        connection.close()
+
+
+def verify_gate(route):
+    path = '/api/agent/v2/' + route
+    for port in (18080, 5092):
+        login_gate(port, path)
+
+
+def verify_state_metadata():
+    owner = pwd.getpwnam(SERVICE_USER).pw_uid
+    for path in (STATE, STATE / 'research', STATE / 'voc', STATE / 'settings', STATE / 'settings/packages'):
+        if path == STATE / 'settings/packages' and not os.path.lexists(path):
+            continue
+        info = path.lstat()
+        require_that(stat.S_ISDIR(info.st_mode) and info.st_uid == owner,
+                     'VERIFY_PERSISTENT_STATE_CHANGED')
+
+
+def phase_06(ctx):
+    base, cut = ctx['baseline'], ctx['previous']
+    release = live_release()
+    require_that(cut['cutoverPassed'] is True and cut['privateLinkVerified'] is True and
+                 cut['brokerHealthy'] is True and cut['settingsWritable'] is True and
+                 cut['apiHealthy'] is True and cut['gatewayHealthy'] is True and
+                 cut['release'] == release.name == VERIFY_RELEASE and os.readlink(CURRENT) == str(release) and
+                 sha256(release / 'release-manifest.json') == cut['manifestSha256'],
+                 'VERIFY_CUTOVER_RECEIPT_OR_RELEASE_CHANGED')
+    manifest = json.loads((release / 'release-manifest.json').read_bytes())
+    files = manifest['files']
+    require_that(manifest['release'] == release.name and manifest['baseline'] == base['release'] and
+                 manifest['baseManifestSha256'] == base['manifestSha256'] and
+                 manifest['artifactSha256'] == cut['artifactSha256'] and len(files) == cut['files'] and
+                 files['ops/business.service']['sha256'] == cut['businessUnitSha256'] and
+                 sha256(release / 'ops/business.service') == cut['businessUnitSha256'] and
+                 sha256(release / 'ops/previous-business.service') == base['businessUnitSha256'],
+                 'VERIFY_MANIFEST_OR_UNIT_CHANGED')
+    api, business, web, broker = (unit_info(name) for name in (API, BUSINESS, WEB, BROKER))
+    require_that(api['digest'] == base['apiUnitSha256'] and web['digest'] == base['webUnitSha256'] and
+                 business['FragmentPath'] == str(Path('/etc/systemd/system') / BUSINESS) and
+                 business['digest'] == cut['businessUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'] and
+                 broker['digest'] == base['brokerUnitSha256'] and broker['pid'] == cut['brokerPid'] == base['brokerPid'] and
+                 check_broker(broker, business) == cut['brokerRelease'] == base['brokerRelease'],
+                 'VERIFY_SERVICES_CHANGED')
+    check_api(release, api)
+    check_business(release, business)
+    check_gateway(web)
+    check_private_link(release)
+    require_that(os.readlink(release / 'private') == str(SHARED_API), 'VERIFY_PRIVATE_LINK_CHANGED')
+    check_settings(business)
+    verify_state_metadata()
+    old = RELEASES / base['release']
+    check_retained_links(release, old)
+    digest, _ = broker_runtime(old)
+    require_that(digest == cut['brokerRuntimeSha256'] == base['brokerRuntimeSha256'] and
+                 broker_index_metadata(old) == files[STAGE_BROKER_INDEX] ==
+                 broker_index_metadata(release) and
+                 sha256(release / 'backend/appsettings.json') == BASELINE['hostSettingsSha256'],
+                 'VERIFY_INHERITED_CONFIGURATION_CHANGED')
+    check_http(release)
+    index = files['frontend/index.html']
+    for route in ('/login', '/agent/console', *VERIFY_AGENT_PAGES):
+        verify_gateway_file(route, index)
+    assets = sorted(name for name in files if name.startswith('frontend/assets/'))
+    require_that(any(name.endswith('.js') for name in assets) and any(name.endswith('.css') for name in assets),
+                 'VERIFY_FRONTEND_ASSETS_MISSING')
+    for name in sorted(name for name in files if name.startswith('frontend/') and name != 'frontend/index.html'):
+        safe_release_path(name)
+        verify_gateway_file('/' + name.removeprefix('frontend/'), files[name])
+    login_gate(18080, '/api/modules')
+    for route in VERIFY_AGENT_GATES:
+        verify_gate(route)
+    require_that(live_release() == release and sha256(release / 'release-manifest.json') == cut['manifestSha256'],
+                 'VERIFY_RELEASE_CHANGED_DURING_CHECK')
+    return dict(release=release.name, verified=True, apiHealthy=True, gatewayHealthy=True,
+                privateLinkVerified=True, brokerHealthy=True, settingsWritable=True, brokerPid=base['brokerPid'],
+                brokerRelease=base['brokerRelease'], manifestSha256=cut['manifestSha256'],
+                artifactSha256=cut['artifactSha256'], businessUnitSha256=cut['businessUnitSha256'],
+                brokerRuntimeSha256=digest, files=len(assets), bytes=sum(files[name]['bytes'] for name in assets))

@@ -8,6 +8,8 @@ import { createResearchHandler } from './research/handler.mjs';
 import { createVocHandler } from './voc/handler.mjs';
 import { createPackageHandler } from './packages/handler.mjs';
 import { createInternalData, internalDataPath } from './internal-data.mjs';
+import { createJijiaSettings, jijiaSettingsPath } from './jijia-settings.mjs';
+import { matchesExactSecret, substringSecrets } from './jijia-mcp.mjs';
 
 const prefix = '/api/agent/v2';
 const packagesPath = prefix + '/packages';
@@ -38,9 +40,9 @@ function configured({ localKey, origin, channels, port, settingsDirectory, mcpSo
           model.thinking.every(level => thinkingLevels.includes(level))))));
 }
 
-function json(res, status, value) {
+function json(res, status, value, replacer) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(value));
+  res.end(JSON.stringify(value, replacer));
 }
 
 async function bodyOf(req, limit) {
@@ -74,13 +76,25 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
   const mcp = createMcpClient({ socketPath: config.mcpSocketPath, request: mcpRequest });
   const runtime = createAgentRuntime(config, { listModels, runTurn, fetchImpl, getChannels });
   const { describeModels, bindSelection, authenticate, acceptsOrigin, verify, watch, reserve, enqueue,
-    redact, complete: completeTurn } = runtime;
+    redact } = runtime;
+  const jijia = createJijiaSettings({ settingsDirectory: config.settingsDirectory, config: config.jijia, fetchImpl: jijiaFetch });
+  function redactJijia(text) {
+    const secrets = jijia.secrets();
+    if (matchesExactSecret(text, secrets)) return '…';
+    return substringSecrets(secrets).sort((a, b) => b.length - a.length)
+      .reduce((safe, secret) => safe.replaceAll(secret, '…'), text);
+  }
+  async function completeTurn(options, signal) {
+    const { text } = await runtime.complete(options, signal);
+    return { text: redactJijia(text) };
+  }
   const packages = createPackageHandler({
     settingsDirectory: config.settingsDirectory, packagesDirectory: config.packagesDirectory, localKey, fetchImpl,
-    getChannels, configuredChannelKeys: channels.map(({ apiKey }) => apiKey),
+    getChannels: () => [...getChannels(), ...substringSecrets(jijia.secrets()).map(apiKey => ({ apiKey }))],
+    configuredChannelKeys: channels.map(({ apiKey }) => apiKey),
   });
   const internalData = createInternalData({
-    config: config.jijia, localKey, fetchImpl, jijiaFetch, preview: internalDataPreview && typeof jijiaFetch === 'function',
+    jijia, localKey, fetchImpl, preview: internalDataPreview && typeof jijiaFetch === 'function',
     getSecrets: () => [...channels, ...getChannels()].map(({ apiKey }) => apiKey),
   });
 
@@ -166,9 +180,11 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
     const channelRoute = req.url === prefix + '/channels' || channelModelsRoute;
     const mcpRoute = req.url.startsWith(prefix + '/mcps/');
     const internalDataRoute = req.url === internalDataPath || req.url.startsWith(internalDataPath + '/');
+    const jijiaSettingsRoute = req.url === jijiaSettingsPath;
     const packageRoute = req.url === packagesPath || req.url.startsWith(packagesPath + '/') ||
       req.url.startsWith(packagesPath + '?');
-    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute || channelRoute || mcpRoute || packageRoute || internalDataRoute
+    const fail = (status, code) => json(res, status, researchRoute || vocRoute || consoleRoute || settingsRoute ||
+      channelRoute || mcpRoute || packageRoute || internalDataRoute || jijiaSettingsRoute
       ? { error: { code, message: sharedErrors[code] } } : { code });
     const { cookie, status } = await authenticate(req);
     if (status === 401) return fail(401, 'loginRequired');
@@ -179,7 +195,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
 
     async function readWriteBody() {
       const body = await bodyOf(req, write && channelRoute && !channelModelsRoute ? 262144 : 16384);
-      if (typeof body === 'number') return fail(channelRoute || mcpRoute || internalDataRoute ? 400 : body, 'invalidRequest');
+      if (typeof body === 'number') return fail(channelRoute || mcpRoute || internalDataRoute || jijiaSettingsRoute ? 400 : body, 'invalidRequest');
       const status = await verify(cookie);
       if (status === 401) return fail(401, 'loginRequired');
       if (status !== 204) return fail(503, 'authUnavailable');
@@ -188,14 +204,30 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
 
     if (packageRoute) {
       return packages({
-        path: req.url.slice(packagesPath.length), req, res, json, readWriteBody, cookie, reserve, enqueue,
+        path: req.url.slice(packagesPath.length), req, res, cookie, reserve, enqueue,
+        json(response, status, value) {
+          const secrets = jijia.secrets();
+          return json(response, status, value, (_key, field) => matchesExactSecret(field, secrets) ? null : field);
+        },
+        async readWriteBody() {
+          const body = await readWriteBody();
+          if (!body) return;
+          const secrets = jijia.secrets();
+          JSON.stringify(body, (_key, field) => {
+            if (matchesExactSecret(field, secrets)) {
+              throw Object.assign(new Error('Invalid inputs'), { code: 'invalidInputs', status: 400 });
+            }
+            return field;
+          });
+          return body;
+        },
         verifyQueued: () => verify(cookie), watch: cancel => watch(cookie, cancel),
       });
     }
 
-    if (internalDataRoute) {
+    if (internalDataRoute || jijiaSettingsRoute) {
       return internalData({
-        path: req.url.slice(internalDataPath.length), req, res, json, cookie, readWriteBody, reserve,
+        path: req.url.slice(internalDataPath.length), settingsRoute: jijiaSettingsRoute, req, res, json, cookie, readWriteBody, reserve,
         watch: cancel => watch(cookie, cancel), verify: () => verify(cookie),
       });
     }
@@ -267,7 +299,7 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
       return handler({
         req, res, body, cookie, reserve, enqueue, verifyQueued: () => verify(cookie),
         watch: (cancel, heartbeat) => watch(cookie, cancel, heartbeat),
-        redact: text => redact(cookie, text),
+        redact: text => redactJijia(redact(cookie, text)),
       });
     }
     if (req.method === 'GET' && req.url === prefix + '/models') {
@@ -279,6 +311,9 @@ export function createAgentHandler(config, { listModels, runTurn, probe, fetchIm
 
   return (req, res) => handle(req, res).catch(() => {
     if (res.headersSent) res.end();
+    else if (req.url === jijiaSettingsPath) json(res, 503, {
+      error: { code: 'settingsUnavailable', message: '积加设置暂不可用。' },
+    });
     else if (req.url.startsWith(prefix + '/research/')) json(res, 500, {
       error: { code: 'serviceError', message: '调研服务暂不可用。' },
     });

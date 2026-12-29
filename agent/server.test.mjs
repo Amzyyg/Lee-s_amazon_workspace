@@ -80,6 +80,143 @@ test('internal data uses the shared slots and cancels work when the client disco
   }
 });
 
+test('W1c 换账号后最终鉴权拦截积加查询与发现，内部库仍返回', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'agent-jijia-reply-race-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const tool = { name: 'post_purchase_store_inventory_page', description: 'fixture account catalog',
+    inputSchema: { type: 'object', properties: {
+      page: { type: 'integer' }, pagesize: { type: 'integer' }, filterQuantity: { type: 'boolean' },
+      ...Object.fromEntries(['asinList', 'mskuList', 'skuList'].map(id => [id, { type: 'array', items: { type: 'string' } }])),
+    } },
+  };
+  let gate;
+  const f = fixture({ settingsDirectory: directory }, (settings, dependencies) => createAgentHandler(settings, {
+    ...dependencies,
+    async fetchImpl(url, options) {
+      if (gate && new URL(url).pathname === '/api/auth/verify' && ++gate.count === 3) {
+        const { waiting, resume } = gate;
+        gate = undefined;
+        waiting.resolve();
+        await resume.promise;
+      }
+      return dependencies.fetchImpl(url, options);
+    },
+    async jijiaFetch(url, options) {
+      if (!url.includes('/gerp-store/')) return new Response(null, { status: 403 });
+      const { id, method } = JSON.parse(options.body);
+      const reply = result => Response.json({ jsonrpc: '2.0', id, result });
+      if (method === 'initialize') return reply({ protocolVersion: '2025-11-25', capabilities: { tools: {} } });
+      if (method === 'notifications/initialized') return new Response(null, { status: 202 });
+      if (method === 'tools/list') return reply({ tools: [tool] });
+      return reply({ structuredContent: { rows: [{ warehouseId: 'old-account-warehouse' }], total: 1 } });
+    },
+  }));
+  f.packageRead = () => Response.json({ rowCount: 0, asOf: '2020-06-01', completeness: 'complete' });
+  const settings = '/jijia/settings';
+  const save = async index => {
+    const revision = (await f.request(settings)).json.revision;
+    assert.equal((await f.request(settings, { op: 'save', revision,
+      appId: 'synthetic-jijia-id-' + index, appKey: 'synthetic-jijia-key-' + index })).status, 200);
+  };
+  await save(0);
+  const { jijia } = (await f.request('/internal-data/options')).json;
+  const [inventory] = jijia.capabilities;
+  assert.equal(inventory.id, 'product-inventory');
+  const requests = [
+    ['/query', { source: 'jijia', capabilityId: inventory.id, revision: inventory.revision, params: {} }, 409],
+    ['/discover', { module: 'store' }, 409],
+    ['/query', { source: 'internal', capabilityId: 'inventory_aging@1', revision: '1', params: {} }, 200],
+  ];
+  const outcomes = [];
+  for (const [index, [path, body, status]] of requests.entries()) {
+    const waiting = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    gate = { waiting, resume, count: 0 };
+    const pending = f.request('/internal-data' + path, body);
+    await Promise.race([waiting.promise, pending.then(() => assert.fail('最终鉴权应暂停'))]);
+    try { await save(index + 1); } finally { resume.resolve(); }
+    const result = await pending;
+    outcomes.push([result.status, result.json.error?.code ?? result.json.source]);
+    if (status === 409 && result.status === 409) assert.deepEqual(Object.keys(result.json), ['error']);
+  }
+  assert.deepEqual(outcomes, [[409, 'revisionConflict'], [409, 'revisionConflict'], [200, 'internal']]);
+});
+
+test('Jijia settings enforces login, same origin, revision, request shape and storage availability', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'agent-jijia-api-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = '/jijia/settings';
+  const f = fixture({ settingsDirectory: directory }, (settings, dependencies) => createAgentHandler(settings, {
+    ...dependencies, jijiaFetch(_url, options) {
+      return new Response(options.headers['X-App-Key'], { status: 403 });
+    },
+  }));
+  const draft = { op: 'save', revision: 0, appId: 'account-fixture-id', appKey: 'account-fixture-key' };
+  assert.equal((await f.request(path)).json.state, 'unconfigured');
+  assert.equal((await f.request(path, undefined, { cookie: '' })).json.error.code, 'loginRequired');
+  assert.equal((await f.request(path, draft, { origin: 'https://other.example' })).json.error.code, 'originRejected');
+  assert.equal((await f.request(path, { ...draft, extra: true })).json.error.code, 'invalidRequest');
+  assert.equal((await f.request(path, draft, { 'content-type': 'text/plain' })).status, 400);
+  assert.equal((await f.request(path, { ...draft, appKey: 'invalid key' })).status, 422);
+  assert.equal((await f.request(path, { ...draft, revision: 1 })).status, 409);
+  const saved = await f.request(path, draft);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.revision, 2);
+  assert.equal(saved.json.state, 'unavailable');
+  assert.equal(saved.json.lastCheck.status, 'failed');
+  assert.equal(saved.json.lastCheck.code, 'upstreamFailed');
+  assert.deepEqual(saved.json.tools.map(tool => tool.status), ['error', 'error']);
+  assert.doesNotMatch(saved.text, /account-fixture-(id|key)/);
+  f.auth = 'offline';
+  assert.equal((await f.request(path, { op: 'clear', revision: saved.json.revision })).json.error.code, 'authUnavailable');
+  f.auth = 204;
+  assert.equal((await f.request(path)).json.source, 'page');
+  assert.equal((await fixture().request(path, draft)).json.error.code, 'settingsUnavailable');
+  const cleared = await f.request(path, { op: 'clear', revision: saved.json.revision });
+  assert.equal(cleared.json.revision, 3);
+  assert.equal(cleared.json.source, 'none');
+});
+
+test('Jijia checks reserve shared slots, abort on disconnect, and verify login before pinning', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'agent-jijia-abort-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const calls = [];
+  let blocked = true;
+  const f = fixture({ settingsDirectory: directory }, (settings, dependencies) => createAgentHandler(settings, {
+    ...dependencies, async jijiaFetch(_url, options) {
+      const { id, method } = JSON.parse(options.body);
+      if (blocked) {
+        const job = Promise.withResolvers();
+        options.signal.addEventListener('abort', () => job.reject(options.signal.reason), { once: true });
+        calls.push({ signal: options.signal, res: f.response });
+        return job.promise;
+      }
+      if (method === 'initialize') {
+        return Response.json({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} } } });
+      }
+      if (method === 'notifications/initialized') return new Response(null, { status: 202 });
+      f.auth = 401;
+      return Response.json({ jsonrpc: '2.0', id, result: { tools: [] } });
+    },
+  }));
+  const path = '/jijia/settings';
+  const pending = f.request(path, { op: 'save', revision: 0, appId: 'offline-page-id', appKey: 'offline-page-key' });
+  await setImmediate();
+  const revision = (await f.request(path)).json.revision;
+  const next = f.request(path, { op: 'check', revision });
+  await setImmediate();
+  const copies = [...new Set(calls.map(call => call.res))];
+  assert.equal(copies.length, 2);
+  assert.equal((await f.request(path, { op: 'clear', revision })).json.error.code, 'turnLimit');
+  for (const res of copies) res.emit('close');
+  assert.ok(calls.every(call => call.signal.aborted));
+  assert.deepEqual((await Promise.all([pending, next])).map(result => result.text), ['', '']);
+  blocked = false;
+  assert.equal((await f.request(path, { op: 'check', revision })).json.error.code, 'loginRequired');
+  f.auth = 204;
+  assert.ok((await f.request(path)).json.tools.every(tool => tool.status === 'unchecked'));
+});
+
 function fixture(overrides = {}, create = createAgentHandler) {
   const state = { auth: 204, checks: [], turns: [], vocRequests: [] };
   const handler = create({ ...config, ...overrides }, {
@@ -587,6 +724,34 @@ test('package routes keep configured and rotated channel keys out of responses a
   safe(await f.request(packagesPath));
   const index = readFileSync(join(directory, 'packages', 'index.json'), 'utf8');
   for (const key of keys) assert(!index.includes(key));
+});
+
+test('short Jijia IDs preserve amounts in model output and package text while matching exact strings', async t => {
+  const directory = packageFixtureDirectory(t);
+  const jijia = { appId: '12', appKey: 'fixture-jijia-credential' };
+  const f = fixture({ settingsDirectory: directory, researchDirectory: join(directory, 'research'), jijia });
+  const validate = packagesPath + '/validate';
+  const manifest = { ...packageExample('inventory-aging'), title: '金额 124.50 和仓库 120' };
+  const normal = await f.request(validate, { manifest });
+  assert.equal(normal.status, 200);
+  assert.match(normal.text, /124\.50 和仓库 120/);
+  const exact = await f.request(validate, { manifest: { ...manifest, title: '12' } });
+  assert.equal(exact.json.error.code, 'invalidInputs');
+  const key = await f.request(validate, { manifest: { ...manifest, title: '异常 ' + jijia.appKey } });
+  assert.equal(key.json.error.code, 'invalidInputs');
+
+  const route = '/research/product/sessions';
+  const created = await f.request(route, {});
+  const pending = f.request(route + '/' + created.json.id + '/send', { content: '按补充信息调研' });
+  await setImmediate();
+  assert.equal(f.turns.length, 1);
+  f.turns[0].finish({ text: JSON.stringify({ action: 'patch', patch: {
+    keywords: ['金额 124.50', '12', '字段 ' + jijia.appKey],
+  } }) });
+  const result = await pending;
+  assert.equal(result.status, 200);
+  assert.match(result.text, /金额 124\.50/);
+  assert.doesNotMatch(result.text, /"12"|fixture-jijia-credential/);
 });
 
 test('package storage unavailability leaves all three existing agent routes available', async t => {

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { buildUrl, noteFirstPageRequestDispatched } from '../../../api/http'
 import { reportUnauthorized } from '../../../auth/authEvents'
+import JijiaSettingsCard from './JijiaSettingsCard.vue'
 import {
   reloadActiveConsole,
   sharedConsoleMcps,
@@ -132,9 +133,6 @@ function syncServiceFromServer(svc: McpService): void {
 const services = computed<McpService[]>(() => sharedConsoleMcps.value)
 const researchServices = computed<McpService[]>(() =>
   services.value.filter((s) => s.providerId !== 'jijia'),
-)
-const jijiaService = computed<McpService | null>(
-  () => services.value.find((s) => s.providerId === 'jijia') ?? null,
 )
 const allOffline = computed(
   () => researchServices.value.length > 0 && researchServices.value.every((s) => s.keyState === 'unavailable'),
@@ -301,7 +299,7 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
       <div class="sec-hd-left">
         <h2 id="acMcpTitle" class="sec-title">MCP 数据服务</h2>
         <span class="set-sub">
-          控制调研智能体可调用的外部数据服务与单次付费上限；密钥统一在系统设置维护，本页不填写密钥。
+          控制调研智能体可调用的外部数据服务与单次付费上限（调研服务密钥在系统设置维护）；积加 ERP 自有只读账号可直接在下方配置并测试连接。
         </span>
       </div>
     </div>
@@ -530,36 +528,7 @@ async function onConfirmProbe(svc: McpService): Promise<void> {
       </article>
     </div>
 
-    <article class="mcp-card" aria-label="积加 ERP 自有只读说明">
-      <div class="mcp-hd">
-        <div class="ch-name-row">
-          <span class="ch-name">积加 ERP（自有只读）</span>
-          <span class="tag tag-brand">内部数据查询</span>
-          <span v-if="jijiaService" class="tag" :class="KEY_STATE_META[jijiaService.keyState].cls">
-            {{ KEY_STATE_META[jijiaService.keyState].label }}
-          </span>
-          <span class="tag">自有免费 · 全 ERP 共 60 次/分</span>
-        </div>
-      </div>
-      <div class="mcp-body">
-        <div class="mcp-row">
-          <span class="mcp-k">账号与权限口径</span>
-          <div class="mcp-v">
-            <span class="set-sub">
-              请由管理员在经营台服务端通过 jijia 配置项统一配置积加只读账号（不在系统 MCP 密钥页配置）。管理员共用仅授权必要只读的积加账号；部分工具不控数据权限且同令牌权限相同。仅开放服务端核准的自有只读工具，不接第三方付费工具与任何写操作，也不会自动带入内部库数据外发。
-            </span>
-          </div>
-        </div>
-        <div class="mcp-row">
-          <span class="mcp-k">工具查看与授权</span>
-          <div class="mcp-v">
-            <span class="set-sub">
-              可在「内部数据查询」按模块查看待开通的工具名与参数，再由管理员在经营台服务端精确授权；经营台页面不支持直接输入密钥或批准工具。
-            </span>
-          </div>
-        </div>
-      </div>
-    </article>
+    <JijiaSettingsCard :console-writable="writable" @changed="emit('changed')" />
   </section>
 </template>
 
