@@ -1,0 +1,57 @@
+# Coordinator packages the candidate with deploy/server-workbench/package-console-20261229.py --source.
+# Runner supplies the resulting payload.tar.gz as binary stdin.
+import tarfile
+
+
+def phase_02(ctx):
+    name = CANDIDATE
+    base = ctx['baseline']
+    size, digest = ctx['upload']['bytes'], ctx['upload']['sha256']
+    old = live_release()
+    require_that(old.name == base['release'] and
+                 sha256(old / 'release-manifest.json') == base['manifestSha256'] and
+                 not os.path.lexists(RELEASES / name), 'UPLOAD_BASELINE_CHANGED')
+    root = Path('/var/tmp')
+    require_that(os.geteuid() == 0 and root.resolve(strict=True) == root and
+                 0 < size <= 540_000_000 and shutil.disk_usage(root).free > size,
+                 'UPLOAD_CAPACITY_OR_ROOT_INVALID')
+    folder = root / name
+    folder.mkdir(mode=0o700)
+    archive = folder / 'payload.tar.gz'
+    try:
+        remaining = size
+        h = hashlib.sha256()
+        with archive.open('xb') as out:
+            while remaining:
+                data = sys.stdin.buffer.read(min(remaining, 1024 * 1024))
+                require_that(bool(data), 'UPLOAD_TRUNCATED')
+                out.write(data)
+                h.update(data)
+                remaining -= len(data)
+            require_that(not sys.stdin.buffer.read(1) and h.hexdigest() == digest, 'UPLOAD_DIGEST_CHANGED')
+        archive.chmod(0o600)
+        total, manifest, count = 0, None, 0
+        with tarfile.open(archive, 'r|gz') as tar:
+            for entry in tar:
+                count += 1
+                total += entry.size
+                require_that(manifest is None and entry.isfile() and not entry.issparse() and
+                             0 <= entry.size <= 100_000_000 and count <= 5001 and total <= 532_000_000,
+                             'UPLOAD_ARCHIVE_INVALID')
+                if entry.name == 'payload-manifest.json':
+                    require_that(entry.size <= 20_000_000, 'UPLOAD_MANIFEST_TOO_LARGE')
+                    manifest = tar.extractfile(entry).read()
+        require_that(bool(manifest), 'UPLOAD_MANIFEST_MISSING')
+        payload = json.loads(manifest)
+        require_that(set(payload) == {'release', 'source', 'files'} and payload['release'] == name and
+                     payload['source'] == ctx['upload']['source'] and isinstance(payload['files'], dict) and
+                     0 < len(payload['files']) == count - 1 == ctx['upload']['files'] and
+                     hashlib.sha256(manifest).hexdigest() == ctx['upload']['manifestSha256'], 'UPLOAD_MANIFEST_INVALID')
+        require_that(live_release() == old and sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                     'UPLOAD_BASELINE_CHANGED')
+        return dict(release=name, artifactSha256=digest, bytes=size, files=count - 1,
+                    manifestSha256=hashlib.sha256(manifest).hexdigest())
+    except Exception:
+        archive.unlink(missing_ok=True)
+        folder.rmdir()
+        raise

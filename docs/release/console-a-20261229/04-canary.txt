@@ -1,0 +1,412 @@
+# Coordinator's isolated startup and package lifecycle check. It uses only synthetic access and datasets.
+import tempfile
+
+CANARY_RELEASE = CANDIDATE
+CANARY_CODE = r'''
+import functools
+import hashlib
+import http.client
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+
+class CanaryCheck(Exception):
+    pass
+
+
+def need(condition, code):
+    if not condition:
+        raise CanaryCheck(code)
+
+
+stage, scratch, node, dotnet = map(Path, sys.argv[1:5])
+uid, gid = map(int, sys.argv[5:7])
+public_host = sys.argv[7]
+origin = 'http://127.0.0.1:18080'
+key = 'isolated-package-canary-only'
+cookie = 'yfn_admin_session=' + 'a7' * 32
+prefix = '/api/agent/v2/packages'
+fixtures = {'inventory-aging': 0, 'order-time': 0}
+roles = {'user': uid, 'group': gid, 'extra_groups': []}
+env = dict(PATH='/usr/sbin:/usr/bin:/bin', HOME=str(scratch), TMPDIR=str(scratch), LANG='C.UTF-8')
+MASKS = ('/opt/yfn-workbench/shared', '/var/lib/yfn-workbench-business', '/run/yfn-agent-mcp',
+         '/run/yfn-workbench-business')
+OPTIONAL_MASKS = ('/run/credentials', '/etc/yfn-agent-mcp')
+ISOLATION_PROBE = r"""
+import json
+import os
+import sys
+
+for directory in sys.argv[1:]:
+    with os.scandir(directory) as entries:
+        if next(entries, None) is not None:
+            raise SystemExit(2)
+
+restricted = {
+    'backendLocal': '/opt/yfn-workbench/shared/private/api/backend.local.json',
+    'adminLogin': '/opt/yfn-workbench/shared/private/api/admin-login.json',
+    'agentModels': '/opt/yfn-workbench/shared/private/api/agent/models.json',
+    'webApiKey': '/opt/yfn-workbench/shared/private/web/api-key.conf',
+    'agentRuntimeConfig': '/run/yfn-workbench-business/private/service.json',
+    'brokerSocket': '/run/yfn-agent-mcp/broker.sock',
+    'brokerRuntimeCredential': '/run/credentials/yfn-agent-mcp.service/broker.json',
+    'brokerConfig': '/etc/yfn-agent-mcp/broker.json',
+}
+visible = {
+    'gatewayConfig': '/opt/yfn-workbench/nginx.conf',
+    'apiServiceUnit': '/etc/systemd/system/yfn-workbench-api.service',
+    'businessServiceUnit': '/etc/systemd/system/yfn-workbench-business.service',
+    'webServiceUnit': '/etc/systemd/system/yfn-workbench-web.service',
+    'brokerServiceUnit': '/etc/systemd/system/yfn-agent-mcp.service',
+}
+access = {key: os.access(path, os.R_OK) for key, path in restricted.items()}
+if any(access.values()):
+    raise SystemExit(3)
+access.update({key: os.access(path, os.R_OK) for key, path in visible.items()})
+print(json.dumps(access))
+"""
+today = datetime.now(timezone.utc).date()
+stamp = today.isoformat() + 'T09:00:00Z'
+
+
+def request(port, route, status, *, body=None, headers=None):
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=4)
+    try:
+        headers = dict(headers or {})
+        if body is not None:
+            headers['Content-Type'] = 'application/json'
+        connection.request('GET' if body is None else 'POST', route,
+                           None if body is None else json.dumps(body, ensure_ascii=False).encode(), headers)
+        response = connection.getresponse()
+        need(response.status == status, 'CANARY_HTTP_STATUS_CHANGED')
+        data = response.read(16_000_001)
+        need(len(data) <= 16_000_000, 'CANARY_RESPONSE_TOO_LARGE')
+        return data
+    finally:
+        connection.close()
+
+
+class Fixture(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def answer(self, status, body=None):
+        data = b'' if body is None else json.dumps(body).encode()
+        self.send_response(status)
+        if data:
+            self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        if data:
+            self.wfile.write(data)
+
+    def granted(self):
+        return self.headers.get('Cookie') == cookie and self.headers.get('X-Yfn-Local-Key') == key
+
+    def do_GET(self):
+        if not self.granted():
+            return self.answer(401)
+        url = urlsplit(self.path)
+        if url.path == '/api/auth/verify' and not url.query:
+            return self.answer(204)
+        if url.path != '/api/inventory/aging' or parse_qs(url.query) != {'shop': ['all'], 'region': ['all']}:
+            return self.answer(404)
+        fixtures['inventory-aging'] += 1
+        metric = {'value': '24', 'knownValue': '24', 'missingRows': 0}
+        self.answer(200, {
+            'asOf': stamp, 'completeness': 'complete', 'rowCount': 1, 'warnings': [],
+            'queryEcho': {'shop': 'all', 'region': 'all'}, 'currency': 'CNY', 'unit': 'yuan',
+            'summary': {'sellingQuantity': metric},
+            'buckets': [{'key': 'age0To30', 'minDays': 0, 'maxDays': 30, 'quantity': metric, 'value': metric}],
+        })
+
+    def do_POST(self):
+        if not self.granted():
+            return self.answer(401)
+        if self.path != '/api/sales/order-time/query':
+            return self.answer(404)
+        size = int(self.headers.get('Content-Length', '0'))
+        if not 0 < size <= 1024 or json.loads(self.rfile.read(size)) != {'periodMode': 'week', 'weeks': 4}:
+            return self.answer(400)
+        fixtures['order-time'] += 1
+        self.answer(200, {
+            'asOf': stamp, 'coverage': {'state': 'complete', 'verifiedThrough': today.isoformat(), 'gapDates': []},
+            'current': {
+                'total': {'orders': 48, 'units': 48}, 'missingHour': {'orders': 0, 'units': 0},
+                'byHour': [{'orders': 2, 'units': 2} for _ in range(24)],
+                'period': {'mode': 'week', 'weeks': 4, 'start': (today - timedelta(days=27)).isoformat(),
+                           'end': today.isoformat(), 'calendarDays': 28},
+            },
+        })
+
+
+class Static(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def serve(port, handler):
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def wait_http(process, check, code):
+    until = time.monotonic() + 15
+    while time.monotonic() < until and process.poll() is None:
+        try:
+            return check()
+        except (OSError, http.client.HTTPException):
+            time.sleep(0.15)
+    raise CanaryCheck(code)
+
+
+def launch(args, cwd, extra=None):
+    return subprocess.Popen(args, cwd=cwd, env={**env, **(extra or {})}, **roles,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+
+
+def static_checks():
+    html = request(18080, '/index.html', 200)
+    need(html == (stage / 'frontend/index.html').read_bytes(), 'CANARY_FRONTEND_INDEX_CHANGED')
+    assets = sorted(set(re.findall(rb"(?:src|href)=[\"']/(assets/[A-Za-z0-9._/-]+\.(?:js|css))[\"']", html)))
+    need(any(name.endswith(b'.js') for name in assets) and any(name.endswith(b'.css') for name in assets),
+         'CANARY_FRONTEND_ASSETS_MISSING')
+    for data in assets:
+        name = data.decode('ascii')
+        need(request(18080, '/' + name, 200) == (stage / 'frontend' / name).read_bytes(),
+             'CANARY_FRONTEND_ASSET_CHANGED')
+
+
+def package_request(path='', body=None, status=200, site=origin):
+    headers = {'Cookie': cookie, 'Origin': site, 'Sec-Fetch-Site': 'same-origin'}
+    return json.loads(request(5092, prefix + path, status, body=body, headers=headers))
+
+
+def completed_run(run_id, expected):
+    until = time.monotonic() + 10
+    while time.monotonic() < until:
+        run = package_request('/runs/' + run_id)['run']
+        if run['state'] in ('queued', 'running'):
+            time.sleep(0.1)
+            continue
+        need(run['state'] in ('done', 'partial') and all(step['state'] == 'done' for step in run['steps']),
+             'CANARY_PACKAGE_RUN_FAILED')
+        metric = next(block for block in run['report']['blocks'] if block['type'] == 'metric')
+        need(str(metric['rows'][0][0]) == expected, 'CANARY_PACKAGE_REPORT_CHANGED')
+        return
+    raise CanaryCheck('CANARY_PACKAGE_RUN_TIMEOUT')
+
+
+def lifecycle():
+    anonymous = json.loads(request(5092, prefix, 401))
+    need(anonymous['error']['code'] == 'loginRequired', 'CANARY_PACKAGE_LOGIN_GATE_CHANGED')
+    rejected = package_request('/validate', {}, 403, 'http://127.0.0.1:9')
+    need(rejected['error']['code'] == 'originRejected', 'CANARY_PACKAGE_ORIGIN_GATE_CHANGED')
+    initial = package_request()
+    need(initial['management'] == 'login' and initial['writable'] and initial['packages'] == [],
+         'CANARY_PACKAGE_STORE_CHANGED')
+    examples = {entry['id']: entry for entry in initial['examples']}
+    need(examples.keys() == fixtures.keys(), 'CANARY_PACKAGE_EXAMPLES_CHANGED')
+    for identifier, expected in (('inventory-aging', '24'), ('order-time', '48')):
+        filename = stage / 'agent/packages/examples' / (identifier + '.json')
+        manifest = json.loads(filename.read_text())
+        need(manifest == examples[identifier], 'CANARY_PACKAGE_SHIPPED_EXAMPLE_CHANGED')
+        package_request('/validate', {'manifest': manifest})
+        draft = package_request('/drafts', {'revision': package_request()['revision'], 'manifest': manifest})
+        version = manifest['version']
+        trial = package_request('/' + identifier + '/trial', {
+            'revision': draft['revision'], 'version': version, 'inputs': {},
+        }, 202)['run']['id']
+        completed_run(trial, expected)
+        enabled = package_request('/' + identifier + '/enable', {
+            'revision': package_request()['revision'], 'version': version, 'trialRunId': trial, 'acceptAdded': True,
+        })
+        need(next(item for item in enabled['packages'] if item['id'] == identifier)['activeVersion'] == version,
+             'CANARY_PACKAGE_ENABLE_CHANGED')
+        run = package_request('/' + identifier + '/run', {'version': version, 'inputs': {}}, 202)['run']['id']
+        completed_run(run, expected)
+        disabled = package_request('/' + identifier + '/disable', {'revision': package_request()['revision']})
+        need(next(item for item in disabled['packages'] if item['id'] == identifier)['activeVersion'] is None,
+             'CANARY_PACKAGE_DISABLE_CHANGED')
+    need(all(count == 2 for count in fixtures.values()) and (scratch / 'settings/packages/index.json').is_file(),
+         'CANARY_PACKAGE_FIXTURE_COUNTS_CHANGED')
+
+
+def internal_data_checks():
+    route = '/api/agent/v2/internal-data'
+    denied = json.loads(request(5092, route + '/options', 401))
+    need(denied['error']['code'] == 'loginRequired', 'CANARY_INTERNAL_LOGIN_GATE_CHANGED')
+    headers = {'Cookie': cookie, 'Origin': origin, 'Sec-Fetch-Site': 'same-origin'}
+    options = json.loads(request(5092, route + '/options', 200, headers=headers))
+    need(options['jijia']['state'] == 'unconfigured', 'CANARY_JIJIA_STATE_CHANGED')
+    aging = next(item for item in options['internal'] if item['id'] == 'inventory_aging@1')
+    report = json.loads(request(5092, route + '/query', 200, headers=headers, body={
+        'source': 'internal', 'capabilityId': aging['id'], 'revision': aging['revision'], 'params': {},
+    }))
+    need(report['source'] == 'internal' and report['state'] == 'ok' and report['asOf'] == stamp and
+         len(report['rows']) == 1 and str(report['rows'][0]['quantity']) == '24' and
+         str(report['rows'][0]['value']) == '24' and report['rows'][0]['currency'] == 'CNY',
+         'CANARY_INTERNAL_QUERY_CHANGED')
+    unavailable = json.loads(request(5092, route + '/discover', 503, headers=headers, body={'module': 'store'}))
+    need(unavailable['error']['code'] == 'sourceUnavailable' and fixtures == {'inventory-aging': 3, 'order-time': 2},
+         'CANARY_JIJIA_DISCOVERY_CHANGED')
+
+
+def canary():
+    os.umask(0o077)
+    subprocess.run(['ip', 'link', 'set', 'lo', 'up'], env=env, check=True, timeout=5)
+    interfaces = json.loads(subprocess.check_output(['ip', '-j', 'link', 'show'], env=env, timeout=5))
+    need([item['ifname'] for item in interfaces] == ['lo'], 'CANARY_NETWORK_NOT_ISOLATED')
+    need(os.getpid() == 1, 'CANARY_PID_NOT_ISOLATED')
+    empty = scratch / 'masked'
+    empty.mkdir()
+    empty.chmod(0o555)
+    mount_paths = (*MASKS, *(path for path in OPTIONAL_MASKS if os.path.lexists(path)))
+    for host_path in mount_paths:
+        need(Path(host_path).resolve(strict=True) == Path(host_path), 'CANARY_MASK_TARGET_CHANGED')
+        subprocess.run(['mount', '--bind', str(empty), host_path], env=env, check=True, timeout=5)
+        need(os.path.samestat(empty.stat(), Path(host_path).stat()), 'CANARY_MASK_NOT_INSTALLED')
+    probe = subprocess.run([sys.executable, '-I', '-B', '-c', ISOLATION_PROBE, *mount_paths],
+                           cwd='/', env=env, **roles, capture_output=True, text=True, timeout=10)
+    need(probe.returncode != 3, 'CANARY_PRODUCTION_CONFIG_REACHABLE')
+    need(probe.returncode == 0, 'CANARY_MASK_NOT_EMPTY_FOR_SERVICE_USER')
+    config_access = json.loads(probe.stdout)
+    for segment in ('backend', 'private', 'settings'):
+        folder = scratch / segment
+        folder.mkdir(mode=0o700)
+        os.chown(folder, uid, gid)
+    appsettings = scratch / 'backend/appsettings.json'
+    local_config = scratch / 'private/backend.local.json'
+    shutil.copyfile(stage / 'backend/appsettings.json', appsettings)
+    local_config.write_text(json.dumps({'LocalPreview': {'Key': key}}))
+    agent_config = scratch / 'service.json'
+    agent_config.write_text(json.dumps({
+        'localKey': key, 'origin': origin, 'port': 5092, 'settingsDirectory': str(scratch / 'settings'),
+        'channels': [{'id': 'isolated', 'api': 'canary-disabled', 'baseUrl': 'http://127.0.0.1:9',
+                      'apiKey': 'fixture-only', 'models': [{'id': 'disabled-fixture'}]}],
+    }))
+    for file in (appsettings, local_config, agent_config):
+        os.chown(file, uid, gid)
+    os.chown(scratch, uid, gid)
+    listeners, processes = [], []
+    try:
+        listeners.append(serve(5080, Fixture))
+        listeners.append(serve(18080, functools.partial(Static, directory=str(stage / 'frontend'))))
+        api = launch([str(dotnet), str(stage / 'backend/Yfn.Workbench.Api.dll'), '--contentRoot',
+                      str(scratch / 'backend'), '--urls', 'http://127.0.0.1:15080'], scratch / 'backend',
+                     {'ASPNETCORE_ENVIRONMENT': 'ServerPreview', 'DOTNET_ENVIRONMENT': 'ServerPreview'})
+        processes.append(api)
+        health = wait_http(api, lambda: json.loads(request(15080, '/api/health', 200)), 'CANARY_API_START_FAILED')
+        need(health == {'status': 'ok', 'mode': 'server-preview'}, 'CANARY_API_HEALTH_CHANGED')
+        request(15080, '/api/modules', 401)
+        request(15080, '/api/modules', 401, headers={'X-Yfn-Local-Key': key})
+        static_checks()
+        auth = '/api/auth/verify'
+        request(15080, auth, 401, headers={'X-Yfn-Local-Key': key, 'Host': public_host})
+        request(15080, auth, 400, headers={'X-Yfn-Local-Key': key, 'Host': 'untrusted-canary.invalid'})
+        agent = launch([str(node), str(stage / 'agent/server.mjs'), str(agent_config)], stage / 'agent')
+        processes.append(agent)
+        wait_http(agent, lambda: request(5092, prefix, 401), 'CANARY_AGENT_START_FAILED')
+        lifecycle()
+        internal_data_checks()
+        return dict(examples=len(fixtures), fixtureReads=sum(fixtures.values()), authHostPassed=True,
+                    internalDataPassed=True, jijiaUnconfigured=True, canaryConfigAccess=config_access)
+    finally:
+        for process in reversed(processes):
+            stop(process)
+        for listener in reversed(listeners):
+            listener.shutdown()
+            listener.server_close()
+
+
+try:
+    print(json.dumps(dict(canary(), ok=True)))
+except CanaryCheck as error:
+    print(json.dumps({'ok': False, 'error': str(error)}))
+except Exception:
+    print(json.dumps({'ok': False, 'error': 'CANARY_WORKER_FAILED'}))
+'''
+
+
+def canary_live_baseline(base):
+    old = live_release()
+    require_that(old.name == base['release'] and sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                 'CANARY_BASELINE_CHANGED')
+    api, business, web, broker = (unit_info(name) for name in (API, BUSINESS, WEB, BROKER))
+    require_that(api['digest'] == base['apiUnitSha256'] and business['digest'] == base['businessUnitSha256'] and
+                 web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'] and
+                 broker['digest'] == base['brokerUnitSha256'] and broker['pid'] == base['brokerPid'] and
+                 check_broker(broker, business) == base['brokerRelease'], 'CANARY_SERVICES_CHANGED')
+    check_api(old, api)
+    check_business(old, business)
+    return old
+
+
+def phase_04(ctx):
+    base, prior = ctx['baseline'], ctx['previous']
+    old = canary_live_baseline(base)
+    stage = RELEASES / CANARY_RELEASE
+    require_that(prior['release'] == CANARY_RELEASE and prior['staged'] is True and
+                 stage.resolve(strict=True) == stage and sha256(stage / 'release-manifest.json') == prior['manifestSha256'],
+                 'CANARY_STAGE_CHANGED')
+    manifest = json.loads((stage / 'release-manifest.json').read_bytes())
+    require_that(manifest['baseline'] == old.name and manifest['release'] == CANARY_RELEASE and
+                 manifest['baseManifestSha256'] == base['manifestSha256'] and
+                 manifest['artifactSha256'] == prior['artifactSha256'] and len(manifest['files']) == prior['files'],
+                 'CANARY_MANIFEST_CHANGED')
+    for name, metadata in manifest['files'].items():
+        file = stage / name
+        parts = name.split('/')
+        require_that(not any(part in ('', '.', '..', 'private') or part.startswith('.env') for part in parts) and
+                     file.is_relative_to(stage) and sha256(file) == metadata['sha256'] and
+                     file.stat().st_size == metadata['bytes'], 'CANARY_FILE_CHANGED')
+    check_private_link(stage)
+    check_retained_links(stage, old)
+    require_that(sha256(stage / STAGE_BROKER_INDEX) == base['brokerRuntimeSha256'] and
+                 sha256(stage / 'backend/appsettings.json') == BASELINE['hostSettingsSha256'],
+                 'CANARY_INHERITED_CONFIGURATION_CHANGED')
+    service = pwd.getpwnam(SERVICE_USER)
+    with tempfile.TemporaryDirectory(prefix='.' + CANARY_RELEASE + '-canary-', dir='/var/tmp') as directory:
+        run = subprocess.run(
+            ['unshare', '--net', '--ipc', '--mount', '--propagation', 'private', '--pid', '--fork', '--kill-child', '--mount-proc',
+             '--', sys.executable, '-I', '-B', '-', str(stage), directory, str(NODE), str(DOTNET),
+             str(service.pw_uid), str(service.pw_gid), GATEWAY_HOST],
+            env={'PATH': '/usr/sbin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}, input=CANARY_CODE, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=130, check=False,
+        )
+        require_that(run.returncode == 0 and bool(run.stdout), 'CANARY_ISOLATION_FAILED')
+        evidence = json.loads(run.stdout)
+        if evidence.get('ok') is not True:
+            code = evidence.get('error', '')
+            raise StepError(code if re.fullmatch(r'CANARY_[A-Z_]{1,60}', code) else 'CANARY_WORKER_FAILED')
+        require_that(evidence.get('examples') == 2 and evidence.get('fixtureReads') == 5 and
+                     all(evidence.get(key) is True for key in ('authHostPassed', 'internalDataPassed', 'jijiaUnconfigured')),
+                     'CANARY_EVIDENCE_INCOMPLETE')
+    require_that(canary_live_baseline(base) == old and
+                 sha256(stage / 'release-manifest.json') == prior['manifestSha256'], 'CANARY_STAGE_OR_BASELINE_CHANGED')
+    return dict(release=CANARY_RELEASE, canaryPassed=True, authHostPassed=True, internalDataPassed=True, jijiaUnconfigured=True, apiHealthy=True, staged=True, privateLinkVerified=True,
+                canaryConfigAccess=evidence['canaryConfigAccess'],
+                manifestSha256=prior['manifestSha256'], artifactSha256=prior['artifactSha256'],
+                businessUnitSha256=prior['businessUnitSha256'], brokerRuntimeSha256=prior['brokerRuntimeSha256'],
+                files=prior['files'], bytes=prior['bytes'])
