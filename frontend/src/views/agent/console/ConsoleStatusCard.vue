@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { StatusCardModel, StatusStageTone } from './consoleSpaces'
+import './consoleChat.css'
 
 const props = withDefaults(
   defineProps<{
@@ -73,3 +74,27 @@ function stageClass(tone: StatusStageTone): string {
     <slot />
   </section>
 </template>
+
+<style scoped>
+.ac-status-card.is-chat {
+  flex: none; max-width: 600px; padding: 10px 10px 10px; border: 1px solid var(--chat-line2); border-radius: 21px;
+  background: var(--chat-rp); color: var(--chat-ink); box-shadow: none;
+}
+.ac-status-card.is-chat.is-warn { border-color: var(--chat-ask); }
+.ac-status-card.is-chat .ac-status-top { flex-wrap: wrap; padding: 0 6px; }
+.ac-status-card.is-chat .ac-status-title { font-size: 15px; color: var(--chat-ink); }
+.ac-status-card.is-chat .ac-badge,
+.ac-status-card.is-chat .ac-st-chip,
+.ac-status-card.is-chat .ac-st-arrow { font-size: 12px; }
+.ac-status-card.is-chat .ac-status-stages { padding: 0 6px; }
+.ac-status-card.is-chat .ac-status-summary { padding: 0 6px; font-size: 13px; color: var(--chat-ink2); }
+.ac-status-card.is-chat :slotted(.ac-status-meta) {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--chat-line); border-radius: 14px;
+  background: var(--chat-card); font-size: 13px; color: var(--chat-muted);
+}
+.ac-status-card.is-chat .btn { min-height: 30px; border-radius: 8px; font-size: 13px; border: 1px solid var(--chat-line2); background: transparent; color: var(--chat-ink2); }
+.ac-status-card.is-chat .btn.btn-primary { border-color: transparent; background: var(--chat-pri); color: var(--chat-pri-ink); }
+@media (max-width: 760px) {
+  .ac-status-card.is-chat .btn { min-height: 36px; }
+}
+</style>

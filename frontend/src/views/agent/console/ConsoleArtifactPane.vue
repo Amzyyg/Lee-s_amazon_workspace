@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import './consoleChat.css'
 import type { ResearchSession } from '../research/useResearchAgent'
 import type { Session as VocSession } from '../voc/useVocAgent'
 import ConsoleReportPanel from './ConsoleReportPanel.vue'
@@ -432,7 +433,7 @@ const internalTitle = computed(() => {
   </section>
 
   <!-- 3. Agent Report (Research ①② & VOC) -->
-  <div v-else class="ac-art-agent-wrap" :class="{ 'is-expanded': full }">
+  <div v-else class="ac-art-agent-wrap" data-console-chat :class="{ 'is-expanded': full }">
     <div v-if="downloadError" class="inline-banner is-err ac-dl-err" role="alert">
       <span>{{ downloadError }}</span>
     </div>

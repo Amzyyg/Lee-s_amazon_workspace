@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { createRenderer, effectScope, nextTick, ref, shallowRef } from 'vue'
+import ResearchPane from '../src/views/agent/console/ResearchPane.vue'
+import ConsoleSteps from '../src/views/agent/console/ConsoleSteps.vue'
+import ConsolePaidBar from '../src/views/agent/console/ConsolePaidBar.vue'
 import {
   buildPaidBarSummary,
   buildStepsSummary,
@@ -42,6 +45,43 @@ function makeStep(overrides: Partial<AgentStep> = {}): AgentStep {
     error: null,
     ...overrides,
   }
+}
+
+interface PaidNode {
+  tag: string
+  props: Record<string, unknown>
+  children: PaidNode[]
+  parent: PaidNode | null
+  text: string
+}
+
+function mountPaid(props: Record<string, unknown>) {
+  const make = (tag: string, text = ''): PaidNode => ({ tag, props: {}, children: [], parent: null, text })
+  const renderer = createRenderer<PaidNode, PaidNode>({
+    createElement: (tag) => make(tag),
+    createText: (text) => make('#text', text),
+    createComment: () => make('#comment'),
+    setText: (node, text) => { node.text = text },
+    setElementText: (node, text) => { node.text = text },
+    patchProp: (node, key, _old, value) => { node.props[key] = value },
+    parentNode: (node) => node.parent,
+    nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
+    insert: (node, parent, anchor) => {
+      node.parent = parent
+      const at = anchor ? parent.children.indexOf(anchor) : -1
+      parent.children.splice(at < 0 ? parent.children.length : at, 0, node)
+    },
+    remove: (node) => {
+      node.parent?.children.splice(node.parent.children.indexOf(node), 1)
+      node.parent = null
+    },
+  })
+  const root = make('root')
+  const app = renderer.createApp(ConsolePaidBar, props)
+  app.mount(root)
+  const all = (node: PaidNode): PaidNode[] => [node, ...node.children.flatMap(all)]
+  const button = (cls: string) => () => all(root).find((n) => n.tag === 'button' && String(n.props.class).includes(cls))!
+  return { confirm: button('pay-confirm'), decline: button('pay-deny'), unmount: () => app.unmount() }
 }
 
 describe('consoleSteps mapping logic', () => {
@@ -436,5 +476,281 @@ describe('consoleSteps mapping logic', () => {
     assert.deepEqual(sent, ['follow-up 1', 'follow-up 2'])
     assert.equal(controls.queuedFollowUps.value.length, 0)
     scope.stop()
+  })
+})
+
+describe('ConsolePaidBar click-only confirmation', () => {
+  const snapshot = { sessionId: 's1', revision: 2, planId: 'p1', planRevision: 2 }
+  const summary = { reusableText: '2 次', maxNewCalls: 4, monthUsageText: '未知', servicesText: '卖家精灵 4 次' }
+
+  function mountBar(extra: Record<string, unknown> = {}) {
+    const events: Array<[string, unknown]> = []
+    const view = mountPaid({
+      summary,
+      snapshot,
+      onConfirmPaid: (value: unknown) => events.push(['confirm', value]),
+      onDeclinePaid: (value: unknown) => events.push(['decline', value]),
+      ...extra,
+    })
+    return { events, ...view }
+  }
+
+  it('blocks Enter, Space and Esc including held-down repeats and never emits from keys', () => {
+    const { events, confirm, unmount } = mountBar()
+    for (const type of ['onKeydown', 'onKeyup']) {
+      for (const key of ['Enter', ' ', 'Spacebar', 'Escape', 'Esc']) {
+        for (const repeat of [false, true]) {
+          let prevented = false
+          let stopped = false
+          ;(confirm().props[type] as (e: unknown) => void)({
+            key,
+            repeat,
+            preventDefault: () => { prevented = true },
+            stopPropagation: () => { stopped = true },
+          })
+          assert.deepEqual([prevented, stopped], [true, true], `${type} ${key}`)
+        }
+      }
+    }
+    let tabPrevented = false
+    ;(confirm().props.onKeydown as (e: unknown) => void)({ key: 'Tab', preventDefault: () => { tabPrevented = true } })
+    assert.equal(tabPrevented, false)
+    assert.deepEqual(events, [])
+    unmount()
+  })
+
+  it('passes the shown snapshot on click', () => {
+    const { events, confirm, decline, unmount } = mountBar()
+    ;(confirm().props.onClick as () => void)()
+    ;(decline().props.onClick as () => void)()
+    assert.deepEqual(events, [['confirm', snapshot], ['decline', snapshot]])
+    unmount()
+  })
+
+  it('locks only confirmation while a scope field is unsaved', () => {
+    const { events, confirm, decline, unmount } = mountBar({ editing: true })
+    assert.equal(confirm().props.disabled, true)
+    assert.equal(decline().props.disabled, false)
+    ;(confirm().props.onClick as () => void)()
+    assert.deepEqual(events, [])
+    unmount()
+  })
+
+  it('locks both buttons while a request is pending', () => {
+    const { events, confirm, decline, unmount } = mountBar({ disabled: true, confirming: true })
+    assert.equal(confirm().props.disabled, true)
+    assert.equal(decline().props.disabled, true)
+    ;(confirm().props.onClick as () => void)()
+    ;(decline().props.onClick as () => void)()
+    assert.deepEqual(events, [])
+    unmount()
+  })
+
+  it('exposes the decline explanation on the deny button title and aria-label for short viewports', () => {
+    const a = mountBar({ hasUsableSnapshot: false })
+    assert.ok(String(a.decline().props.title).includes('不查外部数据'))
+    assert.ok(String(a.decline().props['aria-label']).includes('不查外部数据'))
+    a.unmount()
+
+    const b = mountBar({ hasUsableSnapshot: true })
+    assert.ok(String(b.decline().props.title).includes('只用已有数据'))
+    assert.ok(String(b.decline().props['aria-label']).includes('只用已有数据'))
+    b.unmount()
+  })
+})
+
+function mountTree(component: unknown, props: Record<string, unknown>) {
+  const make = (tag: string, text = ''): PaidNode & Record<string, unknown> => ({
+    tag, props: {}, children: [], parent: null, text, addEventListener: () => {}, removeEventListener: () => {},
+  })
+  const renderer = createRenderer<PaidNode, PaidNode>({
+    createElement: (tag) => make(tag),
+    createText: (text) => make('#text', text),
+    createComment: () => make('#comment'),
+    setText: (node, text) => { node.text = text },
+    setElementText: (node, text) => { node.text = text },
+    patchProp: (node, key, _old, value) => { node.props[key] = value },
+    parentNode: (node) => node.parent,
+    nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
+    insert: (node, parent, anchor) => {
+      if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1)
+      node.parent = parent
+      const at = anchor ? parent.children.indexOf(anchor) : -1
+      parent.children.splice(at < 0 ? parent.children.length : at, 0, node)
+    },
+    remove: (node) => {
+      node.parent?.children.splice(node.parent.children.indexOf(node), 1)
+      node.parent = null
+    },
+  })
+  const root = make('root')
+  const app = renderer.createApp(component as Parameters<typeof renderer.createApp>[0], props)
+  app.mount(root)
+  const all = (node: PaidNode): PaidNode[] => [node, ...node.children.flatMap(all)]
+  return { nodes: () => all(root), unmount: () => app.unmount() }
+}
+
+describe('ConsoleSteps duration', () => {
+  it('leaves running and pending steps blank but keeps "未知" for a finished step without data', () => {
+    const view = mountTree(ConsoleSteps, {
+      sessionState: 'running',
+      steps: [
+        makeStep({ id: 'a', state: 'done', elapsedMs: null }),
+        makeStep({ id: 'b', state: 'running', elapsedMs: null }),
+        makeStep({ id: 'c', state: 'pending', elapsedMs: null }),
+      ],
+    })
+    const times = view.nodes().filter((n) => String(n.props.class).includes('cs-tm')).map((n) => n.text)
+    assert.deepEqual(times, ['未知', '', ''])
+    view.unmount()
+  })
+})
+
+describe('ResearchPane status card visibility', () => {
+  const plan = { planId: 'p1', revision: 1, services: [{ providerId: 'sellersprite', plannedCalls: 1, maxBillableCalls: 1, steps: [] }] }
+
+  function hasCard(overrides: Record<string, unknown>): boolean {
+    const session = {
+      id: 's1', entry: 'category', title: 't', state: 'draft', revision: 1, confirmedRevision: null,
+      draft: { market: 'UK', object: 'x' }, question: null, estimate: null, plan: null, gaps: [], steps: [],
+      waiting: null, report: null, messages: [], run: null, error: null, ...overrides,
+    }
+    const state = session.state
+    const agent = {
+      currentSession: shallowRef(session),
+      sessionLoading: ref(false), pending: ref(false), sending: ref(false), stopping: ref(false),
+      isRunning: ref(state === 'running'), isQueued: ref(state === 'queued'),
+      stepActionPending: ref(false), confirming: ref(false), pendingUserMessage: ref(null),
+      streamReconnectAttempt: ref(0), streamRecovered: ref(false), streamDisconnected: ref(false),
+      liveDelta: ref(''), sessionError: ref(''), actionError: ref(''),
+    }
+    const view = mountTree(ResearchPane, {
+      entry: 'category', agent, models: [], effectiveRun: null, runOverride: null, reportOpen: false,
+    })
+    const found = view.nodes().some((n) => String(n.props.class).includes('rp-report'))
+    view.unmount()
+    return found
+  }
+
+  it('hides only the card that repeats another visible element', () => {
+    const holder = globalThis as unknown as { document: unknown }
+    const previous = holder.document
+    holder.document = { addEventListener: () => {}, removeEventListener: () => {} }
+    try {
+      const question = { kind: 'node', text: 'q', options: [] }
+      assert.equal(hasCard({ state: 'clarifying', question }), false)
+      assert.equal(hasCard({ state: 'clarifying' }), true)
+      assert.equal(hasCard({ plan }), false)
+      assert.equal(hasCard({}), true)
+      assert.equal(hasCard({ state: 'queued' }), false)
+      assert.equal(hasCard({ state: 'running', steps: [makeStep({ state: 'running' })] }), false)
+      assert.equal(hasCard({ state: 'running' }), true)
+      for (const state of ['reported', 'stopped', 'interrupted', 'failed', 'blocked']) {
+        assert.equal(hasCard({ state, plan }), true, state)
+      }
+      assert.equal(hasCard({ plan, report: { title: 'r', observedAt: null, evidence: {} } }), true)
+    } finally {
+      holder.document = previous
+    }
+  })
+})
+
+describe('ResearchPane reconfirm notice and short-viewport paid dock', () => {
+  const plan1 = { planId: 'p1', revision: 1, services: [{ providerId: 'sellersprite', plannedCalls: 1, maxBillableCalls: 1, steps: [] }] }
+  const plan2 = { planId: 'p2', revision: 3, services: [{ providerId: 'sellersprite', plannedCalls: 2, maxBillableCalls: 2, steps: [] }] }
+
+  function makeSession(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 's1', entry: 'category', title: 't', state: 'draft', revision: 1, confirmedRevision: null, runId: null,
+      draft: { market: 'US', object: 'test', node: null }, question: null, estimate: null, plan: plan1, gaps: [], steps: [],
+      waiting: null, report: null, messages: [], run: null, error: null, ...overrides,
+    }
+  }
+
+  function mountResearch(initial: Record<string, unknown>) {
+    const currentSession = shallowRef(initial)
+    const isRunning = ref(initial.state === 'running')
+    const isQueued = ref(initial.state === 'queued')
+    const agent = {
+      currentSession,
+      sessionLoading: ref(false), pending: ref(false), sending: ref(false), stopping: ref(false),
+      isRunning, isQueued,
+      stepActionPending: ref(false), confirming: ref(false), pendingUserMessage: ref(null),
+      streamReconnectAttempt: ref(0), streamRecovered: ref(false), streamDisconnected: ref(false),
+      liveDelta: ref(''), sessionError: ref(''), actionError: ref(''),
+    }
+    const view = mountTree(ResearchPane, {
+      entry: 'category', agent, models: [], effectiveRun: null, runOverride: null, reportOpen: false,
+    })
+    const noteText = () => {
+      const node = view.nodes().find((n) => String(n.props.class).includes('pay-note'))
+      return node ? node.text || node.children.map((c) => c.text).join('') : ''
+    }
+    const hasPaidDock = () =>
+      view.nodes().some((n) => String(n.props.class).includes('rp-dock') && String(n.props.class).includes('has-paid'))
+    const setSession = async (next: Record<string, unknown>) => {
+      isRunning.value = next.state === 'running'
+      isQueued.value = next.state === 'queued'
+      currentSession.value = next
+      await nextTick()
+    }
+    return { noteText, hasPaidDock, setSession, unmount: view.unmount }
+  }
+
+  it('shows reconfirm notice after confirmed -> clarifying -> category picked -> new plan, across reload, and clears on confirm', async () => {
+    const holder = globalThis as unknown as { document: unknown }
+    const previous = holder.document
+    holder.document = { addEventListener: () => {}, removeEventListener: () => {} }
+    try {
+      const view = mountResearch(makeSession())
+      assert.equal(view.hasPaidDock(), true)
+      assert.equal(view.noteText(), '')
+
+      // 1. Confirmed rev 1 -> running
+      await view.setSession(makeSession({ state: 'running', revision: 1, confirmedRevision: 1, runId: 'run-1', plan: null }))
+      assert.equal(view.hasPaidDock(), false)
+
+      // 2. Discovery pauses in clarifying (backend clears confirmedRevision, keeps runId)
+      await view.setSession(makeSession({
+        state: 'clarifying', revision: 2, confirmedRevision: null, runId: 'run-1', plan: null,
+        question: { kind: 'node', text: '请选择类目', options: [{ value: '12:56', label: 'second', path: 'second' }] },
+      }))
+      assert.equal(view.hasPaidDock(), false)
+
+      // 3. Category picked -> /edit -> new plan on rev 3
+      const rev3 = makeSession({
+        state: 'draft', revision: 3, confirmedRevision: null, runId: 'run-1', plan: plan2,
+        draft: { market: 'US', object: 'test', node: { id: '12:56', path: 'second' } },
+      })
+      await view.setSession(rev3)
+      assert.equal(view.hasPaidDock(), true)
+      assert.ok(view.noteText().includes('重新确认'))
+      view.unmount()
+
+      // 4. Reload / switch away and back -> notice still shown
+      const reloaded = mountResearch(rev3)
+      assert.ok(reloaded.noteText().includes('重新确认'))
+
+      // 5. Confirmed rev 3 -> notice disappears
+      await reloaded.setSession(makeSession({
+        ...rev3, state: 'running', confirmedRevision: 3, runId: 'run-2', plan: null,
+      }))
+      assert.equal(reloaded.noteText(), '')
+      reloaded.unmount()
+
+      // 6. Never confirmed -> first-time clarifying answered -> no reconfirm notice
+      const fresh = mountResearch(makeSession({
+        state: 'clarifying', revision: 1, confirmedRevision: null, runId: null, plan: null,
+        question: { kind: 'market', text: '请选择站点', options: [{ value: 'UK', label: '英国站' }] },
+      }))
+      await fresh.setSession(makeSession({
+        state: 'draft', revision: 2, confirmedRevision: null, runId: null, plan: plan1,
+        draft: { market: 'UK', object: 'test', node: null },
+      }))
+      assert.equal(fresh.noteText(), '')
+      fresh.unmount()
+    } finally {
+      holder.document = previous
+    }
   })
 })

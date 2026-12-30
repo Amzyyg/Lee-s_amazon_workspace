@@ -10,6 +10,7 @@ import {
   type AgentStep,
   type StepWaiting,
 } from './consoleSteps'
+import './consoleChat.css'
 
 const props = withDefaults(
   defineProps<{
@@ -49,13 +50,18 @@ function isStepOpen(step: AgentStep): boolean {
   return openStepId.value === step.id
 }
 
+// A step that has not finished has no duration yet; showing "未知" there reads like an error.
+function hasDuration(step: AgentStep): boolean {
+  return step.state !== 'running' && step.state !== 'pending'
+}
+
 function toggleStep(id: string): void {
   openStepId.value = openStepId.value === id ? null : id
 }
 </script>
 
 <template>
-  <div class="cs-box" :class="{ 'is-folded': !boxOpen }" role="region" aria-label="执行步骤">
+  <div class="cs-box" data-console-chat :class="{ 'is-folded': !boxOpen }" role="region" aria-label="执行步骤">
     <button
       type="button"
       class="cs-sum"
@@ -90,14 +96,14 @@ function toggleStep(id: string): void {
             </span>
           </span>
           <span class="cs-st">{{ mapStepVisual(step, waiting).label }}</span>
-          <span class="cs-tm num">{{ formatStepDuration(step.elapsedMs) }}</span>
+          <span class="cs-tm num">{{ hasDuration(step) ? formatStepDuration(step.elapsedMs) : '' }}</span>
         </button>
 
         <div v-if="isStepOpen(step)" class="cs-detail">
           <div class="cs-kv"><b>查询条件：</b><span>{{ step.condition || '无' }}</span></div>
           <div class="cs-kv"><b>口径提醒：</b><span>{{ step.rule || '无' }}</span></div>
           <div class="cs-kv"><b>是否截断：</b><span>{{ formatStepTruncated(step.truncated) }}</span></div>
-          <div class="cs-kv"><b>耗时：</b><span class="num">{{ formatStepDuration(step.elapsedMs) }}</span></div>
+          <div v-if="hasDuration(step)" class="cs-kv"><b>耗时：</b><span class="num">{{ formatStepDuration(step.elapsedMs) }}</span></div>
 
           <div
             v-if="(waiting && waiting.stepId === step.id) || step.error"
@@ -112,7 +118,7 @@ function toggleStep(id: string): void {
               <button
                 v-if="waiting.canRetry"
                 type="button"
-                class="btn btn-primary btn-sm"
+                class="cchat-btn cchat-btn-pri"
                 :disabled="actionPending"
                 @click="emit('step-action', { stepId: step.id, action: 'retry' })"
               >
@@ -120,7 +126,7 @@ function toggleStep(id: string): void {
               </button>
               <button
                 type="button"
-                class="btn btn-sm"
+                class="cchat-btn cchat-btn-ghost"
                 :disabled="actionPending"
                 @click="emit('step-action', { stepId: step.id, action: 'skip' })"
               >
@@ -135,38 +141,38 @@ function toggleStep(id: string): void {
 </template>
 
 <style scoped>
-.cs-box { border: 1px solid var(--yfn-border); border-radius: var(--yfn-radius-panel); background: var(--yfn-surface-pure); overflow: hidden; }
-.cs-sum { width: 100%; padding: 8px 11px; border: 0; background: var(--yfn-surface-head); color: var(--yfn-text-primary); font-size: var(--yfn-fs-base); font-weight: var(--yfn-fw-semibold); display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
-.cs-sum:hover { background: var(--yfn-table-row-hover); }
-.cs-sum-sub { font-weight: var(--yfn-fw-regular); color: var(--yfn-text-secondary); font-size: var(--yfn-fs-xs); }
-.cs-chev { margin-left: auto; color: var(--yfn-text-secondary); font-size: 11px; }
-.cs-list { border-top: 1px solid var(--yfn-border); }
-.cs-row { border-bottom: 1px solid var(--yfn-border-subtle); }
-.cs-row:last-child { border-bottom: 0; }
-.cs-hd { width: 100%; padding: 8px 11px; border: 0; background: transparent; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 8px; align-items: start; text-align: left; cursor: pointer; }
-.cs-hd:hover { background: var(--yfn-table-row-hover); }
-.cs-ic { width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: var(--yfn-fw-bold); flex: none; }
-.cs-row.is-done .cs-ic { background: var(--yfn-surface-sunken); border: 1.5px solid var(--yfn-border-strong); color: var(--yfn-text-primary); }
-.cs-row.is-run .cs-ic { background: transparent; border: 2px solid var(--yfn-brand-600); border-top-color: transparent; animation: cs-spin 0.9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .cs-row.is-run .cs-ic { border-top-color: var(--yfn-brand-600); background: var(--yfn-brand-50); animation: none; } }
+.cs-box { flex: none; border: 1px solid var(--chat-line); border-radius: 12px; background: var(--chat-tray); overflow: hidden; }
+.cs-sum { width: 100%; min-height: 36px; padding: 7px 12px; border: 0; background: transparent; color: var(--chat-ink2); font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+.cs-sum:hover { background: var(--chat-hover); }
+.cs-sum-sub { color: var(--chat-muted); font-size: 12px; }
+.cs-chev { margin-left: auto; color: var(--chat-muted); font-size: 12px; }
+.cs-list { border-top: 1px solid var(--chat-line); padding: 4px; }
+.cs-row { border-radius: 8px; }
+.cs-hd { width: 100%; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--chat-ink); display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; text-align: left; cursor: pointer; }
+.cs-hd:hover { background: var(--chat-hover); }
+.cs-ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--chat-num); color: var(--chat-num-ink); }
+.cs-row.is-done .cs-ic { background: var(--chat-ok-bg); color: var(--chat-ok); }
+.cs-row.is-run .cs-ic { background: transparent; border: 2px solid var(--chat-accent); border-top-color: transparent; animation: cs-spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .cs-row.is-run .cs-ic { border-top-color: var(--chat-accent); background: var(--chat-accent-soft); animation: none; } }
 @keyframes cs-spin { to { transform: rotate(360deg); } }
-.cs-row.is-wait .cs-ic { background: var(--yfn-warning-50); border: 1.5px solid var(--yfn-ochre-hi); color: var(--yfn-ochre-hi); }
-.cs-row.is-err .cs-ic, .cs-row.is-stop .cs-ic { background: var(--yfn-danger-50); border: 1.5px solid var(--yfn-rose-hi); color: var(--yfn-rose-hi); }
-.cs-row.is-skip .cs-ic, .cs-row.is-pend .cs-ic { background: var(--yfn-surface-sunken); border: 1.5px solid var(--yfn-border-strong); color: var(--yfn-text-secondary); }
-.cs-main { display: flex; flex-direction: column; min-width: 0; }
-.cs-title { font-size: var(--yfn-fs-base); font-weight: var(--yfn-fw-semibold); color: var(--yfn-text-primary); }
-.cs-row.is-pend .cs-title { color: var(--yfn-text-muted); font-weight: var(--yfn-fw-medium); }
-.cs-meta { font-size: var(--yfn-fs-xs); color: var(--yfn-text-secondary); margin-top: 1px; }
-.cs-st { font-size: var(--yfn-fs-xs); font-weight: var(--yfn-fw-semibold); padding: 1px 6px; border-radius: var(--yfn-radius-sm); white-space: nowrap; }
-.cs-row.is-done .cs-st { color: var(--yfn-text-secondary); background: var(--yfn-surface-sunken); }
-.cs-row.is-run .cs-st { color: var(--yfn-brand-700); background: var(--yfn-brand-50); }
-.cs-row.is-wait .cs-st { color: var(--yfn-ochre-hi); background: var(--yfn-warning-50); }
-.cs-row.is-err .cs-st, .cs-row.is-stop .cs-st { color: var(--yfn-rose-hi); background: var(--yfn-danger-50); }
-.cs-row.is-skip .cs-st, .cs-row.is-pend .cs-st { color: var(--yfn-text-muted); background: var(--yfn-surface-sunken); }
-.cs-tm { font-size: var(--yfn-fs-xs); color: var(--yfn-text-muted); min-width: 40px; text-align: right; }
-.cs-detail { padding: 0 11px 9px 39px; font-size: var(--yfn-fs-xs); color: var(--yfn-text-secondary); display: flex; flex-direction: column; gap: 4px; }
+.cs-row.is-wait .cs-ic { background: var(--chat-wait); color: var(--chat-wait-ink); }
+.cs-row.is-err .cs-ic, .cs-row.is-stop .cs-ic { background: var(--chat-red-bg); color: var(--chat-deny); }
+.cs-row.is-skip .cs-ic, .cs-row.is-pend .cs-ic { background: var(--chat-sel); color: var(--chat-muted); }
+.cs-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; }
+.cs-title { font-size: 13px; }
+.cs-row.is-pend .cs-title { color: var(--chat-muted); }
+.cs-meta { font-size: 12px; color: var(--chat-muted); }
+.cs-st { font-size: 12px; color: var(--chat-muted); white-space: nowrap; }
+.cs-row.is-run .cs-st { color: var(--chat-accent); }
+.cs-row.is-wait .cs-st { color: var(--chat-wait-ink); }
+.cs-row.is-err .cs-st, .cs-row.is-stop .cs-st { color: var(--chat-deny); }
+.cs-tm { font-size: 12px; color: var(--chat-muted); min-width: 40px; text-align: right; }
+.cs-detail { margin: 0 8px 8px 36px; padding: 8px 12px; border: 1px solid var(--chat-line); border-radius: 8px; background: var(--chat-panel); font-size: 13px; line-height: 1.65; color: var(--chat-ink2); display: flex; flex-direction: column; gap: 3px; }
 .cs-kv { display: flex; gap: 6px; }
-.cs-kv b { flex: none; color: var(--yfn-text-primary); font-weight: var(--yfn-fw-semibold); }
-.cs-err-box { margin-top: 4px; padding: 8px 10px; border-radius: var(--yfn-radius-sm); border-left: 3px solid var(--yfn-danger-600); background: var(--yfn-danger-50); color: var(--yfn-text-primary); display: flex; flex-direction: column; gap: 7px; }
+.cs-kv b { flex: none; font-weight: 500; color: var(--chat-muted); }
+.cs-err-box { margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: var(--chat-red-bg); color: var(--chat-ink); display: flex; flex-direction: column; gap: 7px; }
 .cs-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 760px) {
+  .cs-detail { margin-left: 8px; }
+}
 </style>

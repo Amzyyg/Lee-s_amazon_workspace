@@ -8,6 +8,7 @@ import {
   type RunOverride,
   type ThinkingLevel,
 } from './useAgentConsole'
+import './consoleChat.css'
 
 const props = withDefaults(
   defineProps<{
@@ -116,7 +117,7 @@ function onPickThinking(level: ThinkingLevel): void {
 </script>
 
 <template>
-  <div class="run-picker-anchor">
+  <div class="run-picker-anchor" data-console-chat>
     <div
       v-if="open"
       class="composer-popover"
@@ -206,17 +207,46 @@ function onPickThinking(level: ThinkingLevel): void {
 
     <button
       type="button"
-      class="btn"
+      class="rc-trig"
       :disabled="disabled"
       aria-haspopup="dialog"
       :aria-expanded="open ? 'true' : 'false'"
       aria-label="选择下次运行的模型与思考档位"
       @click="toggleOpen"
     >
-      <span class="mono">{{ buttonLabel }}</span>
+      <span class="rc-label">{{ buttonLabel }}</span>
       <span v-if="hasOverride" class="tag tag-warn">仅下次运行</span>
       <span v-else-if="effective && !effective.ready" class="tag tag-danger">不可用</span>
       <span aria-hidden="true">▾</span>
     </button>
   </div>
 </template>
+
+<style scoped>
+.run-picker-anchor { max-width: 100%; }
+.rc-trig {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--chat-ink2); font-size: 13px; cursor: pointer;
+}
+.rc-trig:hover:not(:disabled) { background: var(--chat-hover); color: var(--chat-ink); }
+.rc-trig:disabled { opacity: 0.55; cursor: not-allowed; }
+.rc-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-picker-anchor .tag { flex: none; font-size: 12px; }
+.run-picker-anchor .composer-popover {
+  border: 1px solid var(--chat-line2); border-radius: 12px; background: var(--chat-card); color: var(--chat-ink);
+  box-shadow: var(--chat-shadow-pop); text-align: left;
+}
+.run-picker-anchor .pop-title { font-size: 13px; color: var(--chat-ink); }
+.run-picker-anchor .pop-note, .run-picker-anchor .pop-lbl { font-size: 12px; color: var(--chat-muted); }
+.run-picker-anchor .field-select { height: 32px; border: 1px solid var(--chat-line2); border-radius: 8px; background: var(--chat-input); color: var(--chat-ink); font-size: 13px; }
+.run-picker-anchor .seg { border: 0; border-radius: 8px; background: var(--chat-sel); padding: 2px; gap: 2px; }
+.run-picker-anchor .seg-item { border: 0; border-radius: 6px; background: transparent; color: var(--chat-ink2); font-size: 13px; }
+.run-picker-anchor .seg-item[aria-pressed='true'] { background: var(--chat-tab); color: var(--chat-ink); box-shadow: 0 0 0 1px var(--chat-line); }
+.run-picker-anchor .pop-foot { border-top: 1px solid var(--chat-line); }
+.run-picker-anchor .pop-foot .btn, .run-picker-anchor .pop-head .btn { font-size: 12px; color: var(--chat-ink2); }
+@media (max-width: 760px) {
+  .rc-trig { min-height: 36px; }
+  .run-picker-anchor .field-select, .run-picker-anchor .seg-item,
+  .run-picker-anchor .pop-foot .btn, .run-picker-anchor .pop-head .btn { min-height: 36px; }
+}
+</style>

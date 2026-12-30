@@ -70,6 +70,68 @@ export function filterHistoryByTitle<T extends { title: string }>(
   return items.filter((item) => (item.title || '').toLowerCase().includes(normalized))
 }
 
+export function filterHistoryByQuery<T extends { title: string; modeLabel?: string }>(
+  items: readonly T[],
+  query: string,
+): T[] {
+  const normalized = query.trim().toLowerCase()
+  if (!normalized) return [...items]
+  return items.filter((item) => {
+    if ((item.title || '').toLowerCase().includes(normalized)) return true
+    return (item.modeLabel || '').toLowerCase().includes(normalized)
+  })
+}
+
+export function sortHistoryByUpdatedAt<T extends { updatedAt?: number | string | null }>(
+  items: readonly T[],
+): T[] {
+  const decorated = items.map((item, idx) => ({
+    item,
+    idx,
+    ts: parseHistoryTimestamp(item.updatedAt),
+  }))
+  decorated.sort((a, b) => {
+    if (a.ts !== null && b.ts !== null) {
+      if (b.ts !== a.ts) return b.ts - a.ts
+      return a.idx - b.idx
+    }
+    if (a.ts !== null) return -1
+    if (b.ts !== null) return 1
+    return a.idx - b.idx
+  })
+  return decorated.map((entry) => entry.item)
+}
+
+export function formatHistoryUpdatedAt(
+  updatedAt: number | string | null | undefined,
+  nowMs: number = Date.now(),
+): string {
+  const ts = parseHistoryTimestamp(updatedAt)
+  if (ts === null) return '未知'
+
+  const dayDiff = shanghaiDayNumber(nowMs) - shanghaiDayNumber(ts)
+  const diffMs = nowMs - ts
+  const shDate = new Date(ts + SHANGHAI_OFFSET_MS)
+  const nowShDate = new Date(nowMs + SHANGHAI_OFFSET_MS)
+  const pad2 = (n: number): string => String(n).padStart(2, '0')
+
+  if (dayDiff === 0) {
+    if (diffMs >= 0 && diffMs < 60_000) return '刚刚'
+    if (diffMs >= 60_000 && diffMs < 3_600_000) {
+      return `${Math.floor(diffMs / 60_000)} 分钟前`
+    }
+    return `${pad2(shDate.getUTCHours())}:${pad2(shDate.getUTCMinutes())}`
+  }
+  if (dayDiff === 1) return '昨天'
+
+  const mm = pad2(shDate.getUTCMonth() + 1)
+  const dd = pad2(shDate.getUTCDate())
+  if (shDate.getUTCFullYear() === nowShDate.getUTCFullYear()) {
+    return `${mm}-${dd}`
+  }
+  return `${shDate.getUTCFullYear()}-${mm}-${dd}`
+}
+
 export function buildHistoryGroups(
   items: readonly UnifiedHistoryItem[],
   query: string,

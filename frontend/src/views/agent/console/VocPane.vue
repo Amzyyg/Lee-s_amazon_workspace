@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import './consoleChat.css'
 import ConsoleStatusCard from './ConsoleStatusCard.vue'
 import ConsoleSteps from './ConsoleSteps.vue'
 import RunConfigPicker from './RunConfigPicker.vue'
@@ -115,6 +116,9 @@ const isQueued = computed(() => props.agent.isQueued.value)
 const isLive = computed(() => isRunning.value || isQueued.value)
 const actionDisabled = computed(() => pending.value || isLive.value || sessionLoading.value)
 const stopDisabled = computed(() => stopping.value || sessionLoading.value)
+const dateRangeInvalid = computed(
+  () => !useDefaultYear.value && Boolean(formFrom.value && formTo.value && formFrom.value > formTo.value),
+)
 const currentActionSnapshot = computed<ActionSnapshot | null>(() => {
   const s = session.value
   return s ? { sessionId: s.id, revision: s.revision } : null
@@ -234,9 +238,12 @@ function formatMatchRate(cov: MarketCoverage | null): string {
 }
 
 function stateTagClass(state: VocState): string {
-  if (state === 'reported' || state === 'running') return 'tag-brand'
-  if (state === 'failed') return 'tag-danger'
-  if (state === 'draft' || state === 'queued' || state === 'clarifying' || state === 'blocked' || state === 'interrupted') return 'tag-warn'
+  if (state === 'reported') return 'cchat-tag-ok'
+  if (state === 'running') return 'cchat-tag-run'
+  if (state === 'failed') return 'cchat-tag-fail'
+  if (state === 'draft' || state === 'queued' || state === 'clarifying' || state === 'blocked' || state === 'interrupted') {
+    return 'cchat-tag-wait'
+  }
   return ''
 }
 
@@ -322,7 +329,7 @@ function startEditRange(): void {
 
 async function handleSubmitForm(): Promise<void> {
   const trimmed = formInput.value.trim()
-  if (!trimmed || pending.value || !session.value) return
+  if (!trimmed || pending.value || dateRangeInvalid.value || !session.value) return
   const payload = {
     input: trimmed,
     market: formMarket.value,
@@ -417,30 +424,30 @@ function handleStopRun(): void {
 </script>
 
 <template>
-  <div class="conv-scroll">
-    <div class="conv-stream">
-      <div v-if="agent.sessionLoading.value" class="inline-banner is-info" role="status">
+  <div class="conv-scroll cvoc" data-console-chat>
+    <div class="conv-stream cvoc-stream">
+      <div v-if="agent.sessionLoading.value" class="cchat-note cchat-note-info" role="status">
         <span>正在加载分析记录…</span>
       </div>
-      <div v-if="agent.sessionError.value" class="inline-banner is-err" role="alert">
+      <div v-if="agent.sessionError.value" class="cchat-note cchat-note-err" role="alert">
         <span>{{ agent.sessionError.value }}</span>
       </div>
-      <div v-if="agent.actionError.value" class="inline-banner is-err" role="alert">
+      <div v-if="agent.actionError.value" class="cchat-note cchat-note-err" role="alert">
         <span>{{ agent.actionError.value }}</span>
       </div>
       <div
         v-if="reconnectNotice.visible && (isLive || agent.streamDisconnected.value)"
-        class="inline-banner"
-        :class="reconnectNotice.recovered ? 'is-info' : ''"
+        class="cchat-note"
+        :class="reconnectNotice.recovered ? 'cchat-note-info' : 'cchat-note-warn'"
         role="status"
         aria-live="polite"
       >
-        <div class="voc-cta-row">
+        <div class="voc-cta-row cvoc-full">
           <span>{{ reconnectNotice.text }}</span>
           <button
             v-if="agent.streamDisconnected.value"
             type="button"
-            class="btn btn-sm"
+            class="cchat-btn cchat-btn-ghost"
             @click="agent.reconnectStream"
           >
             重新连接
@@ -448,102 +455,132 @@ function handleStopRun(): void {
         </div>
       </div>
 
-      <!-- 1. Range Edit / Product Not Found Form -->
+      <!-- 1. Range Edit / Product Not Found Form (紧凑卡片，桌面并排、手机单列) -->
       <template v-if="!agent.sessionLoading.value && showRangeForm">
-        <section class="confirm-sheet" aria-label="修改 VOC 分析产品与范围">
-          <div class="cf-sec">
-            <div class="cf-hd">
-              <span>{{ editingRange ? '修改分析范围' : '重新核对产品与范围' }}</span>
-              <span class="tag tag-brand">自家库只读</span>
-            </div>
-            <p class="voc-sub-note">
-              输入自家 ASIN 或 SKU 与站点，先核对库内可用评论与退货留言条数，确认后再逐条分析。
-            </p>
-            <div v-if="isProductNotFound && session" class="inline-banner" role="status">
-              <span>
-                没找到这款产品（{{ session.request.input }} · {{ session.request.market }}），请核对 ASIN 或 SKU 以及所选站点后重新查询。
-              </span>
+        <section class="cchat-card cvoc-form-card" aria-label="修改 VOC 分析产品与范围">
+          <div class="cchat-card-h">
+            <span class="cvoc-h-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 18.5V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8z" />
+                <path d="M9 9h6M9 12h4" />
+              </svg>
+            </span>
+            <div class="cvoc-h-main">
+              <div class="cvoc-h-top">
+                <span class="cvoc-h-title">{{ editingRange ? '修改分析范围' : '重新核对产品与范围' }}</span>
+                <span class="cchat-tag cchat-tag-run">自家库只读</span>
+              </div>
+              <p class="cvoc-h-sub">
+                先核对可用评论、退货留言条数与复用情况，不会发起外部付费调用。
+              </p>
             </div>
           </div>
 
-          <form class="cf-sec voc-form" @submit.prevent="handleSubmitForm">
-            <div class="voc-form-grid">
-              <div class="voc-field">
-                <label for="ac-voc-sku">ASIN 或 SKU</label>
-                <input
-                  id="ac-voc-sku"
-                  ref="skuInputEl"
-                  v-model="formInput"
-                  type="text"
-                  class="field-select"
-                  placeholder="输入 ASIN 或 SKU"
-                  :disabled="pending"
-                  required
-                />
-                <span class="set-sub">一个 ASIN 对应多个 SKU 时，会先让你选一款。</span>
+          <form class="cvoc-form" @submit.prevent="handleSubmitForm">
+            <div class="cchat-card-b cvoc-form-body">
+              <div v-if="isProductNotFound && session" class="cchat-note cchat-note-warn" role="status">
+                <span>
+                  没找到这款产品（{{ session.request.input }} · {{ session.request.market }}），请核对 ASIN 或 SKU 以及所选站点后重新查询。
+                </span>
               </div>
-              <div class="voc-field">
-                <label for="ac-voc-market">所选站点</label>
-                <select id="ac-voc-market" v-model="formMarket" class="field-select" :disabled="pending">
-                  <option v-for="m in MARKET_OPTIONS" :key="m.code" :value="m.code">{{ m.label }}</option>
-                </select>
-                <span class="set-sub">欧洲站点会自动并排补充泛欧其他同款站点，单独列示不混算。</span>
+
+              <div class="cvoc-row">
+                <div class="cvoc-fld">
+                  <label for="ac-voc-sku" class="cvoc-lbl">ASIN 或 SKU</label>
+                  <input
+                    id="ac-voc-sku"
+                    ref="skuInputEl"
+                    v-model="formInput"
+                    type="text"
+                    class="cchat-input cchat-mono cvoc-ctrl"
+                    placeholder="输入 ASIN 或 SKU"
+                    :disabled="pending"
+                    required
+                  />
+                  <span class="cvoc-fh">一个 ASIN 对应多个 SKU 时，会先让你选一款。</span>
+                </div>
+
+                <div class="cvoc-fld">
+                  <label for="ac-voc-market" class="cvoc-lbl">所选站点</label>
+                  <select id="ac-voc-market" v-model="formMarket" class="cchat-input cvoc-ctrl" :disabled="pending">
+                    <option v-for="m in MARKET_OPTIONS" :key="m.code" :value="m.code">{{ m.label }}</option>
+                  </select>
+                  <span class="cvoc-fh">欧洲站点会自动并排补充泛欧其他同款站点，单独列示不混算。</span>
+                </div>
+              </div>
+
+              <div class="cvoc-fld">
+                <div class="cvoc-lbl">时间范围</div>
+                <div class="cvoc-seg" role="group" aria-label="选择时间范围">
+                  <button
+                    type="button"
+                    class="cvoc-seg-btn"
+                    :class="{ 'is-on': useDefaultYear }"
+                    :aria-pressed="useDefaultYear ? 'true' : 'false'"
+                    :disabled="pending"
+                    @click="applyDefaultYear"
+                  >
+                    近一年（默认）
+                  </button>
+                  <button
+                    type="button"
+                    class="cvoc-seg-btn"
+                    :class="{ 'is-on': !useDefaultYear }"
+                    :aria-pressed="!useDefaultYear ? 'true' : 'false'"
+                    :disabled="pending"
+                    @click="useDefaultYear = false"
+                  >
+                    自行调整
+                  </button>
+                </div>
+
+                <div v-if="!useDefaultYear" class="cvoc-dates">
+                  <div class="cvoc-fld">
+                    <label for="ac-voc-from" class="cvoc-lbl">开始日期</label>
+                    <input
+                      id="ac-voc-from"
+                      v-model="formFrom"
+                      type="date"
+                      class="cchat-input cchat-mono cvoc-ctrl"
+                      :disabled="pending"
+                      @input="useDefaultYear = false"
+                    />
+                  </div>
+                  <div class="cvoc-fld">
+                    <label for="ac-voc-to" class="cvoc-lbl">结束日期</label>
+                    <input
+                      id="ac-voc-to"
+                      v-model="formTo"
+                      type="date"
+                      class="cchat-input cchat-mono cvoc-ctrl"
+                      :disabled="pending"
+                      @input="useDefaultYear = false"
+                    />
+                  </div>
+                </div>
+                <div v-if="dateRangeInvalid" class="cvoc-fh cvoc-err" role="alert">
+                  开始日期不能晚于结束日期。
+                </div>
               </div>
             </div>
 
-            <div class="voc-field">
-              <label>时间范围</label>
-              <div class="pill-wrap">
-                <button
-                  type="button"
-                  class="edit-pill"
-                  :class="{ 'is-on': useDefaultYear }"
-                  :disabled="pending"
-                  @click="applyDefaultYear"
-                >
-                  近一年（默认）
-                </button>
-                <span class="set-sub">或自行调整起止日期：</span>
-              </div>
-              <div class="voc-form-grid">
-                <div class="voc-field">
-                  <label for="ac-voc-from">开始日期</label>
-                  <input
-                    id="ac-voc-from"
-                    v-model="formFrom"
-                    type="date"
-                    class="field-select"
-                    :disabled="pending"
-                    @input="useDefaultYear = false"
-                  />
-                </div>
-                <div class="voc-field">
-                  <label for="ac-voc-to">结束日期</label>
-                  <input
-                    id="ac-voc-to"
-                    v-model="formTo"
-                    type="date"
-                    class="field-select"
-                    :disabled="pending"
-                    @input="useDefaultYear = false"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div class="voc-cta-row">
-              <span class="set-sub">先核对可用评论、退货留言条数与复用情况，不会发起外部付费调用。</span>
+            <div class="cchat-card-f">
+              <span class="cvoc-foot-note">先核对可用评论、退货留言条数与复用情况，不会发起外部付费调用。</span>
               <div class="ctl-grp">
                 <button
                   v-if="editingRange"
                   type="button"
-                  class="btn"
+                  class="cchat-btn cchat-btn-ghost"
                   :disabled="pending"
                   @click="editingRange = false"
                 >
                   取消修改
                 </button>
-                <button type="submit" class="btn btn-primary" :disabled="pending || formInput.trim() === ''">
+                <button
+                  type="submit"
+                  class="cchat-btn cchat-btn-pri cvoc-go"
+                  :disabled="pending || dateRangeInvalid || formInput.trim() === ''"
+                >
                   {{ editing ? '查询中…' : '查询可用数据' }}
                 </button>
               </div>
@@ -555,16 +592,16 @@ function handleStopRun(): void {
       <!-- 2. Variant Choice -->
       <section
         v-else-if="!agent.sessionLoading.value && session && isVariantChoice"
-        class="confirm-sheet"
+        class="cchat-card"
         aria-label="选择具体变体"
       >
-        <div class="cf-sec">
-          <div class="cf-hd">
-            <span>找到多个变体，请选择其中 1 款分析</span>
-            <span class="tag tag-warn">待选变体</span>
-          </div>
+        <div class="cchat-card-h cvoc-hd-between">
+          <span class="cvoc-h-title">找到多个变体，请选择其中 1 款分析</span>
+          <span class="cchat-tag cchat-tag-wait">待选变体</span>
+        </div>
+        <div class="cchat-card-b cvoc-sec-stack">
           <p class="voc-sub-note">
-            输入 <span class="mono">{{ session.request.input }}</span>（站点 {{ session.request.market }}）匹配到
+            输入 <span class="cchat-mono">{{ session.request.input }}</span>（站点 {{ session.request.market }}）匹配到
             {{ session.variants.length }} 个变体。不同变体绝不合并，请点选具体一款：
           </p>
           <div class="choice-stack">
@@ -572,32 +609,32 @@ function handleStopRun(): void {
               v-for="v in session.variants"
               :key="`${v.asin}-${v.sku}`"
               type="button"
-              class="choice-card"
+              class="cvoc-choice"
               :class="{ 'is-on': selectedVariantSku === v.sku }"
               :disabled="pending"
               @click="pickVariant(v)"
             >
               <div class="voc-cta-row">
                 <strong>{{ v.title || v.sku }}</strong>
-                <span class="tag" :class="{ 'tag-brand': selectedVariantSku === v.sku }">
+                <span class="cchat-tag" :class="{ 'cchat-tag-run': selectedVariantSku === v.sku }">
                   {{ selectedVariantSku === v.sku ? '已选中' : '点选' }}
                 </span>
               </div>
-              <div class="pill-wrap set-sub">
-                <span>ASIN：<strong class="mono">{{ v.asin }}</strong></span>
-                <span>SKU：<strong class="mono">{{ v.sku }}</strong></span>
-                <span v-if="v.parentAsin">父 ASIN：<span class="mono">{{ v.parentAsin }}</span></span>
+              <div class="pill-wrap cvoc-fh">
+                <span>ASIN：<strong class="cchat-mono">{{ v.asin }}</strong></span>
+                <span>SKU：<strong class="cchat-mono">{{ v.sku }}</strong></span>
+                <span v-if="v.parentAsin">父 ASIN：<span class="cchat-mono">{{ v.parentAsin }}</span></span>
               </div>
             </button>
           </div>
         </div>
-        <div class="cf-sec voc-cta-row">
-          <span class="set-sub">一次仅分析 1 个具体变体（单个 ASIN + SKU）。</span>
+        <div class="cchat-card-f voc-cta-row">
+          <span class="cvoc-foot-note">一次仅分析 1 个具体变体（单个 ASIN + SKU）。</span>
           <div class="ctl-grp">
-            <button type="button" class="btn" :disabled="pending" @click="startEditRange">返回重填</button>
+            <button type="button" class="cchat-btn cchat-btn-ghost" :disabled="pending" @click="startEditRange">返回重填</button>
             <button
               type="button"
-              class="btn btn-primary"
+              class="cchat-btn cchat-btn-pri"
               :disabled="pending || !selectedVariantSku"
               @click="handleConfirmVariant"
             >
@@ -610,52 +647,51 @@ function handleStopRun(): void {
       <!-- 3. Confirm Card -->
       <section
         v-else-if="!agent.sessionLoading.value && session && session.state === 'draft'"
-        class="confirm-sheet"
+        class="cchat-card"
         aria-label="确认分析范围与可用数据"
       >
-        <div class="cf-sec">
-          <div class="cf-hd">
-            <span>分析范围</span>
-            <span class="tag tag-warn">待确认</span>
-          </div>
-          <div v-if="session.scope" class="pill-wrap">
-            <span class="edit-pill is-on">{{ session.scope.title || session.scope.sku }}</span>
-            <span class="edit-pill mono">ASIN：{{ session.scope.asin || '未知' }}</span>
-            <span class="edit-pill mono">SKU：{{ session.scope.sku || '未知' }}</span>
-            <span class="edit-pill is-on">所选站点：{{ session.scope.market || '未知' }}</span>
-            <span v-if="session.scope.otherMarkets.length > 0" class="edit-pill">
-              泛欧补充：{{ session.scope.otherMarkets.join('、') }}（共 {{ session.scope.otherMarkets.length }} 站）
-            </span>
-            <span v-else class="edit-pill">无其他泛欧同款站点</span>
-            <span class="edit-pill mono">{{ session.scope.from || '未知' }} ~ {{ session.scope.to || '未知' }}</span>
-            <button type="button" class="btn btn-sm" :disabled="pending" @click="startEditRange">修改范围</button>
-          </div>
+        <div class="cchat-card-h cvoc-hd-between">
+          <span class="cvoc-h-title">分析范围</span>
+          <span class="cchat-tag cchat-tag-wait">待确认</span>
         </div>
 
-        <div class="cf-sec">
-          <div class="cf-hd"><span>可用文字与复用情况</span></div>
-          <div class="voc-metrics">
-            <div class="voc-metric">
-              <span class="set-sub">所选站点 {{ session.scope?.market || '未知' }} 可用文字</span>
-              <strong class="num">{{ selectedTextTotal }} 条</strong>
-              <span class="set-sub">{{ formatTextBreakdown(selectedCoverage) }}</span>
+        <div class="cchat-card-b cvoc-sec-stack">
+          <div v-if="session.scope" class="pill-wrap">
+            <span class="cchat-tag cchat-tag-run">{{ session.scope.title || session.scope.sku }}</span>
+            <span class="cchat-tag cchat-mono">ASIN：{{ session.scope.asin || '未知' }}</span>
+            <span class="cchat-tag cchat-mono">SKU：{{ session.scope.sku || '未知' }}</span>
+            <span class="cchat-tag cchat-tag-run">所选站点：{{ session.scope.market || '未知' }}</span>
+            <span v-if="session.scope.otherMarkets.length > 0" class="cchat-tag">
+              泛欧补充：{{ session.scope.otherMarkets.join('、') }}（共 {{ session.scope.otherMarkets.length }} 站）
+            </span>
+            <span v-else class="cchat-tag">无其他泛欧同款站点</span>
+            <span class="cchat-tag cchat-mono">{{ session.scope.from || '未知' }} ~ {{ session.scope.to || '未知' }}</span>
+            <button type="button" class="cchat-btn cchat-btn-ghost" :disabled="pending" @click="startEditRange">修改范围</button>
+          </div>
+
+          <div class="cvoc-metrics">
+            <div class="cvoc-metric">
+              <span class="cvoc-fh">所选站点 {{ session.scope?.market || '未知' }} 可用文字</span>
+              <strong class="cvoc-metric-v">{{ selectedTextTotal }} 条</strong>
+              <span class="cvoc-fh">{{ formatTextBreakdown(selectedCoverage) }}</span>
             </div>
-            <div class="voc-metric">
-              <span class="set-sub">泛欧同款合计</span>
-              <strong class="num">{{ europeCoverage ? `${europeTextTotal} 条` : '不适用' }}</strong>
-              <span class="set-sub">
+            <div class="cvoc-metric">
+              <span class="cvoc-fh">泛欧同款合计</span>
+              <strong class="cvoc-metric-v">{{ europeCoverage ? `${europeTextTotal} 条` : '不适用' }}</strong>
+              <span class="cvoc-fh">
                 {{ europeCoverage ? formatTextBreakdown(europeCoverage) : '无泛欧其他同款站点补充' }}
               </span>
             </div>
-            <div class="voc-metric">
-              <span class="set-sub">分析复用情况</span>
-              <strong class="num">
+            <div class="cvoc-metric">
+              <span class="cvoc-fh">分析复用情况</span>
+              <strong class="cvoc-metric-v">
                 已分析 {{ session.textStatus?.complete ?? 0 }} 条 / 新增 {{ session.textStatus?.new ?? 0 }} 条
               </strong>
-              <span class="set-sub">正文未变的已分析记录直接复用</span>
+              <span class="cvoc-fh">正文未变的已分析记录直接复用</span>
             </div>
           </div>
-          <div v-if="selectedCoverage" class="inline-banner is-info" role="status">
+
+          <div v-if="selectedCoverage" class="cchat-note cchat-note-info" role="status">
             <span>
               所选站点 {{ selectedCoverage.market }} 满 {{ selectedCoverage.cohort.matureDays }} 天退货率：
               <strong>{{ formatReturnRateText(selectedCoverage) }}</strong>；退货-订单匹配：{{ formatMatchRate(selectedCoverage) }}。
@@ -665,44 +701,39 @@ function handleStopRun(): void {
               </template>
             </span>
           </div>
-        </div>
 
-        <div class="cf-sec">
-          <div class="cf-hd">
-            <span>下一步</span>
-            <span class="set-sub">仅读自家库，不会发起付费数据调用 · 回车键和空格键不会确认</span>
-          </div>
-          <div v-if="confirmEnterWarn" class="inline-banner" role="status">
+          <div v-if="confirmEnterWarn" class="cchat-note cchat-note-warn" role="status">
             <span>为防误触，回车键和空格键不会确认开始分析，请直接点击下方按钮确认。</span>
           </div>
-          <div class="voc-cta-row">
-            <div ref="pickerWrapEl">
-              <RunConfigPicker
-                :models="models"
-                :effective="effectiveRun"
-                :override="runOverride"
-                :open="pickerOpen"
-                :disabled="pending || isRunning"
-                @update:open="pickerOpen = $event"
-                @update:override="emit('update:run-override', $event)"
-                @clear-override="emit('clear-run-override')"
-                @go-settings="pickerOpen = false; emit('go-settings', $event)"
-              />
-            </div>
-            <div class="ctl-grp">
-              <button type="button" class="btn" :disabled="pending" @click="startEditRange">返回修改</button>
-              <button
-                type="button"
-                class="btn btn-primary"
-                :disabled="actionDisabled"
-                @keydown.enter.prevent.stop="onConfirmEnterBlocked"
-                @keydown.space.prevent.stop="onConfirmEnterBlocked"
-                @keyup.space.prevent.stop
-                @click="handleConfirmRun"
-              >
-                {{ confirming ? '正在启动…' : '确认并开始分析' }}
-              </button>
-            </div>
+        </div>
+
+        <div class="cchat-card-f voc-cta-row">
+          <div ref="pickerWrapEl">
+            <RunConfigPicker
+              :models="models"
+              :effective="effectiveRun"
+              :override="runOverride"
+              :open="pickerOpen"
+              :disabled="pending || isRunning"
+              @update:open="pickerOpen = $event"
+              @update:override="emit('update:run-override', $event)"
+              @clear-override="emit('clear-run-override')"
+              @go-settings="pickerOpen = false; emit('go-settings', $event)"
+            />
+          </div>
+          <div class="ctl-grp">
+            <button type="button" class="cchat-btn cchat-btn-ghost" :disabled="pending" @click="startEditRange">返回修改</button>
+            <button
+              type="button"
+              class="cchat-btn cchat-btn-pri"
+              :disabled="actionDisabled"
+              @keydown.enter.prevent.stop="onConfirmEnterBlocked"
+              @keydown.space.prevent.stop="onConfirmEnterBlocked"
+              @keyup.space.prevent.stop
+              @click="handleConfirmRun"
+            >
+              {{ confirming ? '正在启动…' : '确认并开始分析' }}
+            </button>
           </div>
         </div>
       </section>
@@ -710,16 +741,16 @@ function handleStopRun(): void {
       <!-- 3.5 Queued -->
       <section
         v-else-if="!agent.sessionLoading.value && session && session.state === 'queued'"
-        class="inline-banner"
+        class="cchat-note cchat-note-warn cvoc-queue-box"
         role="status"
         aria-live="polite"
       >
         <strong>当前同时运行已满，已进入排队</strong>
         <span>
-          本次分析排在第 <strong class="num">{{ session.queuePosition ?? '未知' }}</strong> 位，前序任务结束后会自动开始，无需重复提交。
+          本次分析排在第 <strong class="cchat-mono">{{ session.queuePosition ?? '未知' }}</strong> 位，前序任务结束后会自动开始，无需重复提交。
         </span>
         <div class="ctl-grp">
-          <button type="button" class="btn btn-sm" :disabled="stopDisabled" @click="handleStopRun">
+          <button type="button" class="cchat-btn cchat-btn-ghost" :disabled="stopDisabled" @click="handleStopRun">
             {{ stopping ? '正在取消…' : '取消排队' }}
           </button>
         </div>
@@ -728,32 +759,32 @@ function handleStopRun(): void {
       <!-- 4. Running -->
       <section
         v-else-if="!agent.sessionLoading.value && session && session.state === 'running'"
-        class="confirm-sheet"
+        class="cchat-card"
         role="status"
         aria-live="polite"
       >
-        <div class="cf-sec">
+        <div class="cchat-card-b cvoc-sec-stack">
           <div class="voc-cta-row">
             <div>
               <strong class="voc-run-title">
-                <span class="dot dot-live" aria-hidden="true"></span>
+                <span class="cchat-dot cvoc-dot-run" aria-hidden="true"></span>
                 <span>正在逐条分析评论与退货留言…</span>
               </strong>
-              <div v-if="session.scope" class="set-sub">
+              <div v-if="session.scope" class="cvoc-fh">
                 {{ session.scope.title || session.scope.sku }} ·
-                <span class="mono">{{ session.scope.sku }}</span> · {{ session.scope.market }}
+                <span class="cchat-mono">{{ session.scope.sku }}</span> · {{ session.scope.market }}
               </div>
             </div>
             <div class="ctl-grp">
               <button
                 v-if="agent.streamDisconnected.value"
                 type="button"
-                class="btn btn-sm"
+                class="cchat-btn cchat-btn-ghost"
                 @click="agent.reconnectStream"
               >
                 重新连接
               </button>
-              <button type="button" class="btn btn-danger-outline" :disabled="stopDisabled" @click="handleStopRun">
+              <button type="button" class="cchat-btn cchat-btn-deny" :disabled="stopDisabled" @click="handleStopRun">
                 {{ stopping ? '正在停止…' : '停止分析' }}
               </button>
             </div>
@@ -765,30 +796,30 @@ function handleStopRun(): void {
           />
           <template v-else>
             <div
-              class="voc-prog-track"
+              class="cvoc-prog-track"
               role="progressbar"
               :aria-valuenow="session.progress?.done ?? 0"
               aria-valuemin="0"
               :aria-valuemax="session.progress?.total ?? 0"
             >
-              <div class="voc-prog-fill" :style="{ width: `${progressPercent}%` }"></div>
+              <div class="cvoc-prog-fill" :style="{ width: `${progressPercent}%` }"></div>
             </div>
-            <div class="voc-metrics">
-              <div class="voc-metric">
-                <span class="set-sub">已完成</span>
-                <strong class="num">{{ session.progress?.done ?? 0 }} 条</strong>
+            <div class="cvoc-metrics">
+              <div class="cvoc-metric">
+                <span class="cvoc-fh">已完成</span>
+                <strong class="cvoc-metric-v">{{ session.progress?.done ?? 0 }} 条</strong>
               </div>
-              <div class="voc-metric">
-                <span class="set-sub">待处理总计</span>
-                <strong class="num">{{ session.progress?.total ?? 0 }} 条</strong>
+              <div class="cvoc-metric">
+                <span class="cvoc-fh">待处理总计</span>
+                <strong class="cvoc-metric-v">{{ session.progress?.total ?? 0 }} 条</strong>
               </div>
-              <div class="voc-metric">
-                <span class="set-sub">未能分析</span>
-                <strong class="num">{{ session.progress?.failed ?? 0 }} 条</strong>
+              <div class="cvoc-metric">
+                <span class="cvoc-fh">未能分析</span>
+                <strong class="cvoc-metric-v">{{ session.progress?.failed ?? 0 }} 条</strong>
               </div>
             </div>
           </template>
-          <div v-if="session.progress && session.progress.failed > 0" class="inline-banner" role="status">
+          <div v-if="session.progress && session.progress.failed > 0" class="cchat-note cchat-note-warn" role="status">
             <span>其中 {{ session.progress.failed }} 条文字未能完成分析，其余条目仍在继续处理。</span>
           </div>
         </div>
@@ -798,10 +829,10 @@ function handleStopRun(): void {
       <template v-else-if="!agent.sessionLoading.value && session && session.state === 'reported'">
         <div
           v-if="isPartialReport || session.error?.code === 'adviceFailed'"
-          class="inline-banner"
+          class="cchat-note cchat-note-warn cvoc-partial-box"
           role="status"
         >
-          <span v-if="session.partial" class="num">
+          <span v-if="session.partial" class="cchat-mono">
             {{ formatVocPartialNotice(session.partial) }}
           </span>
           <span v-else-if="session.progress && session.progress.failed > 0">
@@ -813,10 +844,10 @@ function handleStopRun(): void {
           <span v-if="session.error?.code === 'adviceFailed'">
             改进建议没有生成，报告数字不受影响。
           </span>
-          <div v-if="confirmEnterWarn" class="set-sub">
+          <div v-if="confirmEnterWarn" class="cvoc-fh">
             为防误触，回车键和空格键不会触发重试，请直接点击按钮。
           </div>
-          <div class="voc-cta-row">
+          <div class="voc-cta-row cvoc-full">
             <div ref="pickerWrapEl">
               <RunConfigPicker
                 :models="models"
@@ -832,7 +863,7 @@ function handleStopRun(): void {
             </div>
             <button
               type="button"
-              class="btn btn-primary btn-sm"
+              class="cchat-btn cchat-btn-pri"
               :disabled="actionDisabled"
               @keydown.enter.prevent.stop="onConfirmEnterBlocked"
               @keydown.space.prevent.stop="onConfirmEnterBlocked"
@@ -857,27 +888,29 @@ function handleStopRun(): void {
           :steps="session.steps"
           :session-state="session.state"
         />
-        <details v-else class="steps-line">
-          <summary>
-            <span class="steps-chevron" aria-hidden="true">▸</span>
+        <details v-else class="cvoc-steps-line">
+          <summary class="cvoc-steps-sum">
+            <span aria-hidden="true">▸</span>
             <span>已完成分析 · 本次使用：{{ runSummaryText }}</span>
           </summary>
-          <div class="steps-detail">
-            <div class="step-item">
+          <div class="cvoc-steps-detail">
+            <div class="cvoc-step-item">
               <span>进度统计</span>
-              <span class="mono">
+              <span class="cchat-mono">
                 已完成 {{ session.progress?.done ?? 0 }} / 总计 {{ session.progress?.total ?? 0 }} / 失败 {{ session.progress?.failed ?? 0 }}
               </span>
             </div>
-            <div class="step-item">
+            <div class="cvoc-step-item">
               <span>模型与思考档</span>
-              <span class="mono">{{ runSummaryText }}</span>
+              <span class="cchat-mono">{{ runSummaryText }}</span>
             </div>
           </div>
         </details>
 
         <ConsoleStatusCard
           v-if="vocStatusCard"
+          class="is-chat"
+          data-console-chat
           :model="vocStatusCard"
           :report-open="reportOpen"
           open-button-text="打开报告 →"
@@ -893,24 +926,24 @@ function handleStopRun(): void {
         </ConsoleStatusCard>
 
         <div class="ctl-grp">
-          <button type="button" class="btn" :disabled="pending" @click="startEditRange">修改范围重新分析</button>
+          <button type="button" class="cchat-btn cchat-btn-ghost" :disabled="pending" @click="startEditRange">修改范围重新分析</button>
         </div>
       </template>
 
       <!-- 6. Short States: blocked / stopped / interrupted / failed -->
       <section
         v-else-if="!agent.sessionLoading.value && session && isShortState"
-        class="confirm-sheet"
+        class="cchat-card"
         aria-label="分析状态提示"
       >
-        <div class="cf-sec">
-          <div class="cf-hd">
-            <span>{{ STATE_LABELS[session.state] }}</span>
-            <span class="tag" :class="stateTagClass(session.state)">{{ STATE_LABELS[session.state] }}</span>
-          </div>
+        <div class="cchat-card-h cvoc-hd-between">
+          <span class="cvoc-h-title">{{ STATE_LABELS[session.state] }}</span>
+          <span class="cchat-tag" :class="stateTagClass(session.state)">{{ STATE_LABELS[session.state] }}</span>
+        </div>
+        <div class="cchat-card-b cvoc-sec-stack">
           <div
-            class="inline-banner"
-            :class="{ 'is-err': session.state === 'failed', 'is-info': session.state === 'stopped' }"
+            class="cchat-note"
+            :class="session.state === 'failed' ? 'cchat-note-err' : session.state === 'stopped' ? 'cchat-note-info' : 'cchat-note-warn'"
             :role="session.state === 'failed' ? 'alert' : 'status'"
           >
             <span v-if="session.state === 'blocked'">
@@ -926,7 +959,7 @@ function handleStopRun(): void {
               {{ session.error?.message || '本次分析执行失败，已完成条目已保留，可重试未完成项或稍后再试。' }}
             </span>
           </div>
-          <div v-if="session.state !== 'blocked' && session.canReportPartial" class="set-sub">
+          <div v-if="session.state !== 'blocked' && session.canReportPartial" class="cvoc-fh">
             也可以直接用已分析的部分出报告，但未分析留言不会计入，结论可能不全。
           </div>
           <ConsoleSteps
@@ -934,15 +967,15 @@ function handleStopRun(): void {
             :steps="session.steps"
             :session-state="session.state"
           />
-          <div v-if="session.progress && session.progress.failed > 0" class="set-sub">
+          <div v-if="session.progress && session.progress.failed > 0" class="cvoc-fh">
             其中 {{ session.progress.failed }} 条文字未能完成分析（已完成 {{ session.progress.done }} / {{ session.progress.total }}）。
           </div>
-          <div class="set-sub">本次使用：<span class="mono">{{ runSummaryText }}</span></div>
-          <div v-if="confirmEnterWarn" class="inline-banner" role="status">
+          <div class="cvoc-fh">本次使用：<span class="cchat-mono">{{ runSummaryText }}</span></div>
+          <div v-if="confirmEnterWarn" class="cchat-note cchat-note-warn" role="status">
             <span>为防误触，回车键和空格键不会确认开始分析，请直接点击按钮。</span>
           </div>
         </div>
-        <div class="cf-sec voc-cta-row">
+        <div class="cchat-card-f voc-cta-row">
           <div v-if="session.state !== 'blocked'" ref="pickerWrapEl">
             <RunConfigPicker
               :models="models"
@@ -957,11 +990,11 @@ function handleStopRun(): void {
             />
           </div>
           <div class="ctl-grp">
-            <button type="button" class="btn" :disabled="pending" @click="startEditRange">修改范围</button>
+            <button type="button" class="cchat-btn cchat-btn-ghost" :disabled="pending" @click="startEditRange">修改范围</button>
             <button
               v-if="session.state !== 'blocked' && session.canReportPartial"
               type="button"
-              class="btn"
+              class="cchat-btn cchat-btn-ghost"
               :disabled="actionDisabled"
               @keydown.enter.prevent.stop="onConfirmEnterBlocked"
               @keydown.space.prevent.stop="onConfirmEnterBlocked"
@@ -973,7 +1006,7 @@ function handleStopRun(): void {
             <button
               v-if="session.state !== 'blocked'"
               type="button"
-              class="btn btn-primary"
+              class="cchat-btn cchat-btn-pri"
               :disabled="actionDisabled"
               @keydown.enter.prevent.stop="onConfirmEnterBlocked"
               @keydown.space.prevent.stop="onConfirmEnterBlocked"
@@ -989,9 +1022,12 @@ function handleStopRun(): void {
           </div>
         </div>
       </section>
+
       <!-- Persistent Status Card for Active / Queued / Pending States -->
       <ConsoleStatusCard
         v-if="!agent.sessionLoading.value && vocStatusCard && session && session.state !== 'reported'"
+        class="is-chat"
+        data-console-chat
         :model="vocStatusCard"
         :report-open="reportOpen"
         open-button-text="打开报告 →"
@@ -1002,7 +1038,301 @@ function handleStopRun(): void {
 </template>
 
 <style scoped>
-.voc-sub-note { margin: 0; font-size: var(--yfn-fs-base); color: var(--yfn-text-secondary); }
-.voc-cta-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.voc-run-title { display: inline-flex; align-items: center; gap: 6px; color: var(--yfn-text-primary); }
+.cvoc {
+  background: var(--chat-panel);
+  color: var(--chat-ink);
+}
+
+.cvoc-stream {
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 14px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cvoc-full {
+  width: 100%;
+}
+
+.cvoc-h-ico {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--chat-num-ink);
+  margin-top: 1px;
+}
+
+.cvoc-h-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cvoc-h-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cvoc-h-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--chat-ink);
+}
+
+.cvoc-h-sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--chat-muted);
+}
+
+.cvoc-hd-between {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cvoc-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cvoc-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.cvoc-fld {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cvoc-lbl {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--chat-ink);
+}
+
+.cvoc-ctrl {
+  width: 100%;
+  height: 36px;
+  font-size: 14px;
+}
+
+.cvoc-fh {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--chat-muted);
+}
+
+.cvoc-err {
+  color: var(--chat-deny);
+}
+
+.cvoc-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--chat-sel);
+  gap: 2px;
+}
+
+.cvoc-seg-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--chat-ink2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cvoc-seg-btn.is-on {
+  background: var(--chat-tab);
+  color: var(--chat-ink);
+  font-weight: 500;
+  box-shadow: var(--chat-shadow-panel);
+}
+
+.cvoc-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.cvoc-foot-note {
+  font-size: 12px;
+  color: var(--chat-muted);
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.cvoc-go {
+  height: 32px;
+  font-weight: 600;
+}
+
+.cvoc-sec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cvoc-choice {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--chat-line2);
+  background: var(--chat-card);
+  color: var(--chat-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.cvoc-choice:hover:not(:disabled) {
+  background: var(--chat-sel);
+}
+
+.cvoc-choice.is-on {
+  border-color: var(--chat-accent);
+  background: var(--chat-pri);
+}
+
+.cvoc-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cvoc-metric {
+  border: 1px solid var(--chat-line);
+  border-radius: 8px;
+  background: var(--chat-tray);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cvoc-metric-v {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--chat-ink);
+}
+
+.cvoc-queue-box,
+.cvoc-partial-box {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cvoc-dot-run {
+  color: var(--chat-accent);
+}
+
+.cvoc-prog-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--chat-sel);
+  overflow: hidden;
+}
+
+.cvoc-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--chat-accent);
+}
+
+.cvoc-steps-line {
+  border: 1px solid var(--chat-line);
+  background: var(--chat-tray);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--chat-ink2);
+}
+
+.cvoc-steps-sum {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+}
+
+.cvoc-steps-detail {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--chat-line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.cvoc-step-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.voc-sub-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--chat-ink2);
+}
+
+.voc-cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.voc-run-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--chat-ink);
+}
+
+@media (max-width: 760px) {
+  .cvoc-stream {
+    padding: 12px 14px 20px;
+  }
+
+  .cvoc-row,
+  .cvoc-dates,
+  .cvoc-metrics {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .cvoc-seg-btn,
+  .cvoc-go {
+    min-height: 36px;
+  }
+}
 </style>

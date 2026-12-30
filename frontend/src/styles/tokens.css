@@ -1309,3 +1309,199 @@
   --yfn-login-warn-bg: rgba(245, 158, 11, 0.15);
   --yfn-login-warn-border: rgba(251, 191, 36, 0.38);
 }
+
+
+/* Scoped Agent Console Chat Local Palette ([data-console-chat]); 部分数值取自 NoriLess（MIT），许可全文见 consoleChat.css */
+[data-console-chat] {
+  color-scheme: light;
+  --chat-outer: #eae9e5;
+  --chat-win: #f9f9f8;
+  --chat-panel: #ffffff;
+  --chat-line: #efefef;
+  --chat-line2: rgba(17, 24, 39, 0.16);
+  --chat-sel: #f1f1f1;
+  --chat-hover: rgba(17, 24, 39, 0.045);
+  --chat-card: #ffffff;
+  --chat-code: #f6f5f9;
+  --chat-input: #ffffff;
+  --chat-tray: #f6f6f6;
+  --chat-ink: #090909;
+  --chat-ink2: #4a5160;
+  --chat-muted: #6b6b6b;
+  --chat-ph: #7c7c7c;
+  --chat-head: #737373;
+  --chat-stop: #1d1f1f;
+  --chat-stop-ink: #ffffff;
+  --chat-pri: #e8f3fd;
+  --chat-pri-ink: #0c3a82;
+  --chat-deny: #9b3a24;
+  --chat-wait: #fef6e9;
+  --chat-wait-ink: #885e0c;
+  --chat-num: #e4eef9;
+  --chat-num-ink: #385784;
+  --chat-alert: #ee5b1f;
+  --chat-icode: #ffeee8;
+  --chat-icode-ink: #783111;
+  --chat-rp: #f6f6f6;
+  --chat-tab: #ffffff;
+  --chat-bubble: #edf2ff;
+  --chat-bubble-ink: #182033;
+  --chat-accent: #0957cb;
+  --chat-accent-soft: rgba(9, 87, 203, 0.12);
+  --chat-ok: #27783b;
+  --chat-ok-bg: #e9f5ec;
+  --chat-red-bg: #fdeeea;
+  --chat-need: #9c4b26;
+  --chat-halo: rgba(238, 91, 31, 0.2);
+  --chat-ask: #e0cbc4;
+  --chat-ask-glow: #fff8f1;
+  --chat-th: #f3f4f7;
+  --chat-shadow-panel: 0 0 0 1px rgba(0, 0, 0, 0.02), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --chat-shadow-cmp: 0 4px 16px rgba(17, 24, 39, 0.065), 0 1px 2px rgba(17, 24, 39, 0.04);
+  --chat-shadow-pop: 0 12px 32px rgba(17, 24, 39, 0.14), 0 2px 6px rgba(17, 24, 39, 0.06);
+  --chat-shadow-modal: 0 24px 64px rgba(17, 24, 39, 0.18), 0 2px 8px rgba(17, 24, 39, 0.06);
+  --chat-shim-a: rgba(24, 24, 27, 0.42);
+  --chat-shim-b: rgba(24, 24, 27, 0.94);
+}
+
+:root[data-theme='dark'] [data-console-chat] {
+  color-scheme: dark;
+  --chat-outer: #151515;
+  --chat-win: #0c0c0f;
+  --chat-panel: #131115;
+  --chat-line: #2a2a2c;
+  --chat-line2: rgba(255, 255, 255, 0.16);
+  --chat-sel: #1a191c;
+  --chat-hover: rgba(255, 255, 255, 0.05);
+  --chat-card: #212024;
+  --chat-code: #1a1a1f;
+  --chat-input: #1a1a1d;
+  --chat-tray: #151517;
+  --chat-ink: #f9f9f8;
+  --chat-ink2: #b9b8bd;
+  --chat-muted: #8e8d91;
+  --chat-ph: #7f7f81;
+  --chat-head: #858487;
+  --chat-stop: #eeeeee;
+  --chat-stop-ink: #111111;
+  --chat-pri: #2a3547;
+  --chat-pri-ink: #c1ddff;
+  --chat-deny: #ecb4a2;
+  --chat-wait: #3e341d;
+  --chat-wait-ink: #f6d79b;
+  --chat-num: #272f41;
+  --chat-num-ink: #8eaee8;
+  --chat-alert: #f3591c;
+  --chat-icode: #3a2620;
+  --chat-icode-ink: #f3b9a0;
+  --chat-rp: #131115;
+  --chat-tab: #2f2e30;
+  --chat-bubble: #232938;
+  --chat-bubble-ink: #f0f2f7;
+  --chat-accent: #669dfa;
+  --chat-accent-soft: rgba(102, 157, 250, 0.18);
+  --chat-ok: #7cc58b;
+  --chat-ok-bg: #1d2b21;
+  --chat-red-bg: #3a221c;
+  --chat-need: #d99877;
+  --chat-halo: rgba(255, 109, 36, 0.24);
+  --chat-ask: #50413c;
+  --chat-ask-glow: transparent;
+  --chat-th: #212024;
+  --chat-shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.02);
+  --chat-shadow-cmp: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.36);
+  --chat-shadow-pop: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 16px 40px rgba(0, 0, 0, 0.55);
+  --chat-shadow-modal: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 28px 72px rgba(0, 0, 0, 0.6);
+  --chat-shim-a: rgba(255, 255, 255, 0.36);
+  --chat-shim-b: rgba(255, 255, 255, 0.95);
+}
+
+:root[data-theme='hc'] [data-console-chat] {
+  color-scheme: light;
+  --chat-outer: var(--yfn-gray-75);
+  --chat-win: var(--yfn-gray-50);
+  --chat-panel: var(--yfn-surface-pure);
+  --chat-line: var(--yfn-gray-700);
+  --chat-line2: var(--yfn-gray-900);
+  --chat-sel: var(--yfn-gray-100);
+  --chat-hover: var(--yfn-gray-100);
+  --chat-card: var(--yfn-surface-pure);
+  --chat-code: var(--yfn-gray-50);
+  --chat-input: var(--yfn-surface-pure);
+  --chat-tray: var(--yfn-gray-50);
+  --chat-ink: var(--yfn-gray-900);
+  --chat-ink2: var(--yfn-gray-800);
+  --chat-muted: var(--yfn-gray-700);
+  --chat-ph: var(--yfn-gray-700);
+  --chat-head: var(--yfn-gray-800);
+  --chat-stop: var(--yfn-gray-900);
+  --chat-stop-ink: var(--yfn-surface-pure);
+  --chat-pri: var(--yfn-gray-100);
+  --chat-pri-ink: var(--yfn-brand-800);
+  --chat-deny: var(--yfn-rose-hi);
+  --chat-wait: var(--yfn-surface-pure);
+  --chat-wait-ink: var(--yfn-ochre-hi);
+  --chat-num: var(--yfn-gray-100);
+  --chat-num-ink: var(--yfn-brand-800);
+  --chat-alert: var(--yfn-ochre-hi);
+  --chat-icode: var(--yfn-gray-50);
+  --chat-icode-ink: var(--yfn-gray-900);
+  --chat-rp: var(--yfn-gray-50);
+  --chat-tab: var(--yfn-surface-pure);
+  --chat-bubble: var(--yfn-gray-100);
+  --chat-bubble-ink: var(--yfn-gray-900);
+  --chat-accent: var(--yfn-brand-800);
+  --chat-accent-soft: var(--yfn-gray-100);
+  --chat-ok: var(--yfn-gray-900);
+  --chat-ok-bg: var(--yfn-gray-50);
+  --chat-red-bg: var(--yfn-surface-pure);
+  --chat-need: var(--yfn-ochre-hi);
+  --chat-halo: transparent;
+  --chat-ask: var(--yfn-gray-900);
+  --chat-ask-glow: transparent;
+  --chat-th: var(--yfn-gray-50);
+  --chat-shadow-panel: none;
+  --chat-shadow-cmp: none;
+  --chat-shadow-pop: none;
+  --chat-shadow-modal: none;
+  --chat-shim-a: var(--yfn-gray-700);
+  --chat-shim-b: var(--yfn-gray-900);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme='dark']) [data-console-chat] {
+    --chat-line: var(--yfn-gray-700);
+    --chat-line2: var(--yfn-gray-900);
+    --chat-ink: var(--yfn-gray-900);
+    --chat-ink2: var(--yfn-gray-800);
+    --chat-muted: var(--yfn-gray-700);
+    --chat-accent: var(--yfn-brand-800);
+    --chat-deny: var(--yfn-rose-hi);
+    --chat-wait-ink: var(--yfn-ochre-hi);
+    --chat-shadow-panel: none;
+    --chat-shadow-cmp: none;
+    --chat-shadow-pop: none;
+    --chat-shadow-modal: none;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-console-chat] {
+    --chat-panel: Canvas;
+    --chat-card: Canvas;
+    --chat-win: Canvas;
+    --chat-input: Field;
+    --chat-ink: CanvasText;
+    --chat-ink2: CanvasText;
+    --chat-muted: GrayText;
+    --chat-line: CanvasText;
+    --chat-line2: CanvasText;
+    --chat-accent: Highlight;
+    --chat-pri: Highlight;
+    --chat-pri-ink: HighlightText;
+    --chat-shadow-panel: none;
+    --chat-shadow-cmp: none;
+    --chat-shadow-pop: none;
+    --chat-shadow-modal: none;
+  }
+}

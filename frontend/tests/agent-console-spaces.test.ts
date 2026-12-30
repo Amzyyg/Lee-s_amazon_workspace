@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createRenderer, defineComponent, h, nextTick, ref } from 'vue'
 import ConsoleHome from '../src/views/agent/console/ConsoleHome.vue'
+import ConsoleLeftRail from '../src/views/agent/console/ConsoleLeftRail.vue'
 import {
   buildPackageStatusCard,
   buildResearchStatusCard,
@@ -27,7 +28,9 @@ const rawSources = import.meta.glob(
     '../src/views/agent/console/ConsoleStatusCard.vue',
     '../src/views/agent/console/ConsoleArtifactPane.vue',
     '../src/views/agent/console/ConsoleHome.vue',
+    '../src/views/agent/console/VocPane.vue',
     '../src/views/agent/console/console.css',
+    '../src/views/agent/console/consoleChat.css',
     '../src/styles/tokens.css',
   ],
   { query: '?raw', import: 'default', eager: true },
@@ -341,6 +344,145 @@ describe('consoleSpaces: UI guardrails & theme scoping', () => {
 
     const tokens = readSource('tokens.css')
     assert.match(tokens, /--ac-bg-app:\s*#faf9f5/)
+
+    // New local chat token sheet guardrails (tokens in tokens.css, utilities in consoleChat.css)
+    assert.match(tokens, /\[data-console-chat\]\s*\{/)
+    assert.match(tokens, /:root\[data-theme='dark'\]\s+\[data-console-chat\]\s*\{/)
+    assert.match(tokens, /:root\[data-theme='hc'\]\s+\[data-console-chat\]\s*\{/)
+
+    const chatCss = readSource('consoleChat.css')
+    assert.match(chatCss, /\[data-console-chat\]\s*\{/)
+    assert.doesNotMatch(chatCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(/, 'consoleChat.css must not contain color literals')
+    assert.doesNotMatch(chatCss, /(^|\n)\s*:root\s*\{/, 'consoleChat.css must not declare global :root')
+    assert.doesNotMatch(chatCss, /--yfn-[a-z0-9-]+\s*:/, 'consoleChat.css must not override --yfn-* tokens')
+    assert.match(chatCss, /NoriLess（MIT License）/)
+    assert.doesNotMatch(chatCss, /kettu/i, 'consoleChat.css must not mention Kettu')
+
+    for (const file of ['ConsoleLeftRail.vue', 'ConsoleHome.vue', 'VocPane.vue']) {
+      const src = readSource(file)
+      assert.doesNotMatch(src, /noriless|kettu/i, `${file} must not expose reference names`)
+    }
+  })
+
+  it('switches spaces directly via three-segment tabs in ConsoleLeftRail and keeps reserved tab disabled', async () => {
+    interface SimpleNode {
+      tag: string
+      props: Record<string, unknown>
+      children: SimpleNode[]
+      parent: SimpleNode | null
+      text: string
+      value: string
+      addEventListener: () => void
+      removeEventListener: () => void
+    }
+    const make = (tag: string, text = ''): SimpleNode => ({
+      tag,
+      props: {},
+      children: [],
+      parent: null,
+      text,
+      value: '',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })
+    const host = createRenderer<SimpleNode, SimpleNode>({
+      createElement: (tag) => make(tag),
+      createText: (text) => make('#text', text),
+      createComment: (text) => make('#comment', text),
+      setText: (node, text) => { node.text = text },
+      setElementText: (node, text) => { node.text = text },
+      setScopeId: () => {},
+      patchProp: (node, key, _old, value) => { node.props[key] = value },
+      parentNode: (node) => node.parent,
+      nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
+      insert: (node, parent, anchor) => {
+        if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1)
+        node.parent = parent
+        const at = anchor ? parent.children.indexOf(anchor) : -1
+        parent.children.splice(at < 0 ? parent.children.length : at, 0, node)
+      },
+      insertStaticContent: (content, parent, anchor) => {
+        const node = make('#static', content)
+        node.parent = parent
+        const at = anchor ? parent.children.indexOf(anchor) : -1
+        parent.children.splice(at < 0 ? parent.children.length : at, 0, node)
+        return [node, node]
+      },
+      remove: (node) => {
+        if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1)
+        node.parent = null
+      },
+    })
+    const all = (node: SimpleNode): SimpleNode[] => [node, ...node.children.flatMap(all)]
+    const textOf = (node: SimpleNode): string =>
+      node.tag === '#comment' ? '' : `${node.text}${node.children.map(textOf).join('')}`
+
+    const prevDocument = globalThis.document
+    ;(globalThis as unknown as { document: unknown }).document = {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }
+
+    try {
+      const selected: ConsoleSpaceId[] = []
+      const root = make('root')
+      const app = host.createApp(
+        defineComponent({
+          setup() {
+            return () =>
+              h(ConsoleLeftRail, {
+                activeSpace: 'selection',
+                agents: [
+                  { id: 'category', available: true },
+                  { id: 'product', available: true },
+                  { id: 'voc', available: true },
+                ],
+                activeAgent: 'category',
+                activeSessionId: null,
+                inHome: true,
+                inSettings: false,
+                collapsed: false,
+                sessionsByAgent: { category: [], product: [], voc: [] },
+                resolveMark: () => null,
+                onSelectSpace: (sp: ConsoleSpaceId) => selected.push(sp),
+              })
+          },
+        }),
+      )
+      app.mount(root)
+      try {
+        const spaceGroup = all(root).find((n) => n.props['aria-label'] === '选择岗位空间')
+        assert.ok(spaceGroup, 'space tab group must exist')
+        const tabs = all(spaceGroup).filter((n) => n.tag === 'button')
+        assert.equal(tabs.length, 3, 'should render three space tabs')
+
+        const opsTab = tabs.find((b) => textOf(b).includes('运营空间'))
+        const selTab = tabs.find((b) => textOf(b).includes('产品开发·选品'))
+        const reservedTab = tabs.find((b) => textOf(b).includes('综合·二期'))
+        assert.ok(opsTab && selTab && reservedTab)
+        assert.deepEqual(
+          tabs.map((b) => textOf(b).trim()),
+          ['产品开发·选品', '运营空间', '综合·二期'],
+        )
+
+        assert.equal(selTab.props['aria-pressed'], 'true')
+        assert.equal(opsTab.props['aria-pressed'], 'false')
+        assert.equal(reservedTab.props.disabled, '' )
+        assert.equal(reservedTab.props['aria-disabled'], 'true')
+        assert.equal(reservedTab.props.onClick, undefined)
+
+        ;(opsTab.props.onClick as () => void)()
+        ;(selTab.props.onClick as () => void)()
+        assert.deepEqual(selected, ['ops', 'selection'])
+
+        const consoleView = readSource('AgentConsoleView.vue')
+        assert.match(consoleView, /@select-space=/)
+      } finally {
+        app.unmount()
+      }
+    } finally {
+      ;(globalThis as unknown as { document: unknown }).document = prevDocument
+    }
   })
 
   it('preserves per-space home drafts, VOC market, and package inputs across ConsoleHome unmount and remount', async () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import './consoleChat.css'
 import RunConfigPicker from './RunConfigPicker.vue'
 import { getSpaceMeta, spaceForAgent, spaceForPackage, type ConsoleSpaceId } from './consoleSpaces'
 import type { JijiaState } from './internalData'
@@ -454,122 +455,212 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="home-stage" aria-label="开始分析">
-    <div class="home-wrap">
-      <div class="home-head">
-        <h2>{{ spaceMeta.label }} · 开始分析</h2>
-        <p>{{ spaceMeta.description }}</p>
+  <section class="home-stage chome" data-console-chat aria-label="开始分析">
+    <div class="chome-wrap">
+      <div class="chome-head">
+        <h2 class="chome-title">{{ spaceMeta.label }} · 开始分析</h2>
+        <p class="chome-sub">{{ spaceMeta.description }}</p>
       </div>
 
-      <div v-if="error || pkgFormError" class="inline-banner is-err home-err" role="alert">
+      <div v-if="error || pkgFormError" class="cchat-note cchat-note-err" role="alert">
         <span>{{ error || pkgFormError }}</span>
       </div>
 
+      <!-- 入口卡片：专项 + 内部数据 + 已启用功能包 -->
+      <div class="chome-block">
+        <div class="chome-sec-hd">
+          <span>{{ activeSpace === 'ops' ? '运营入口' : '选品入口' }}</span>
+          <button
+            v-if="activeSpace === 'ops' || spacePackages.length > 0"
+            type="button"
+            class="cchat-btn chome-manage-btn"
+            @click="emit('open-packages')"
+          >
+            管理功能包
+          </button>
+        </div>
+
+        <div class="chome-entries" role="group" aria-label="选择分析方式">
+          <button
+            v-for="card in spaceAgentCards"
+            :key="card.id"
+            type="button"
+            class="chome-card"
+            :class="{ 'is-on': !isPackageSelected && activeMeta.id === card.id }"
+            :aria-pressed="!isPackageSelected && activeMeta.id === card.id ? 'true' : 'false'"
+            :aria-disabled="isAvailable(card.id) ? undefined : 'true'"
+            :disabled="!isAvailable(card.id)"
+            @click="selectCard(card.id)"
+          >
+            <span class="chome-card-top">
+              <strong class="cchat-truncate">{{ card.name }}</strong>
+              <span v-if="!isAvailable(card.id)" class="cchat-tag cchat-tag-wait">未配置</span>
+            </span>
+            <span class="chome-card-desc">{{ card.desc }}</span>
+          </button>
+
+          <button
+            v-if="activeSpace === 'ops'"
+            type="button"
+            class="chome-card"
+            @click="emit('open-internal-data')"
+          >
+            <span class="chome-card-top">
+              <strong class="cchat-truncate">内部数据查询</strong>
+              <span
+                class="cchat-tag"
+                :class="jijiaState === 'unconfigured' || jijiaState === 'unavailable' ? 'cchat-tag-wait' : 'cchat-tag-run'"
+              >
+                {{ jijiaChipText }}
+              </span>
+            </span>
+            <span class="chome-card-desc">
+              单查内部库、单查积加或对照查看，结果分块展示不合并。
+            </span>
+          </button>
+
+          <button
+            v-for="pkg in spacePackages"
+            :key="pkg.id"
+            type="button"
+            class="chome-card"
+            :class="{ 'is-on': isPackageSelected && selectedPackage?.id === pkg.id }"
+            :aria-pressed="isPackageSelected && selectedPackage?.id === pkg.id ? 'true' : 'false'"
+            @click="selectPackageCard(pkg.id)"
+          >
+            <span class="chome-card-top">
+              <strong class="cchat-truncate">{{ pkg.title }}</strong>
+              <span v-if="(activeVersionOf(pkg)?.delayed.length ?? 0) > 0" class="cchat-tag cchat-tag-wait">
+                数据延迟
+              </span>
+              <span v-else class="cchat-tag">功能包</span>
+            </span>
+            <span class="chome-card-desc">
+              {{ activeVersionOf(pkg)?.manifest.description || `第 ${pkg.activeVersion} 版 · 按固定口径只读分析` }}
+            </span>
+          </button>
+        </div>
+
+        <div v-if="packagesError" class="cchat-note cchat-note-err chome-pkg-hint" role="alert">
+          <span>功能包暂不可用：{{ packagesError }}</span>
+        </div>
+        <div
+          v-else-if="packagesLoading && spacePackages.length === 0 && activeSpace === 'ops'"
+          class="chome-pkg-status"
+          role="status"
+        >
+          正在加载已启用功能包…
+        </div>
+      </div>
+
+      <!-- 功能包参数运行区 -->
       <form
         v-if="isPackageSelected && selectedPackage && selectedPackageVersion"
-        class="home-composer home-pkg-launch"
+        class="cchat-card chome-pkg-form"
         aria-label="运行所选功能包"
         @submit.prevent="handlePackageSubmit"
       >
-        <div class="home-pkg-top">
-          <span class="chip chip-brand">已选功能包：{{ selectedPackage.title }}</span>
-          <span class="tag">第 {{ selectedPackageVersion.manifest.version }} 版</span>
-          <span class="tag">付费调用 0 次 · 只读数据</span>
-          <span v-if="selectedPackageVersion.delayed.length > 0" class="chip chip-warn">部分数据延迟</span>
+        <div class="cchat-card-h chome-pkg-top">
+          <span class="cchat-tag cchat-tag-run">已选功能包：{{ selectedPackage.title }}</span>
+          <span class="cchat-tag">第 {{ selectedPackageVersion.manifest.version }} 版</span>
+          <span class="cchat-tag">付费调用 0 次 · 只读数据</span>
+          <span v-if="selectedPackageVersion.delayed.length > 0" class="cchat-tag cchat-tag-wait">部分数据延迟</span>
         </div>
 
-        <p v-if="selectedPackageVersion.manifest.description" class="home-pkg-desc">
-          {{ selectedPackageVersion.manifest.description }}
-        </p>
+        <div class="cchat-card-b chome-pkg-body">
+          <p v-if="selectedPackageVersion.manifest.description" class="chome-pkg-desc">
+            {{ selectedPackageVersion.manifest.description }}
+          </p>
 
-        <div v-if="selectedPackageVersion.delayed.length > 0" class="inline-banner home-pkg-warn" role="status">
-          <span>该功能包依赖的部分数据来源有延迟记录（{{ selectedPackageVersion.delayed.map(formatDatasetKeyName).join('、') }}），仍可基于最新已观测数据运行。</span>
-        </div>
+          <div v-if="selectedPackageVersion.delayed.length > 0" class="cchat-note cchat-note-warn" role="status">
+            <span>该功能包依赖的部分数据来源有延迟记录（{{ selectedPackageVersion.delayed.map(formatDatasetKeyName).join('、') }}），仍可基于最新已观测数据运行。</span>
+          </div>
 
-        <div v-if="selectedPackageVersion.manifest.inputs.length > 0" class="home-pkg-grid">
-          <div
-            v-for="field in selectedPackageVersion.manifest.inputs"
-            :key="field.id"
-            class="home-pkg-field"
-          >
-            <label :for="`home-pkg-${field.id}`" class="home-pkg-lbl">
-              <span>{{ field.label }}</span>
-              <span v-if="field.type === 'integer' && (field.min !== undefined || field.max !== undefined)" class="home-pkg-range num">
-                ({{ field.min ?? '-∞' }} ~ {{ field.max ?? '+∞' }})
-              </span>
-            </label>
-
-            <select
-              v-if="field.type === 'enum'"
-              :id="`home-pkg-${field.id}`"
-              class="field-select"
-              :value="enumSelectedIndex(field)"
-              :disabled="packageSubmitting"
-              @change="onPkgEnumChange(field, $event)"
+          <div v-if="selectedPackageVersion.manifest.inputs.length > 0" class="chome-pkg-grid">
+            <div
+              v-for="field in selectedPackageVersion.manifest.inputs"
+              :key="field.id"
+              class="chome-pkg-field"
             >
-              <option value="-1" disabled>请选择</option>
-              <option
-                v-for="(opt, oIdx) in field.options ?? []"
-                :key="`${field.id}-${oIdx}`"
-                :value="oIdx"
+              <label :for="`home-pkg-${field.id}`" class="chome-pkg-lbl">
+                <span>{{ field.label }}</span>
+                <span v-if="field.type === 'integer' && (field.min !== undefined || field.max !== undefined)" class="chome-pkg-range cchat-mono">
+                  ({{ field.min ?? '-∞' }} ~ {{ field.max ?? '+∞' }})
+                </span>
+              </label>
+
+              <select
+                v-if="field.type === 'enum'"
+                :id="`home-pkg-${field.id}`"
+                class="cchat-input"
+                :value="enumSelectedIndex(field)"
+                :disabled="packageSubmitting"
+                @change="onPkgEnumChange(field, $event)"
               >
-                {{ formatOptionLabel(opt) }}
-              </option>
-            </select>
+                <option value="-1" disabled>请选择</option>
+                <option
+                  v-for="(opt, oIdx) in field.options ?? []"
+                  :key="`${field.id}-${oIdx}`"
+                  :value="oIdx"
+                >
+                  {{ formatOptionLabel(opt) }}
+                </option>
+              </select>
 
-            <select
-              v-else-if="field.type === 'boolean'"
-              :id="`home-pkg-${field.id}`"
-              class="field-select"
-              :value="pkgInputs[field.id] === true ? 'true' : 'false'"
-              :disabled="packageSubmitting"
-              @change="onPkgBooleanChange(field, $event)"
-            >
-              <option value="true">是</option>
-              <option value="false">否</option>
-            </select>
+              <select
+                v-else-if="field.type === 'boolean'"
+                :id="`home-pkg-${field.id}`"
+                class="cchat-input"
+                :value="pkgInputs[field.id] === true ? 'true' : 'false'"
+                :disabled="packageSubmitting"
+                @change="onPkgBooleanChange(field, $event)"
+              >
+                <option value="true">是</option>
+                <option value="false">否</option>
+              </select>
 
-            <input
-              v-else-if="field.type === 'integer'"
-              :id="`home-pkg-${field.id}`"
-              :value="pkgInputs[field.id] ?? ''"
-              type="number"
-              step="1"
-              :min="field.min"
-              :max="field.max"
-              class="field-input num"
-              :disabled="packageSubmitting"
-              @input="onPkgInputChange(field, $event)"
-            />
+              <input
+                v-else-if="field.type === 'integer'"
+                :id="`home-pkg-${field.id}`"
+                :value="pkgInputs[field.id] ?? ''"
+                type="number"
+                step="1"
+                :min="field.min"
+                :max="field.max"
+                class="cchat-input cchat-mono"
+                :disabled="packageSubmitting"
+                @input="onPkgInputChange(field, $event)"
+              />
 
-            <input
-              v-else-if="field.type === 'date'"
-              :id="`home-pkg-${field.id}`"
-              :value="pkgInputs[field.id] ?? ''"
-              type="date"
-              class="field-input num"
-              :disabled="packageSubmitting"
-              @input="onPkgInputChange(field, $event)"
-            />
+              <input
+                v-else-if="field.type === 'date'"
+                :id="`home-pkg-${field.id}`"
+                :value="pkgInputs[field.id] ?? ''"
+                type="date"
+                class="cchat-input cchat-mono"
+                :disabled="packageSubmitting"
+                @input="onPkgInputChange(field, $event)"
+              />
 
-            <input
-              v-else
-              :id="`home-pkg-${field.id}`"
-              :value="pkgInputs[field.id] ?? ''"
-              type="text"
-              class="field-input"
-              :disabled="packageSubmitting"
-              @input="onPkgInputChange(field, $event)"
-            />
+              <input
+                v-else
+                :id="`home-pkg-${field.id}`"
+                :value="pkgInputs[field.id] ?? ''"
+                type="text"
+                class="cchat-input"
+                :disabled="packageSubmitting"
+                @input="onPkgInputChange(field, $event)"
+              />
 
-            <span v-if="pkgFieldErrors[field.id]" class="home-pkg-ferr" role="alert">
-              {{ pkgFieldErrors[field.id] }}
-            </span>
+              <span v-if="pkgFieldErrors[field.id]" class="chome-pkg-ferr" role="alert">
+                {{ pkgFieldErrors[field.id] }}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div class="home-composer-row">
-          <span class="home-pkg-sources">
+        <div class="cchat-card-f">
+          <span class="chome-pkg-sources">
             只读来源：
             <template v-if="selectedPackageDatasets.length === 0">系统数据目录</template>
             <template v-else>
@@ -582,10 +673,10 @@ onBeforeUnmount(() => {
               </span>
             </template>
           </span>
-          <span class="spacer"></span>
+          <span class="chome-spacer"></span>
           <button
             type="submit"
-            class="btn btn-primary"
+            class="cchat-btn cchat-btn-pri"
             :disabled="packageSubmitting"
           >
             {{ packageSubmitting ? '正在启动…' : '开始运行' }}
@@ -593,272 +684,487 @@ onBeforeUnmount(() => {
         </div>
       </form>
 
+      <!-- 示例 + 输入框成一组 -->
       <template v-else>
-      <div class="home-composer">
-        <textarea
-          ref="inputEl"
-          v-model="inputText"
-          class="home-ta"
-          rows="2"
-          :placeholder="activeMeta.placeholder"
-          :disabled="submitting || !activeAvailable"
-          aria-label="输入要分析的内容"
-          @compositionstart="isComposing = true"
-          @compositionend="isComposing = false"
-          @keydown="onTextareaKeydown"
-        ></textarea>
-
-        <div class="home-composer-row">
-          <div class="home-picked">
-            <span class="chip chip-brand">已选：{{ activeMeta.name }}</span>
-            <select
-              v-if="activeMeta.id === 'voc'"
-              v-model="vocMarket"
-              class="field-select home-market-select"
+        <div class="chome-examples" aria-label="示例问题">
+          <div class="chome-sec-hd">试试这样问</div>
+          <div class="chome-ex-list">
+            <button
+              v-for="(ex, idx) in activeMeta.examples"
+              :key="`${selectedAgent}-${idx}`"
+              type="button"
+              class="chome-ex"
               :disabled="submitting || !activeAvailable"
-              aria-label="选择分析站点"
+              @click="fillExample(ex)"
             >
-              <option v-for="m in VOC_MARKETS" :key="m.code" :value="m.code">{{ m.label }}</option>
-            </select>
+              <svg class="chome-ex-ic" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 18.5V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8z" />
+                <path d="M9 9h6M9 12h4" />
+              </svg>
+              <span>{{ ex.label }}</span>
+            </button>
           </div>
+        </div>
 
-          <span class="spacer"></span>
-
-          <div ref="pickerWrapEl" class="home-picker-wrap">
-            <RunConfigPicker
-              :models="models"
-              :effective="effectiveRun"
-              :override="runOverride"
-              :open="pickerOpen"
+        <div class="chome-cmpw">
+          <div class="chome-cmp">
+            <textarea
+              ref="inputEl"
+              v-model="inputText"
+              class="chome-ta"
+              rows="2"
+              :placeholder="activeMeta.placeholder"
               :disabled="submitting || !activeAvailable"
-              @update:open="pickerOpen = $event"
-              @update:override="emit('update:run-override', $event)"
-              @clear-override="emit('clear-run-override')"
-              @go-settings="pickerOpen = false; emit('go-settings', $event)"
-            />
-          </div>
+              aria-label="输入要分析的内容"
+              @compositionstart="isComposing = true"
+              @compositionend="isComposing = false"
+              @keydown="onTextareaKeydown"
+            ></textarea>
 
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="!canSubmit"
-            @click="handleSubmit"
-          >
-            {{ submitting ? '正在启动…' : '开始分析' }}
-          </button>
-        </div>
-      </div>
+            <div class="chome-cmp-row">
+              <div class="chome-picked">
+                <span class="chome-sel-chip">
+                  已选：<b>{{ activeMeta.name }}</b>
+                </span>
+                <select
+                  v-if="activeMeta.id === 'voc'"
+                  v-model="vocMarket"
+                  class="field-select home-market-select chome-market"
+                  :disabled="submitting || !activeAvailable"
+                  aria-label="选择分析站点"
+                >
+                  <option v-for="m in VOC_MARKETS" :key="m.code" :value="m.code">{{ m.label }}</option>
+                </select>
+              </div>
 
-      <div class="home-starters" aria-label="示例问题">
-        <button
-          v-for="(ex, idx) in activeMeta.examples"
-          :key="`${selectedAgent}-${idx}`"
-          type="button"
-          class="starter-pill"
-          :disabled="submitting || !activeAvailable"
-          @click="fillExample(ex)"
-        >
-          {{ ex.label }}
-        </button>
-      </div>
-      </template>
+              <span class="chome-spacer"></span>
 
-      <div class="home-group">
-        <h3>
-          {{ activeSpace === 'ops' ? '运营专项' : '选品专项' }}
-          <small>{{ activeSpace === 'ops' ? '各专项保持独立流程与口径' : '①② 各自独立，互不读取结果' }}</small>
-        </h3>
-        <div class="home-cards" role="group" aria-label="选择分析方式">
-          <button
-            v-for="card in spaceAgentCards"
-            :key="card.id"
-            type="button"
-            class="acard"
-            :aria-pressed="!isPackageSelected && activeMeta.id === card.id ? 'true' : 'false'"
-            :aria-disabled="isAvailable(card.id) ? undefined : 'true'"
-            :disabled="!isAvailable(card.id)"
-            @click="selectCard(card.id)"
-          >
-            <div class="acard-hd">
-              <strong>{{ card.name }}</strong>
-              <span v-if="!isAvailable(card.id)" class="chip chip-warn">未配置</span>
-            </div>
-            <span class="acard-desc">{{ card.desc }}</span>
-            <div class="acard-foot">
-              <span class="chip">{{ card.group }}</span>
-            </div>
-          </button>
+              <div ref="pickerWrapEl" class="chome-picker-wrap">
+                <RunConfigPicker
+                  :models="models"
+                  :effective="effectiveRun"
+                  :override="runOverride"
+                  :open="pickerOpen"
+                  :disabled="submitting || !activeAvailable"
+                  @update:open="pickerOpen = $event"
+                  @update:override="emit('update:run-override', $event)"
+                  @clear-override="emit('clear-run-override')"
+                  @go-settings="pickerOpen = false; emit('go-settings', $event)"
+                />
+              </div>
 
-          <button
-            v-if="activeSpace === 'ops'"
-            type="button"
-            class="acard"
-            @click="emit('open-internal-data')"
-          >
-            <div class="acard-hd">
-              <strong>内部数据查询</strong>
-              <span
-                class="chip"
-                :class="jijiaState === 'unconfigured' || jijiaState === 'unavailable' ? 'chip-warn' : 'chip-brand'"
+              <button
+                type="button"
+                class="cchat-btn cchat-btn-pri chome-submit"
+                :disabled="!canSubmit"
+                @click="handleSubmit"
               >
-                {{ jijiaChipText }}
-              </span>
+                {{ submitting ? '正在启动…' : '开始分析' }}
+              </button>
             </div>
-            <span class="acard-desc">
-              支持单查内部库、单查积加，或两边一起查询对照；结果在右侧面板上下分块展示，不合并求和。
-            </span>
-            <div class="acard-foot">
-              <span class="chip">只读 · 0 付费</span>
-              <span class="tag">内部库</span>
-              <span class="tag">积加 MCP</span>
-            </div>
-          </button>
+          </div>
+          <div class="chome-tray">
+            <span>{{ spaceMeta.label }}</span>
+            <span class="chome-spacer"></span>
+            <span class="chome-hide-s">Enter 发送 · Shift+Enter 换行</span>
+          </div>
         </div>
-      </div>
-
-      <div v-if="activeSpace === 'ops' || spacePackages.length > 0" class="home-group">
-        <div class="home-pkg-sec-hd">
-          <h3>已启用功能包 <small>按固定口径只读分析，不调用付费服务</small></h3>
-          <button type="button" class="btn btn-ghost btn-sm" @click="emit('open-packages')">
-            管理功能包
-          </button>
-        </div>
-
-        <div v-if="packagesError" class="inline-banner is-err" role="alert">
-          <span>功能包暂不可用：{{ packagesError }}</span>
-        </div>
-
-        <div v-else-if="packagesLoading && spacePackages.length === 0" class="home-pkg-empty" role="status">
-          正在加载已启用功能包…
-        </div>
-
-        <div v-else-if="spacePackages.length === 0" class="home-pkg-empty" role="status">
-          <span>当前空间还没有已启用的功能包。可在“功能包”中载入内置示例或上传 JSON 文件试跑启用。</span>
-          <button type="button" class="btn btn-sm" @click="emit('open-packages')">
-            导入示例 / 管理功能包
-          </button>
-        </div>
-
-        <div v-else class="home-cards" role="group" aria-label="选择已启用功能包">
-          <button
-            v-for="pkg in spacePackages"
-            :key="pkg.id"
-            type="button"
-            class="acard"
-            :aria-pressed="isPackageSelected && selectedPackage?.id === pkg.id ? 'true' : 'false'"
-            @click="selectPackageCard(pkg.id)"
-          >
-            <div class="acard-hd">
-              <strong>{{ pkg.title }}</strong>
-              <span v-if="(activeVersionOf(pkg)?.delayed.length ?? 0) > 0" class="chip chip-warn">
-                数据延迟
-              </span>
-            </div>
-            <span class="acard-desc">
-              {{ activeVersionOf(pkg)?.manifest.description || '按固定口径读取系统数据并生成报告。' }}
-            </span>
-            <div class="acard-foot">
-              <span class="chip">功能包</span>
-              <span class="tag">第 {{ pkg.activeVersion }} 版</span>
-              <span class="tag">只读</span>
-            </div>
-          </button>
-        </div>
-      </div>
+      </template>
     </div>
   </section>
 </template>
 
 <style scoped>
-.home-pkg-launch {
+.home-stage.chome[data-console-chat] {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  background: var(--chat-panel);
+  color: var(--chat-ink);
+  padding: 20px 20px 24px;
+  box-sizing: border-box;
 }
 
-.home-pkg-top {
+.chome-wrap {
+  max-width: 900px;
+  width: 100%;
+  margin: auto 0;
+  padding-bottom: 5vh;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chome-head {
+  padding: 2px 0;
+}
+
+.chome-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--chat-ink);
+}
+
+.chome-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--chat-ink2);
+}
+
+.chome-block {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.home-pkg-desc {
-  margin: 0;
-  font-size: var(--yfn-fs-base);
-  color: var(--yfn-text-secondary);
+.chome-sec-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--chat-head);
+  padding: 0 2px;
 }
 
-.home-pkg-warn {
-  font-size: var(--yfn-fs-xs);
+.chome-manage-btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
-.home-pkg-grid {
+.chome-entries {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.home-pkg-field {
+.chome-card {
+  border: 1px solid var(--chat-line2);
+  background: var(--chat-card);
+  color: var(--chat-ink);
+  border-radius: 14px;
+  padding: 11px 12px;
+  text-align: left;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
+  cursor: pointer;
+  box-shadow: var(--chat-shadow-panel);
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.home-pkg-lbl {
-  font-size: var(--yfn-fs-xs);
-  font-weight: var(--yfn-fw-semibold);
-  color: var(--yfn-text-secondary);
+.chome-card:hover:not(:disabled) {
+  background: var(--chat-tray);
+  border-color: var(--chat-ink2);
+}
+
+.chome-card.is-on {
+  border-color: var(--chat-accent);
+  box-shadow: 0 0 0 3px var(--chat-accent-soft);
+}
+
+.chome-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.chome-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.chome-card-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--chat-muted);
+}
+
+.chome-pkg-hint {
+  margin-top: 4px;
+}
+
+.chome-pkg-status {
+  font-size: 12px;
+  color: var(--chat-muted);
+  padding: 4px 2px;
+}
+
+/* 示例 */
+.chome-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chome-ex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chome-ex {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--chat-ink2);
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.chome-ex:hover:not(:disabled) {
+  background: var(--chat-hover);
+  color: var(--chat-ink);
+}
+
+.chome-ex:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chome-ex-ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--chat-muted);
+}
+
+/* 输入框 */
+.chome-cmpw {
+  background: var(--chat-tray);
+  border: 1px solid var(--chat-line);
+  border-radius: 17px;
+}
+
+.chome-cmp {
+  background: var(--chat-input);
+  border: 1px solid var(--chat-line2);
+  border-radius: 16px;
+  margin: -1px -1px 0;
+  box-shadow: var(--chat-shadow-cmp);
+  display: flex;
+  flex-direction: column;
+  min-height: 92px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.chome-cmp:focus-within {
+  border-color: var(--chat-accent);
+  box-shadow: var(--chat-shadow-cmp), 0 0 0 3px var(--chat-accent-soft);
+}
+
+.chome-ta {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--chat-ink);
+  resize: none;
+  padding: 10px 14px 4px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  min-height: 44px;
+  max-height: 180px;
+}
+
+.chome-ta::placeholder {
+  color: var(--chat-ph);
+}
+
+.chome-ta:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.chome-cmp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  flex-wrap: wrap;
+}
+
+.chome-picked {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.chome-sel-chip {
+  font-size: 13px;
+  color: var(--chat-ink2);
+}
+
+.chome-sel-chip b {
+  font-weight: 500;
+  color: var(--chat-ink);
+}
+
+.chome-market {
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--chat-line2);
+  background: var(--chat-input);
+  color: var(--chat-ink);
+  font-size: 13px;
+  padding: 0 8px;
+}
+
+.chome-spacer {
+  flex: 1;
+}
+
+.chome-picker-wrap {
+  position: relative;
+}
+
+.chome-submit {
+  height: 32px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+
+.chome-tray {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-size: 12px;
+  color: var(--chat-muted);
+}
+
+/* 功能包表单 */
+.chome-pkg-top {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chome-pkg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chome-pkg-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--chat-ink2);
+  line-height: 1.5;
+}
+
+.chome-pkg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.chome-pkg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chome-pkg-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--chat-ink2);
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.home-pkg-range {
-  font-weight: var(--yfn-fw-regular);
-  color: var(--yfn-text-muted);
+.chome-pkg-range {
+  font-weight: 400;
+  color: var(--chat-muted);
 }
 
-.home-pkg-ferr {
-  font-size: var(--yfn-fs-xs);
-  color: var(--yfn-rose-hi);
+.chome-pkg-ferr {
+  font-size: 12px;
+  color: var(--chat-deny);
 }
 
-.home-pkg-sources {
-  font-size: var(--yfn-fs-xs);
-  color: var(--yfn-text-secondary);
+.chome-pkg-sources {
+  font-size: 12px;
+  color: var(--chat-muted);
   min-width: 0;
 }
 
-.home-pkg-sec-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
+@media (max-width: 760px) {
+  .home-stage.chome[data-console-chat] {
+    padding: 12px 14px 20px;
+  }
 
-.home-pkg-sec-hd h3 {
-  margin: 0;
-}
+  .chome-wrap {
+    margin: 0;
+    padding-bottom: 0;
+  }
 
-.home-pkg-empty {
-  padding: 12px 14px;
-  border: 1px solid var(--yfn-border);
-  border-radius: var(--yfn-radius-panel);
-  background: var(--yfn-surface-pure);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  font-size: var(--yfn-fs-base);
-  color: var(--yfn-text-secondary);
-}
+  .chome-entries {
+    grid-template-columns: 1fr;
+  }
 
-@media (max-width: 600px) {
-  .home-pkg-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .chome-pkg-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chome-picked {
+    flex: 1 1 100%;
+  }
+
+  .chome-spacer {
+    display: none;
+  }
+
+  .chome-picker-wrap {
+    margin-right: auto;
+  }
+
+  .chome-submit {
+    margin-left: auto;
+  }
+
+  .chome-ex,
+  .chome-manage-btn,
+  .chome-market,
+  .chome-submit {
+    min-height: 36px;
+  }
+
+  .chome-hide-s {
+    display: none;
   }
 }
 </style>

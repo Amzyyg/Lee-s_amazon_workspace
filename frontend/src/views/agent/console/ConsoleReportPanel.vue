@@ -6,6 +6,7 @@ import type { ResearchSession } from '../research/useResearchAgent'
 import VocReport from '../voc/VocReport.vue'
 import type { Session as VocSession } from '../voc/useVocAgent'
 import type { AgentId, ExportFormat } from './useAgentConsole'
+import './consoleChat.css'
 
 const props = defineProps<{
   agentId: AgentId
@@ -70,7 +71,7 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
 </script>
 
 <template>
-  <section class="report-area" aria-label="报告面板">
+  <section class="report-area rp-panel" data-console-chat aria-label="报告面板">
     <header class="rep-head">
       <div class="ctl-grp">
         <button
@@ -233,6 +234,19 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
 </template>
 
 <style scoped>
+.report-area.rp-panel { background: var(--chat-rp); }
+.rp-panel .rep-head { min-height: 48px; padding: 6px 10px; background: var(--chat-panel); border-bottom: 1px solid var(--chat-line); }
+.rp-panel .rep-head .seg { border: 0; background: transparent; padding: 0; gap: 2px; }
+.rp-panel .rep-head .seg-item {
+  height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: transparent;
+  color: var(--chat-ink2); font-size: 13px; white-space: nowrap;
+}
+.rp-panel .rep-head .seg-item[aria-selected='true'] { border-color: var(--chat-line); background: var(--chat-tab); color: var(--chat-ink); font-weight: 500; }
+.rp-panel .rep-head .btn:not(.narrow-back-btn) { height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--chat-ink2); font-size: 13px; }
+.rp-panel .rep-head .narrow-back-btn { border-color: var(--chat-line2); border-radius: 8px; background: transparent; color: var(--chat-ink2); font-size: 13px; }
+.rp-panel .rep-head .btn:hover:not(:disabled) { background: var(--chat-hover); color: var(--chat-ink); }
+.rp-panel .rep-head .btn:disabled { opacity: 0.48; }
+
 .rep-panel-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -241,7 +255,7 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
 }
 
 .rep-paper-stage {
-  background: var(--yfn-surface-sunken);
+  background: var(--chat-rp);
   gap: 8px;
 }
 
@@ -251,38 +265,47 @@ async function onTabKeydown(event: KeyboardEvent): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: var(--yfn-fs-xs);
-  color: var(--yfn-text-secondary);
+  font-size: 12px;
+  color: var(--chat-muted);
 }
+
+.rp-panel .rep-paper-bar .tag { font-size: 12px; }
 
 .rep-iframe,
 .rep-paper-sheet {
   color-scheme: light;
   background: var(--yfn-text-inverse);
-  border-top: 2px solid var(--yfn-brand-600);
-  box-shadow: var(--yfn-shadow-panel);
+  box-shadow: var(--chat-shadow-panel);
 }
 
 .rep-state-box {
   max-width: 520px;
   margin: 28px auto;
   padding: 18px 20px;
-  border: 1px solid var(--yfn-border);
-  border-radius: var(--yfn-radius-panel);
-  background: var(--yfn-surface-pure);
+  border: 1px solid var(--chat-line);
+  border-radius: 12px;
+  background: var(--chat-card);
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .rep-state-title {
-  font-size: var(--yfn-fs-md);
-  color: var(--yfn-text-primary);
+  font-size: 15px;
+  color: var(--chat-ink);
 }
 
 .rep-state-sub {
   margin: 0;
-  font-size: var(--yfn-fs-base);
-  color: var(--yfn-text-secondary);
+  font-size: 13px;
+  color: var(--chat-muted);
+}
+
+@media (max-width: 760px) {
+  .rp-panel .rep-head .seg-item,
+  .rp-panel .rep-head .btn,
+  .rp-panel .rep-head .btn:not(.narrow-back-btn),
+  .rp-panel .inline-banner .btn,
+  .rep-state-box .btn { height: 36px; }
 }
 </style>
