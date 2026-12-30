@@ -1,0 +1,383 @@
+# Coordinator's cutover after the isolated 04 receipt. Only the application link and business unit are replaced.
+import fcntl
+import tempfile
+import time
+
+CUTOVER_RELEASE = CANDIDATE
+CUTOVER_UNIT = Path('/etc/systemd/system') / BUSINESS
+CUTOVER_BOOT = '/run/yfn-workbench-business/private/service.json'
+
+
+def candidate_manifest_files(old, new, base, canary):
+    require_that(canary['release'] == CUTOVER_RELEASE and canary['staged'] is True and
+                 canary['canaryPassed'] is True and canary['privateLinkVerified'] is True and
+                 all(canary[key] is True for key in
+                     ('authHostPassed', 'internalDataPassed', 'jijiaUnconfigured', 'jijiaSettingsPassed')) and
+                 canary['brokerRuntimeSha256'] == base['brokerRuntimeSha256'] and
+                 new.resolve(strict=True) == new and sha256(new / 'release-manifest.json') == canary['manifestSha256'],
+                 'CUTOVER_CANARY_OR_STAGE_CHANGED')
+    manifest = json.loads((new / 'release-manifest.json').read_bytes())
+    files = manifest['files']
+    require_that(manifest['release'] == new.name and manifest['baseline'] == old.name and
+                 manifest['baseManifestSha256'] == base['manifestSha256'] and
+                 manifest['artifactSha256'] == canary['artifactSha256'] and len(files) == canary['files'] and
+                 files['ops/business.service']['sha256'] == canary['businessUnitSha256'] and
+                 files['ops/previous-business.service']['sha256'] == base['businessUnitSha256'] and
+                 files[STAGE_BROKER_INDEX]['sha256'] == base['brokerRuntimeSha256'],
+                 'CUTOVER_MANIFEST_CHANGED')
+    return files
+
+
+def cutover_manifest(old, new, base, canary):
+    files = candidate_manifest_files(old, new, base, canary)
+    for name, metadata in files.items():
+        path = new / name
+        require_that(not any(part in ('', '.', '..', 'private') or part.startswith('.env')
+                             for part in name.split('/')) and path.is_relative_to(new) and
+                     sha256(path) == metadata['sha256'] and path.stat().st_size == metadata['bytes'],
+                     'CUTOVER_STAGED_FILE_CHANGED')
+    check_private_link(new)
+    require_that(os.readlink(new / 'private') == str(SHARED_API), 'CUTOVER_PRIVATE_LINK_CHANGED')
+
+
+def cutover_dependencies(old, new, base):
+    check_retained_links(new, old)
+    verify_modules(old, new / STAGE_DEPS)
+    digest, _ = broker_runtime(old)
+    require_that(digest == base['brokerRuntimeSha256'] == sha256(new / STAGE_BROKER_INDEX) and
+                 sha256(new / 'backend/appsettings.json') == BASELINE['hostSettingsSha256'],
+                 'CUTOVER_INHERITED_CONFIGURATION_CHANGED')
+
+
+def cutover_unit_bytes(old, new, base, canary):
+    installed = CUTOVER_UNIT.lstat()
+    require_that(stat.S_ISREG(installed.st_mode) and installed.st_uid == 0 and
+                 not installed.st_mode & 0o022,
+                 'CUTOVER_INSTALLED_UNIT_CHANGED')
+    original = (new / 'ops/previous-business.service').read_bytes()
+    proposed = (new / 'ops/business.service').read_bytes()
+    old_dir, new_dir = old / 'agent', new / 'agent'
+    workdir = f'WorkingDirectory={old_dir}\n'.encode()
+    entry = f'ExecStart={NODE} {old_dir / "server.mjs"} {CUTOVER_BOOT}\n'.encode()
+    require_that(hashlib.sha256(original).hexdigest() == base['businessUnitSha256'] and
+                 hashlib.sha256(proposed).hexdigest() == canary['businessUnitSha256'] and
+                 original.count(workdir) == original.count(entry) == 1 and
+                 proposed == original.replace(workdir, f'WorkingDirectory={new_dir}\n'.encode()).replace(
+                     entry, f'ExecStart={NODE} {new_dir / "server.mjs"} {CUTOVER_BOOT}\n'.encode()),
+                 'CUTOVER_UNIT_DIFF_CHANGED')
+    return original, proposed, (installed.st_uid, installed.st_gid, stat.S_IMODE(installed.st_mode))
+
+
+def cutover_state():
+    folders = (STATE, STATE / 'research', STATE / 'voc', STATE / 'settings', STATE / 'settings/packages')
+    paths = (*folders, SHARED_API, BROKER_STATE, BROKER_SOCKET)
+    owner = pwd.getpwnam(SERVICE_USER).pw_uid
+    identity = {}
+    for path in paths:
+        if path == STATE / 'settings/packages' and not os.path.lexists(path):
+            continue
+        info = path.lstat()
+        require_that(not stat.S_ISLNK(info.st_mode), 'CUTOVER_STATE_LINK_CHANGED')
+        if path in folders:
+            require_that(path.resolve(strict=True) == path and stat.S_ISDIR(info.st_mode) and info.st_uid == owner,
+                         'CUTOVER_PERSISTENT_STATE_CHANGED')
+        identity[path] = (info.st_dev, info.st_ino, info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode))
+    return identity
+
+
+def check_cutover_state(before):
+    after = cutover_state()
+    require_that(all(after.get(path) == identity for path, identity in before.items()),
+                 'CUTOVER_PERSISTENT_STATE_CHANGED')
+
+
+def settings_metadata():
+    # Metadata only: setting files hold credentials and are never opened or printed here.
+    def failed(error):
+        raise error
+
+    identity = {}
+    for folder, directories, files in os.walk(STATE / 'settings', onerror=failed, followlinks=False):
+        for path in (Path(folder), *(Path(folder) / name for name in (*directories, *files))):
+            info = path.lstat()
+            entry = (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid)
+            identity[path] = entry if stat.S_ISDIR(info.st_mode) else (*entry, info.st_size, info.st_mtime_ns)
+    return identity
+
+
+def check_settings_metadata(before):
+    after = settings_metadata()
+    require_that(all(after.get(path) == identity for path, identity in before.items()),
+                 'CUTOVER_SETTINGS_CONTENT_CHANGED')
+
+
+def cutover_quiet():
+    check_agent_quiet()
+    store = STATE / 'settings/packages/index.json'
+    require_that(store.parent.resolve() == store.parent, 'CUTOVER_PACKAGE_STATE_CHANGED')
+    if os.path.lexists(store):
+        fd = os.open(store, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, encoding='utf-8') as stream:
+            info = os.fstat(stream.fileno())
+            require_that(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'CUTOVER_PACKAGE_STATE_CHANGED')
+            runs = json.load(stream)['runs']
+        require_that(isinstance(runs, list) and all(isinstance(run.get('state'), str) and
+                     run['state'] not in ('running', 'queued') for run in runs), 'CUTOVER_PACKAGE_ACTIVE')
+
+
+def installed_pair(units, mode):
+    release = live_release()
+    info = CUTOVER_UNIT.lstat()
+    digest = sha256(CUTOVER_UNIT)
+    require_that(release in units and os.readlink(CURRENT) == str(release) and
+                 stat.S_ISREG(info.st_mode) and (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == mode and
+                 digest in {unit[1] for unit in units.values()}, 'SWITCH_PAIR_CHANGED')
+    return release, digest
+
+
+def install_pair(target, units, mode):
+    before = installed_pair(units, mode)
+    contents, digest = units[target]
+    if before == (target, digest):
+        return
+    with tempfile.TemporaryDirectory(prefix='.jijia-current-', dir=ROOT) as link_dir, \
+            tempfile.TemporaryDirectory(prefix='.jijia-unit-', dir=CUTOVER_UNIT.parent) as unit_dir:
+        link = Path(link_dir) / 'current'
+        link.symlink_to(target, target_is_directory=True)
+        unit = Path(unit_dir) / BUSINESS
+        unit.write_bytes(contents)
+        os.chown(unit, *mode[:2])
+        unit.chmod(mode[2])
+        require_that(installed_pair(units, mode) == before, 'SWITCH_PAIR_CHANGED')
+        if before[0] != target:
+            os.replace(link, CURRENT)
+        if before[1] != digest:
+            os.replace(unit, CUTOVER_UNIT)
+        require_that(installed_pair(units, mode) == (target, digest), 'SWITCH_PAIR_CHANGED')
+
+
+def retry_switch(action):
+    for attempt in range(3):
+        try:
+            return action()
+        except (StepError, OSError, subprocess.TimeoutExpired):
+            if attempt == 2:
+                raise
+            time.sleep(0.25)
+
+
+def switch_lock():
+    # Keep one inode for both remote phases, including after a lost SSH reply.
+    fd = os.open('/run/lock/yfn-workbench-chat-ui-20261230.lock',
+                 os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    lease = os.fdopen(fd, 'rb')
+    try:
+        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return lease
+    except Exception:
+        lease.close()
+        raise StepError('SWITCH_HOST_LOCK_UNAVAILABLE') from None
+
+
+def cutover_wait(check, seconds, failure):
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return check()
+        except (StepError, OSError, ValueError, http.client.HTTPException, subprocess.TimeoutExpired):
+            if time.monotonic() >= deadline:
+                raise StepError(failure) from None
+            time.sleep(0.25)
+
+
+def close_cutover_web(seconds=12):
+    command('systemctl', '--no-block', 'stop', WEB)
+
+    def inactive():
+        require_that(command('systemctl', 'show', '-p', 'ActiveState', '--value', WEB) == 'inactive',
+                     'CUTOVER_WEB_ACTIVE')
+
+    cutover_wait(inactive, seconds, 'CUTOVER_WEB_DRAIN_TIMEOUT')
+
+
+def gateway_disk_identity(base):
+    props = unit_properties(WEB)
+    fragment = Path(props['FragmentPath']).resolve(strict=True)
+    require_that(not props['DropInPaths'] and fragment.name == WEB and
+                 fragment.parent in (Path('/etc/systemd/system'), Path('/lib/systemd/system'),
+                                     Path('/usr/lib/systemd/system')) and
+                 sha256(fragment) == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                 'SWITCH_GATEWAY_CHANGED')
+    return props
+
+
+def cutover_open_web(release, base, seconds=12):
+    gateway_disk_identity(base)
+    start = subprocess.run(['systemctl', 'start', WEB], capture_output=True, timeout=seconds, check=False)
+    require_that(start.returncode == 0, 'CUTOVER_GATEWAY_START_FAILED')
+
+    def ready():
+        web = unit_info(WEB)
+        require_that(web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                     'CUTOVER_GATEWAY_CHANGED')
+        check_gateway(web)
+        check_gateway_http(release)
+        if release.name == CANDIDATE:
+            for route in ('packages', 'internal-data/options', 'jijia/settings'):
+                login_gate(18080, '/api/agent/v2/' + route)
+
+    cutover_wait(ready, 6, 'CUTOVER_GATEWAY_NOT_READY')
+
+
+def cutover_login_gate(route):
+    login_gate(5092, '/api/agent/v2/' + route)
+
+
+def cutover_apps(release, business_digest, base):
+    api, business, broker = (unit_info(name) for name in (API, BUSINESS, BROKER))
+    require_that(live_release() == release and api['digest'] == base['apiUnitSha256'] and
+                 business['FragmentPath'] == str(CUTOVER_UNIT) and business['digest'] == business_digest and
+                 broker['digest'] == base['brokerUnitSha256'] and broker['pid'] == base['brokerPid'] and
+                 check_broker(broker, business) == base['brokerRelease'], 'CUTOVER_SERVICES_CHANGED')
+    check_api(release, api)
+    check_business(release, business)
+    check_private_link(release)
+    check_settings(business)
+    health = json.loads(http_read(5080, '/api/health'))
+    require_that(health.get('status') == 'ok' and health.get('mode') == 'server-preview',
+                 'CUTOVER_API_NOT_READY')
+    cutover_login_gate('tools')
+    cutover_login_gate('packages')
+    if release.name == CANDIDATE:
+        cutover_login_gate('internal-data/options')
+        cutover_login_gate('jijia/settings')
+
+
+def restart_cutover_apps():
+    for args in (('daemon-reload',), ('reset-failed', API, BUSINESS), ('restart', API, BUSINESS)):
+        retry_switch(lambda: command('systemctl', *args))
+
+
+def switch_apps(target, units, mode, base):
+    retry_switch(lambda: install_pair(target, units, mode))
+    restart_cutover_apps()
+    cutover_wait(lambda: cutover_apps(target, units[target][1], base), 15, 'SWITCH_APPS_NOT_READY')
+
+
+def check_recovery_state(state):
+    try:
+        check_cutover_state(state)
+    except Exception:
+        raise StepError('SWITCH_RECOVERY_PERSISTENT_STATE_CHANGED') from None
+
+
+def reopen_unchanged(units, mode, base, state):
+    retry_switch(close_cutover_web)
+    release, digest = installed_pair(units, mode)
+    require_that(digest == units[release][1], 'SWITCH_PAIR_SPLIT')
+    cutover_apps(release, digest, base)
+    check_private_link(release)
+    check_recovery_state(state)
+    retry_switch(lambda: cutover_open_web(release, base))
+    return release
+
+
+def recover_switch(targets, units, mode, base, state, exposed):
+    for target in targets:
+        try:
+            retry_switch(close_cutover_web)
+        except Exception:
+            continue
+        check_recovery_state(state)
+        if exposed:
+            try:
+                cutover_wait(cutover_quiet, 8, 'SWITCH_TASK_DRAIN_TIMEOUT')
+            except StepError:
+                raise StepError('SWITCH_RECOVERY_BUSY_TASKS_ACTIVE') from None
+            exposed = False
+        try:
+            try:
+                switch_apps(target, units, mode, base)
+            except Exception:
+                # A timed-out restart may have completed. Confirm the pair and health before switching again.
+                require_that(installed_pair(units, mode) == (target, units[target][1]), 'SWITCH_PAIR_SPLIT')
+                cutover_apps(target, units[target][1], base)
+            check_private_link(target)
+        except Exception:
+            continue
+        check_recovery_state(state)
+        exposed = True
+        try:
+            retry_switch(lambda: cutover_open_web(target, base))
+            return target
+        except Exception:
+            continue
+    try:
+        retry_switch(close_cutover_web)
+    except Exception:
+        raise StepError('SWITCH_RECOVERY_AND_INGRESS_UNVERIFIED') from None
+    raise StepError('SWITCH_RECOVERY_UNVERIFIED_INGRESS_CLOSED') from None
+
+
+def switch_error(error):
+    return str(error) if isinstance(error, StepError) else 'STEP_FAILED'
+
+
+def phase_05(ctx):
+    with switch_lock():
+        return cutover_locked(ctx)
+
+
+def cutover_locked(ctx):
+    base, canary = ctx['baseline'], ctx['previous']
+    old, new = live_release(), RELEASES / CUTOVER_RELEASE
+    require_that(os.geteuid() == 0 and old.name == base['release'] and old != new and
+                 os.readlink(CURRENT) == str(old) and sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                 'CUTOVER_BASELINE_CHANGED')
+    cutover_manifest(old, new, base, canary)
+    cutover_dependencies(old, new, base)
+    check_retained_generator(new / 'ops/business.service', file_metadata(new / 'ops/channel-config.py'))
+    original, proposed, mode = cutover_unit_bytes(old, new, base, canary)
+    candidate_digest = canary['businessUnitSha256']
+    require_that(candidate_digest != base['businessUnitSha256'], 'CUTOVER_UNIT_DIFF_CHANGED')
+    units = {old: (original, base['businessUnitSha256']), new: (proposed, candidate_digest)}
+    require_that(installed_pair(units, mode) == (old, base['businessUnitSha256']), 'CUTOVER_BASELINE_CHANGED')
+    web = unit_info(WEB)
+    require_that(web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'],
+                 'CUTOVER_GATEWAY_CHANGED')
+    check_gateway(web)
+    cutover_apps(old, base['businessUnitSha256'], base)
+    check_http(old)
+    state = cutover_state()
+    cutover_quiet()
+    changing, exposed = False, False
+    try:
+        retry_switch(close_cutover_web)
+        cutover_quiet()
+        check_cutover_state(state)
+        require_that(sha256(old / 'release-manifest.json') == base['manifestSha256'] and
+                     sha256(new / 'release-manifest.json') == canary['manifestSha256'] and
+                     installed_pair(units, mode) == (old, base['businessUnitSha256']), 'CUTOVER_BASELINE_CHANGED')
+        check_private_link(new)
+        settings = settings_metadata()
+        changing = True
+        switch_apps(new, units, mode, base)
+        check_cutover_state(state)
+        check_settings_metadata(settings)
+        exposed = True
+        cutover_open_web(new, base)
+    except Exception as error:
+        if not changing:
+            try:
+                restored = reopen_unchanged(units, mode, base, state)
+            except Exception:
+                restored = recover_switch((old, new), units, mode, base, state, exposed=True)
+        else:
+            restored = recover_switch((old, new), units, mode, base, state, exposed)
+        status = 'CUTOVER_RESTORED' if restored == old else 'CUTOVER_CANDIDATE_RECOVERED'
+        raise StepError(status + '_' + switch_error(error)) from None
+    return dict(release=new.name, cutoverPassed=True, apiHealthy=True, gatewayHealthy=True,
+                privateLinkVerified=True, brokerHealthy=True, settingsWritable=True, brokerPid=base['brokerPid'], brokerRelease=base['brokerRelease'],
+                manifestSha256=canary['manifestSha256'], businessUnitSha256=candidate_digest,
+                brokerRuntimeSha256=base['brokerRuntimeSha256'], artifactSha256=canary['artifactSha256'],
+                files=canary['files'], bytes=canary['bytes'])

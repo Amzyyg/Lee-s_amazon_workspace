@@ -1,0 +1,264 @@
+# Stage the exact uploaded payload beside the live release, without changing the live link or units.
+import ctypes
+import tarfile
+import tempfile
+from pathlib import PurePosixPath
+
+STAGE_RELEASE = CANDIDATE
+STAGE_DEPS = 'ops/dependency-files.json'
+STAGE_BROKER_INDEX = 'ops/broker-runtime.json'
+STAGE_PRIOR_UNIT = 'ops/previous-business.service'
+STAGE_AGENT_FILES = {'agent/' + name for name in """
+package.json package-lock.json catalog-batch2a.mjs catalog-batch2b.mjs catalog-queries.mjs
+catalog.mjs channel-routes.mjs channel-store.mjs mcp.mjs model-catalog.mjs pi.mjs queries.mjs
+internal-data.mjs jijia-mcp.mjs jijia-settings.mjs jijia-capabilities.mjs report-document.mjs runtime.mjs server.mjs session-files.mjs settings.mjs task-events.mjs
+packages/handler.mjs packages/report.mjs packages/schema.mjs packages/store.mjs
+packages/examples/inventory-aging.json packages/examples/order-time.json
+research/document.mjs research/handler.mjs research/mcp-data.mjs research/mcp-plan.mjs
+research/metrics.mjs research/narrative.mjs research/sessions.mjs research/snapshot.mjs
+research/uk-snapshot.json research/skills/category-research/SKILL.md
+research/skills/specified-product-research/SKILL.md
+voc/document.mjs voc/handler.mjs voc/label.mjs voc/sessions.mjs
+""".split()}
+STAGE_WEB_EXTENSIONS = set("""
+.html .js .mjs .css .json .txt .xml .webmanifest .ico .png .jpg .jpeg .gif .svg .webp .avif
+.woff .woff2 .ttf .otf .eot .wasm .mp4 .webm .mp3 .wav .ogg
+""".split())
+STAGE_BACKEND_REQUIRED = {API_DLL, 'backend/Yfn.Workbench.Api.runtimeconfig.json',
+                          'backend/Yfn.Workbench.Api.deps.json', 'backend/appsettings.json'}
+
+
+def stage_path(name):
+    parts = safe_release_path(name).split('/')
+    require_that(not any(
+        part.lower() in ('node_modules', '.ds_store', 'thumbs.db') for part in parts), 'STAGE_PATH_INVALID')
+    return parts
+
+
+def allowed_payload(name):
+    parts = stage_path(name)
+    if name == 'payload-manifest.json' or name in STAGE_AGENT_FILES:
+        return True
+    if len(parts) < 2:
+        return False
+    if parts[0] == 'frontend':
+        return not any(part.startswith('.') for part in parts) and PurePosixPath(name).suffix.lower() in STAGE_WEB_EXTENSIONS
+    return False
+
+
+def stage_unique_json(pairs):
+    record = dict(pairs)
+    require_that(len(record) == len(pairs), 'STAGE_MANIFEST_DUPLICATE_KEY')
+    return record
+
+
+def unpack_stage(archive, stage, upload):
+    entries = {}
+    total = 0
+    with tarfile.open(archive, 'r|gz') as tar:
+        for member in tar:
+            name, size = member.name, member.size
+            total += size
+            require_that(name not in entries and 'payload-manifest.json' not in entries and
+                         allowed_payload(name) and len(entries) < 5001 and total <= 532_000_000 and
+                         member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and not member.issparse() and
+                         not member.linkname and set(member.pax_headers) <= {'path'} and
+                         0 <= size <= (20_000_000 if name == 'payload-manifest.json' else 100_000_000),
+                         'STAGE_ARCHIVE_MEMBER_INVALID')
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            with tar.extractfile(member) as source, target.open('xb') as out:
+                written = 0
+                for block in iter(lambda: source.read(1024 * 1024), b''):
+                    out.write(block)
+                    digest.update(block)
+                    written += len(block)
+            require_that(written == size, 'STAGE_ARCHIVE_MEMBER_TRUNCATED')
+            entries[name] = {'sha256': digest.hexdigest(), 'bytes': written}
+    require_that('payload-manifest.json' in entries, 'STAGE_PAYLOAD_MANIFEST_MISSING')
+    manifest = json.loads((stage / 'payload-manifest.json').read_bytes(), object_pairs_hook=stage_unique_json)
+    installed = entries.pop('payload-manifest.json')
+    require_that(installed['sha256'] == upload['manifestSha256'] and
+                 set(manifest) == {'release', 'source', 'files'} and manifest['release'] == STAGE_RELEASE and
+                 re.fullmatch(r'[0-9a-f]{40}', manifest['source']) and manifest['files'] == entries and
+                 all(type(meta['bytes']) is int for meta in manifest['files'].values()) and
+                 len(entries) == upload['files'] and (set(entries) & STAGE_AGENT_FILES) == STAGE_AGENT_FILES and
+                 'frontend/index.html' in entries,
+                 'STAGE_PAYLOAD_MANIFEST_CHANGED')
+    entries['payload-manifest.json'] = installed
+    return manifest, entries
+
+
+def stage_baseline(base):
+    old = live_release()
+    require_that(old.name == base['release'] and sha256(old / 'release-manifest.json') == base['manifestSha256'],
+                 'STAGE_BASELINE_CHANGED')
+    api, business, web, broker = (unit_info(name) for name in (API, BUSINESS, WEB, BROKER))
+    require_that(api['digest'] == base['apiUnitSha256'] and business['digest'] == base['businessUnitSha256'] and
+                 web['digest'] == base['webUnitSha256'] and sha256(GATEWAY) == base['gatewaySha256'] and
+                 broker['digest'] == base['brokerUnitSha256'] and broker['pid'] == base['brokerPid'] and
+                 check_broker(broker, business) == base['brokerRelease'], 'STAGE_SERVICES_CHANGED')
+    check_api(old, api)
+    check_business(old, business)
+    check_private_link(old)
+    check_settings(business)
+    return old
+
+
+def verify_modules(release, index_path):
+    root = dependency_target(release, 'node_modules')
+    index = json.loads(index_path.read_bytes())
+    actual = set()
+    for path in root.rglob('*'):
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            continue
+        name = 'node_modules/' + path.relative_to(root).as_posix()
+        require_that(stat.S_ISREG(info.st_mode) and name in index and
+                     file_metadata(path) == index[name], 'STAGE_DEPENDENCY_CHANGED')
+        actual.add(name)
+    require_that(bool(actual) and actual == index.keys(), 'STAGE_DEPENDENCY_SET_CHANGED')
+    return root, actual
+
+
+def link_stage_dependencies(old, stage, prior):
+    root, actual = verify_modules(old, stage / STAGE_DEPS)
+    for name in ('agent/package.json', 'agent/package-lock.json'):
+        require_that(file_metadata(old / name) == prior['files'][name] == file_metadata(stage / name),
+                     'STAGE_LOCKFILE_CHANGED')
+    runtime = json.loads((stage / 'backend/Yfn.Workbench.Api.runtimeconfig.json').read_text(encoding='utf-8-sig'))
+    require_that(runtime['runtimeOptions']['tfm'] == 'net10.0', 'STAGE_RUNTIME_CHANGED')
+    pkg = json.loads((stage / 'agent/package.json').read_bytes())
+    lock = json.loads((stage / 'agent/package-lock.json').read_bytes())
+    for name, version in pkg['dependencies'].items():
+        file = f'node_modules/{name}/package.json'
+        require_that(file in actual and lock['packages'][f'node_modules/{name}']['version'] == version and
+                     json.loads((root / file.removeprefix('node_modules/')).read_bytes())['version'] == version, 'STAGE_DEPENDENCY_VERSION_CHANGED')
+    (stage / 'node_modules').symlink_to(root, target_is_directory=True)
+
+
+def baseline_file(release, name, metadata):
+    source = release
+    for part in stage_path(name):
+        source = source / part
+        require_that(not source.is_symlink(), 'STAGE_INHERITED_TARGET_CHANGED')
+    require_that(file_metadata(source) == metadata, 'STAGE_INHERITED_DIGEST_CHANGED')
+    return source
+
+
+def copy_stage_inherited(old, stage, prior, base):
+    inherited = {}
+    for name, metadata in prior['files'].items():
+        stage_path(name)
+        if name.startswith(('frontend/', 'agent/')) or name in ('payload-manifest.json', STAGE_PRIOR_UNIT,
+                                                               STAGE_BROKER_INDEX):
+            continue
+        source = baseline_file(old, name, metadata)
+        destination = stage / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        require_that(file_metadata(destination) == metadata, 'STAGE_INHERITED_COPY_CHANGED')
+        inherited[name] = metadata
+    required = STAGE_BACKEND_REQUIRED | {
+        STAGE_DEPS, 'ops/business.service', 'ops/broker.service', 'ops/channel-config.py',
+    }
+    require_that(required <= inherited.keys() and
+                 inherited['backend/appsettings.json']['sha256'] == BASELINE['hostSettingsSha256'] and
+                 inherited['ops/broker.service']['sha256'] == base['brokerUnitSha256'],
+                 'STAGE_INHERITED_RELEASE_INCOMPLETE')
+    # Retain the broker index through its independently pinned digest.
+    index = broker_index_metadata(old)
+    shutil.copy2(old / STAGE_BROKER_INDEX, stage / STAGE_BROKER_INDEX)
+    runtime_digest, _ = broker_runtime(old)
+    require_that(runtime_digest == base['brokerRuntimeSha256'] and
+                 file_metadata(stage / STAGE_BROKER_INDEX) == index,
+                 'STAGE_BROKER_RUNTIME_CHANGED')
+    inherited[STAGE_BROKER_INDEX] = index
+    (stage / 'broker-venv').symlink_to(dependency_target(old, 'broker-venv'), target_is_directory=True)
+    return inherited
+
+
+def check_retained_links(release, old):
+    for name in ('node_modules', 'broker-venv'):
+        link, target = release / name, dependency_target(old, name)
+        require_that(link.is_symlink() and os.readlink(link) == str(target) and
+                     link.resolve(strict=True) == target, 'RETAINED_LINK_CHANGED')
+
+
+def check_retained_generator(unit, expected):
+    # ExecStartPre was retained by the previous cutover and still names the older release.
+    generator = RELEASES / BASELINE['brokerRelease'] / 'ops/channel-config.py'
+    lines = re.findall(r'^ExecStartPre=.*$', unit.read_bytes().decode(), re.M)
+    require_that(lines == [f'ExecStartPre=/usr/bin/python3 -I {generator}'] and
+                 file_metadata(generator) == expected, 'RETAINED_GENERATOR_CHANGED')
+
+
+def stage_business_unit(old, stage, new, base, files):
+    file = stage / 'ops/business.service'
+    check_retained_generator(file, files['ops/channel-config.py'])
+    original = file.read_bytes()
+    require_that(hashlib.sha256(original).hexdigest() == base['businessUnitSha256'], 'STAGE_PRIOR_UNIT_CHANGED')
+    text = original.decode()
+    source = old / 'agent'
+    target = new / 'agent'
+    before = f'WorkingDirectory={source}\n'
+    exec_before = f'ExecStart={NODE} {source / "server.mjs"} /run/yfn-workbench-business/private/service.json\n'
+    require_that(text.count(before) == text.count(exec_before) == 1 and
+                 len(re.findall(r'^ExecStart=', text, re.M)) == 1, 'STAGE_PRIOR_UNIT_LAYOUT_CHANGED')
+    with (stage / STAGE_PRIOR_UNIT).open('xb') as output:
+        output.write(original)
+    updated = text.replace(before, f'WorkingDirectory={target}\n').replace(
+        exec_before, exec_before.replace(str(source / 'server.mjs'), str(target / 'server.mjs')))
+    file.write_bytes(updated.encode())
+    files[STAGE_PRIOR_UNIT] = file_metadata(stage / STAGE_PRIOR_UNIT)
+    files['ops/business.service'] = file_metadata(file)
+
+
+def publish_stage(stage, new):
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = libc.renameat2
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    require_that(rename(-100, os.fsencode(stage), -100, os.fsencode(new), 1) == 0, 'STAGE_INSTALL_FAILED')
+
+
+def phase_03(ctx):
+    base, upload = ctx['baseline'], ctx['previous']
+    old = stage_baseline(base)
+    new = RELEASES / STAGE_RELEASE
+    folder = Path('/var/tmp') / STAGE_RELEASE
+    archive = folder / 'payload.tar.gz'
+    info = folder.lstat()
+    require_that(os.geteuid() == 0 and not os.path.lexists(new) and
+                 stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o700 and
+                 archive.stat().st_uid == 0 and stat.S_IMODE(archive.stat().st_mode) == 0o600 and
+                 upload['release'] == STAGE_RELEASE and upload['bytes'] == archive.stat().st_size and
+                 upload['artifactSha256'] == sha256(archive), 'STAGE_UPLOAD_CHANGED')
+    prior = previous_release_manifest(old)
+    os.umask(0o022)
+    with tempfile.TemporaryDirectory(prefix='.' + STAGE_RELEASE + '-', dir=RELEASES) as directory:
+        stage = Path(directory)
+        payload, files = unpack_stage(archive, stage, upload)
+        files.update(copy_stage_inherited(old, stage, prior, base))
+        link_stage_dependencies(old, stage, prior)
+        check_retained_links(stage, old)
+        stage_business_unit(old, stage, new, base, files)
+        (stage / 'private').symlink_to(SHARED_API, target_is_directory=True)
+        check_private_link(stage)
+        require_that(os.readlink(stage / 'private') == str(SHARED_API), 'STAGE_SHARED_LINK_CHANGED')
+        manifest = {
+            'release': STAGE_RELEASE, 'baseline': old.name, 'source': payload['source'],
+            'baseManifestSha256': base['manifestSha256'], 'payloadManifestSha256': upload['manifestSha256'],
+            'artifactSha256': upload['artifactSha256'], 'files': files,
+        }
+        manifest_file = stage / 'release-manifest.json'
+        with manifest_file.open('x') as out:
+            out.write(json.dumps(manifest, sort_keys=True) + '\n')
+        digest = sha256(manifest_file)
+        require_that(stage_baseline(base) == old, 'STAGE_BASELINE_CHANGED')
+        stage.chmod(0o755)
+        publish_stage(stage, new)
+    return dict(release=STAGE_RELEASE, staged=True, manifestSha256=digest, artifactSha256=upload['artifactSha256'],
+                businessUnitSha256=files['ops/business.service']['sha256'], brokerRuntimeSha256=base['brokerRuntimeSha256'],
+                files=len(files), bytes=upload['bytes'], privateLinkVerified=True)
