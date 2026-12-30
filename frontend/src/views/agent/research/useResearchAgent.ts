@@ -766,6 +766,15 @@ export function useResearchAgent(entry: ResearchEntry) {
   const stepActionPending = ref(false)
   const liveDelta = ref('')
   const actionError = ref('')
+  const stalePlan = shallowRef<ActionSnapshot | null>(null)
+  const planStale = computed(() => {
+    const stale = stalePlan.value
+    const sess = currentSession.value
+    return Boolean(
+      stale && sess && stale.sessionId === sess.id &&
+      stale.revision === sess.revision && stale.planId === (sess.plan?.planId ?? null),
+    )
+  })
 
   const pending = computed(
     () =>
@@ -832,6 +841,7 @@ export function useResearchAgent(entry: ResearchEntry) {
     if (opts?.minRevision !== undefined && next.revision < opts.minRevision) return false
     activeSessionId = next.id
     currentSession.value = next
+    if (!planStale.value) stalePlan.value = null
     syncSummary(next)
     return true
   }
@@ -858,6 +868,7 @@ export function useResearchAgent(entry: ResearchEntry) {
     activeSessionId = null
     mutationSeq += 1
     currentSession.value = null
+    stalePlan.value = null
     pendingUserMessage.value = null
     liveDelta.value = ''
     streamResumed.value = false
@@ -1121,11 +1132,9 @@ export function useResearchAgent(entry: ResearchEntry) {
     try {
       const snap = await researchFetchJson(entry, 'GET', `/${encodeURIComponent(id)}`, controller.signal, parseSession)
       if (controller.signal.aborted || activeSessionId !== id || seq !== mutationSeq) return null
-      if (!shouldAcceptSessionUpdate(currentSession.value, snap)) {
+      if (!applySession(snap, { expectSessionId: id, expectMutationSeq: seq })) {
         return currentSession.value
       }
-      currentSession.value = snap
-      syncSummary(snap)
       if (isLiveState(snap.state)) {
         void connectStream(snap.id, snap.cursor, { resumed: true, retryLeft: 1 })
       }
@@ -1233,13 +1242,15 @@ export function useResearchAgent(entry: ResearchEntry) {
       )
       if (controller.signal.aborted) return null
       if (!applySession(snap, { expectSessionId: targetId, minRevision: revision, expectMutationSeq: seq })) return null
+      stalePlan.value = null
       return snap
     } catch (err) {
       if (controller.signal.aborted) return null
-      const msg = describeResearchError(err, '修改调研范围失败')
-      if (msg) actionError.value = msg
       if (err instanceof ResearchApiError && err.code === 'staleRevision') {
-        void openSession(targetId, { force: true })
+        await openSession(targetId, { force: true })
+      } else {
+        const msg = describeResearchError(err, '修改调研范围失败')
+        if (msg) actionError.value = msg
       }
       return null
     } finally {
@@ -1254,10 +1265,12 @@ export function useResearchAgent(entry: ResearchEntry) {
     expected?: ActionSnapshot,
   ): Promise<ResearchSession | null> {
     const sess = currentSession.value
+    const shown = currentSnapshot()
     if (
       !sess ||
       pending.value ||
-      !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown: currentSnapshot(), expected })
+      (!useExistingOnly && planStale.value) ||
+      !canPerformSessionAction({ sessionLoading: sessionLoading.value, shown, expected })
     ) {
       return null
     }
@@ -1293,6 +1306,7 @@ export function useResearchAgent(entry: ResearchEntry) {
       if (controller.signal.aborted) return null
       const msg = describeResearchError(err, '确认并开始生成报告失败')
       if (err instanceof ResearchApiError && err.code === 'planChanged') {
+        stalePlan.value = shown
         shouldRecalculate = true
         recalculateMessage = msg || '取数计划已变更，已重新计算，请重新确认'
       } else {
@@ -1304,9 +1318,18 @@ export function useResearchAgent(entry: ResearchEntry) {
       return null
     } finally {
       if (actionController === controller) confirming.value = false
-      if (shouldRecalculate) {
-        await editDraft({})
-        actionError.value = recalculateMessage
+      if (shouldRecalculate && seq === mutationSeq) {
+        const refreshed = await editDraft({})
+        if (refreshed !== null) {
+          if (currentSession.value === refreshed && activeSessionId === targetId) {
+            actionError.value = recalculateMessage
+          }
+        } else if (
+          activeSessionId === targetId && stalePlan.value === shown && planStale.value &&
+          !sessionLoading.value && !sessionError.value && !actionError.value
+        ) {
+          actionError.value = '取数计划已变更，自动重算失败，请点击「重新计算次数」后再确认'
+        }
       }
     }
   }
@@ -1462,6 +1485,7 @@ export function useResearchAgent(entry: ResearchEntry) {
     stepActionPending,
     liveDelta,
     actionError,
+    planStale,
     isRunning,
     isQueued,
     listSessions,

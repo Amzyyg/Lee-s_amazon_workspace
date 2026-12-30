@@ -11,6 +11,7 @@ const props = withDefaults(
     snapshot?: ActionSnapshot | null
     /** A scope field is being edited and not saved yet: only the paid confirmation locks. */
     editing?: boolean
+    confirmLocked?: boolean
     /** The confirmation request is in flight. */
     confirming?: boolean
     /** "Scope changed, please check again" notice, empty when there is none. */
@@ -21,6 +22,7 @@ const props = withDefaults(
     hasUsableSnapshot: false,
     snapshot: null,
     editing: false,
+    confirmLocked: false,
     confirming: false,
     notice: '',
   },
@@ -47,7 +49,7 @@ function onConfirmKey(event: KeyboardEvent): void {
 }
 
 function onConfirmClick(): void {
-  if (props.disabled || props.editing) return
+  if (props.disabled || props.editing || props.confirmLocked) return
   emit('confirm-paid', props.snapshot)
 }
 
@@ -94,7 +96,7 @@ function onDeclineClick(): void {
       <button
         type="button"
         class="cchat-btn cchat-btn-pri pay-btn pay-confirm"
-        :disabled="disabled || editing"
+        :disabled="disabled || editing || confirmLocked"
         @keydown="onConfirmKey"
         @keyup="onConfirmKey"
         @click="onConfirmClick"

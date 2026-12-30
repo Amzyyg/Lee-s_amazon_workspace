@@ -330,7 +330,11 @@ const statusCardRedundant = computed(() => {
 
 // "Scope changed" notice for the paid area, bound to the session and revision it was raised for.
 const scopeNotice = ref<{ sessionId: string; revision: number } | null>(null)
+const planStale = computed(() => props.agent.planStale?.value ?? false)
 const paidNotice = computed(() => {
+  if (planStale.value && !pending.value) {
+    return '取数计划已变更且自动重算失败，请点击「重新计算次数」刷新后再确认'
+  }
   const cur = session.value
   if (!cur || cur.confirmedRevision === cur.revision) return ''
   const n = scopeNotice.value
@@ -636,6 +640,7 @@ async function handleConfirmPaidRun(expectedArg?: ActionSnapshot | null): Promis
   const expected = expectedArg ?? currentActionSnapshot.value
   if (
     confirmDisabled.value ||
+    planStale.value ||
     editingField.value !== null ||
     !plan ||
     plan.services.length === 0 ||
@@ -1243,6 +1248,7 @@ function renderSegmentText(seg: ResearchSegment, msg: ResearchMessage): string {
       v-if="showPaidBar"
       :summary="paidBarSummary"
       :disabled="confirmDisabled"
+      :confirm-locked="planStale"
       :has-usable-snapshot="hasUsableSnapshot"
       :snapshot="currentActionSnapshot"
       :editing="editingField !== null"

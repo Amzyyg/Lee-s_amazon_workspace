@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { createRenderer, effectScope, nextTick, ref, shallowRef } from 'vue'
+import { createRenderer, effectScope, h, nextTick, ref, shallowRef } from 'vue'
 import ResearchPane from '../src/views/agent/console/ResearchPane.vue'
 import ConsoleSteps from '../src/views/agent/console/ConsoleSteps.vue'
 import ConsolePaidBar from '../src/views/agent/console/ConsolePaidBar.vue'
@@ -26,7 +26,11 @@ import {
   type ResearchRunControlsSession,
 } from '../src/views/agent/console/consoleSteps'
 import type { McpService } from '../src/views/agent/console/useAgentConsole'
-import type { ResearchEstimate, ResearchPlan } from '../src/views/agent/research/useResearchAgent'
+import {
+  useResearchAgent,
+  type ResearchEstimate,
+  type ResearchPlan,
+} from '../src/views/agent/research/useResearchAgent'
 import { describeVocError, parseVocPartial, VocApiError } from '../src/views/agent/voc/useVocAgent'
 
 function makeStep(overrides: Partial<AgentStep> = {}): AgentStep {
@@ -695,6 +699,213 @@ describe('ResearchPane reconfirm notice and short-viewport paid dock', () => {
       await nextTick()
     }
     return { noteText, hasPaidDock, setSession, unmount: view.unmount }
+  }
+
+  function mountLiveResearch() {
+    const holder = globalThis as unknown as { document: unknown }
+    const previous = holder.document
+    holder.document = { addEventListener: () => {}, removeEventListener: () => {} }
+    let agent!: ReturnType<typeof useResearchAgent>
+    const view = mountTree({
+      setup() {
+        agent = useResearchAgent('category')
+        return () => h(ResearchPane, {
+          entry: 'category', agent, models: [], effectiveRun: null, runOverride: null, reportOpen: false,
+        })
+      },
+    }, {})
+    return {
+      agent,
+      button: (cls: string) => view.nodes().find((n) => n.tag === 'button' && String(n.props.class).includes(cls))!,
+      notice: () => view.nodes().find((n) => String(n.props.class).includes('pay-note'))?.text,
+      unmount() {
+        try {
+          view.unmount()
+        } finally {
+          holder.document = previous
+        }
+      },
+    }
+  }
+
+  const recalculateMessage = '取数计划已变更，已重新计算，请重新确认'
+  const consent = { planId: plan1.planId, services: [{ providerId: 'sellersprite', plannedCalls: 1 }] }
+
+  it('preserves the recalculation error and blocks the stale paid plan until retry succeeds', async (t) => {
+    const refreshed = makeSession({ revision: 3, plan: plan2 })
+    const failure = '调研服务暂时无法重新计算'
+    const responses = [
+      Response.json(makeSession()),
+      Response.json({ code: 'planChanged', message: recalculateMessage }, { status: 409 }),
+      Response.json({ message: failure }, { status: 503 }),
+      Response.json(refreshed),
+      Response.json(refreshed),
+    ]
+    const request = t.mock.method(globalThis, 'fetch', async () => responses.shift()!)
+    const view = mountLiveResearch()
+    try {
+      await view.agent.openSession('s1')
+      await nextTick()
+      assert.equal(view.button('pay-confirm').props.disabled, false)
+
+      await view.agent.confirmRun(false, undefined, consent)
+      await nextTick()
+      assert.equal(view.agent.actionError.value, failure)
+      assert.equal(view.agent.planStale.value, true)
+      assert.equal(view.button('pay-confirm').props.disabled, true)
+      assert.match(view.notice() ?? '', /自动重算失败.*重新计算次数/)
+      assert.equal(view.button('rp-recalc').props.disabled, false)
+
+      assert.equal(await view.agent.confirmRun(false, undefined, consent), null)
+      assert.equal(request.mock.callCount(), 3)
+      assert.equal(view.agent.actionError.value, failure)
+
+      await (view.button('rp-recalc').props.onClick as () => Promise<void>)()
+      await nextTick()
+      assert.equal(view.agent.actionError.value, '')
+      assert.equal(view.agent.planStale.value, false)
+      assert.equal(view.button('pay-confirm').props.disabled, false)
+      assert.equal(view.notice(), undefined)
+      const nextConsent = { planId: plan2.planId, services: [{ providerId: 'sellersprite', plannedCalls: 2 }] }
+      assert.equal((await view.agent.confirmRun(false, undefined, nextConsent))?.plan?.planId, plan2.planId)
+      assert.equal(request.mock.callCount(), 5)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('shows the reconfirm message when automatic recalculation succeeds', async (t) => {
+    const responses = [
+      Response.json(makeSession()),
+      Response.json({ code: 'planChanged', message: recalculateMessage }, { status: 409 }),
+      Response.json(makeSession({ revision: 3, plan: plan2 })),
+    ]
+    const request = t.mock.method(globalThis, 'fetch', async () => responses.shift()!)
+    const view = mountLiveResearch()
+    try {
+      await view.agent.openSession('s1')
+      await view.agent.confirmRun(false, undefined, consent)
+      await nextTick()
+      assert.equal(view.agent.currentSession.value?.plan?.planId, plan2.planId)
+      assert.equal(view.agent.actionError.value, recalculateMessage)
+      assert.equal(view.agent.planStale.value, false)
+      assert.equal(view.button('pay-confirm').props.disabled, false)
+      assert.equal(request.mock.callCount(), 3)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  const planChangedResponse = () => Response.json(
+    { code: 'planChanged', message: recalculateMessage }, { status: 409 },
+  )
+  const staleRevisionResponse = () => Response.json({ code: 'staleRevision' }, { status: 409 })
+
+  it('locks paid confirmation while allowing the no-query button to use existing data', async (t) => {
+    const initial = makeSession({ estimate: { reusable: 2 } })
+    const responses = [
+      Response.json(initial),
+      planChangedResponse(),
+      Response.json({ message: '重算失败' }, { status: 503 }),
+      Response.json(initial),
+    ]
+    const request = t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      responses.shift()!,
+    )
+    const view = mountLiveResearch()
+    try {
+      await view.agent.openSession('s1')
+      await view.agent.confirmRun(false, undefined, consent)
+      await nextTick()
+      assert.equal(view.agent.planStale.value, true)
+      assert.equal(view.button('pay-confirm').props.disabled, true)
+      assert.equal(view.button('pay-deny').props.disabled, false)
+      const confirmPaid = view.button('pay-confirm').props.onClick as () => void
+      confirmPaid()
+      assert.equal(request.mock.callCount(), 3)
+
+      const decline = view.button('pay-deny').props.onClick as () => void
+      decline()
+      assert.equal(request.mock.callCount(), 4)
+      const [url, init] = request.mock.calls[3]!.arguments
+      assert.match(String(url), /\/s1\/confirm$/)
+      assert.deepEqual(JSON.parse(String(init?.body)), { revision: 1, useExistingOnly: true })
+    } finally {
+      view.unmount()
+    }
+  })
+
+  for (const refreshSucceeds of [true, false]) {
+    it(`handles a stale-revision recalculation when the forced refresh ${refreshSucceeds ? 'succeeds' : 'fails'}`, async (t) => {
+      const failure = '无法刷新当前调研会话'
+      const responses = [
+        Response.json(makeSession()),
+        planChangedResponse(),
+        staleRevisionResponse(),
+        refreshSucceeds
+          ? Response.json(makeSession({ revision: 3, plan: plan2 }))
+          : Response.json({ message: failure }, { status: 503 }),
+      ]
+      const request = t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, _init?: RequestInit) =>
+        responses.shift()!,
+      )
+      const view = mountLiveResearch()
+      try {
+        await view.agent.openSession('s1')
+        await view.agent.confirmRun(false, undefined, consent)
+        await nextTick()
+        assert.equal(request.mock.callCount(), 4)
+        const [url, init] = request.mock.calls[3]!.arguments
+        assert.match(String(url), /\/s1$/)
+        assert.equal(init?.method, 'GET')
+        assert.equal(view.agent.currentSession.value?.plan?.planId, refreshSucceeds ? plan2.planId : plan1.planId)
+        assert.equal(view.agent.planStale.value, !refreshSucceeds)
+        assert.equal(view.button('pay-confirm').props.disabled, !refreshSucceeds)
+        assert.equal(view.agent.actionError.value, '')
+        assert.equal(view.agent.sessionError.value, refreshSucceeds ? '' : failure)
+      } finally {
+        view.unmount()
+      }
+    })
+  }
+
+  for (const stage of ['edit', 'refresh']) {
+    it(`leaves the new session untouched when switching during a stale plan ${stage}`, async (t) => {
+      let markInFlight!: () => void
+      const inFlight = new Promise<void>((resolve) => { markInFlight = resolve })
+      let resolveOldRequest!: (response: Response) => void
+      const oldRequest = new Promise<Response>((resolve) => { resolveOldRequest = resolve })
+      const replies = [
+        () => Response.json(makeSession()),
+        planChangedResponse,
+        ...(stage === 'refresh' ? [staleRevisionResponse] : []),
+        () => {
+          markInFlight()
+          return oldRequest
+        },
+        () => Response.json(makeSession({ id: 's2' })),
+      ]
+      const request = t.mock.method(globalThis, 'fetch', async () => replies.shift()!())
+      const view = mountLiveResearch()
+      try {
+        await view.agent.openSession('s1')
+        const confirm = view.agent.confirmRun(false, undefined, consent)
+        await inFlight
+        assert.equal(view.agent.planStale.value, true)
+        await view.agent.openSession('s2')
+        resolveOldRequest(Response.json({ message: '旧会话请求失败' }, { status: 503 }))
+        await confirm
+        await nextTick()
+        assert.equal(request.mock.callCount(), stage === 'refresh' ? 5 : 4)
+        assert.equal(view.agent.currentSession.value?.id, 's2')
+        assert.equal(view.agent.actionError.value, '')
+        assert.equal(view.agent.sessionError.value, '')
+        assert.equal(view.agent.planStale.value, false)
+        assert.equal(view.button('pay-confirm').props.disabled, false)
+      } finally {
+        view.unmount()
+      }
+    })
   }
 
   it('shows reconfirm notice after confirmed -> clarifying -> category picked -> new plan, across reload, and clears on confirm', async () => {

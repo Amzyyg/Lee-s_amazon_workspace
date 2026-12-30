@@ -341,9 +341,13 @@ describe('consoleSpaces: UI guardrails & theme scoping', () => {
     assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
     assert.match(css, /position:\s*sticky;\s*left:\s*0/)
     assert.match(css, /\.agent-console\s+\.ra-page\s*\{/)
+    assert.match(css, /\.left-rail\.is-collapsed[\s\S]*width:\s*0;[\s\S]*visibility:\s*hidden;[\s\S]*pointer-events:\s*none;/)
+    assert.match(css, /@media\s*\(max-width:\s*960px\)[\s\S]*\.left-rail\.is-collapsed[\s\S]*transform:\s*translateX\(-100%\)/)
 
     const tokens = readSource('tokens.css')
-    assert.match(tokens, /--ac-bg-app:\s*#faf9f5/)
+    assert.match(tokens, /--ac-bg-app:\s*#f9f9f8/)
+    assert.match(tokens, /--ac-accent:\s*#0957cb/)
+    assert.match(tokens, /--ac-bg-app:\s*#0c0c0f/)
 
     // New local chat token sheet guardrails (tokens in tokens.css, utilities in consoleChat.css)
     assert.match(tokens, /\[data-console-chat\]\s*\{/)
